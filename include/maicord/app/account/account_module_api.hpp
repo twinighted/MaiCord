@@ -145,6 +145,7 @@ enum class AccountModuleError : u8 {
     media,
     upload,
     download,
+    spotify,
 };
 
 struct AccountModuleStatus {

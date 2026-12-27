@@ -37,6 +37,7 @@ test MaiCordAppWaveTests ENTRY maicord_navigation_wave_entry TIMEOUT 10 CASE mai
 test MaiCordAppWaveTests ENTRY maicord_guild_banner_entry TIMEOUT 10 CASE maicord_guild_banner
 test MaiCordAppWaveTests ENTRY maicord_guild_invite_page_entry TIMEOUT 10 CASE maicord_guild_invite_page
 test MaiCordAppWaveTests ENTRY maicord_presence_wave_entry TIMEOUT 10 CASE maicord_presence_wave
+test MaiCordAppWaveTests ENTRY maicord_spotify_tests_entry TIMEOUT 10 CASE maicord_spotify
 test MaiCordAppWaveTests ENTRY maicord_game_detection_entry TIMEOUT 10 CASE maicord_game_detection
 test MaiCordAppWaveTests ENTRY maicord_profile_activity_entry TIMEOUT 10 CASE maicord_profile_activity
 test MaiCordAccountRequestTests ENTRY maicord_friends_account_entry CASE maicord_friends_account
