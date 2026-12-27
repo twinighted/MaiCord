@@ -52,8 +52,8 @@ bundle MaiCordUiUnitTests tests/app/ android_autofill tests/media/image/ qr_deco
     ${win_system}
 bundle MaiCordAppWaveTests src/app/account/ detectable_list game_detection src/app/guild/ invite_page tests/app/account/
     game_detection tests/app/gateway/ navigation_wave tests/app/guild/ invite_page tests/protocol/guild/ community
-    tests/ui/account/ profile_activity tests/ui/guild/ banner tests/ui/shell/ navigation_gaps tests/ui/widgets/
-    presence_wave tests/protocol/user/ spotify LIBS maicord_core maicord_platform maicord_protocol maicord_model
+    tests/ui/account/ profile_activity     tests/ui/guild/ banner tests/ui/shell/ navigation_gaps tests/ui/widgets/
+    presence_wave tests/app/chat/ message_log tests/protocol/user/ spotify LIBS maicord_core maicord_platform maicord_protocol maicord_model
     maicord_app_core maicord_ui
     maicord_message_runtime kernel32 user32 ole32 maicord_voice_encoder maicord_edit_history maicord_media_codec
     ${win_window} bcrypt crypt32 ${win_system} maicord_media_core maicord_unicode maicord_compression

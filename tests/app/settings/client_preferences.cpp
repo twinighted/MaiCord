@@ -225,6 +225,11 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
               client_preferences_decode({record, kBytes}, &decoded).ok() && decoded.image_zoom &&
               decoded.image_zoom_factor == 4 && decoded.image_zoom_size == 20,
           "preferences: a record from before image zoom (zero bytes) restores its defaults");
+    auto typing = defaults;
+    typing.hide_typing = true;
+    check(reset() && !(record[79] & 128) && round(typing) && (record[79] & 128) && decoded.hide_typing &&
+              !decoded.tabs_enabled && !decoded.server_list_top,
+          "preferences: hide typing roundtrips at byte 79 bit 7 without touching its neighbours");
     decoded = sentinel;
     bool zoom_bounds = true;
     constexpr u8 invalid_zoom[][2]{{60, 4}, {60, 0x80}, {61, 1}, {61, 101}, {61, 255}, {62, 4}, {62, 101}, {62, 255}};

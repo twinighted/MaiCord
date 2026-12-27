@@ -67,4 +67,83 @@ inline bool ui_presence_paint(PaintStream* paint, const UiRect& r, UiPresence st
                                          extent * .25f);
     return true;
 }
+
+// Device indicators: the platforms a user's presence reports active (desktop, mobile, web); embedded consoles
+// are ignored. A row paints at most three small glyphs, right-aligned in the row (where Discord shows its phone).
+inline constexpr u8 kUiDeviceDesktop = 1, kUiDeviceMobile = 2, kUiDeviceWeb = 4;
+constexpr u8 ui_presence_device_mask(u8 client_status) noexcept {
+    return static_cast<u8>((client_status_get(client_status, ClientPlatform::desktop) != ClientPlatformStatus::offline
+                                ? kUiDeviceDesktop
+                                : 0) |
+                           (client_status_get(client_status, ClientPlatform::mobile) != ClientPlatformStatus::offline
+                                ? kUiDeviceMobile
+                                : 0) |
+                           (client_status_get(client_status, ClientPlatform::web) != ClientPlatformStatus::offline
+                                ? kUiDeviceWeb
+                                : 0));
+}
+struct UiDeviceIndicatorGeometry {
+    UiRect desktop, mobile, web;
+    u8 count;
+};
+inline constexpr float kUiDeviceIndicatorSize = 12.0f, kUiDeviceIndicatorGap = 3.0f,
+                       kUiDeviceIndicatorRightInset = 8.0f;
+// Right-aligned, vertically centred glyph rectangles within `row`; count is zero when no platform is active.
+inline UiDeviceIndicatorGeometry ui_device_indicator_geometry(const UiRect& row, u8 mask) noexcept {
+    UiDeviceIndicatorGeometry g{};
+    mask &= static_cast<u8>(kUiDeviceDesktop | kUiDeviceMobile | kUiDeviceWeb);
+    for (u8 bit = 1; bit <= kUiDeviceWeb; bit = static_cast<u8>(bit << 1))
+        if (mask & bit) ++g.count;
+    if (!g.count || ui_rect_height(row) < kUiDeviceIndicatorSize ||
+        ui_rect_width(row) < kUiDeviceIndicatorRightInset + kUiDeviceIndicatorSize) {
+        g.count = 0;
+        return g;
+    }
+    const float width = static_cast<float>(g.count) * kUiDeviceIndicatorSize +
+                        static_cast<float>(g.count - 1) * kUiDeviceIndicatorGap;
+    float left = row.right - kUiDeviceIndicatorRightInset - width;
+    const float top = row.top + (ui_rect_height(row) - kUiDeviceIndicatorSize) * .5f;
+    const auto take = [&]() noexcept {
+        const UiRect r{left, top, left + kUiDeviceIndicatorSize, top + kUiDeviceIndicatorSize};
+        left += kUiDeviceIndicatorSize + kUiDeviceIndicatorGap;
+        return r;
+    };
+    if (mask & kUiDeviceDesktop) g.desktop = take();
+    if (mask & kUiDeviceMobile) g.mobile = take();
+    if (mask & kUiDeviceWeb) g.web = take();
+    return g;
+}
+// Paints the active platforms' glyphs: a monitor, a phone and a globe. Nothing is pushed when none is active.
+inline bool ui_device_indicator_paint(PaintStream* paint, const UiRect& row, u8 client_status, const Color& ink,
+                                      const Color& background) noexcept {
+    const auto g = ui_device_indicator_geometry(row, ui_presence_device_mask(client_status));
+    if (!g.count) return true;
+    const float s = kUiDeviceIndicatorSize, stroke = maximum(1.0f, s * .085f);
+    if (g.desktop.right > g.desktop.left) {
+        const float cx = (g.desktop.left + g.desktop.right) * .5f, screen_bottom = g.desktop.top + s * .62f;
+        if (!paint_stream_push_rounded_border(paint, g.desktop.left, g.desktop.top, g.desktop.right, screen_bottom,
+                                              background, ink, s * .12f, stroke) ||
+            !paint_stream_push(paint, cx - s * .09f, screen_bottom, cx + s * .09f, g.desktop.top + s * .86f, ink) ||
+            !paint_stream_push(paint, cx - s * .28f, g.desktop.top + s * .86f, cx + s * .28f,
+                               g.desktop.top + s * .98f, ink))
+            return false;
+    }
+    if (g.mobile.right > g.mobile.left) {
+        const float cx = (g.mobile.left + g.mobile.right) * .5f, half = s * .28f;
+        if (!paint_stream_push_rounded_border(paint, cx - half, g.mobile.top, cx + half, g.mobile.bottom, background,
+                                              ink, s * .18f, stroke) ||
+            !paint_stream_push(paint, cx - s * .07f, g.mobile.bottom - s * .22f, cx + s * .07f,
+                               g.mobile.bottom - s * .11f, ink))
+            return false;
+    }
+    if (g.web.right > g.web.left) {
+        const float cx = (g.web.left + g.web.right) * .5f, cy = (g.web.top + g.web.bottom) * .5f;
+        if (!paint_stream_push_rounded_border(paint, g.web, background, ink, s * .5f, stroke) ||
+            !paint_stream_push_rounded_border(paint, cx - s * .22f, g.web.top, cx + s * .22f, g.web.bottom,
+                                              background, ink, s * .22f, stroke * .8f) ||
+            !paint_stream_push_line(paint, {g.web.left, cy}, {g.web.right, cy}, stroke * .8f, ink))
+            return false;
+    }
+    return true;
+}
 } // namespace maicord

@@ -447,9 +447,11 @@ static bool pump_message_history_lower(u64 now_ms) noexcept {
             return true;
         }
     }
+    // The post is always consumed, so turning "Hide typing indicator" off later cannot flush stale posts.
     const TypingPost typing_post =
         typing_store_take_local_post(&g_app.account_ui->typing_store, now_ms);
-    if (typing_post.ready && !typing_post.suppressed && typing_post.channel_id != 0) {
+    if (typing_post.ready && !typing_post.suppressed && typing_post.channel_id != 0 &&
+        !g_app.preferences.hide_typing) {
         const u64 request_id = next_message_history_request_id();
         const RestClientSubmitResult submitted =
             account_module_message_typing(host.instance, typing_post.channel_id, request_id);

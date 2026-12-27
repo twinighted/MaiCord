@@ -587,11 +587,45 @@ MessageEventPumpConsumeResult message_event_pump_consume(MessageEventPump* pump,
             reject_resync(pump, &result, MessageEventPumpRejectReason::message_deletions);
             return false;
         };
+        // Message Logger: one record for every received create and content edit, in the selected channel or not
+        // (deletes go through observe_source). Embed or flag-only refreshes carry no content and add nothing.
+        const auto log_message = [&]() noexcept {
+            if (!pump->message_log_observe) return;
+            const bool create = event.dispatch_kind == GatewayClientDispatchKind::message_create;
+            if (!create && !(event.dispatch_kind == GatewayClientDispatchKind::message_update &&
+                             (event.message.fields & gateway_message_field_content) != 0))
+                return;
+            MessageLogRecord record{};
+            record.operation = create ? message_log_create : message_log_edit;
+            record.id = event.message.id;
+            record.channel_id = event.message.channel_id;
+            record.author_id =
+                (event.message.fields & gateway_message_field_author_id) ? event.message.author_id : 0;
+            record.timestamp_ms = event.message.timestamp_ms;
+            record.edited_timestamp_ms = event.message.edited_timestamp_ms;
+            if (decoded_message) {
+                record.content = decoded_message->content;
+                record.author_name = decoded_message->author_name;
+            } else {
+                if (event.message.content_bytes > payload.count) return;
+                record.content = Utf8View{reinterpret_cast<const char*>(payload.data),
+                                          event.message.content_bytes};
+                const u32 name_offset = event.message.content_bytes;
+                if (create && name_offset <= payload.count &&
+                    event.message.author_name_bytes <= payload.count - name_offset)
+                    record.author_name = Utf8View{reinterpret_cast<const char*>(payload.data) + name_offset,
+                                                  event.message.author_name_bytes};
+            }
+            pump->message_log_observe(pump->message_log_context, record);
+        };
         if (pump->state && (pump->state->selected_channel_id == 0 ||
                             event.message.channel_id != pump->state->selected_channel_id)) {
             if (!observe_source(false)) return result;
             if (message_validated && pump->message_create_observe)
                 pump->message_create_observe(pump->message_create_context, event, payload);
+            if (event.dispatch_kind == GatewayClientDispatchKind::message_create ||
+                event.dispatch_kind == GatewayClientDispatchKind::message_update)
+                log_message();
             if (pump->inactive_observe)
                 pump->inactive_observe(pump->inactive_observe_context, event, payload,
                                        resolve_content_access(*pump, event));
@@ -607,6 +641,9 @@ MessageEventPumpConsumeResult message_event_pump_consume(MessageEventPump* pump,
                             : message_timeline_apply(pump->timeline, event, payload, pump->bulk_id_scratch,
                                                      resolve_content_access(*pump, event));
         if (result.apply.ok()) {
+            if (event.dispatch_kind == GatewayClientDispatchKind::message_create ||
+                event.dispatch_kind == GatewayClientDispatchKind::message_update)
+                log_message();
             if (pump->users && pump->timeline->rich_store) {
                 // A replied-to author and an interaction's user land in the user store as a message author does.
                 const auto& rich_store = *pump->timeline->rich_store;

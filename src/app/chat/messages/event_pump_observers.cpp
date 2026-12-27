@@ -4,7 +4,7 @@
 
 namespace maicord {
 
-static_assert(sizeof(MessageEventPump) == 312 + sizeof(ReservedBytes));
+static_assert(sizeof(MessageEventPump) == 328 + sizeof(ReservedBytes));
 
 namespace event_pump_detail {
 
@@ -605,18 +605,35 @@ void observe_message_source(MessageEventPump* pump, const GatewayMessageEvent& m
 
 bool observe_message_deletions(MessageEventPump* pump, const GatewayClientEvent& event,
                                ConstSlice<u8> payload) noexcept {
-    if (!pump->reaction_delete_observe) return true;
+    if (!pump->reaction_delete_observe && !pump->message_log_observe) return true;
     if (event.dispatch_kind == GatewayClientDispatchKind::message_delete) {
         GatewayMessageDeleteEvent message{};
         if (!gateway_client_event_as_message_delete(event, payload, &message)) return false;
-        pump->reaction_delete_observe(pump->reaction_observe_context, message.channel_id, message.id);
+        if (pump->reaction_delete_observe)
+            pump->reaction_delete_observe(pump->reaction_observe_context, message.channel_id, message.id);
+        if (pump->message_log_observe) {
+            MessageLogRecord record{};
+            record.operation = message_log_delete;
+            record.id = message.id;
+            record.channel_id = message.channel_id;
+            pump->message_log_observe(pump->message_log_context, record);
+        }
     } else if (event.dispatch_kind == GatewayClientDispatchKind::message_bulk_delete) {
         GatewayMessageBulkDeleteEvent message{};
         if (!gateway_client_event_as_message_bulk_delete(event, payload, pump->bulk_id_scratch, &message))
             return false;
-        for (u32 i = 0; i < message.id_count; ++i)
-            pump->reaction_delete_observe(pump->reaction_observe_context, message.channel_id,
-                                          pump->bulk_id_scratch[i]);
+        for (u32 i = 0; i < message.id_count; ++i) {
+            if (pump->reaction_delete_observe)
+                pump->reaction_delete_observe(pump->reaction_observe_context, message.channel_id,
+                                              pump->bulk_id_scratch[i]);
+            if (pump->message_log_observe) {
+                MessageLogRecord record{};
+                record.operation = static_cast<u8>(message_log_delete | kMessageLogBulkFlag);
+                record.id = pump->bulk_id_scratch[i];
+                record.channel_id = message.channel_id;
+                pump->message_log_observe(pump->message_log_context, record);
+            }
+        }
     }
     return true;
 }

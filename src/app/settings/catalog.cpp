@@ -586,6 +586,7 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::image_zoom, &ClientPreferences::image_zoom},
     {SettingBinding::image_zoom_square, &ClientPreferences::image_zoom_square},
     {SettingBinding::game_detection, &ClientPreferences::game_detection},
+    {SettingBinding::hide_typing, &ClientPreferences::hide_typing},
     {SettingBinding::underline_links, &ClientPreferences::underline_links},
     {SettingBinding::display_name_styles, &ClientPreferences::display_name_styles},
     {SettingBinding::profile_decorations, &ClientPreferences::profile_decorations},
@@ -653,6 +654,7 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::image_zoom_factor:
     case SettingBinding::image_zoom_size:
     case SettingBinding::game_detection:
+    case SettingBinding::hide_typing:
     case SettingBinding::chat_font_size:
     case SettingBinding::underline_links:
     case SettingBinding::display_name_styles:

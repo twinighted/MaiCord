@@ -61,7 +61,7 @@ bundle MaiCordUiUnitTests tests/app/ android_autofill tests/media/image/ qr_deco
 bundle MaiCordAppWaveTests src/app/account/ detectable_list game_detection src/app/guild/ invite_page tests/app/account/
     game_detection tests/app/gateway/ navigation_wave tests/app/guild/ invite_page tests/ui/account/ profile_activity
     tests/ui/guild/ banner tests/ui/shell/ navigation_gaps tests/ui/widgets/ presence_wave
-    tests/protocol/user/ spotify INCLUDES src/app ${test_program} LIBS ${app_libs}
+    tests/app/chat/ message_log tests/protocol/user/ spotify INCLUDES src/app ${test_program} LIBS ${app_libs}
 bundle MaiCordModelTests tests/model/guild/ permission_compute server_tag settings_model tests/protocol/guild/
     community_admin tests/protocol/http/ cookie_jar INCLUDES src/app ${test_program} LIBS maicord_core maicord_protocol
     maicord_model maicord_protocol maicord_media_core maicord_edit_history maicord_unicode maicord_compression

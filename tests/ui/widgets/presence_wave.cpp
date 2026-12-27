@@ -9,6 +9,7 @@
 #include "maicord/model/user/store.hpp"
 #include "maicord/protocol/gateway/presence.hpp"
 #include "maicord/protocol/user/self_status_settings.hpp"
+#include "maicord/ui/widgets/presence.hpp"
 #include "../../support/test_check.hpp"
 #include "maicord/core/win32_kernel.hpp"
 
@@ -247,6 +248,27 @@ void requests() noexcept {
               private_channel_action_route(r).method == RestMethod::post,
           "safety: dismiss posts the warning ids to safety-warnings/ack");
 }
+// Device indicators: which platforms count as active, and where the right-aligned glyphs sit in a member row.
+void device_indicators() noexcept {
+    auto status = [] (u8 desktop, u8 mobile, u8 web, u8 embedded) noexcept {
+        return static_cast<u8>(desktop | (mobile << 2) | (web << 4) | (embedded << 6));
+    };
+    const u8 all = ui_presence_device_mask(status(1, 1, 1, 1));
+    check(all == (kUiDeviceDesktop | kUiDeviceMobile | kUiDeviceWeb) &&
+              ui_presence_device_mask(status(0, 0, 0, 1)) == 0 &&
+              ui_presence_device_mask(status(0, 2, 0, 0)) == kUiDeviceMobile &&
+              ui_presence_device_mask(status(1, 0, 3, 0)) == (kUiDeviceDesktop | kUiDeviceWeb) &&
+              !ui_presence_mobile(UiPresence::online, status(1, 1, 0, 0)) &&
+              ui_presence_mobile(UiPresence::online, status(0, 1, 0, 0)),
+          "devices: desktop, mobile and web are reported; embedded consoles and offline platforms are not");
+    const UiRect row{10, 20, 310, 52};
+    const auto g = ui_device_indicator_geometry(row, all);
+    check(g.count == 3 && g.web.right == 302.0f && g.mobile.right == 287.0f && g.desktop.right == 272.0f &&
+              g.desktop.top == 30.0f && g.web.bottom == 42.0f &&
+              ui_device_indicator_geometry(row, 0).count == 0 &&
+              ui_device_indicator_geometry({0, 0, 8, 20}, all).count == 0,
+          "devices: glyphs are 12 DIP, 3 DIP apart, 8 DIP from the row's right edge and centred vertically");
+}
 } // namespace maicord::presence_wave_test
 
 extern "C" __declspec(noreturn) void WINAPI maicord_presence_wave_entry() noexcept {
@@ -255,5 +277,6 @@ extern "C" __declspec(noreturn) void WINAPI maicord_presence_wave_entry() noexce
     scopes();
     opcode3();
     requests();
+    device_indicators();
     maicord::test_process_exit(maicord::g_failures ? 1 : 0);
 }

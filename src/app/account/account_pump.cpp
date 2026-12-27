@@ -508,6 +508,8 @@ bool drain_account_events() noexcept {
     const bool observe_forum = application_forum_post_observation_needed();
     pump.poll_vote_observe = observe_poll_vote;
     pump.poll_vote_context = &g_app;
+    pump.message_log_observe = message_log_observe;
+    pump.message_log_context = nullptr;
     pump.reaction_observe = observe_reactions ? observe_message_reaction : nullptr;
     pump.reaction_source_observe = observe_reaction_source;
     pump.reaction_delete_observe = observe_reaction_delete;

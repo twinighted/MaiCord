@@ -1,6 +1,7 @@
 #pragma once
 
 #include "maicord/app/gateway/chat_state_dispatch.hpp"
+#include "maicord/app/chat/messages/message_log.hpp"
 #include "maicord/app/chat/messages/timeline.hpp"
 #include "maicord/core/reserved_bytes.hpp"
 #include "maicord/model/chat/typing_store.hpp"
@@ -145,6 +146,8 @@ using MessageSourceObserveFunction = void (*)(void*, const GatewayMessageEvent&,
                                               u32 revision, bool model_applied) noexcept;
 using MessageDeleteObserveFunction = void (*)(void*, u64 channel_id, u64 message_id) noexcept;
 using MessagePollVoteObserveFunction = bool (*)(void*, const GatewayMessagePollVoteEvent&) noexcept;
+// The local Message Logger sink: accepted creates, content edits and deletions (message_log.hpp).
+using MessageLogObserveFunction = void (*)(void*, const MessageLogRecord&) noexcept;
 // Message and reaction dispatches outside the selected channel, after the
 // pump validated them; retained channel snapshots follow these.
 using MessageInactiveObserveFunction = void (*)(void*, const GatewayClientEvent&, ConstSlice<u8>,
@@ -188,6 +191,8 @@ struct MessageEventPump {
     void* reaction_observe_context;
     MessagePollVoteObserveFunction poll_vote_observe;
     void* poll_vote_context;
+    MessageLogObserveFunction message_log_observe;
+    void* message_log_context;
     MessageInactiveObserveFunction inactive_observe;
     void* inactive_observe_context;
     // With a predicate, guild presence never repaints directly: off-screen

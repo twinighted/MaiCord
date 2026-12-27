@@ -1790,14 +1790,23 @@ bool shell_presentation_build_member_status_overlay(const MemberListScene* membe
         // Rows without a server record (private conversations) carry their resolved status.
         const auto presence = row.user_id == self_user ? self
                               : static_cast<UiPresence>(member ? member->status : row.source_row.status);
-        const bool mobile =
-            member_scene->users &&
-            ui_presence_mobile(presence, user_store_client_status(*member_scene->users, row.user_id));
+        const u8 client_status =
+            member_scene->users ? user_store_client_status(*member_scene->users, row.user_id) : 0;
+        const bool mobile = member_scene->users && ui_presence_mobile(presence, client_status);
         if (!ui_presence_paint(stream, status->rectangle, presence, theme.base_lower, theme, mobile))
             return false;
+        const UiLayoutNode* label = member_list_scene_layout_node(*member_scene, row.label);
+        // Device indicators ride the row's right end; only resident (on screen or near it) rows reach this loop.
+        if (member_scene->users && presence != UiPresence::offline && presence != UiPresence::unknown &&
+            ui_presence_device_mask(client_status) && label) {
+            const UiLayoutNode* row_node = member_list_scene_layout_node(*member_scene, row.widget);
+            if (!row_node ||
+                !ui_device_indicator_paint(stream, row_node->rectangle, client_status, theme.tokens.text.muted,
+                                           hovered_row == &row ? theme.tokens.state.hover : theme.base_lower))
+                return false;
+        }
         // The activity glyph leads the status line (shell_text_presentation).
         UiActivityStatus activity{};
-        const UiLayoutNode* label = member_list_scene_layout_node(*member_scene, row.label);
         if (label && member_list_row_status(*member_scene, index, {}, &activity) &&
             activity.glyph != UiActivityGlyph::none &&
             !ui_icon_paint(stream, ui_activity_glyph_icon(activity.glyph),

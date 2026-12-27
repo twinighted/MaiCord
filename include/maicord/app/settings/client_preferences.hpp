@@ -126,11 +126,13 @@ struct ClientPreferences {
     // Discord mobile's Web Browser: a web link opens in the External Browser instead of the In-App Browser (a Custom
     // Tab over MaiCord; src/platform/desktop/android/link_open.hpp).
     bool external_browser = false;
-    // Zero. With them every byte is a member.
-    u8 reserved[1] = {};
+    // Appearance: don't send typing indicators to other users (preferences byte 79, bit 7).
+    bool hide_typing = false;
 #else
+    // Appearance: don't send typing indicators to other users (preferences byte 79, bit 7).
+    bool hide_typing = false;
     // Zero. With them every byte is a member.
-    u8 reserved[4] = {};
+    u8 reserved[3] = {};
 #endif
     // Developer > Application Test Mode: the application in test mode (0 for none), kept across restarts.
     u64 test_mode_application = 0;
@@ -244,8 +246,8 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept;
 // automatic, 2 hide personal information, 3 hide invite links, 4 disable sounds,
 // 5 disable notifications, 6 hide the window from capture. Byte 78 is Speak all messages out loud
 // (ClientSpeakMessages), 79 bit 0 shows the title bar's channel tabs, on a touch screen bit 1 turns double tap to
-// react off, and bit 6 puts the desktop's server list along the top (other bits must be zero), and 80..87 hold
-// the test mode application id (little-endian u64).
+// react off, bit 6 puts the desktop's server list along the top, and bit 7 hides your typing indicator from other
+// users (other bits must be zero), and 80..87 hold the test mode application id (little-endian u64).
 // Exactly 96 bytes; portable byte encoding, zero reserved fields, accidental
 // corruption checksum at 88..95. Any other version fails with `version` and
 // callers treat it like a missing file.

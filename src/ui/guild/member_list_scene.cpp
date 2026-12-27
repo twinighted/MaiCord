@@ -12,6 +12,7 @@
 #include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/core/scene.hpp"
 #include "maicord/ui/widgets/activity_status.hpp"
+#include "maicord/ui/widgets/presence.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "maicord/ui/chat/channel_details_scene.hpp"
@@ -288,6 +289,22 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
                         label_layout = label_style(), group_layout = group_label_style(),
                         status_layout = status_style();
 #endif
+    // Device indicators sit at the row's right end (presence.hpp); a member with active platforms gets the trailing
+    // room reserved here so long names and status lines truncate before the glyphs.
+    const auto label_style_for = [&](const MemberListRow& row, bool member_row,
+                                     const UiLayoutStyle& base) noexcept {
+        UiLayoutStyle style = base;
+        if (!member_row || !row.user_id || !users) return style;
+        const u8 mask = ui_presence_device_mask(user_store_client_status(*users, row.user_id));
+        const u32 count = (mask & kUiDeviceDesktop ? 1u : 0u) + (mask & kUiDeviceMobile ? 1u : 0u) +
+                          (mask & kUiDeviceWeb ? 1u : 0u);
+        if (count) {
+            const float inset = kUiDeviceIndicatorRightInset + static_cast<float>(count) * kUiDeviceIndicatorSize +
+                                static_cast<float>(count - 1) * kUiDeviceIndicatorGap + 4.0f;
+            if (style.margin.right < inset) style.margin.right = inset;
+        }
+        return style;
+    };
     for (u32 local = 0; local < range.count; ++local) {
         const u32 source_index = range.first + local;
         const auto* resolved = member_list_view_row(*source, source_index);
@@ -314,10 +331,11 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
             row.ok() ? ui_widget_manager_add_keyed(&scene->widgets, row.handle, id + 1, UiWidgetKind::image,
                                                    ui_widget_enabled, "MemberAvatar", avatar_layout)
                      : UiWidgetResult{};
+        const UiLayoutStyle row_label_layout = label_style_for(source_row, member_row, label_layout);
         const UiWidgetResult label =
             avatar.ok() ? ui_widget_manager_add_keyed(
                               &scene->widgets, row.handle, id + 2, UiWidgetKind::text, ui_widget_enabled,
-                              "MemberName", (member_row || !resident) ? label_layout : group_layout)
+                              "MemberName", (member_row || !resident) ? row_label_layout : group_layout)
                         : UiWidgetResult{};
         const UiWidgetResult status =
             label.ok() ? ui_widget_manager_add_keyed(&scene->widgets, row.handle, id + 3, UiWidgetKind::custom,

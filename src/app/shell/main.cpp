@@ -12,6 +12,7 @@
 #include "maicord/app/shell/background_frame_policy.hpp"
 #include "maicord/app/gateway/wake_coalescing.hpp"
 #include "maicord/core/log.hpp"
+#include "maicord/app/chat/messages/message_log.hpp"
 #include "maicord/core/os_text.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
@@ -404,6 +405,7 @@ __attribute__((minsize)) void stop_application(int exit_code) noexcept {
     // instance has released its window and profile.
     application_updates_relaunch();
     log_write(LogLevel::info, "shutdown", "normal_exit");
+    message_log_close();
     log_close();
 #if defined(MAICORD_PERF_PROBE)
     perf::startup_trace_report();

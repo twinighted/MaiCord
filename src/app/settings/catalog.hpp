@@ -214,6 +214,8 @@ enum class SettingBinding : u16 {
     current_game,
     // Appearance > Server list (ClientPreferences::server_list_top): Left or Top, on the desktop.
     server_list,
+    // Appearance > Hide typing indicator (ClientPreferences::hide_typing).
+    hide_typing,
 #if defined(__ANDROID__)
     // Android's Stay connected (src/app/android/stay_connected.cpp), in the row of taskbar flashing (catalog.cpp).
     stay_connected,

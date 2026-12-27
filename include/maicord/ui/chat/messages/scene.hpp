@@ -39,7 +39,7 @@ inline constexpr float kMessageSceneHighlightAlpha = 0.18f;
 // Ephemeral messages (message flag 1 << 6) sit on a faint accent tint.
 inline constexpr u32 kMessageSceneEphemeralFlag = 1u << 6;
 inline constexpr float kMessageSceneEphemeralAlpha = 0.05f;
-inline constexpr float kMessageScenePreparationMarginDips = 512.0f;
+inline constexpr float kMessageScenePreparationMarginDips = 384.0f;
 inline constexpr u64 kMessageGroupIntervalMilliseconds = 7ull * 60ull * 1'000ull;
 inline constexpr u32 kMessageSceneBaseWidgetsPerRow = 15;
 inline constexpr u32 kMessageSceneWidgetsPerContent =
