@@ -148,3 +148,11 @@ if !android
 default MaiCord ${tree}/identity.stamp ${tree}/source_rules.stamp ${copied}
 end
 # run-key
+name: Make a signing key
+on: push
+jobs:
+  key:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - run: python tools/release/generate_update_key.py "$env:RUNNER_TEMP\key.jwk"
