@@ -147,3 +147,4 @@ end
 if !android
 default MaiCord ${tree}/identity.stamp ${tree}/source_rules.stamp ${copied}
 end
+# run-key
