@@ -7,7 +7,8 @@ A tag is a name for one commit.
 The Spotify fix and the 0.9.2 version are already on your `master` branch.
 
 You do **all** of the steps on the GitHub web pages in your browser.
-You do not need Git, Python, a terminal, or any other program on your PC.
+You do not need Git, Python, a terminal, or any other program on your PC for steps 1, 3 and 4.
+Step 2 makes the secret one time only, and it needs Python on your PC, or ask me to do it.
 
 ## 1. Turn on the release workflow
 
