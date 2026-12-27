@@ -1,119 +1,121 @@
-# How to make a release that you can download
+# How to get MaiCord.exe for Windows (0.9.2 with the Spotify fix)
 
-This guide makes release 0.9.2 of the Spotify fix on your fork, `twinighted/MaiCord`.
-A GitHub release is a page with files that anyone can download.
-GitHub builds the Windows file for you when a tag named `v0.9.2` is pushed.
-A tag is a name for one commit.
-The Spotify fix and the 0.9.2 version are already on your `master` branch.
+Your `master` branch has the Spotify fix and version 0.9.2.
+There are two ways to get `MaiCord.exe`.
+Way 1 is the simple one: GitHub builds it for you, and you install nothing on your PC.
+Way 2 makes an official GitHub Release page. It needs more steps.
 
-You do **all** of the steps on the GitHub web pages in your browser.
-You do not need Git, Python, a terminal, or any other program on your PC for steps 1, 3 and 4.
-Step 2 makes the secret one time only, and it needs Python on your PC, or ask me to do it.
+## Way 1: Let GitHub build the zip (no install on your PC)
 
-## 1. Turn on the release workflow
+The `CI` workflow of this repo builds `MaiCord.exe` on a Windows machine.
+It puts the program in a zip on the run page: `MaiCord.exe`, the `fonts` folder and the `licenses` folder.
 
-Your fork has GitHub's build jobs (workflows) off. They do nothing until you turn them on.
+1. Turn on workflows on your fork.
+   Open https://github.com/twinighted/MaiCord/actions.
+   Click the green button (**I understand my workflows, go ahead and enable them**).
+2. Start the build by hand.
+   Open https://github.com/twinighted/MaiCord/actions/workflows/ci.yml.
+   On the right, click **Run workflow**. Keep the branch **master**.
+   Click the green **Run workflow** button.
+3. Refresh the page. A run named **CI** starts. Open it.
+   Wait until the job **Client (Windows x64 Release)** has a green check mark.
+   You do not need to wait for the other jobs to get the zip.
+4. On the run page, find the **Artifacts** box at the bottom.
+   Click the zip named `MaiCord-x64-...`.
+   The name ends with the first 8 letters of the newest `master` commit (for example `MaiCord-x64-b728e4ad`).
+   GitHub keeps the zip for 14 days.
+5. Extract the zip. Keep `MaiCord.exe`, the `fonts` folder and the `licenses` folder together in one folder.
+   Run `MaiCord.exe`.
 
-1. Open https://github.com/twinighted/MaiCord/actions.
-2. Click the green button (**I understand my workflows, go ahead and enable them**).
-3. Open https://github.com/twinighted/MaiCord/blob/master/.github/workflows/release.yml.
-   Click **Enable workflow** if you see that button.
+Notes:
+- This build is version 0.9.2 with the Spotify fix. It does not update itself (this fork has no release tags,
+  so the build has no update identity). This is fine for normal use.
+- Windows may show a blue warning (**SmartScreen**), because the program has no code signature.
+  Click **More info**, then **Run anyway**.
 
-## 2. Make a signing key on GitHub
+## Way 2: Make a GitHub Release page (optional)
 
-Every release is signed. You make the key with a GitHub build job, not on your PC.
-You run the key tool in a temporary branch. Do not merge that branch.
+A GitHub Release is a page with files that anyone can download.
+GitHub builds and signs it when you push a tag named `v0.9.2`.
 
-1. Open https://github.com/twinighted/MaiCord.
-   Make sure the branch list shows **master**.
-2. Click `rules/build.txt`, then the pencil (**Edit this file**) button.
-3. Add this line at the very end of the file, after a new empty line:
+1. Turn on workflows (Way 1, step 1).
+2. Add two values that are already in `rules/client.txt` on `master`.
+   Open https://github.com/twinighted/MaiCord/settings/variables/actions.
+   Click **New repository variable** for each row:
+
+   | Name | Value |
+   | --- | --- |
+   | `MAICORD_PLUGIN_CATALOG_PUBLIC_KEY` | `04997fc924ff9cf99c686663f870d003a5898559a319abffa57dd9816b62b94ed487c2cc013bd3ed30c2486a6fd4c5e38a2a30245079ec249b208cef276edc874a` |
+   | `MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY` | `0482c655b56792ca3193d742aa145e6f25093f771c0dc003ecaa763217ed25b2ecf22b1308d44e7b4dfe6b2fdd4e6831f589bfb9adda811e47c4e30b5c3a5885da` |
+
+3. Make your own signing key one time on your Windows PC.
+   This step needs Python 3.10 or newer only (no Visual Studio, no Git).
+
+   - Install Python from https://www.python.org/downloads/.
+     On the first page, tick **Add python.exe to PATH**.
+   - Download the source code zip: https://github.com/twinighted/MaiCord/archive/refs/heads/master.zip.
+     Extract it.
+   - Open the extracted `MaiCord-master` folder. Click the address bar, type `powershell`, press Enter.
+   - Run:
+     ```
+     python tools\release\generate_update_key.py "$env:USERPROFILE\maicord-update-key.jwk"
+     ```
+   - The tool prints 130 letters and digits. That is the public key.
+     Add it as the repository variable `MAICORD_UPDATE_PUBLIC_KEY` (same variables page as step 2).
+   - Run:
+     ```
+     notepad "$env:USERPROFILE\maicord-update-key.jwk"
+     ```
+     Copy all the text. Open https://github.com/twinighted/MaiCord/settings/secrets/actions.
+     Click **New repository secret**. Name it `MAICORD_UPDATE_SIGNING_KEY`. Paste the text. Click **Add secret**.
+     Keep an offline copy of the key, then delete the file.
+
+4. Push two tags. This needs Git for Windows from https://git-scm.com/download/win.
+   The release notes need the old tag `v0.9.1` too: it shows where the list of changes starts.
+   In PowerShell, run:
    ```
-   # run-key
+   git clone https://github.com/twinighted/MaiCord.git
+   cd MaiCord
+   git tag v0.9.1 f79984feeb570c58677baae3b85adc25c3029f34
+   git tag v0.9.2 origin/master
+   git push origin v0.9.1 v0.9.2
    ```
-4. Click **Commit changes…**.
-5. In the box, click **Create a new branch for this commit** and name it `key`.
-   Click **Propose changes**, then **Create pull request**.
-   GitHub shows the pull request "… from twinighted:key".
-6. Open the **Files changed** tab.
-   Beside `rules/build.txt`, click the **…** button, then **Edit file**.
-   Do not use the pencil on the left here.
-   The right-hand editor, with line numbers, is the file editor.
-7. Click at the end of the empty line after `# run-key`. Paste all five lines below, then click **Commit changes…**:
-   ```yaml
-   name: Make a signing key
-   on: push
-   jobs:
-     key:
-       runs-on: windows-2025
-       steps:
-         - uses: actions/checkout@v4
-         - run: python tools/release/generate_update_key.py "$env:RUNNER_TEMP\key.jwk"
-   ```
-8. Open https://github.com/twinighted/MaiCord/actions.
-   Click the run named **Make a signing key**, then the job named **key**.
-   Find the step named **Run python tools/release/generate_update_key.py …**.
-   In its text, copy the line of 130 letters and digits after `MAICORD_UPDATE_PUBLIC_KEY`. That is the public key.
-   The private key stays on GitHub's machine. You do not need it.
-   To run it again, edit the file and add one empty line, then commit.
-9. Open the pull request, scroll down, and click **Close pull request**, then **Delete branch**.
+   Open https://github.com/twinighted/MaiCord/actions. A run named **Release** starts.
+   It builds and tests MaiCord on a Windows machine, then signs it. This can take some time.
+   If the run fails, click the failed job and read the error. Fix the cause, push the fix to `master`,
+   then push the tag again: `git push origin v0.9.2`.
 
-## 3. Add the variables on GitHub
+5. Open https://github.com/twinighted/MaiCord/releases when the run passes.
+   The release **MaiCord 0.9.2** is there.
+   Under **Assets**, click `MaiCord-0.9.2-windows-x64.zip`.
+   Extract it. The zip has a `MaiCord` folder with `MaiCord.exe`, `fonts` and `licenses`.
+   Run `MaiCord.exe`.
 
-Open https://github.com/twinighted/MaiCord/settings/variables/actions.
-Click **New repository variable** for each row:
+## Build on your own PC (optional)
 
-| Name | Value |
-| --- | --- |
-| `MAICORD_UPDATE_PUBLIC_KEY` | The public key (130 letters and digits) from step 2. |
-| `MAICORD_PLUGIN_CATALOG_PUBLIC_KEY` | `04997fc924ff9cf99c686663f870d003a5898559a319abffa57dd9816b62b94ed487c2cc013bd3ed30c2486a6fd4c5e38a2a30245079ec249b208cef276edc874a` |
-| `MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY` | `0482c655b56792ca3193d742aa145e6f25093f771c0dc003ecaa763217ed25b2ecf22b1308d44e7b4dfe6b2fdd4e6831f589bfb9adda811e47c4e30b5c3a5885da` |
+You need:
+- Visual Studio Build Tools with the C++ desktop workload and the Windows SDK (this is not Visual Studio Code);
+- Python 3.10 or newer, with **Add python.exe to PATH** ticked.
 
-The last two values are the same as in `rules/client.txt` on `master`.
+Then extract the source zip from Way 2, open PowerShell in the extracted folder and run:
+```
+tools\build.cmd
+```
+Run `..\MaiCord-build\Release\MaiCord.exe`. Keep the `fonts` and `licenses` folders in that same folder.
 
-The build jobs also need a secret named `MAICORD_UPDATE_SIGNING_KEY`.
-GitHub does not let a web page make it. Only the key tool can make it, on a Windows PC:
+## Clean up two old test branches (optional)
 
-1. In the repo, click **Code**, then the green **Code** button, then **Download ZIP**.
-   Extract the zip.
-2. Install Python from https://www.python.org/downloads/. On the first page, tick **Add python.exe to PATH**.
-3. Open the extracted `MaiCord-master` folder, click the address bar, type `powershell`, and press Enter.
-4. Run:
-   ```
-   python tools\release\generate_update_key.py "$env:USERPROFILE\key.jwk"
-   ```
-5. Copy the new public key that it prints. Put it in the `MAICORD_UPDATE_PUBLIC_KEY` variable in place of the value from step 2.
-6. Open `key.jwk` in Notepad (type `notepad $env:USERPROFILE\key.jwk`). Copy all its text.
-   Open https://github.com/twinighted/MaiCord/settings/secrets/actions, click **New repository secret**,
-   name it `MAICORD_UPDATE_SIGNING_KEY`, paste the text, and click **Add secret**.
-   Keep a safe offline copy, then delete the file.
-
-## 4. Make the tag `v0.9.2` on GitHub
-
-The release notes need the old tag `v0.9.1` too. It shows where the list of changes starts.
-No web page makes a tag. Ask me to make and push both tags for you.
-
-When the tag is pushed, open https://github.com/twinighted/MaiCord/actions.
-A run named **Release** starts. It builds and tests MaiCord on a Windows machine.
-Wait for it. This can take some time.
-No release is made when a test fails.
-
-## 5. Download the release
-
-1. Open https://github.com/twinighted/MaiCord/releases.
-   The release **MaiCord 0.9.2** is there when the run passes.
-2. Under **Assets**, click `MaiCord-0.9.2-windows-x64.zip`.
-3. Extract the zip. Run `MaiCord.exe` in the `MaiCord` folder.
-
-Your own Spotify activity now shows on your profile card in MaiCord.
+Branches `twinighted-patch-1` and `twinighted-patch-2` came from an old guide that told you to paste workflow
+text into `rules/build.txt`. That guide was wrong: a workflow must be a file in `.github/workflows`.
+Those branches are not on `master` and you do not need them. Delete them at
+https://github.com/twinighted/MaiCord/branches.
 
 ## Next release
 
-For a later version, do the same steps with the new number:
-
+For a later version:
 1. Set the new number in `rules/build.txt` (`set project_version`) and add the notes in `.github/release-notes/vX.Y.Z.md`.
-   Do this on GitHub, or ask me. Use the real version number in place of `X.Y.Z`.
-2. Push to `master`. Then push the new tag `vX.Y.Z` at `master`.
+2. Push to `master`. Then push the new tag `vX.Y.Z` at `origin/master`:
+   `git tag vX.Y.Z origin/master` then `git push origin vX.Y.Z`.
    GitHub then has the previous tag `v0.9.2`, so the notes list only the new changes.
 
-The variables and the secret from step 3 are needed one time only.
+The variables and the secret are needed one time only.

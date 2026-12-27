@@ -16,7 +16,7 @@ PATH, which the runner images have.
 | `plugin_index.py` | Renders, signs and verifies the catalog index (format 2: plugins, themes and effects) with the client's strict schema |
 | `test_plugin_index_tools.py` | Checks `plugin_index.py` against the vectors in `tests/fixtures/plugin_index/format2`; CI runs it on every build |
 | `test_release_tools.py` | Self-test with a throwaway key and a scratch git history; CI runs it on every build |
-| `RELEASE_STEPS.md` | Step-by-step guide: finish a release on GitHub in the browser (enable workflows, make the key with a GitHub build job, add the variables) |
+| `RELEASE_STEPS.md` | Step-by-step guide: get a Windows zip from GitHub (CI **Run workflow**), make a signed GitHub release, or build on a PC |
 
 ## Before a release: the client's build number
 
