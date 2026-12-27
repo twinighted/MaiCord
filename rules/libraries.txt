@@ -89,7 +89,7 @@ library maicord_protocol src/protocol/ messages/poll gateway/message_poll auth/b
     voice/rtcp_sender voice/dave_codec user/guild_settings guild/moderation voice/channel_info guild/automation
     media/embed_provider media/embed_player media/embed_player_video media/embed_player_audio media/dash_manifest
     media/steam_player media/hls_playlist media/twitch_playback http/cookie_jar gateway/qos_token gateway/etf
-    messages/interaction_data media/embed_offer
+    messages/interaction_data media/embed_offer user/spotify
 library maicord_unicode
     src/text/ scripts/arabic_joining unicode/line_break windows,linux:unicode/thai_word_break
     windows,linux:unicode/thai_lexical windows,linux:unicode/thai_syllable

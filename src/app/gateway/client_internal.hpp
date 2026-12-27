@@ -168,6 +168,7 @@ struct GatewayClientRuntime {
     u32 self_status_group_bytes;
     u64 self_status_deadline_ms;
     GatewayLocalPresence local_presence; // Under subscription_lock.
+    GatewayLocalSpotify local_spotify;   // The linked Spotify playback, under subscription_lock.
     GatewayVoiceControl voice;
     VoiceConnection voice_connection;
     VoiceReceive voice_receive;
@@ -424,6 +425,10 @@ bool remembered_gateway_url(GatewayEndpoint* endpoint) noexcept;
 // After READY, ahead of opcode 41: the identify's presence unless plain Online, the
 // idle voice state, then the session's presence when it differs (caller is the worker).
 void queue_ready_outputs(GatewayClientRuntime* runtime) noexcept;
+// Opcode 3 for `presence` into gateway_payload; with activities, the custom status, the shared game and the
+// linked Spotify playback. Caller holds subscription_lock.
+GatewayCommandWriteResult write_self_presence(GatewayClientRuntime* runtime, const GatewayPresenceUpdate& presence,
+                                              bool activities) noexcept;
 // The presence the session settles on after READY: the saved status (Online without
 // one) with the local idle state. Caller holds subscription_lock.
 GatewayPresenceUpdate ready_presence(const GatewayClientRuntime* runtime) noexcept;

@@ -48,7 +48,7 @@ if windows
 # The account module, linked into MaiCord.exe (and through the account host into every test that drives it).
 library maicord_account_module
     src/app/ chat/polls/account_message_poll guild/account_guild_invite settings/account_settings_rest
-    account/account_module account/account_module_login account/account_module_requests
+    account/account_module account/account_module_login account/account_module_requests account/spotify_activity
     chat/search/account_message_search media/account_media_catalog guild/account_guild_assets media/guild_image
     media/profile_image account/account_profile_edit
     # Go Live producers: capture, stream audio and the GPU encoder on the renderer's device; the call's camera producers

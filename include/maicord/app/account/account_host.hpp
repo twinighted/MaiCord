@@ -4,7 +4,7 @@
 
 namespace maicord {
 
-inline constexpr u32 kAccountHostNotificationHandleCapacity = 6;
+inline constexpr u32 kAccountHostNotificationHandleCapacity = 8;
 
 inline constexpr u32 account_host_observation_phase = 1u << 0;
 inline constexpr u32 account_host_observation_ready = 1u << 1;
