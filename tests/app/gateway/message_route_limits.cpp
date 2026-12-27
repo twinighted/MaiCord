@@ -3,6 +3,7 @@
 #include "maicord/app/gateway/client_dispatch.hpp"
 #include "maicord/app/gateway/client_event.hpp"
 #include "maicord/model/chat/chat_state.hpp"
+#include "maicord/model/user/activity.hpp"
 #include "maicord/model/chat/message_rich_store.hpp"
 #include "../../support/test_check.hpp"
 #include "../../support/gateway_message_scratch.hpp"
@@ -76,7 +77,64 @@ void thread_name_message() noexcept {
               message_store_find(f.store, 603).ok(),
           "poll: a live message with a poll appears in the timeline");
 }
-void run() noexcept { thread_name_message(); }
+// SESSIONS_REPLACE carries the current user's own presence: Discord sends no PRESENCE_UPDATE for it. The "all"
+// session's activities become the self_activities record; without that session the sessions' activities merge.
+void self_sessions() noexcept {
+    GatewayClientEvent event{};
+    ConstSlice<u8> payload{};
+    UserActivityStore store{};
+    UserActivitySet set{};
+    const auto all = route(utf8_literal(
+        R"({"op":0,"t":"SESSIONS_REPLACE","s":30,"d":[)"
+        R"({"session_id":"all","status":"online","activities":[{"type":2,"name":"Spotify",)"
+        R"("id":"spotify:1","details":"Self Song","state":"Self Artist; Other Artist",)"
+        R"("sync_id":"4uLU6hMCjMI75M1A2tKUQC","party":{"id":"spotify:42"},)"
+        R"("assets":{"large_image":"spotify:ab67616d0000b273"},"flags":48}],)"
+        R"("hidden_activities":[],"active":true,"client_info":{}},)"
+        R"({"session_id":"other","status":"online","activities":[{"type":0,"name":"A Game"}],)"
+        R"("active":false,"client_info":{}}]})"),
+        &event, &payload);
+    check(all && event.dispatch_kind == GatewayClientDispatchKind::self_activities && user_activities_check(payload),
+          "sessions: SESSIONS_REPLACE routes the current user's sessions as a self_activities record");
+    check(user_activity_apply(&store, 42, payload, 0, false) && user_activity_find(store, 42, &set) && set.count == 1 &&
+              user_activity_is_spotify(set.items[0]) &&
+              utf8_equal(user_activity_text(set.items[0], UserActivityField::state),
+                         utf8_literal("Self Artist; Other Artist")),
+          "sessions: the all session supplies the current user's Spotify activity and artists");
+    // Without an all session the sessions' activities merge, without repeats and up to the cap.
+    const auto merged = route(utf8_literal(
+        R"({"op":0,"t":"SESSIONS_REPLACE","s":31,"d":[)"
+        R"({"session_id":"desktop","status":"online","activities":[)"
+        R"({"type":2,"name":"Spotify","details":"Self Song","state":"Self Artist; Other Artist",)"
+        R"("sync_id":"4uLU6hMCjMI75M1A2tKUQC","party":{"id":"spotify:42"},"flags":48}],"active":true},)"
+        R"({"session_id":"mobile","status":"online","activities":[)"
+        R"({"type":2,"name":"Spotify","details":"Self Song","state":"Self Artist; Other Artist",)"
+        R"("sync_id":"4uLU6hMCjMI75M1A2tKUQC","party":{"id":"spotify:42"},"flags":48},)"
+        R"({"type":0,"name":"Handheld Game"}],"active":true}]})"),
+        &event, &payload);
+    check(merged && event.dispatch_kind == GatewayClientDispatchKind::self_activities &&
+              user_activity_apply(&store, 42, payload, 0, false) && user_activity_find(store, 42, &set) &&
+              set.count == 2 && user_activity_is_spotify(set.items[0]) &&
+              utf8_equal(user_activity_text(set.items[1], UserActivityField::name), utf8_literal("Handheld Game")),
+          "sessions: sessions without an all session merge their activities once each");
+    // An all session without activities clears the own set; data that is not a session array changes nothing.
+    const auto cleared = route(utf8_literal(
+        R"({"op":0,"t":"SESSIONS_REPLACE","s":32,"d":[{"session_id":"all","status":"online",)"
+        R"("activities":[],"active":true}]})"), &event, &payload);
+    const bool empty = cleared && event.dispatch_kind == GatewayClientDispatchKind::self_activities &&
+                       payload.count == 2 && user_activities_check(payload) &&
+                       user_activity_apply(&store, 42, payload, 0, false) &&
+                       !user_activity_find(store, 42, &set);
+    const auto unknown = route(utf8_literal(R"({"op":0,"t":"SESSIONS_REPLACE","s":33,"d":{}})"),
+                               &event, &payload);
+    check(empty && unknown && event.dispatch_kind == GatewayClientDispatchKind::unknown && !payload.count,
+          "sessions: an empty all session clears the own activities and malformed data is ignored");
+    user_activity_release(&store);
+}
+void run() noexcept {
+    thread_name_message();
+    self_sessions();
+}
 } // namespace maicord::message_route_limits_test
 extern "C" __declspec(noreturn) void WINAPI maicord_message_route_limits_entry() noexcept {
     maicord::message_route_limits_test::run();

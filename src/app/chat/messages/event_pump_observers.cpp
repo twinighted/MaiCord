@@ -566,6 +566,32 @@ __declspec(noinline) MessageEventPumpConsumeResult consume_presence(MessageEvent
     return result;
 }
 
+// The current user's own activities from SESSIONS_REPLACE or READY's sessions. Only the activity set is written:
+// the account's appearance (custom status) belongs to its own status edits and profile responses.
+__declspec(noinline) MessageEventPumpConsumeResult consume_self_activities(MessageEventPump* pump,
+                                                                           ConstSlice<u8> payload) noexcept {
+    MessageEventPumpConsumeResult result{};
+    const u64 self = pump->state ? pump->state->self_user_id : 0;
+    if (!pump->users || !self) {
+        ignore(&result);
+        return result;
+    }
+    // user_activities_check accepted the record at the route; a payload that fails here is skipped.
+    if (!user_activities_check(payload)) {
+        reject(&result, MessageEventPumpRejectReason::presence_payload, 4);
+        return result;
+    }
+    const u32 revision = pump->users->activities.revision;
+    // Scope 0 is the friend/DM presence: the own activities replace the previous own set, and an empty record clears it.
+    user_activity_apply(&pump->users->activities, self, payload, 0, false);
+    result.kind = MessageEventPumpConsumeKind::state_applied;
+    if (revision != pump->users->activities.revision) {
+        ++pump->users->revision;
+        result.repaint = true;
+    }
+    return result;
+}
+
 void observe_message_source(MessageEventPump* pump, const GatewayMessageEvent& message,
                             bool model_applied) noexcept {
     if (!pump->reaction_source_observe) return;

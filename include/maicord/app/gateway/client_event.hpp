@@ -227,6 +227,10 @@ enum class GatewayClientDispatchKind : u8 {
     command_permissions_update,
     // USER_SETTINGS_PROTO_UPDATE of type 2: its base64 text and a partial flag byte (user_settings.hpp).
     frecency_settings,
+    // SESSIONS_REPLACE and READY's sessions: the current user's own rich activities, as one user_activities_write
+    // record in the account's activity scope (the empty record, marker 0xA8 and count 0, clears them). Discord sends
+    // no PRESENCE_UPDATE for the current user, so the "all" session's activities are the own presence.
+    self_activities,
 #if defined(MAICORD_TOUCH_SHELL)
     // For Later (protocol/messages/saved.hpp), verbatim JSON: SAVED_MESSAGE_CREATE (a saved message) and
     // SAVED_MESSAGE_DELETE ({"channel_id","message_id"}).

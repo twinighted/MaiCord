@@ -9,6 +9,11 @@
 #include "maicord/protocol/guild/assets.hpp"
 #include "maicord/protocol/guild/folders.hpp"
 #include "maicord/protocol/user/settings_proto.hpp"
+#include "maicord/protocol/gateway/events.hpp"
+#include "maicord/core/json_scan.hpp"
+#include "maicord/app/chat/messages/event_pump.hpp"
+#include "maicord/model/user/store.hpp"
+#include "../../../src/app/gateway/ready_projection.hpp"
 #include "../../support/test_check.hpp"
 
 namespace maicord::navigation_wave_test {
@@ -375,12 +380,101 @@ void muted_unread() noexcept {
     check(guild->unread_channels == 1 && !row(13), "muted unread: an unread setting of mentions only shows none");
 }
 
+// Discord sends no PRESENCE_UPDATE for the current user: READY's "all" session carries the own activities, which
+// the projection publishes as a self_activities record before ready_state_complete.
+struct ReadySelfCapture {
+    u32 published, self_at, self_events, complete_at, bytes;
+    u8 payload[kUserActivityRecordMaximumBytes];
+};
+bool ready_self_publish(void* opaque, const GatewayClientEvent& event, ConstSlice<u8> payload) noexcept {
+    auto& c = *static_cast<ReadySelfCapture*>(opaque);
+    ++c.published;
+    if (event.dispatch_kind == GatewayClientDispatchKind::self_activities) {
+        ++c.self_events;
+        c.self_at = c.published;
+        c.bytes = payload.count <= sizeof(c.payload) ? payload.count : 0;
+        copy_bytes(c.payload, payload.data, c.bytes);
+    }
+    if (event.dispatch_kind == GatewayClientDispatchKind::ready_state_complete) c.complete_at = c.published;
+    return true;
+}
+void ready_self_activities() noexcept {
+    const auto json = utf8_literal(
+        R"({"v":9,"user":{"id":"1","username":"self"},"session_id":"projection","resume_gateway_url":"wss://gateway.discord.gg",)"
+        R"("guilds":[{"id":"8","unavailable":true}],"sessions":[{"session_id":"all","status":"online","activities":[)"
+        R"({"type":2,"name":"Spotify","details":"Self Song","state":"Self Artist","sync_id":"4uLU6hMCjMI75M1A2tKUQC",)"
+        R"("party":{"id":"spotify:1"},"flags":48,"assets":{"large_image":"spotify:ab67616d0000b273"}}],"active":true},)"
+        R"({"session_id":"mobile","status":"idle","activities":[{"type":0,"name":"Other Game"}],"active":true}]})");
+    u32 structurals[2048]{}, objects[1024]{};
+    char payload_scratch[16384]{}, header[1024]{};
+    GatewayReady ready{};
+    const auto scan = json_scan_structurals_avx1(json, {structurals, 2048});
+    // The indexed READY document, as the session loop hands it to the projection.
+    const JsonIndexedDocument document{json, {structurals, scan.count}};
+    ReadySelfCapture capture{};
+    UserActivityStore store{};
+    UserActivitySet set{};
+    const bool decoded =
+        scan.ok() && gateway_decode_ready(document, {json, 0, JsonValueKind::object}, 64, &ready).ok();
+    const auto projected =
+        decoded && gateway_ready_project(ready,
+                     {{structurals, 2048},
+                      {objects, 1024},
+                      {payload_scratch, sizeof(payload_scratch)},
+                      {header, sizeof(header)},
+                      nullptr,
+                      nullptr,
+                      {},
+                      &document},
+                     40, 1000, ready_self_publish, nullptr, &capture)
+                     .ok();
+    check(projected && capture.self_events == 1 && capture.self_at && capture.self_at < capture.complete_at &&
+              user_activities_check({capture.payload, capture.bytes}) &&
+              user_activity_apply(&store, 1, {capture.payload, capture.bytes}, 0, false) &&
+              user_activity_find(store, 1, &set) && set.count == 1 && user_activity_is_spotify(set.items[0]) &&
+              utf8_equal(user_activity_text(set.items[0], UserActivityField::details), utf8_literal("Self Song")),
+          "READY sessions: the all session supplies the current user's Spotify activity before completion");
+    user_activity_release(&store);
+    // The pump writes the record into the current user's activities under the account scope, and an empty record
+    // (its two header bytes) clears them.
+    MessageEventPump pump{};
+    UserStore users{};
+    ChatStateStore pump_state{};
+    pump_state.self_user_id = 1;
+    pump.users = &users;
+    pump.state = &pump_state;
+    const bool opened = user_store_initialize_owned(&users, 16, 4096);
+    const u32 revision = users.revision;
+    GatewayClientEvent event{};
+    event.kind = GatewayClientEventKind::dispatch;
+    event.dispatch_kind = GatewayClientDispatchKind::self_activities;
+    event.dispatch_payload_bytes = capture.bytes;
+    const auto applied = message_event_pump_consume(&pump, event, {capture.payload, capture.bytes});
+    const bool active = opened && applied.ok() && applied.kind == MessageEventPumpConsumeKind::state_applied &&
+                        applied.repaint &&
+                        users.revision != revision && user_activity_find(users.activities, 1, &set) &&
+                        set.count == 1 && user_activity_is_spotify(set.items[0]);
+    u8 empty[kUserActivityRecordMaximumBytes]{};
+    UserActivitySet empty_set{};
+    const u32 empty_bytes = user_activities_write(empty_set, {empty, sizeof(empty)});
+    GatewayClientEvent clear_event{};
+    clear_event.kind = GatewayClientEventKind::dispatch;
+    clear_event.dispatch_kind = GatewayClientDispatchKind::self_activities;
+    clear_event.dispatch_payload_bytes = empty_bytes;
+    const auto cleared = message_event_pump_consume(&pump, clear_event, {empty, empty_bytes});
+    check(active && cleared.ok() && cleared.kind == MessageEventPumpConsumeKind::state_applied && cleared.repaint &&
+              !user_activity_find(users.activities, 1, &set),
+          "self activities: the pump applies the own record under the account's activities and clears it when empty");
+    if (opened) user_store_release(&users);
+}
+
 void run() noexcept {
     join_baseline_gateway();
     muted_unread();
     lifecycle_requests();
     folders();
     reorder();
+    ready_self_activities();
 }
 } // namespace maicord::navigation_wave_test
 

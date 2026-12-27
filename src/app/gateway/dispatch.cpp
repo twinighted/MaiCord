@@ -9,6 +9,7 @@
 #include "private_dispatch.hpp"
 #include "maicord/protocol/auth/account_requirement.hpp"
 #include "maicord/model/user/profile.hpp"
+#include "maicord/core/json_scan.hpp"
 
 namespace maicord {
 namespace {
@@ -569,6 +570,31 @@ static __declspec(noinline) bool write_presence_extras(const JsonIndexedDocument
     return true;
 }
 
+// Out of line: the activity set (3.3 KB) is on the stack only for SESSIONS_REPLACE and READY. The current user's
+// presence never arrives as a PRESENCE_UPDATE: its sessions carry the activities, and the "all" session is the
+// overall presence other users see.
+__declspec(noinline) bool gateway_client_route_self_activities(JsonValue sessions, const JsonIndexedDocument* document,
+                                                               Slice<u32> structural_scratch, u64 self_user_id,
+                                                               Slice<char> storage, GatewayClientEvent* event,
+                                                               ConstSlice<u8>* payload) noexcept {
+    if (!self_user_id || !sessions.source.data || sessions.kind != JsonValueKind::array) return false;
+    JsonIndexedDocument scanned{};
+    if (!document) {
+        const auto scan = json_scan_structurals_avx1(sessions.source, structural_scratch);
+        if (!scan.ok()) return false;
+        scanned = {sessions.source, {structural_scratch.data, scan.count}};
+        document = &scanned;
+    }
+    UserActivitySet activities;
+    if (!user_sessions_activities_decode(*document, sessions, self_user_id, &activities)) return false;
+    const u32 bytes = user_activities_write(activities, {reinterpret_cast<u8*>(storage.data), storage.count});
+    if (!bytes) return false;
+    event->dispatch_kind = GatewayClientDispatchKind::self_activities;
+    event->dispatch_payload_bytes = bytes;
+    *payload = {reinterpret_cast<const u8*>(storage.data), bytes};
+    return true;
+}
+
 static __declspec(noinline) GatewayClientDispatchRouteResult route_message_create_update(
     const GatewayEnvelope& envelope, const JsonIndexedDocument& frame, u32 maximum_depth,
     Slice<char> content_scratch, Slice<u64> bulk_ids, u64 self_user_id, bool create, GatewayClientEvent* event,
@@ -628,7 +654,7 @@ GatewayClientDispatchRouteResult gateway_client_route_dispatch(
     // One lookup for every event that is routed by name before the relationship, state, thread, administration
     // and member list routes: the cursor, notification and acknowledgement events, the verbatim interaction
     // kinds (positions 7-26 and 41-49), the stage, call and user events, and the presence, typing, message,
-    // poll vote and reaction events (positions 50-61).
+    // poll vote, reaction and own-sessions events (positions 50-62).
     const u32 early = protocol_detail::member_index<
         "PASSIVE_UPDATE_V2", "CHANNEL_UNREAD_UPDATE", "MESSAGE_ACK", "CHANNEL_PINS_UPDATE",
         "GUILD_APPLICATION_COMMAND_INDEX_UPDATE", "USER_REQUIRED_ACTION_UPDATE",
@@ -650,8 +676,8 @@ GatewayClientDispatchRouteResult gateway_client_route_dispatch(
         "PRESENCE_UPDATE", "TYPING_START", "MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_POLL_VOTE_ADD",
         "MESSAGE_POLL_VOTE_REMOVE", "MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE",
         "MESSAGE_REACTION_REMOVE_ALL", "MESSAGE_REACTION_REMOVE_EMOJI", "MESSAGE_DELETE",
-        "MESSAGE_DELETE_BULK">(envelope.event_name);
-    if (const u32 late = early - 50; late < 12) {
+        "MESSAGE_DELETE_BULK", "SESSIONS_REPLACE">(envelope.event_name);
+    if (const u32 late = early - 50; late < 13) {
         // No route before this one scans, so the envelope's index is intact: these events are decoded from it
         // instead of being scanned again.
         JsonIndexedDocument frame;
@@ -716,7 +742,7 @@ GatewayClientDispatchRouteResult gateway_client_route_dispatch(
             event->message.id = message.id;
             event->message.channel_id = message.channel_id;
             event->message.fields = gateway_message_field_id | gateway_message_field_channel_id;
-        } else {
+        } else if (late == 11) {
             GatewayMessageBulkDeleteEvent message{};
             decoded = gateway_decode_message_bulk_delete(frame, envelope.data, maximum_depth, bulk_ids, &message);
             if (!decoded.ok()) return route_decode_error(decoded);
@@ -726,6 +752,14 @@ GatewayClientDispatchRouteResult gateway_client_route_dispatch(
             event->message.id_count = message.id_count;
             *payload = ConstSlice<u8>{reinterpret_cast<const u8*>(bulk_ids.data),
                                       message.id_count * static_cast<u32>(sizeof(u64))};
+        } else {
+            // SESSIONS_REPLACE: the current user's sessions. Ancillary like a presence: a list that cannot be read
+            // leaves the stored activities as they are.
+            if (!gateway_client_route_self_activities(envelope.data, &frame, {}, self_user_id, content_scratch, event,
+                                                      payload)) {
+                event->dispatch_kind = GatewayClientDispatchKind::unknown;
+                *payload = {};
+            }
         }
         event->dispatch_payload_bytes = payload->count;
         return route_error(GatewayClientDispatchRouteError::none);

@@ -32,6 +32,8 @@ struct GatewayReady {
     JsonValue relationships;
     JsonValue merged_presences;
     JsonValue merged_members;
+    // The current user's sessions (SESSIONS_REPLACE carries the same list): their activities are the own presence.
+    JsonValue sessions;
     JsonValue read_state;
     JsonValue user_guild_settings, user_settings_proto, notification_settings;
     JsonValue auth_session_id_hash;

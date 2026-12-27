@@ -317,6 +317,16 @@ bool run(Pass& pass) noexcept {
         pass.scratch.arrays, pass.scratch.records, pass.scratch.payload, pass.sequence, pass.now_ms, relay, &pass,
         pass.scratch.document);
     if (!pass.result.route.ok() || pass.result.interrupted) return false;
+    // The current user's own activities: Discord sends no PRESENCE_UPDATE for the current user, so READY's "all"
+    // session carries them. Ancillary: a session list that cannot be read leaves the stored activities as they are.
+    if (ready.sessions.kind == JsonValueKind::array) {
+        auto self = descriptor(pass, GatewayClientDispatchKind::none);
+        ConstSlice<u8> self_payload{};
+        if (gateway_client_route_self_activities(ready.sessions, pass.scratch.document, pass.scratch.arrays,
+                                                 ready.user_id, pass.scratch.payload, &self, &self_payload) &&
+            !emit(pass, self, self_payload))
+            return false;
+    }
     const auto complete = descriptor(pass, GatewayClientDispatchKind::ready_state_complete);
     if (!emit(pass, complete, {})) return false;
     pass.result.completed = true; pass.result.failure_stage = GatewayClientFailureStage::none;
