@@ -416,6 +416,8 @@ MessageEventPumpConsumeResult message_event_pump_consume(MessageEventPump* pump,
     }
     if (event.dispatch_kind == GatewayClientDispatchKind::presence_update)
         return consume_presence(pump, event, payload);
+    if (event.dispatch_kind == GatewayClientDispatchKind::self_activities)
+        return consume_self_activities(pump, payload);
     if (event.dispatch_kind == GatewayClientDispatchKind::message_catchup_required) {
         pump->catchup_required = true;
         pump->timeline->newer_refetch_required = true;

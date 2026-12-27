@@ -49,5 +49,12 @@ bool user_activity_decode(const JsonIndexedDocument& doc, const JsonValue* membe
 // decoded too.
 bool presence_activities_decode(const JsonIndexedDocument& doc, const JsonValue& activities,
                                 UserAppearance* appearance, UserActivitySet* rich, bool* rich_decoded) noexcept;
+// The current user's overall activities from a session list (READY's `sessions` member or the data of
+// SESSIONS_REPLACE): the activities of the "all" session when the list has that session, otherwise those of every
+// session in list order, without repeats and up to kUserActivityMaximum. Rich activities only. A session or activity
+// list that is not an array or does not decode adds no activities: an "all" session whose activities do not decode
+// yields none. False when `sessions` is not an array or `user_id` is zero.
+bool user_sessions_activities_decode(const JsonIndexedDocument& doc, const JsonValue& sessions, u64 user_id,
+                                     UserActivitySet* output) noexcept;
 
 } // namespace maicord

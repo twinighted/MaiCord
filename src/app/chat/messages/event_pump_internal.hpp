@@ -64,6 +64,8 @@ MessageEventPumpConsumeResult consume_voice_states(MessageEventPump* pump, const
 __declspec(noinline) MessageEventPumpConsumeResult consume_presence(MessageEventPump* pump,
                                                                     const GatewayClientEvent& event,
                                                                     ConstSlice<u8> payload) noexcept;
+__declspec(noinline) MessageEventPumpConsumeResult consume_self_activities(MessageEventPump* pump,
+                                                                           ConstSlice<u8> payload) noexcept;
 void observe_message_source(MessageEventPump* pump, const GatewayMessageEvent& message,
                             bool model_applied) noexcept;
 bool observe_message_deletions(MessageEventPump* pump, const GatewayClientEvent& event,

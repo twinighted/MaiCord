@@ -529,4 +529,86 @@ u32 user_activity_album_url(Utf8View body, Slice<u32> structurals, Slice<char> o
     w.put(show ? "https://open.spotify.com/show/" : "https://open.spotify.com/album/", album);
     return w.finish();
 }
+namespace {
+bool same_activity(const UserActivity& left, const UserActivity& right) noexcept {
+    if (left.type != right.type || left.application_id != right.application_id) return false;
+    constexpr UserActivityField compared[]{UserActivityField::name, UserActivityField::details,
+                                           UserActivityField::state, UserActivityField::url};
+    for (const UserActivityField field : compared)
+        if (!utf8_equal(user_activity_text(left, field), user_activity_text(right, field))) return false;
+    return true;
+}
+struct SessionFields {
+    JsonValue session_id, activities;
+};
+bool session_member(void* opaque, JsonString key, JsonValue value) noexcept {
+    auto& s = *static_cast<SessionFields*>(opaque);
+    if (json_name_is(key, utf8_literal("session_id")) && !s.session_id.source.data) s.session_id = value;
+    else if (json_name_is(key, utf8_literal("activities")) && !s.activities.source.data) s.activities = value;
+    return true;
+}
+bool session_fields(const JsonIndexedDocument& doc, JsonValue session, SessionFields* fields) noexcept {
+    *fields = {};
+    if (session.kind != JsonValueKind::object) return false;
+    return json_visit_indexed_object(doc, session, 64, session_member, fields).ok();
+}
+bool session_is_all(const JsonValue& id) noexcept {
+    if (id.kind != JsonValueKind::string || !id.source.data) return false;
+    char text[4];
+    const u32 bytes = decode(id, text, sizeof(text), true);
+    return bytes == 3 && bytes_equal(text, "all", 3);
+}
+// Appends the rich activities of one activity list to `output`: items already there or past the cap are left out.
+void append_session_activities(const JsonIndexedDocument& doc, const JsonValue& activities,
+                               UserActivitySet* output) noexcept {
+    if (!activities.source.data || activities.kind != JsonValueKind::array) return;
+    UserAppearance appearance{};
+    appearance.user_id = output->user_id;
+    UserActivitySet decoded;
+    bool rich = false;
+    if (!presence_activities_decode(doc, activities, &appearance, &decoded, &rich) || !rich) return;
+    for (u32 i = 0; i < decoded.count && output->count < kUserActivityMaximum; ++i) {
+        bool duplicate = false;
+        for (u32 j = 0; j < output->count && !duplicate; ++j)
+            duplicate = same_activity(output->items[j], decoded.items[i]);
+        if (!duplicate) output->items[output->count++] = decoded.items[i];
+    }
+}
+struct SessionList {
+    const JsonIndexedDocument* doc;
+    JsonValue all_activities;
+    UserActivitySet* merged;
+    bool all_seen;
+};
+bool find_all_session(void* opaque, u32, JsonValue value) noexcept {
+    auto& list = *static_cast<SessionList*>(opaque);
+    if (list.all_seen) return true;
+    SessionFields fields{};
+    if (session_fields(*list.doc, value, &fields) && session_is_all(fields.session_id)) {
+        list.all_seen = true;
+        list.all_activities = fields.activities.source.data ? fields.activities : JsonValue{};
+    }
+    return true;
+}
+bool merge_session(void* opaque, u32, JsonValue value) noexcept {
+    auto& list = *static_cast<SessionList*>(opaque);
+    SessionFields fields{};
+    if (session_fields(*list.doc, value, &fields)) append_session_activities(*list.doc, fields.activities, list.merged);
+    return true;
+}
+} // namespace
+bool user_sessions_activities_decode(const JsonIndexedDocument& doc, const JsonValue& sessions, u64 user_id,
+                                     UserActivitySet* output) noexcept {
+    output->user_id = user_id;
+    output->count = 0;
+    if (!user_id || sessions.kind != JsonValueKind::array) return false;
+    SessionList list{&doc, {}, output, false};
+    if (!json_visit_indexed_array(doc, sessions, 64, find_all_session, &list).ok()) return false;
+    if (list.all_seen) {
+        // The "all" session is the overall presence other users see; no activities there clears them.
+        append_session_activities(doc, list.all_activities, output);
+        return true;
+    }
+    return json_visit_indexed_array(doc, sessions, 64, merge_session, &list).ok();
+}
 } // namespace maicord

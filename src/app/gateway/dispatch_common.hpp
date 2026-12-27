@@ -23,6 +23,13 @@ void gateway_client_append_notification_sidecar(const GatewayEnvelope& envelope,
 // data into `structural_scratch` for an envelope built by hand.
 GatewayClientDispatchRouteResult gateway_frame_index(const GatewayEnvelope& envelope, Slice<u32> structural_scratch,
                                                      JsonIndexedDocument* frame) noexcept;
+// The current user's own activities from a session list (SESSIONS_REPLACE's data or READY's `sessions`) into a
+// self_activities event: one user_activities_write record (the empty record, 0xA8 0x00, when none). `document`: null, or a
+// document that holds `sessions` (the list is then not scanned into `structural_scratch`). False when `sessions` is
+// not an array, the account is unknown or the record does not fit `storage`.
+bool gateway_client_route_self_activities(JsonValue sessions, const JsonIndexedDocument* document,
+                                          Slice<u32> structural_scratch, u64 self_user_id, Slice<char> storage,
+                                          GatewayClientEvent* event, ConstSlice<u8>* payload) noexcept;
 
 // Worker-owned, session-scoped progress. Keep through RESUME and clear when
 // invalidating the saved session or committing a fresh READY.

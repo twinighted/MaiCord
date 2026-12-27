@@ -223,7 +223,12 @@ Utf8View build_ready() noexcept {
         activities(j, f);
         j.s("}");
     }
-    j.s("],\"guilds\":[]},\"read_state\":{\"entries\":[");
+    j.s("],\"guilds\":[]},\"sessions\":[{\"session_id\":\"all\",\"status\":\"online\",\"activities\":["
+        "{\"type\":2,\"name\":\"Spotify\",\"id\":\"spotify:1\",\"details\":\"Self Song\",\"state\":\"Self Artist\","
+        "\"sync_id\":\"self1\",\"party\":{\"id\":\"spotify:1\"},\"assets\":{\"large_image\":\"spotify:ab67616d0000b273\"},"
+        "\"flags\":48}],\"hidden_activities\":[],\"active\":true,\"client_info\":{}},"
+        "{\"session_id\":\"mobile\",\"status\":\"idle\",\"activities\":[{\"type\":0,\"name\":\"Other Game\"}],"
+        "\"active\":true,\"client_info\":{}}],\"read_state\":{\"entries\":[");
     u32 entry = 0;
     for (u32 g = 0; g < kGuilds; ++g)
         for (u32 c = 1; c < kChannelsPerGuild; ++c)
@@ -448,6 +453,13 @@ void scale() noexcept {
           "presence: friends' rich presence and custom status apply, bounded");
     check(!user_activity_count(stores.user_store.activities, user_id(6)),
           "presence: an empty activities list clears rich presence");
+    // Discord sends no PRESENCE_UPDATE for the current user: READY's "all" session carries the own activities.
+    static UserActivitySet self_storage;
+    const auto* self_rich = user_activity_find(stores.user_store.activities, kSelf, &self_storage) ? &self_storage : nullptr;
+    check(self_rich && self_rich->count == 1 && user_activity_is_spotify(self_rich->items[0]) &&
+              utf8_equal(user_activity_text(self_rich->items[0], UserActivityField::details),
+                         utf8_literal("Self Song")),
+          "sessions: READY's all session gives the current user's Spotify activity");
     const auto* request = private_channel_store_find(stores.private_channels, private_id(10));
     const auto* warned = private_channel_store_find(stores.private_channels, private_id(6));
     check(request && (request->request_flags & private_request_pending) &&
