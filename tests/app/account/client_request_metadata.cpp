@@ -24,12 +24,12 @@ void test_client_session_metadata(const UserClientConfigurationStorage& configur
         return written.ok() && bytes == written.bytes && bytes_equal(header, expected, bytes);
     };
     constexpr u64 now = 1'800'000'000'000ull;
-    check(client_session_metadata_initialize(&metadata, base, utf8_literal("en-GB"), nullptr, false),
+    check(client_session_metadata_initialize(&metadata, base, utf8_literal("en-US"), nullptr, false),
           "metadata encodes the base properties");
     u32 bytes = client_session_metadata_request(&metadata, now, &revision, {header, sizeof(header)},
                                                 {locale, sizeof(locale)}, &locale_bytes);
     check(matches(bytes, {}, utf8_literal("unfocused")) &&
-              utf8_equal({locale, locale_bytes}, utf8_literal("en-GB")),
+              utf8_equal({locale, locale_bytes}, utf8_literal("en-US")),
           "the first request adds the app state; no heartbeat session is reported before one exists");
     const u32 first_revision = revision;
     header[0] = 0;
@@ -75,21 +75,21 @@ void test_client_session_metadata(const UserClientConfigurationStorage& configur
     check(matches(bytes, {session.uuid, kGatewayUserLaunchIdBytes}, utf8_literal("focused")),
           "a returning heartbeat session is reported again");
 
-    check(!client_session_metadata_set_locale(&metadata, utf8_literal("en-GB")) &&
+    check(!client_session_metadata_set_locale(&metadata, utf8_literal("en-US")) &&
               !client_session_metadata_set_locale(&metadata, {}) &&
-              !client_session_metadata_set_locale(&metadata, utf8_literal("de\r\nX: y")) &&
-              client_session_metadata_set_locale(&metadata, utf8_literal("de")),
-          "only a changed, well-formed interface locale replaces it");
+              !client_session_metadata_set_locale(&metadata, utf8_literal("en-US\r\nX: y")) &&
+              client_session_metadata_set_locale(&metadata, utf8_literal("en-GB")),
+          "only a changed, well-formed locale replaces it");
     const u32 locale_revision = revision;
     bytes = client_session_metadata_request(&metadata, expired, &revision, {header, sizeof(header)},
                                             {locale, sizeof(locale)}, &locale_bytes);
-    check(revision != locale_revision && utf8_equal({locale, locale_bytes}, utf8_literal("de")) &&
+    check(revision != locale_revision && utf8_equal({locale, locale_bytes}, utf8_literal("en-GB")) &&
               matches(bytes, {session.uuid, kGatewayUserLaunchIdBytes}, utf8_literal("focused")),
-          "the user's interface locale reaches the next request as X-Discord-Locale");
+          "a changed interface locale reaches the next request as X-Discord-Locale");
 
     ClientSessionMetadata restored{};
     revision = 0;
-    check(client_session_metadata_initialize(&restored, base, utf8_literal("en-GB"), &session, true),
+    check(client_session_metadata_initialize(&restored, base, utf8_literal("en-US"), &session, true),
           "metadata restores a session");
     bytes = client_session_metadata_request(&restored, expired + 1, &revision, {header, sizeof(header)},
                                             {locale, sizeof(locale)}, &locale_bytes);
@@ -98,7 +98,7 @@ void test_client_session_metadata(const UserClientConfigurationStorage& configur
     ClientHeartbeatSession invalid = session;
     invalid.uuid[8] = 'x';
     revision = 0;
-    check(client_session_metadata_initialize(&restored, base, utf8_literal("en-GB"), &invalid, false) &&
+    check(client_session_metadata_initialize(&restored, base, utf8_literal("en-US"), &invalid, false) &&
               !client_session_metadata_session(&restored).valid,
           "a malformed restored session is discarded");
     check(client_session_metadata_refresh_due(&restored) == 0 &&
@@ -118,40 +118,32 @@ void test_client_languages(void (*check)(bool, const char*) noexcept) noexcept {
         const u32 bytes = client_host_locale(input, {text, sizeof(text)});
         return utf8_equal({text, bytes}, {expected, c_string_length(expected)});
     };
-    check(host("en-US", "en-US") && host("EN-us", "en-US") && host("sl-SI", "sl") && host("de-AT", "de") &&
-              host("es-MX", "es-419") && host("es-ES", "es") && host("pt-BR", "pt-BR") &&
-              host("pt-AO", "pt-PT") && host("zh-HK", "zh-TW") && host("zh-SG", "zh-CN") &&
-              host("en-SI", "en-GB") && host("en-PH", "en-US") && host("nb-NO", "nb") && host("no", "nb") &&
-              host("en", "en-US") && host("sr-Latn-RS", "sr") && host("haw-US", "en-US"),
-          "Windows locales resolve to the host's shipped locales as Chromium resolves them");
+    check(host("en-US", "en-US") && host("EN-us", "en-US") && host("en-GB", "en-US") && host("sl-SI", "en-US") &&
+              host("de-AT", "en-US") && host("es-MX", "en-US") && host("pt-BR", "en-US") &&
+              host("zh-HK", "en-US") && host("no", "en-US") && host("sr-Latn-RS", "en-US") && host("", "en-US"),
+          "every host locale resolves to en-US: the client supports English only");
     const auto discord = [&](const char* name, const char* expected) noexcept {
         const Utf8View input{name, c_string_length(name)};
         const u32 bytes = client_discord_locale(input, {text, sizeof(text)});
         return utf8_equal({text, bytes}, {expected, c_string_length(expected)});
     };
-    check(discord("en-GB", "en-GB") && discord("de", "de") && discord("es", "es-419") &&
-              discord("sv", "sv-SE") && discord("pt-PT", "pt-BR") && discord("nb", "en-US") &&
-              discord("sl", "en-US") && discord("zh-Hant-TW", "zh-TW"),
-          "Discord's initial interface locale follows its own resolution of the host locale");
+    check(discord("en-US", "en-US") && discord("en-GB", "en-US") && discord("de", "en-US") &&
+              discord("es-419", "en-US") && discord("sv", "en-US") && discord("pt-PT", "en-US") &&
+              discord("zh-Hant-TW", "en-US") && discord("", "en-US"),
+          "Discord's interface locale is en-US, the only language the client supports");
     const auto accept = [&](Utf8View preferred, const char* expected) noexcept {
         const u32 bytes = client_accept_language(utf8_literal("en-US"), preferred, {text, sizeof(text)});
         return utf8_equal({text, bytes}, {expected, c_string_length(expected)});
     };
-    check(
-        accept({}, "en-US") && accept(utf8_literal("en-US\0"), "en-US") &&
-            accept(utf8_literal("en-US\0sl\0"), "en-US,sl;q=0.9") &&
-            accept(utf8_literal("sl\0en-US\0de-DE\0"), "en-US,sl;q=0.9,de-DE;q=0.8") &&
-            accept(utf8_literal("a\0b\0c\0d\0e\0f\0g\0h\0i\0j\0k\0"),
-                   "en-US,a;q=0.9,b;q=0.8,c;q=0.7,d;q=0.6,e;q=0.5,f;q=0.4,g;q=0.3,h;q=0.2,i;q=0.1,j;q=0.1,"
-                   "k;q=0.1") &&
-            accept(utf8_literal("bad tag\0sl\0"), "en-US,sl;q=0.9") &&
-            accept(utf8_literal("sl\0\0de\0"), "en-US,sl;q=0.9") &&
-            accept(utf8_literal("abcdefghijklmnopqrstuvwxyz-abcdef\0sl\0"), "en-US,sl;q=0.9"),
-        "Accept-Language lists the host locale first, then the other languages weighted down to 0.1, up to an empty "
-        "entry; a tag longer than a locale is left out");
-    char tiny[12];
-    check(client_accept_language(utf8_literal("en-US"), utf8_literal("sl\0"), {tiny, sizeof(tiny)}) == 5,
-          "a language that does not fit is left out whole");
+    check(accept({}, "en-US") && accept(utf8_literal("en-US\0"), "en-US") &&
+              accept(utf8_literal("en-US\0en-GB\0"), "en-US") &&
+              accept(utf8_literal("en-GB\0fr\0"), "en-US") &&
+              accept(utf8_literal("bad tag\0sl\0"), "en-US") &&
+              accept(utf8_literal("a\0b\0c\0d\0e\0f\0g\0h\0i\0j\0k\0"), "en-US"),
+          "Accept-Language lists en-US alone, whatever languages the host names");
+    char tiny[4];
+    check(client_accept_language(utf8_literal("en-US"), utf8_literal("en-GB\0"), {tiny, sizeof(tiny)}) == 0,
+          "en-US is left out whole when it does not fit");
 }
 } // namespace
 
@@ -244,9 +236,9 @@ void test_client_request_metadata(void (*check)(bool, const char*) noexcept) noe
     constexpr char token[] = "fixture";
     constexpr char properties[] = "e30=";
     RestUserRequestHeaders headers{{reinterpret_cast<const u8*>(properties), sizeof(properties) - 1},
-                                   utf8_literal("de"),
-                                   utf8_literal("Europe/Berlin"),
-                                   utf8_literal("de,en-US;q=0.9")};
+                                   utf8_literal("en-US"),
+                                   utf8_literal("Europe/London"),
+                                   utf8_literal("en-US,en-GB;q=0.9")};
     RestRequestHead request{{reinterpret_cast<const u8*>(target), sizeof(target) - 1},
                             {reinterpret_cast<const u8*>(token), sizeof(token) - 1},
                             0,
@@ -258,8 +250,8 @@ void test_client_request_metadata(void (*check)(bool, const char*) noexcept) noe
     auto view = Utf8View{reinterpret_cast<const char*>(output), written.bytes};
     check(
         written.ok() &&
-            contains(view, utf8_literal("X-Super-Properties: e30=\r\nAccept-Language: de,en-US;q=0.9\r\n"
-                                        "X-Discord-Locale: de\r\nX-Discord-Timezone: Europe/Berlin\r\n"
+            contains(view, utf8_literal("X-Super-Properties: e30=\r\nAccept-Language: en-US,en-GB;q=0.9\r\n"
+                                        "X-Discord-Locale: en-US\r\nX-Discord-Timezone: Europe/London\r\n"
                                         "X-Debug-Options: bugReporterEnabled\r\n")),
         "authenticated request carries the languages, interface locale and IANA timezone in client order");
     // The installation ID follows the fingerprint, before the languages, as the desktop client sets it.
@@ -271,7 +263,7 @@ void test_client_request_metadata(void (*check)(bool, const char*) noexcept) noe
               contains(view, utf8_literal("X-Super-Properties: e30=\r\n"
                                           "X-Fingerprint: 1436551184213917696.Jz4qD1N8fRk0aSoW3ZpVr0v7hOM\r\n"
                                           "X-Installation-ID: 1436551184213917697.QmV0dGVyVGhhbkFGaW5nZXJwcmludA\r\n"
-                                          "Accept-Language: de,en-US;q=0.9\r\n")),
+                                          "Accept-Language: en-US,en-GB;q=0.9\r\n")),
           "a request carries the installation ID after the fingerprint");
     headers.fingerprint = {};
     written = write_rest_request_head(request, {output, sizeof(output)});
@@ -279,7 +271,7 @@ void test_client_request_metadata(void (*check)(bool, const char*) noexcept) noe
     check(written.ok() &&
               contains(view, utf8_literal("X-Super-Properties: e30=\r\n"
                                           "X-Installation-ID: 1436551184213917697.QmV0dGVyVGhhbkFGaW5nZXJwcmludA\r\n"
-                                          "Accept-Language: de,en-US;q=0.9\r\n")),
+                                          "Accept-Language: en-US,en-GB;q=0.9\r\n")),
           "a signed-in request keeps the installation ID without a fingerprint");
     headers.installation_id = utf8_literal("id\r\nInjected: value");
     check(write_rest_request_head(request, {output, sizeof(output)}).error == RestRequestError::invalid_input,
@@ -297,7 +289,7 @@ void test_client_request_metadata(void (*check)(bool, const char*) noexcept) noe
     headers.timezone = {};
     written = write_rest_request_head(request, {output, sizeof(output)});
     view = {reinterpret_cast<const char*>(output), written.bytes};
-    check(written.ok() && contains(view, utf8_literal("X-Discord-Locale: de\r\n")) &&
+    check(written.ok() && contains(view, utf8_literal("X-Discord-Locale: en-US\r\n")) &&
               !contains(view, utf8_literal("X-Discord-Timezone:")),
           "unavailable timezone is omitted instead of substituting an incorrect zone");
     headers.accept_language = {};
@@ -305,17 +297,17 @@ void test_client_request_metadata(void (*check)(bool, const char*) noexcept) noe
     view = {reinterpret_cast<const char*>(output), written.bytes};
     check(written.ok() && !contains(view, utf8_literal("Accept-Language:")),
           "an empty language list sends no Accept-Language");
-    headers.accept_language = utf8_literal("de\r\nInjected: value");
+    headers.accept_language = utf8_literal("en-US\r\nInjected: value");
     check(write_rest_request_head(request, {output, sizeof(output)}).error ==
               RestRequestError::invalid_input,
           "the language list cannot introduce additional HTTP fields");
-    headers.accept_language = utf8_literal("de,en-US;q=0.9");
-    headers.locale = utf8_literal("de-DE\r\nInjected: value");
+    headers.accept_language = utf8_literal("en-US,en-GB;q=0.9");
+    headers.locale = utf8_literal("en-GB\r\nInjected: value");
     check(write_rest_request_head(request, {output, sizeof(output)}).error ==
               RestRequestError::invalid_input,
           "language header cannot introduce additional HTTP fields");
-    headers.locale = utf8_literal("de");
-    headers.timezone = utf8_literal("Europe/Berlin\r\nInjected: value");
+    headers.locale = utf8_literal("en-US");
+    headers.timezone = utf8_literal("Europe/London\r\nInjected: value");
     check(write_rest_request_head(request, {output, sizeof(output)}).error ==
               RestRequestError::invalid_input,
           "timezone header cannot introduce additional HTTP fields");

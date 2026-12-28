@@ -44,7 +44,7 @@ struct ClientSessionMetadata {
     char heartbeat_id[kGatewayUserLaunchIdBytes];
     u32 super_properties_bytes;
     u8 super_properties[kRestUserSuperPropertiesMaximumBytes];
-    // X-Discord-Locale: the user's interface locale setting once known.
+    // X-Discord-Locale: the interface locale the client reports (English only: en-US).
     u32 locale_bytes;
     char locale[kRestUserLocaleMaximumBytes];
     // Optional, set by the owner after initialize and outliving the workers:
@@ -68,8 +68,8 @@ bool client_session_metadata_initialize(ClientSessionMetadata* metadata,
 u32 client_session_metadata_request(ClientSessionMetadata* metadata, u64 now_ms, u32* revision,
                                     Slice<u8> super_properties, Slice<char> locale,
                                     u32* locale_bytes) noexcept;
-// The user's interface locale setting; an empty or invalid one is ignored.
-// True when it changed.
+// The reported interface locale; an empty or invalid one is ignored.
+// True when it changed. The app reports en-US.
 bool client_session_metadata_set_locale(ClientSessionMetadata* metadata, Utf8View locale) noexcept;
 
 // Whether the window is focused, the app state the next request reports.

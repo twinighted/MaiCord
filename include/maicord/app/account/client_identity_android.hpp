@@ -4,8 +4,8 @@
 
 namespace maicord {
 
-// What the Android client reads from its device to describe it (Build and the default Locale; the system properties
-// behind them). Each value is NUL-terminated, empty when the device has none.
+// What the Android client reads from its device to describe it (Build; the system properties behind it). Each value is
+// NUL-terminated, empty when the device has none.
 struct AndroidClientDevice {
     // ro.product.device and ro.product.model: Build.DEVICE and Build.MODEL.
     char device[kGatewayUserMaximumDeviceBytes + 1];
@@ -13,8 +13,6 @@ struct AndroidClientDevice {
     // ro.build.version.release and ro.build.version.sdk: Build.VERSION.RELEASE and SDK_INT.
     char release[kGatewayUserMaximumDeviceBytes + 1];
     char sdk[kGatewayUserMaximumDeviceBytes + 1];
-    // persist.sys.locale, else ro.product.locale: the system's language tag.
-    char locale[kGatewayUserMaximumDeviceBytes + 1];
 };
 
 void android_client_device_read(AndroidClientDevice* device) noexcept;

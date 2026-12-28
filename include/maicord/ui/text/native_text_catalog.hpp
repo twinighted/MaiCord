@@ -34,8 +34,8 @@ struct NativeTextCatalogs {
     // System face locator kept from the first system family build until release.
     struct SystemFontLocator* locator;
 #if !defined(_WIN32)
-    // The CJK order of the fallback table (the user's language) and the family lists of the fallback routes built
-    // so far, in storage (native_system_fallback.inc).
+    // The CJK order of the fallback table (always 0: English is the only language) and the family lists of the
+    // fallback routes built so far, in storage (native_system_fallback.inc).
     u32 fallback_locale;
     struct RouteFamilies** routes;
 #endif

@@ -74,7 +74,7 @@ UiScrollBinding application_settings_touch_scroll_list(float x, float y) noexcep
 // front: with `go` that page shows again in place. False on any other page.
 bool application_settings_touch_back(bool go) noexcept;
 // The touch list's row values (catalog.hpp SettingsTouchValues), from the preferences Settings projects: Voice &
-// Video's input mode, Appearance's theme, the language and the build.
+// Video's input mode, Appearance's theme and the build.
 SettingsTouchValues application_settings_touch_values() noexcept;
 #endif
 bool application_settings_input(UiInputKind kind, u32 code, bool repeated) noexcept;

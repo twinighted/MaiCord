@@ -43,9 +43,9 @@ constexpr UserSettingsField kNsfwGuilds{6, 20, 0, K::boolean}, kHideRequestNotes
     kDropsOptedOut{8, 18, 0, K::boolean}, kQuests3pOptedOut{8, 30, 0, K::boolean},
     kNotifyOnline{7, 25, 0, K::boolean}, kNotifyGoLive{7, 26, 0, K::boolean},
     kActivityServers{8, 29, 0, K::enumeration}, kJoinFriends{8, 1, 0, K::boolean}, kJoinVoice{8, 2, 0, K::boolean};
-// Language, the Notifications page's "Notify me when..." rows, Mobile Notification Delay (afk_timeout, seconds),
-// Chat Box's game suggestions and Developer Mode.
-constexpr UserSettingsField kLocale{12, 1, 0, K::string}, kStreamNotifications{5, 7, 0, K::boolean},
+// The Notifications page's "Notify me when..." rows, Mobile Notification Delay (afk_timeout, seconds), Chat Box's
+// game suggestions and Developer Mode.
+constexpr UserSettingsField kStreamNotifications{5, 7, 0, K::boolean},
     kAfkTimeout{5, 6, 0, K::uint32}, kFriendOnline{7, 12, 0, K::boolean}, kProfileUpdateNotices{7, 16, 0, K::boolean},
     kAnniversaries{7, 14, 0, K::boolean}, kReactionNotifications{7, 7, 0, K::enumeration},
     kGameMentions{6, 39, 0, K::boolean}, kDeveloperMode{13, 2, 0, K::plain_bool};
@@ -64,12 +64,6 @@ constexpr UserSettingsField kSwipeMode{13, 13, 0, K::enumeration}, kDoubleTapEmo
     kDoubleTapDisabled{6, 33, 4, K::boolean};
 constexpr u64 kSwipeChannelDetails = 1, kSwipeReply = 2;
 #endif
-// Discord's locales, in the order of catalog_data.inc's `languages`.
-constexpr char kLocales[] =
-    "id\0da\0de\0en-GB\0en-US\0es-ES\0es-419\0fr\0hr\0it\0lt\0hu\0nl\0no\0pl\0pt-BR\0ro\0fi\0sv-SE\0vi\0tr\0cs\0el\0bg\0ru\0uk\0"
-    "hi\0th\0zh-CN\0zh-TW\0ja\0ko\0ar\0";
-constexpr u32 kLocaleCount = name_list_count(kLocales);
-constexpr u32 kLocaleUnitedStates = 4;
 // privacy.restricted_guild_ids, message_request_restricted_guild_ids,
 // activity_restricted_guild_ids, activity_joining_restricted_guild_ids.
 // Membership is absolute, not an exception to a default: the defaults only
@@ -627,18 +621,6 @@ bool application_user_settings_project(SettingBinding binding, UiSettingsControl
     case SettingBinding::activity_notice:
     case SettingBinding::accessibility_notice:
     case SettingBinding::notifications_notice: return notice();
-    case SettingBinding::language: {
-        // Unset is the default locale, en-US; one this list doesn't name selects nothing.
-        UserSettingsValue locale;
-        control->selected_choice = kLocaleUnitedStates;
-        if (store() && user_settings_store_read(*store(), kLocale, &locale) && locale.present) {
-            control->selected_choice = kUiSettingsNoChoice;
-            u32 i = 0;
-            for (NameList list{kLocales}; list; list.next(), ++i)
-                if (utf8_equal({locale.text, locale.text_bytes}, list.name())) control->selected_choice = i;
-        }
-        return true;
-    }
     case SettingBinding::notify_reactions: {
         // NOTIFICATIONS_ENABLED 0, ONLY_DMS 1, NOTIFICATIONS_DISABLED 2: the choices' order.
         const u64 value = read_number(kReactionNotifications, 0);
@@ -828,8 +810,6 @@ bool application_user_settings_activate(SettingBinding binding, bool checked, u3
     case SettingBinding::animate_stickers: return choice < 3 && write_number(kAnimateStickers, choice);
     case SettingBinding::render_spoilers:
         return choice < 3 && write(kSpoilers, user_settings_text(kSpoilerValues[kSpoilerChoices[choice]]));
-    case SettingBinding::language:
-        return choice < kLocaleCount && write(kLocale, user_settings_text(name_list_at(kLocales, choice)));
     case SettingBinding::notify_reactions:
         return choice < 3 && write_number(kReactionNotifications, choice);
     case SettingBinding::mobile_push_delay:

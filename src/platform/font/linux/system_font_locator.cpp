@@ -240,16 +240,6 @@ u32 fontconfig_fallbacks(u32 scalar, SystemFontName* output, u32 capacity) noexc
     return count;
 }
 
-// LC_ALL, then LC_MESSAGES, then LANG, as the C library resolves a category; "C" and "POSIX" name no language.
-const char* language_variable() noexcept {
-    const char* const names[] = {"LC_ALL", "LC_MESSAGES", "LANG"};
-    for (const char* name : names) {
-        const char* value = environment_get(name);
-        if (value && *value && !c_string_equal(value, "C") && !c_string_equal(value, "POSIX")) return value;
-    }
-    return nullptr;
-}
-
 } // namespace
 
 namespace fontconfig {
@@ -278,35 +268,12 @@ int weight_from_open_type(u32 weight) noexcept {
 
 } // namespace fontconfig
 
+// The client supports English only: font matching and fallback use "en", whatever the environment names.
 u32 system_font_language(char (&output)[16]) noexcept {
-    const char* value = language_variable();
-    u32 length = 0;
-    if (value) {
-        // "ja_JP.UTF-8@modifier": the language, and for Chinese the territory that picks the script.
-        char language[3] = {};
-        u32 index = 0;
-        for (; index < 2 && value[index] >= 'A' && value[index] <= 'z' && value[index] != '_'; ++index)
-            language[index] = static_cast<char>(value[index] | 0x20);
-        if (index == 2) {
-            output[length++] = language[0];
-            output[length++] = language[1];
-            if (language[0] == 'z' && language[1] == 'h' && value[2] == '_') {
-                const char* territory = value + 3;
-                if (territory[0] && territory[1] && !(territory[2] && territory[2] != '.' && territory[2] != '@')) {
-                    output[length++] = '-';
-                    output[length++] = static_cast<char>(territory[0] | 0x20);
-                    output[length++] = static_cast<char>(territory[1] | 0x20);
-                }
-            }
-        }
-    }
-    if (length == 0) {
-        output[0] = 'e';
-        output[1] = 'n';
-        length = 2;
-    }
-    output[length] = 0;
-    return length;
+    output[0] = 'e';
+    output[1] = 'n';
+    output[2] = 0;
+    return 2;
 }
 
 bool system_font_locator_find(SystemFontLocator* locator, const SystemFontRequest& request,

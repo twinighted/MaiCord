@@ -286,8 +286,8 @@ void test_guild_patch() noexcept {
     overview.rules_channel_id = 5;
     overview.public_updates_channel_id = 6;
     overview.safety_alerts_channel_id = 7;
-    copy_bytes(overview.locale, "es-419", 6);
-    overview.locale_bytes = 6;
+    copy_bytes(overview.locale, "en-US", 5);
+    overview.locale_bytes = 5;
     guild_community_overview_disable(&overview);
     const Utf8View community_names[]{utf8_literal("COMMUNITY"), utf8_literal("NEWS"), utf8_literal("DISCOVERABLE"),
                                      utf8_literal("PREVIEW_ENABLED")};
@@ -297,7 +297,7 @@ void test_guild_patch() noexcept {
               text_is(guild_body(patch),
                       utf8_literal(R"({"description":null,"features":["NEWS"],"rules_channel_id":null,)"
                                    R"("public_updates_channel_id":null,"safety_alerts_channel_id":"7",)"
-                                   R"("preferred_locale":"es-419"})")),
+                                   R"("preferred_locale":"en-US"})")),
           "community: Disable Community drops COMMUNITY, DISCOVERABLE and PREVIEW_ENABLED and clears its channels");
     GuildSettingsPatch level{};
     level.fields = guild_settings_patch_content_level;
@@ -386,14 +386,6 @@ void test_access_model() noexcept {
     check(none.question_count == 1 &&
               utf8_equal(guild_access_text(none.questions[0].label), utf8_literal("Why do you want to join our server?")),
           "access: Apply to Join starts with the official question");
-    check(guild_locale_index(utf8_literal("es-419")) == 16 &&
-              guild_locale_index(utf8_literal("en-GB")) == kGuildLocaleCount &&
-              utf8_equal(guild_locale(0).code, utf8_literal("en-US")) &&
-              utf8_equal(guild_locale(0).name, utf8_literal("English, US")) &&
-              utf8_equal(guild_locale(16).name, utf8_literal("Español, LATAM")) &&
-              utf8_equal(guild_locale(kGuildLocaleCount - 1).code, utf8_literal("hi")) &&
-              utf8_equal(guild_locale(kGuildLocaleCount - 1).name, utf8_literal("हिंदी")),
-          "community: the language list is the official one without en-GB");
     check(guild_feature_bit(utf8_literal("MEMBER_VERIFICATION_GATE_ENABLED")) == guild_feature_verification_gate &&
               guild_feature_bit(utf8_literal("DISCOVERABLE")) == guild_feature_discoverable &&
               utf8_equal(guild_feature_name(guild_feature_preview_enabled), utf8_literal("PREVIEW_ENABLED")),

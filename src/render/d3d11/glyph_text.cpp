@@ -1056,6 +1056,7 @@ D3D11GlyphTextInitializeResult d3d11_glyph_text_initialize(D3D11GlyphTextOwner* 
         d3d11_glyph_text_release(owner);
         return initialize_result(D3D11GlyphTextInitializeError::text_system);
     }
+    renderer_text_detail::renderer_text_configure_ui_font(&owner->system);
     GlyphTextStorage* const storage = text_storage(owner);
     if (!shaped_text_initialize(&owner->title, Slice<TextGlyph>{storage->glyphs, kRendererGlyphCapacity},
                                 Slice<TextRun>{storage->runs, kRendererTextRunCapacity},

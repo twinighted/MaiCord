@@ -67,7 +67,7 @@ The latest release is **[0.9.1](https://github.com/maj113/MaiCord/releases/tag/v
 | --- | --- | --- |
 | Download | 5.0 MB zip, portable | 5.0 MB tarball or 5.6 MB AppImage |
 | Executable | one 6,176,768-byte EXE | one 6,236,312-byte program |
-| On disk | the EXE plus its profile fonts and license notices, ~9 MB together | the same, ~9 MB together |
+| On disk | the EXE plus its bundled font and license notices, ~6 MB together | the same, ~6 MB together |
 | Dependencies | only DLLs that ship with Windows | the C library, and what a desktop has: OpenSSL, Wayland, EGL and GLES |
 | First frame | ~0.1 s | ~0.6 s (Mesa d3d12) to ~0.9 s (llvmpipe, software) |
 | Idle | no CPU time measured over 20 s | the same: 0.00% CPU, under one wakeup a second |
@@ -481,7 +481,7 @@ license.
 <details>
 <summary>Bundled third-party components</summary>
 
-Release builds include their notices in the `licenses` and `fonts` folders.
+Release builds include their notices in the `licenses` and `fonts` folders (one font: Fredoka One).
 
 | Component | License | Notice |
 | --- | --- | --- |
@@ -493,7 +493,7 @@ Release builds include their notices in the `licenses` and `fonts` folders.
 | [Emojibase](https://emojibase.dev/) shortcodes (incl. JoyPixels and emoji-data presets) | MIT | [`assets/licenses/emojibase-MIT.txt`](assets/licenses/emojibase-MIT.txt) |
 | [ICU](https://icu.unicode.org/) 78.3 Thai word list | Unicode License v3 and ICU 1.8.1–57.1 license | [`assets/licenses/ICU-Thai-dictionary.txt`](assets/licenses/ICU-Thai-dictionary.txt) |
 | [PyThaiNLP](https://github.com/PyThaiNLP/pythainlp) 5.3.8 Thai word list | CC0 1.0 | [`assets/licenses/PyThaiNLP-corpus.txt`](assets/licenses/PyThaiNLP-corpus.txt) |
-| Profile display fonts | SIL Open Font License 1.1 | [`assets/fonts/`](assets/fonts/README.md) |
+| Bundled UI font (Fredoka One) | SIL Open Font License 1.1 | [`assets/fonts/`](assets/fonts/README.md) |
 | MaiCord notification sounds (original) | CC0 1.0 | [`assets/licenses/MaiCord-sounds.txt`](assets/licenses/MaiCord-sounds.txt) |
 
 </details>

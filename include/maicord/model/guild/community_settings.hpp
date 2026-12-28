@@ -115,20 +115,9 @@ bool guild_community_overview_equal(const GuildCommunityOverview& a, const Guild
 // Disable Community: the features drop COMMUNITY, DISCOVERABLE and
 // PREVIEW_ENABLED, and the rules and updates channels clear.
 void guild_community_overview_disable(GuildCommunityOverview* overview) noexcept;
-// The overview's save: the rules channel, primary language, Safety
-// Notifications and Community Updates channels, description and features.
+// The overview's save: the rules channel, Safety Notifications and Community
+// Updates channels, description and features.
 bool guild_community_overview_patch(const GuildCommunityOverview& draft, ConstSlice<u8> stored_names,
                                     u16 stored_count, Slice<u8> names, GuildSettingsPatch* patch) noexcept;
-
-// The languages a server can name as its primary one, as the official list
-// shows them (code, name); en-US first.
-struct GuildLocale {
-    Utf8View code, name;
-};
-inline constexpr u32 kGuildLocaleCount = 30;
-// The language at `index` (below kGuildLocaleCount).
-GuildLocale guild_locale(u32 index) noexcept;
-// The list index of a code; kGuildLocaleCount for none.
-u32 guild_locale_index(Utf8View code) noexcept;
 
 } // namespace maicord

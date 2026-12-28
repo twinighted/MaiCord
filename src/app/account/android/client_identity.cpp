@@ -1,5 +1,5 @@
 // The Android client's identity: the device-derived client properties of the official Android client (Discord 358200),
-// read from the system properties behind android.os.Build and the default Locale, and the install's vendor ID.
+// read from the system properties behind android.os.Build, and the install's vendor ID. The client reports English only.
 #include "maicord/app/account/client_identity_android.hpp"
 #include "maicord/app/net/file_persistence.hpp"
 #include "maicord/core/ascii.hpp"
@@ -32,13 +32,6 @@ bool uuid_valid(const char* text) noexcept {
     return true;
 }
 
-bool locale_valid(const char* text, u32 bytes) noexcept {
-    if (bytes == 0 || bytes >= kGatewayUserMaximumLocaleBytes) return false;
-    for (u32 index = 0; index < bytes; ++index)
-        if (!ascii_is_alnum(text[index]) && text[index] != '-') return false;
-    return true;
-}
-
 // Copies a device value into storage of `capacity` bytes; its bytes, or 0 when it is empty or does not fit.
 template <u32 Capacity> u32 keep(const char* value, char (&output)[Capacity]) noexcept {
     const u32 bytes = text_bytes(value);
@@ -54,8 +47,6 @@ void android_client_device_read(AndroidClientDevice* device) noexcept {
     property("ro.product.model", device->model);
     property("ro.build.version.release", device->release);
     property("ro.build.version.sdk", device->sdk);
-    property("persist.sys.locale", device->locale);
-    if (!device->locale[0]) property("ro.product.locale", device->locale);
 }
 
 bool android_client_vendor_id(char (&output)[kGatewayUserLaunchIdBytes + 1]) noexcept {
@@ -79,13 +70,9 @@ bool android_client_vendor_id(char (&output)[kGatewayUserLaunchIdBytes + 1]) noe
 UserClientConfigurationResult android_client_identity_build(const AndroidClientDevice& device, Utf8View vendor_id,
                                                             UserClientConfigurationStorage* storage,
                                                             GatewayUserProperties* properties) noexcept {
-    // Locale.getDefault().toLanguageTag(), en-US when the device names none.
-    const u32 tag_bytes = text_bytes(device.locale);
-    const Utf8View tag = locale_valid(device.locale, tag_bytes) ? Utf8View{device.locale, tag_bytes}
-                                                                : utf8_literal("en-US");
-    copy_bytes(storage->locale, tag.data, tag.bytes);
-    storage->locale[tag.bytes] = 0;
-    const Utf8View locale{storage->locale, tag.bytes};
+    // The client supports English only: en-US whatever the device's locale is.
+    const u32 locale_bytes = client_host_locale({}, {storage->locale, kGatewayUserMaximumLocaleBytes});
+    const Utf8View locale{storage->locale, locale_bytes};
     storage->discord_locale_bytes =
         client_discord_locale(locale, {storage->discord_locale, kGatewayUserMaximumLocaleBytes});
     storage->accept_language_bytes =

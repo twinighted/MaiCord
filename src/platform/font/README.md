@@ -12,7 +12,8 @@
   emoji. The portal's interface and monospace fonts reach the text system through `application_platform_desktop_fonts()`
   (`src/app/linux/desktop_fonts.cpp`) before the first text.
 - System fallback asks `FcFontSort` for the route's sample scalar first, then the generated range table
-  `src/ui/text/generated/linux_fallback_data.inc` (from Unicode 17.0.0, CJK variants per language). The sample is the first assigned
+  `src/ui/text/generated/linux_fallback_data.inc` (from Unicode 17.0.0, the default CJK order; English is the only
+  language the client reports). The sample is the first assigned
   scalar of the route: only last-resort fonts such as Unifont cover an unassigned one (U+3040 opens the Hiragana route).
 - Colour bitmap emoji (CBLC/CBDT and sbix, PNG images) are read by `maicord_font_color` on Linux and Android
   (`src/text/opentype`; Windows' Segoe UI Emoji is COLR) and reach the colour atlas through `colr_paint_upload_pixels`.

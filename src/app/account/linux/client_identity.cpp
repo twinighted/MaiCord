@@ -36,32 +36,6 @@ bool usable(Utf8View text, u32 limit) noexcept {
     return text.data && text.bytes <= limit && utf8_validate(text).valid;
 }
 
-// One locale variable as a BCP 47 tag, written to output (kGatewayUserMaximumLocaleBytes); 0 when it names none
-// ("C", "POSIX", empty or malformed).
-u32 locale_tag(Utf8View raw, char* output) noexcept {
-    u32 bytes = 0;
-    while (bytes < raw.bytes && raw.data[bytes] != '.' && raw.data[bytes] != '@') ++bytes;
-    if (bytes == 0 || bytes >= kGatewayUserMaximumLocaleBytes) return 0;
-    const Utf8View name{raw.data, bytes};
-    if (utf8_equal(name, utf8_literal("C")) || utf8_equal(name, utf8_literal("POSIX"))) return 0;
-    for (u32 index = 0; index < bytes; ++index) {
-        const char c = raw.data[index];
-        if (!ascii_is_alnum(c) && c != '_' && c != '-') return 0;
-        output[index] = c == '_' ? '-' : c;
-    }
-    output[bytes] = 0;
-    return bytes;
-}
-
-// The entry of a colon-separated $LANGUAGE list that starts at `at`; `at` moves past its separator.
-Utf8View language_entry(Utf8View list, u32* at) noexcept {
-    u32 end = *at;
-    while (end < list.bytes && list.data[end] != ':') ++end;
-    const Utf8View entry{list.data + *at, end - *at};
-    *at = end < list.bytes ? end + 1 : list.bytes + 1;
-    return entry;
-}
-
 // The first line of text that starts with `key` and "=", its remainder after the "="; null data when none follows
 // `from` (an offset, moved past the line).
 Utf8View next_assignment(Utf8View text, Utf8View key, u32* from) noexcept {
@@ -131,10 +105,6 @@ LinuxClientEnvironment linux_client_environment_read(LinuxClientEnvironmentBuffe
         buffer->kernel_release[bytes] = 0;
         environment.kernel_release = {buffer->kernel_release, bytes};
     }
-    environment.language = environment_view("LANGUAGE");
-    environment.lc_all = environment_view("LC_ALL");
-    environment.lc_messages = environment_view("LC_MESSAGES");
-    environment.lang = environment_view("LANG");
     environment.xdg_current_desktop = environment_view("XDG_CURRENT_DESKTOP");
     environment.gdm_session = environment_view("GDMSESSION");
     environment.xdg_session_type = environment_view("XDG_SESSION_TYPE");
@@ -146,31 +116,8 @@ LinuxClientEnvironment linux_client_environment_read(LinuxClientEnvironmentBuffe
     return environment;
 }
 
-u32 linux_client_system_locale(const LinuxClientEnvironment& environment, Slice<char> output) noexcept {
-    char tag[kGatewayUserMaximumLocaleBytes];
-    for (u32 at = 0; at <= environment.language.bytes && environment.language.data;) {
-        if (const u32 bytes = locale_tag(language_entry(environment.language, &at), tag))
-            return emit({tag, bytes}, output);
-    }
-    const Utf8View variables[] = {environment.lc_all, environment.lc_messages, environment.lang};
-    for (const Utf8View& variable : variables)
-        if (variable.data)
-            if (const u32 bytes = locale_tag(variable, tag)) return emit({tag, bytes}, output);
+u32 linux_client_system_locale(const LinuxClientEnvironment&, Slice<char> output) noexcept {
     return emit(utf8_literal("en-US"), output);
-}
-
-// The languages of $LANGUAGE as tags, each ended by a NUL (the input of client_accept_language).
-static u32 linux_client_preferred_languages(const LinuxClientEnvironment& environment, Slice<char> output) noexcept {
-    u32 used = 0;
-    char tag[kGatewayUserMaximumLocaleBytes];
-    for (u32 at = 0; environment.language.data && at <= environment.language.bytes;) {
-        const u32 bytes = locale_tag(language_entry(environment.language, &at), tag);
-        if (!bytes) continue;
-        if (used + bytes + 1 > output.count) break;
-        copy_bytes(output.data + used, tag, bytes + 1);
-        used += bytes + 1;
-    }
-    return used;
 }
 
 u32 linux_client_window_manager(const LinuxClientEnvironment& environment, Slice<char> output) noexcept {
@@ -213,19 +160,14 @@ static Utf8View linux_client_display_server(const LinuxClientEnvironment& enviro
 UserClientConfigurationResult linux_client_identity_build(const LinuxClientEnvironment& environment,
                                                           UserClientConfigurationStorage* storage,
                                                           GatewayUserProperties* properties) noexcept {
-    // navigator.languages[0]: the locale Chromium resolved from the environment among the locales the host ships.
-    char system_locale[kGatewayUserMaximumLocaleBytes];
-    const u32 system_bytes = linux_client_system_locale(environment, {system_locale, sizeof(system_locale)});
-    if (!system_bytes) return {0, UserClientConfigurationError::locale};
-    const u32 locale_bytes =
-        client_host_locale({system_locale, system_bytes}, {storage->locale, kGatewayUserMaximumLocaleBytes});
+    // The client supports English only: en-US on every host.
+    const u32 locale_bytes = client_host_locale({}, {storage->locale, kGatewayUserMaximumLocaleBytes});
+    if (!locale_bytes) return {0, UserClientConfigurationError::locale};
     const Utf8View host_locale{storage->locale, locale_bytes};
     storage->discord_locale_bytes =
         client_discord_locale(host_locale, {storage->discord_locale, kGatewayUserMaximumLocaleBytes});
-    char preferred[kRestUserAcceptLanguageMaximumBytes];
-    const u32 preferred_bytes = linux_client_preferred_languages(environment, {preferred, sizeof(preferred)});
-    storage->accept_language_bytes = client_accept_language(
-        host_locale, {preferred, preferred_bytes}, {storage->accept_language, kRestUserAcceptLanguageMaximumBytes});
+    storage->accept_language_bytes =
+        client_accept_language(host_locale, {}, {storage->accept_language, kRestUserAcceptLanguageMaximumBytes});
     storage->timezone_bytes = host_iana_timezone({storage->timezone, sizeof(storage->timezone)});
 
     // os.release(): the kernel release.

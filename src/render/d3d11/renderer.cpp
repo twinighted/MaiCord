@@ -735,7 +735,6 @@ void renderer_shutdown(D3D11Renderer* renderer) noexcept {
     text_edit_layout_release(&renderer->composer_layout);
     gpu_release(renderer->text_effect_buffer);
     release_backdrop_resources(renderer);
-    for (auto& handle : renderer->native_text_faces) handle = 0;
     text_edit_layout_release(&renderer->popup_edit_layout);
     text_edit_layout_release(&renderer->profile_edit_layout);
     text_edit_layout_release(&renderer->search_layout);

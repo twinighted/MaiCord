@@ -177,6 +177,8 @@ u32 overlay_boundary(const TextOverlayBoundaries& boundaries, const OverlayBatch
 enum class TextDiagnostic : u8 { rebuild_rejected, rebuild_discarded, rebuild_atlas, quad_budget, count };
 bool text_diagnostic_due(TextDiagnostic kind, u32* suppressed) noexcept;
 u32& overlay_batch(D3D11Renderer* renderer, const OverlayBatchBoundary& entry) noexcept;
+// Makes the bundled Fredoka One face the base text system's body and code font when its file is beside the executable.
+void renderer_text_configure_ui_font(TextSystem* system) noexcept;
 
 } // namespace renderer_text_detail
 } // namespace maicord

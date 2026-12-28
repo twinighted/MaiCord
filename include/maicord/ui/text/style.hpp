@@ -3,6 +3,9 @@
 #include "maicord/core/base.hpp"
 
 namespace maicord {
+// Theme and profile face names. The client bundles one font, Fredoka One, and draws every face with it; bold and
+// medium spans use the same single weight (simulated bold). The names stay so themes and profiles read and write
+// unchanged.
 enum class UiTextFace : u8 {
     normal,
     display,

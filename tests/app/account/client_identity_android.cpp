@@ -43,7 +43,7 @@ constexpr char kHeartbeat[] = "2fc3cabd-3ca0-4716-b399-496780c302d1";
 // The object of 358200's serializer: device fields after the browser, the launch ID after the event source.
 #define MAICORD_ANDROID_PROPERTIES                                                                                     \
     "{\"os\":\"Android\",\"browser\":\"Discord Android\",\"device\":\"emu64xa16k\","                                 \
-    "\"device_model_name\":\"sdk_gphone16k_x86_64\",\"system_locale\":\"sl-SI\",\"has_client_mods\":false,"          \
+    "\"device_model_name\":\"sdk_gphone16k_x86_64\",\"system_locale\":\"en-US\",\"has_client_mods\":false,"          \
     "\"client_version\":\"358.0 - rn\",\"release_channel\":\"googleRelease\","                                        \
     "\"device_vendor_id\":\"17503929-a4b8-4490-87bf-0222adfdadc8\",\"design_id\":2,\"browser_user_agent\":\"\","     \
     "\"browser_version\":\"\",\"os_version\":\"17\",\"os_version_is_release\":true,\"os_sdk_version\":\"37\","        \
@@ -52,7 +52,7 @@ constexpr char kHeartbeat[] = "2fc3cabd-3ca0-4716-b399-496780c302d1";
     "\"launch_signature\":\"477bea01-90cb-422d-9a38-aaa66ed3e25e\""
 
 bool build(UserClientConfigurationStorage* storage, GatewayUserProperties* properties) noexcept {
-    AndroidClientDevice device{"emu64xa16k", "sdk_gphone16k_x86_64", "17", "37", "sl-SI"};
+    AndroidClientDevice device{"emu64xa16k", "sdk_gphone16k_x86_64", "17", "37"};
     const auto built = android_client_identity_build(device, utf8_literal(kVendorId), storage, properties);
     properties->client_launch_id = utf8_literal(kLaunchId);
     properties->launch_signature = utf8_literal(kSignature);
@@ -63,10 +63,10 @@ void test_properties() noexcept {
     static UserClientConfigurationStorage storage{};
     GatewayUserProperties properties{};
     check(build(&storage, &properties), "the identity builds from the device");
-    check(utf8_equal({storage.locale, 5}, utf8_literal("sl-SI")) &&
+    check(utf8_equal({storage.locale, 5}, utf8_literal("en-US")) &&
               utf8_equal({storage.discord_locale, storage.discord_locale_bytes}, utf8_literal("en-US")) &&
-              utf8_equal({storage.accept_language, storage.accept_language_bytes}, utf8_literal("sl-SI")),
-          "the system locale is the device's tag; Discord has no Slovenian, so its locale is en-US");
+              utf8_equal({storage.accept_language, storage.accept_language_bytes}, utf8_literal("en-US")),
+          "the system locale, Discord's locale and Accept-Language are all en-US");
 
     GatewayUserProperties request = properties;
     request.client_heartbeat_session_id = utf8_literal(kHeartbeat);
@@ -96,7 +96,7 @@ void test_properties() noexcept {
     const auto identified = gateway_write_user_identify(identify, {command, sizeof(command)});
     check(identified.ok() && equals({command, identified.bytes}, identify_expected), "the Android client's Identify");
 
-    AndroidClientDevice unnamed{"emu64xa16k", "sdk_gphone16k_x86_64", "", "37", ""};
+    AndroidClientDevice unnamed{"emu64xa16k", "sdk_gphone16k_x86_64", "", "37"};
     static UserClientConfigurationStorage failed{};
     check(android_client_identity_build(unnamed, utf8_literal(kVendorId), &failed, &properties).error ==
               UserClientConfigurationError::version,
@@ -105,8 +105,8 @@ void test_properties() noexcept {
 
 void test_request_heads() noexcept {
     // A REST request: the Android client's user agent and no browser headers (client hints, origin, fetch metadata).
-    const RestUserRequestHeaders user{bytes_of("e30="), utf8_literal("sl"), utf8_literal("Europe/Ljubljana"),
-                                      utf8_literal("sl-SI")};
+    const RestUserRequestHeaders user{bytes_of("e30="), utf8_literal("en-US"), utf8_literal("Europe/Ljubljana"),
+                                      utf8_literal("en-US")};
     RestRequestHead request{};
     request.target = bytes_of("/api/v9/users/@me");
     request.token = bytes_of("token");
@@ -116,7 +116,7 @@ void test_request_heads() noexcept {
     request.accept_encoding = true;
     static constexpr char rest_expected[] =
         "POST /api/v9/users/@me HTTP/1.1\r\nHost: discord.com\r\nConnection: keep-alive\r\nContent-Length: 0\r\n"
-        "Authorization: token\r\nX-Super-Properties: e30=\r\nAccept-Language: sl-SI\r\nX-Discord-Locale: sl\r\n"
+        "Authorization: token\r\nX-Super-Properties: e30=\r\nAccept-Language: en-US\r\nX-Discord-Locale: en-US\r\n"
         "X-Discord-Timezone: Europe/Ljubljana\r\nX-Debug-Options: bugReporterEnabled\r\n"
         "User-Agent: Discord-Android/358200;RNA\r\nAccept: */*\r\nAccept-Encoding: gzip, deflate\r\n\r\n";
     u8 head[1024];
@@ -134,7 +134,7 @@ void test_request_heads() noexcept {
                                              &endpoint) == GatewayEndpointError::none &&
               utf8_equal({endpoint.target, endpoint.target_bytes}, utf8_literal("/?encoding=json&v=9&compress=zstd-stream")),
           "the Gateway query asks for JSON over zstd-stream");
-    const WebSocketPageFields page{bytes_of("sl-SI"), {}};
+    const WebSocketPageFields page{bytes_of("en-US"), {}};
     const auto opened = websocket_write_opening_request(
         {reinterpret_cast<const u8*>(endpoint.target), endpoint.target_bytes},
         {reinterpret_cast<const u8*>(endpoint.authority), endpoint.authority_bytes},

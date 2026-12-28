@@ -772,34 +772,30 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
               project(SettingBinding::activity_servers) && c.selected_choice == 0,
           "user settings runtime: a rejected permission PATCH rolls every row back");
 
-    // Language, Notify me when..., Mobile Notification Delay, games in autocomplete and Developer Mode write
-    // localization.locale, notifications 7/12, voice_and_video afk_timeout and stream notifications,
-    // text_and_images 39 and appearance.developer_mode.
-    check(project(SettingBinding::language) && c.selected_choice == 4 && project(SettingBinding::mobile_push_delay) &&
-              c.selected_choice == 0 && project(SettingBinding::notify_friend_online) && c.checked &&
+    // Notify me when..., Mobile Notification Delay, games in autocomplete and Developer Mode write notifications
+    // 7/12, voice_and_video afk_timeout and stream notifications, text_and_images 39 and appearance.developer_mode.
+    check(project(SettingBinding::mobile_push_delay) && c.selected_choice == 0 &&
+              project(SettingBinding::notify_friend_online) && c.checked &&
               application_user_settings_game_mentions_autocomplete() &&
-              application_user_settings_activate(SettingBinding::language, false, 2) &&
               application_user_settings_activate(SettingBinding::notify_reactions, false, 1) &&
               application_user_settings_activate(SettingBinding::mobile_push_delay, false, 4) &&
               application_user_settings_activate(SettingBinding::notify_friend_online, false, 0) &&
               application_user_settings_activate(SettingBinding::notify_go_live, false, 0) &&
               application_user_settings_activate(SettingBinding::game_mentions_autocomplete, false, 0) &&
               application_user_settings_set_developer_mode(true) && g_app.preferences.developer_mode &&
-              project(SettingBinding::language) && c.selected_choice == 2 &&
               project(SettingBinding::notify_reactions) && c.selected_choice == 1 &&
               project(SettingBinding::mobile_push_delay) && c.selected_choice == 4 &&
               !application_user_settings_game_mentions_autocomplete(),
-          "user settings runtime: language, notification, delay, autocomplete and developer edits apply at once");
+          "user settings runtime: notification, delay, autocomplete and developer edits apply at once");
     const bool behaviour_submitted = application_user_settings_submit(909, clock_monotonic_milliseconds() + 30'000);
     json = body_of(body, kUserSettingsPatchBytes, target, sizeof(target), &path);
     u8 behaviour_sent[512]{};
     const auto behaviour_decoded = decode_sent(json, behaviour_sent, sizeof(behaviour_sent));
     const ConstSlice<u8> behaviour{behaviour_sent, behaviour_decoded.bytes};
-    UserSettingsValue locale{}, reactions{}, delay{}, online{}, live{}, games{}, developer{};
+    UserSettingsValue reactions{}, delay{}, online{}, live{}, games{}, developer{};
     check(behaviour_submitted && behaviour_decoded.ok() &&
               utf8_equal(path, utf8_literal("/api/v9/users/@me/settings-proto/1")) &&
-              user_settings_proto_read(user_settings_proto_group(behaviour, 12), {12, 1, 0, SK::string}, &locale) &&
-              utf8_equal({locale.text, locale.text_bytes}, utf8_literal("de")) &&
+              !user_settings_proto_group(behaviour, 12).count &&
               user_settings_proto_read(user_settings_proto_group(behaviour, 7), {7, 7, 0, SK::enumeration}, &reactions) &&
               reactions.number == 1 &&
               user_settings_proto_read(user_settings_proto_group(behaviour, 7), {7, 12, 0, SK::boolean}, &online) &&
@@ -813,12 +809,11 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
               user_settings_proto_read(user_settings_proto_group(behaviour, 13), {13, 2, 0, SK::plain_bool},
                                        &developer) &&
               developer.number == 1,
-          "user settings runtime: the PATCH carries locale de, reactions DMs only, friends online off, a 5 minute "
-          "push delay, stream notifications off, games in autocomplete off and Developer Mode on");
+          "user settings runtime: the PATCH carries no interface locale, reactions DMs only, friends online off, a 5 "
+          "minute push delay, stream notifications off, games in autocomplete off and Developer Mode on");
     application_user_settings_response(reply(909, 500), {});
-    check(project(SettingBinding::language) && c.selected_choice == 4 && !g_app.preferences.developer_mode &&
-              application_user_settings_game_mentions_autocomplete(),
-          "user settings runtime: a rejected PATCH rolls the language and the mirrored Developer Mode back");
+    check(!g_app.preferences.developer_mode && application_user_settings_game_mentions_autocomplete(),
+          "user settings runtime: a rejected PATCH rolls the mirrored Developer Mode back");
 
     // UI Density, Show user avatars (compact only), Show image descriptions, sticker suggestions and the /tts
     // switch: appearance.ui_density and text_and_images 41, 7, 28 and 16, applied to the lists, the timeline and

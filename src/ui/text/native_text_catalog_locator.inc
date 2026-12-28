@@ -30,19 +30,6 @@ struct LocatorIdle {
     NativeTextCatalogs* owner;
     ~LocatorIdle() noexcept {if(owner&&owner->locator)system_font_locator_idle(owner->locator);}
 };
-// The CJK order of the fallback table for the user's language (generated/linux_fallback_data.inc):
-// 0 unspecified, 1 ja, 2 ko, 3 zh-cn, 4 zh-tw, 5 zh-hk.
-u32 fallback_locale_for_language() noexcept {
-    char language[16];const u32 length=system_font_language(language);
-    if(length<2)return 0;
-    if(language[0]=='j'&&language[1]=='a')return 1;
-    if(language[0]=='k'&&language[1]=='o')return 2;
-    if(language[0]!='z'||language[1]!='h')return 0;
-    if(length==5&&language[3]=='t'&&language[4]=='w')return 4;
-    if(length==5&&language[3]=='h'&&language[4]=='k')return 5;
-    if(length==5&&language[3]=='m'&&language[4]=='o')return 5;
-    return 3;
-}
 bool system_family_file(NativeTextCatalogs& owner,const NativeTextFontQuery& query,Arena& scratch,const NativeFontCatalog** output,u32* base) noexcept {
     *output=nullptr;*base=0;
     for(auto* file=owner.files;file;file=file->next)if(contains_family(file->catalog,query,true)){

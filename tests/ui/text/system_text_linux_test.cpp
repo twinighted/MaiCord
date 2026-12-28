@@ -5,8 +5,7 @@
 // (fonts-dejavu-core, fonts-noto-core, fonts-noto-cjk, fonts-noto-color-emoji) are required when
 // MAICORD_TEST_FONT_SET=ubuntu; on any other system the strings a host cannot shape are reported and skipped.
 //
-// argv[1]: none runs everything with the host's language; "--language <family>" (the registry sets LANG for it)
-// expects the face that draws Han to belong to the family whose name starts with <family>.
+// argv[1]: none runs everything; "--refused-face" and "--split-emoji" run one font-config fixture test each.
 #include "maicord/os/ordinal.hpp"
 #include "maicord/platform/font/default_fonts.hpp"
 #include "maicord/sys/linux/process.hpp"
@@ -476,11 +475,10 @@ void composer_cjk_primary_faces(TextSystem& base) noexcept {
 // layout itself succeeds, at the regular and the bold weight, in the line, styled, hit and edit-field paths. Before,
 // the whole text failed, and when the fallback substitutes failed too, one message took down every text of the view.
 void refused_fallback_face(TextSystem& base) noexcept {
-    // The base face is Zilla Slab, a static TrueType face: its bold is a simulation the engine draws. A CFF face of the
-    // set (Compagnon) draws a simulated bold too, and fontconfig may pick it as the interface face.
+    // The base face is Fredoka One, the one bundled static TrueType face: its bold is a simulation the engine draws.
     TextSystem system = base;
-    const u16 family[] = {'Z', 'i', 'l', 'l', 'a', ' ', 'S', 'l', 'a', 'b'};
-    const bool format = native_text_format_create(system.native_text, {{family, 10}, 0, {400, 5, 0}, 16.0f, 64.0f, true},
+    const u16 family[] = {'F', 'r', 'e', 'd', 'o', 'k', 'a', ' ', 'O', 'n', 'e'};
+    const bool format = native_text_format_create(system.native_text, {{family, 11}, 0, {400, 5, 0}, 16.0f, 64.0f, true},
                                                   &system.native_format) &&
                         native_text_format_prepare(system.native_text, system.native_format);
     check(format, "refused_face_base_format");
@@ -561,7 +559,7 @@ void split_emoji_family(TextSystem& system) noexcept {
     }
 }
 
-bool run(const char* mode, const char* expected_family) noexcept {
+bool run(const char* mode) noexcept {
     TextSystem system{};
     const wchar_t* ui = default_font_family(DefaultFont::ui);
     check(ui && ui[0], "default_ui_family");
@@ -573,13 +571,6 @@ bool run(const char* mode, const char* expected_family) noexcept {
         ~Release() noexcept { text_system_release(&system); }
     } release{system};
 
-    if (equal(mode, "--language")) {
-        // The catalog's language-specific fallback: the face that draws a Han ideograph belongs to the family whose
-        // name starts with argv[3] (the CJK order the user's language selects).
-        const Sample han{"han_for_language", "\xE6\x97\xA5", 0x65E5, expected_family};
-        shape(system, han, expected_family);
-        return g_failures == 0;
-    }
     if (equal(mode, "--refused-face")) {
         refused_fallback_face(system);
         return g_failures == 0;
@@ -621,7 +612,7 @@ MAICORD_TEST_ENTRY(maicord_system_text_entry) {
     using namespace maicord;
     const ProcessStartup& startup = process_startup();
     const char* mode = startup.argc > 1 ? startup.argv[1] : "";
-    const bool ok = run(mode, startup.argc > 2 ? startup.argv[2] : "");
+    const bool ok = run(mode);
     test_write_text("checks=");
     test_write_u64(g_checks);
     test_write_text(ok ? " PASS system text\n" : " FAIL system text\n");

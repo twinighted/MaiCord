@@ -379,37 +379,12 @@ void system_font_locator_idle(SystemFontLocator*) noexcept {}
 
 void system_font_locator_release(SystemFontLocator*) noexcept {}
 
-// "en", "ja", "zh-cn", "zh-tw", "zh-hk" from a BCP 47 tag: Chinese by script (Hans, Hant) or region.
+// The client supports English only: font matching and fallback use "en", whatever the device locale is.
 u32 system_font_language(char (&output)[16]) noexcept {
-    char value[kAndroidPropertyValueBytes];
-    const u32 length = locale_property(value);
-    u32 count = 0;
-    if (length >= 2 && value[0] >= 'a' && value[0] <= 'z' && value[1] >= 'a' && value[1] <= 'z' &&
-        (length == 2 || value[2] == '-' || value[2] == '_')) {
-        output[count++] = value[0];
-        output[count++] = value[1];
-        if (value[0] == 'z' && value[1] == 'h') {
-            const char* region = "cn";
-            for (u32 i = 2; i + 3 <= length; ++i) {
-                if (value[i] != '-' && value[i] != '_') continue;
-                const char* part = value + i + 1;
-                if (android_font_starts(part, value + length, "Hant")) region = "tw";
-                else if (android_font_starts(part, value + length, "TW")) region = "tw";
-                else if (android_font_starts(part, value + length, "HK") ||
-                         android_font_starts(part, value + length, "MO"))
-                    region = "hk";
-            }
-            output[count++] = '-';
-            output[count++] = region[0];
-            output[count++] = region[1];
-        }
-    }
-    if (count == 0) {
-        output[count++] = 'e';
-        output[count++] = 'n';
-    }
-    output[count] = 0;
-    return count;
+    output[0] = 'e';
+    output[1] = 'n';
+    output[2] = 0;
+    return 2;
 }
 
 } // namespace maicord

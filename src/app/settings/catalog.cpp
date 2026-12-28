@@ -728,7 +728,6 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::join_voice:
     case SettingBinding::activity_notice:
     case SettingBinding::accessibility_notice:
-    case SettingBinding::language:
     case SettingBinding::notifications_notice:
     case SettingBinding::notify_go_live:
     case SettingBinding::notify_friend_online:
@@ -866,7 +865,7 @@ namespace {
 // page of its own: What's New the updater's page, App Version the Developer page (Developer Mode, Discord's Advanced
 // row), so App Settings has no Advanced row.
 enum class TouchRow : u8 { title, page, scan_qr, log_out };
-enum class TouchValue : u8 { none, voice, appearance, language, version };
+enum class TouchValue : u8 { none, voice, appearance, version };
 struct TouchStep {
     TouchRow row;
     SettingsPanel panel;
@@ -893,7 +892,7 @@ constexpr TouchStep kTouchNavigation[]{
     row(SettingsPanel::voice, utf8_literal("Voice & Video"), TouchValue::voice),
     row(SettingsPanel::appearance, utf8_literal("Appearance"), TouchValue::appearance),
     row(SettingsPanel::accessibility, utf8_literal("Accessibility")),
-    row(SettingsPanel::language_time, utf8_literal("Language"), TouchValue::language),
+    row(SettingsPanel::language_time, utf8_literal("Time")),
     row(SettingsPanel::chat, utf8_literal("Chat")),
     row(SettingsPanel::web_browser, utf8_literal("Web Browser")),
     row(SettingsPanel::notifications, utf8_literal("Notifications")),
@@ -938,7 +937,6 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_touch(ConstSlice<UiSe
             if (step.row == TouchRow::page) entry.label = step.label;
             entry.value = step.value == TouchValue::voice        ? values.voice
                           : step.value == TouchValue::appearance ? values.appearance
-                          : step.value == TouchValue::language   ? values.language
                           : step.value == TouchValue::version    ? values.version
                                                                   : Utf8View{};
         } else if (step.row == TouchRow::page && navigation.count &&

@@ -105,23 +105,9 @@ void access_open_channels(AccessMenu menu, u64 current, bool none_row, bool crea
     open_channel_menu(Menu::server_access, 1u << 0, current, none_row ? "None" : nullptr, 0, anchor, create_row);
 }
 
-void access_open_locales(Utf8View current, const UiRect& anchor) noexcept {
-    for (u32 i = 0; i < kGuildLocaleCount; ++i) {
-        const auto locale = guild_locale(i);
-        popup_row(i, locale.name, i, utf8_equal(current, locale.code) ? popup_item_checked : 0);
-    }
-    owner->server_access->menu = AccessMenu::locale;
-    open_popup(Menu::server_access, owner->guild_id, kGuildLocaleCount, anchor, 240);
-}
-
 Utf8View access_channel_label(Bank& bank, u64 channel_id) noexcept {
     if (channel_id == kGuildCommunityNewChannel) return utf8_literal("Create one for me");
     return channel_label(bank, channel_id, utf8_literal("None"));
-}
-
-Utf8View access_locale_label(Utf8View code) noexcept {
-    const u32 index = guild_locale_index(code);
-    return index < kGuildLocaleCount ? guild_locale(index).name : utf8_literal("Choose a language");
 }
 
 Utf8View access_guild_description() noexcept {
@@ -148,12 +134,6 @@ bool access_features_known() noexcept {
 void access_sync_description(GuildCommunityOverview* overview) noexcept {
     overview->description_bytes = static_cast<u16>(
         utf8_copy_truncated(overview->description, sizeof(overview->description), editor_text(editor_description)));
-}
-
-void access_choose_locale(GuildCommunityOverview* overview, u32 index) noexcept {
-    const auto code = guild_locale(index).code;
-    copy_bytes(overview->locale, code.data, code.bytes);
-    overview->locale_bytes = static_cast<u8>(code.bytes);
 }
 
 }

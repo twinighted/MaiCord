@@ -350,7 +350,6 @@ struct D3D11Renderer {
     RendererTypographyOwner* typography_owner;
     u32 typography_revision;
     u16 text_measure_revision;
-    u32 native_text_faces[static_cast<u32>(UiTextFace::count)];
     D3D11DrawPipelineOwner pipeline;
     D3D11GlyphTextOwner glyph_text;
     IconAtlas icon_atlas;
@@ -829,7 +828,7 @@ static_assert(offsetof(D3D11Renderer, dpi) < 128);
 // The whole D3D11Renderer of the Windows x64 desktop client: all fields above, the inline text, glyph and media
 // state, and the Win32 NativeWindow with 8-byte pointers. tools/check_windows_layout.py compiles this target on the
 // build host, because the Linux build does not define _WIN32 and skips this assert.
-static_assert(sizeof(D3D11Renderer) == 128248);
+static_assert(sizeof(D3D11Renderer) == 128160);
 #endif
 
 // Starts hardware device and draw-pipeline creation on a worker at process

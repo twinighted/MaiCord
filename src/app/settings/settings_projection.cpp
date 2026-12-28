@@ -804,10 +804,10 @@ SettingsTouchValues application_settings_touch_values() noexcept {
     static char build[64];
     static u32 build_bytes;
     if (!build_bytes) build_bytes = application_update_build_version_text({build, sizeof(build)});
-    SettingsTouchValues values{utf8_literal("Voice Activity"), {}, {}, {build, build_bytes}};
+    SettingsTouchValues values{utf8_literal("Voice Activity"), {}, {build, build_bytes}};
     const ApplicationSettings* settings = g_app.settings;
     if (!settings) return values;
-    // Voice & Video's input mode, Appearance's theme (the base one, else the colour one) and the language.
+    // Voice & Video's input mode and Appearance's theme (the base one, else the colour one).
     if (const Utf8View push =
             settings_detail::touch_choice(*settings, SettingsPanel::voice, SettingBinding::voice_input_mode);
         push.bytes)
@@ -816,7 +816,6 @@ SettingsTouchValues application_settings_touch_values() noexcept {
     if (!values.appearance.bytes)
         values.appearance =
             settings_detail::touch_choice(*settings, SettingsPanel::appearance, SettingBinding::theme_color);
-    values.language = settings_detail::touch_choice(*settings, SettingsPanel::language_time, SettingBinding::language);
     return values;
 }
 
@@ -842,7 +841,7 @@ static void bind_chrome(ApplicationSettings& settings) noexcept {
         static UiSettingsNavEntry touch[kUiSettingsNavigationMaximum];
         navigation = settings_catalog_navigation_touch(navigation, touch, values);
         // A new value lays the list out again (the entries stay in the same storage).
-        const Utf8View shown[]{values.voice, values.appearance, values.language};
+        const Utf8View shown[]{values.voice, values.appearance};
         for (const Utf8View& value : shown)
             revision = (revision ^ static_cast<u32>(reinterpret_cast<u64>(value.data) >> 3)) * 0x0100'0193u;
     }

@@ -190,9 +190,8 @@ enum class SettingBinding : u16 {
     streamer_disable_sounds,
     streamer_disable_notifications,
     streamer_hide_window,
-    // Synced (settings-proto/1): localization.locale, the Notifications page's "Notify me when..." rows and
-    // mobile push delay, and Chat Box's game suggestions.
-    language,
+    // Synced (settings-proto/1): the Notifications page's "Notify me when..." rows and mobile push delay, and Chat
+    // Box's game suggestions.
     notifications_notice,
     notify_go_live,
     notify_friend_online,
@@ -358,9 +357,9 @@ constexpr bool settings_binding_theme_editor(SettingBinding binding) noexcept {
     return binding >= SettingBinding::theme_editor_base && binding <= SettingBinding::theme_editor_actions;
 }
 // The values a touch list shows at the end of its rows, as Discord's: the voice input mode ("Voice Activity"), the
-// theme ("Dark"), the language ("English, US") and the build ("0.9.0"). Empty ones show none.
+// theme ("Dark") and the build ("0.9.0"). Empty ones show none.
 struct SettingsTouchValues {
-    Utf8View voice, appearance, language, version;
+    Utf8View voice, appearance, version;
 };
 // Scan QR Code, Discord's last row of Account Settings: its action (application_touch_qr_scanner_open).
 inline constexpr u64 kSettingsScanQrAction = 2;

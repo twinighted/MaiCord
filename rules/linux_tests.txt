@@ -217,10 +217,6 @@ test MaiCordTextUnitTests ENTRY maicord_cbdt_entry TIMEOUT 5 CASE maicord_native
 test MaiCordTextUnitTests ENTRY maicord_cff2_entry TIMEOUT 5 CASE maicord_native_cff2
 program MaiCordSystemTextTests TEST src/render/text/ edit_layout tests/ui/text/ system_text_linux_test ${test_program} ENTRY maicord_system_text_entry LIBS ${app_libs}
 test MaiCordSystemTextTests TIMEOUT 15 ENV MAICORD_TEST_FONT_SET=ubuntu CASE maicord_native_system_text
-test MaiCordSystemTextTests TIMEOUT 15 ENV MAICORD_TEST_FONT_SET=ubuntu LC_ALL=ja_JP.UTF-8 CASE maicord_native_system_text_ja_jp --language "Noto Sans CJK JP"
-test MaiCordSystemTextTests TIMEOUT 15 ENV MAICORD_TEST_FONT_SET=ubuntu LC_ALL=ko_KR.UTF-8 CASE maicord_native_system_text_ko_kr --language "Noto Sans CJK KR"
-test MaiCordSystemTextTests TIMEOUT 15 ENV MAICORD_TEST_FONT_SET=ubuntu LC_ALL=zh_CN.UTF-8 CASE maicord_native_system_text_zh_cn --language "Noto Sans CJK SC"
-test MaiCordSystemTextTests TIMEOUT 15 ENV MAICORD_TEST_FONT_SET=ubuntu LC_ALL=zh_TW.UTF-8 CASE maicord_native_system_text_zh_tw --language "Noto Sans CJK TC"
 test MaiCordSystemTextTests TIMEOUT 15 ENV MAICORD_TEST_FONT_SET=ubuntu FONTCONFIG_FILE=${source}/tests/fixtures/fonts/last_resort/fonts.conf CASE maicord_native_system_text_last_resort
 test MaiCordSystemTextTests TIMEOUT 15 ENV FONTCONFIG_FILE=${source}/tests/fixtures/fonts/refused/fonts.conf CASE maicord_native_system_text_refused_face --refused-face
 test MaiCordSystemTextTests TIMEOUT 15 ENV FONTCONFIG_FILE=${source}/tests/fixtures/fonts/split_emoji/fonts.conf CASE maicord_native_system_text_split_emoji --split-emoji

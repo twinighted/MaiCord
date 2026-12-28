@@ -959,24 +959,17 @@ bool self_settings_json(Utf8View source, SelfSettingsJson* parsed) noexcept {
         .ok();
 }
 
-// The user's interface locale (localization.locale) becomes X-Discord-Locale,
-// and clips.allow_voice_recording (true unless set) the opcode 4 flag;
-// settings without them leave the current values.
+// clips.allow_voice_recording (true unless set) becomes the opcode 4 flag;
+// settings without it leave the current value. The interface locale is
+// always English (en-US): the user's localization setting is not read.
 static void observe_settings_metadata(GatewayClientRuntime* runtime, JsonValue value, bool partial) noexcept {
     Utf8View encoded{};
     if (!json_value_as_plain_string(value, &encoded)) return;
     u8 extracted[1024];
     const UserSettingsExtractResult settings = user_settings_proto_extract_base64(
-        encoded,
-        user_settings_group_bit(user_settings_localization) | user_settings_group_bit(user_settings_clips),
-        {}, {extracted, sizeof(extracted)});
+        encoded, user_settings_group_bit(user_settings_clips), {}, {extracted, sizeof(extracted)});
     if (!settings.ok()) return;
     const ConstSlice<u8> groups{extracted, settings.bytes};
-    UserSettingsValue locale{};
-    if (user_settings_proto_read(user_settings_proto_group(groups, user_settings_localization),
-                                 {user_settings_localization, 1, 0, UserSettingsKind::string}, &locale) &&
-        locale.present)
-        client_session_metadata_set_locale(session_metadata(runtime), {locale.text, locale.text_bytes});
     const ConstSlice<u8> clips = user_settings_proto_group(groups, user_settings_clips);
     if (partial && !clips.count) return;
     UserSettingsValue recording{};

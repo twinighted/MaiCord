@@ -11,8 +11,8 @@ inline bool g_ui_display_name_styles_off = false;
 // Accessibility's Profile Decorations turned off: avatar decorations, nameplates and profile effects are neither drawn
 // nor fetched, except in the profile editor's preview. The application sets it from its preferences.
 inline bool g_ui_profile_decorations_off = false;
-// The face of display-name font `id`. As in the official client, the retired ids 1, 2, 5 and 9 (Bangers, BioRhyme,
-// Compagnon, Ribes) and the default id 11 draw in the normal face; their files stay for theme typography.
+// The face of display-name font `id`. Every face draws in Fredoka One, the one bundled font; the face ids and names
+// stay so profiles and theme documents read the same.
 inline UiTextFace profile_name_face(u16 id, bool preview = false) noexcept {
     static constexpr UiTextFace faces[] = {
         UiTextFace::normal,     UiTextFace::normal,   UiTextFace::normal,   UiTextFace::cherry_bomb,

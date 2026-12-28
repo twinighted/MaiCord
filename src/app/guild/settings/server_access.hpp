@@ -37,7 +37,7 @@ enum class AccessStep : u8 {
 // something falls short.
 enum class SetupStep : u8 { none, intro, safety, basics, defaults, rules };
 
-enum class AccessMenu : u8 { none, rules_channel, updates_channel, safety_channel, locale, category, subcategory };
+enum class AccessMenu : u8 { none, rules_channel, updates_channel, safety_channel, category, subcategory };
 
 inline constexpr u32 kDiscoveryCategoryCapacity = 64;
 inline constexpr u32 kAccessBodyBytes = kGuildCommunityMaximumBodyBytes;
@@ -53,7 +53,6 @@ enum AccessControl : u64 {
     access_discovery_category,
     access_discovery_tags,
     access_discovery_emoji,
-    access_locale,
     community_enable_button,
     community_wizard,
     community_rules_channel,
@@ -145,15 +144,12 @@ void community_response(AccessStep step, const RestClientResponse& response) noe
 bool template_build(AccessStep step, GuildCommunityRequest* community) noexcept;
 void template_response(AccessStep step, const RestClientResponse& response, const Utf8View& body) noexcept;
 
-// Channel and language popups shared by Access and Community Overview: text
-// channels in channel-list order after the optional None and "Create one for
-// me" rows; menu_channel holds each row's id (0 for None, 1 to create).
+// Channel popups shared by Access and Community Overview: text channels in
+// channel-list order after the optional None and "Create one for me" rows;
+// menu_channel holds each row's id (0 for None, 1 to create).
 void access_open_channels(AccessMenu menu, u64 current, bool none_row, bool create_row, const UiRect& anchor) noexcept;
-void access_open_locales(Utf8View current, const UiRect& anchor) noexcept;
 // A channel choice's label: None, Create one for me or #name.
 Utf8View access_channel_label(Bank& bank, u64 channel_id) noexcept;
-// A language's name; "Choose a language" for none.
-Utf8View access_locale_label(Utf8View code) noexcept;
 // The server's description as the Gateway last sent it.
 Utf8View access_guild_description() noexcept;
 // The server's complete features list for a PATCH; false while it is not kept.
@@ -161,7 +157,6 @@ bool access_feature_names(ConstSlice<u8>* names, u16* count) noexcept;
 // Whether the features list is kept, for a page that only has to know it can write one.
 bool access_features_known() noexcept;
 void access_sync_description(GuildCommunityOverview* overview) noexcept;
-void access_choose_locale(GuildCommunityOverview* overview, u32 index) noexcept;
 enum AccessForm : u64 {
     form_access_rule = 0x41434301,
     form_access_question,

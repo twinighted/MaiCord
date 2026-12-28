@@ -10,11 +10,6 @@ namespace maicord {
 struct LinuxClientEnvironment {
     // os.release(): uname's release.
     Utf8View kernel_release;
-    // $LANGUAGE, $LC_ALL, $LC_MESSAGES, $LANG: Chromium's locale sources, in its order of precedence.
-    Utf8View language;
-    Utf8View lc_all;
-    Utf8View lc_messages;
-    Utf8View lang;
     // $XDG_CURRENT_DESKTOP, $GDMSESSION and $XDG_SESSION_TYPE.
     Utf8View xdg_current_desktop;
     Utf8View gdm_session;
@@ -37,9 +32,7 @@ struct LinuxClientEnvironmentBuffer {
 
 LinuxClientEnvironment linux_client_environment_read(LinuxClientEnvironmentBuffer* buffer) noexcept;
 
-// The locale Chromium takes from the environment before the shipped locales narrow it (an input of
-// client_host_locale): the first usable of the first $LANGUAGE entry, $LC_ALL, $LC_MESSAGES and $LANG, as a BCP 47
-// tag (encoding and modifier dropped, "_" as "-"; "C", "POSIX" and empty skipped), else en-US.
+// The client's locale on Linux: en-US (English is the only supported language), whatever the environment names.
 u32 linux_client_system_locale(const LinuxClientEnvironment& environment, Slice<char> output) noexcept;
 // The distribution description (lsb_release -ds, else os-release's PRETTY_NAME); 0 when the host names none.
 u32 linux_client_distro(const LinuxClientEnvironment& environment, Slice<char> output) noexcept;

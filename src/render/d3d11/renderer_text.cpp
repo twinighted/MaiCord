@@ -24,9 +24,9 @@ struct RendererTypographyOwner {
     TextSystem system{};
     TextSystemTypography policy{};
     u32 native_code_format{};
-    // The interface's per-face formats at the chat size (Text size in chat), made when chat text first asks. They live
-    // with the owner: its text context made them, and a new owner starts without.
-    u32 native_chat_faces[static_cast<u32>(UiTextFace::count)]{};
+    // The bundled face's format at the chat size (Text size in chat), made when chat text first asks. It lives with
+    // the owner: its text context made it, and a new owner starts without.
+    u32 native_chat_format{};
 };
 namespace renderer_text_detail {
 
@@ -302,59 +302,39 @@ bool append_text_batch(RendererTextStorage* storage, const UiRect* clip, u32 fir
     return true;
 }
 
-// The font of each UiTextFace, in face order: the first kSystemFaces are system faces the platform names, the rest ship
-// in the fonts directory beside the executable. Their family names, the file names of the shipped ones and every face's
-// extra tracking. The file names are ASCII: the path copy widens each byte.
-constexpr u32 kSystemFaces = 6;
-constexpr wchar_t kFontFamilies[] =
-    L"Segoe UI\0Bahnschrift\0Georgia\0Arial Rounded MT Bold\0Consolas\0Segoe Print\0Orbitron\0Bangers\0"
-    L"MaiCord BioRhyme\0Cherry Bomb One\0Chicle\0Compagnon\0MaiCord MuseoModerno\0MaiCord Medieval\0"
-    L"MaiCord Pixelify\0Ribes\0Sinistre\0Zilla Slab\0MaiCord Playpen\0New Rocker\0Kalam\0MaiCord Teko\0";
-constexpr char kFontFiles[] =
-    "Orbitron.ttf\0Bangers.ttf\0BioRhyme.ttf\0CherryBomb.ttf\0Chicle.ttf\0Compagnon.otf\0MuseoModerno.ttf\0"
-    "NeoCastel.otf\0Pixelify.ttf\0Ribes.otf\0Sinistre.otf\0ZillaSlab.ttf\0Playpen.ttf\0NewRocker.ttf\0Kalam.ttf\0"
-    "Teko.ttf\0";
-constexpr float kFontTracking[]{0,    0,    0,    0,    0,   0,   .03f, 0,    0,   .04f, 0,
-                                0,    .01f, .02f, .02f, 0,   .01f, .03f, 0,   0,    0,   0};
-// The index-th name of a list of NUL-terminated names; the list's own terminator past its last.
-template <typename Char> constexpr const Char* font_name_at(const Char* list, u32 index) noexcept {
-    for (; index; --index)
-        while (*list++) {
-        }
-    return list;
-}
-constexpr u32 kFontCount = static_cast<u32>(UiTextFace::count);
-static_assert(sizeof(kFontTracking) / sizeof(kFontTracking[0]) == kFontCount &&
-              font_name_at(kFontFamilies, kFontCount) == kFontFamilies + sizeof(kFontFamilies) / sizeof(wchar_t) - 1 &&
-              font_name_at(kFontFiles, kFontCount - kSystemFaces) == kFontFiles + sizeof(kFontFiles) - 1);
-// The family of face `index`. The six system faces take the platform's own names: Windows names them in the list
-// above; Linux resolves the interface, display, serif, rounded, monospace and handwriting roles to installed families
-// (maicord/platform/font/default_fonts.hpp).
-__forceinline const wchar_t* text_font_family(u32 index) noexcept {
+// The one bundled face, Fredoka One, in the fonts directory beside the executable. Every UiTextFace maps to it: the
+// base text system and the typography owner load this file, and glyphs it lacks (emoji, symbols, other scripts) come
+// from the platform's system fallback fonts. The Android APK ships no font files and keeps the system interface family.
+constexpr wchar_t kFontFamily[] = L"Fredoka One";
+constexpr wchar_t kFontFile[] = L"FredokaOne-Regular.ttf";
+// The platform's interface family: the fallback when the bundled file is missing (tests, Android) and the base family
+// before renderer_text_configure_ui_font succeeds.
+const wchar_t* system_font_family() noexcept {
 #if defined(_WIN32)
-    return font_name_at(kFontFamilies, index);
+    return L"Segoe UI";
 #else
-    static constexpr DefaultFont roles[]{DefaultFont::ui,   DefaultFont::display,   DefaultFont::serif,
-                                         DefaultFont::rounded, DefaultFont::monospace, DefaultFont::handwriting};
-    return index < sizeof(roles) / sizeof(roles[0]) ? default_font_family(roles[index])
-                                                    : font_name_at(kFontFamilies, index);
+    return default_font_family(DefaultFont::ui);
 #endif
 }
 #if defined(__ANDROID__)
-// The APK ships no font files (the build copies them beside the desktop executables only): every
-// profile font takes its system family.
-constexpr bool profile_font_path(u32, wchar_t*) noexcept { return false; }
+constexpr bool bundled_font_path(wchar_t*) noexcept { return false; }
 #else
-bool profile_font_path(u32 index, wchar_t* path) noexcept {
-    if (index < kSystemFaces) return false;
-    const char* file_name = font_name_at(kFontFiles, index - kSystemFaces);
+// <executable directory>/fonts/FredokaOne-Regular.ttf; false when the executable path does not fit.
+bool bundled_font_path(wchar_t* path) noexcept {
     const u32 count = executable_path(path, 1024);
     if (!count || count >= 900) return false;
     u32 at = count;
     while (at && path[at - 1] != L'\\' && path[at - 1] != L'/') --at;
-    const wchar_t prefix[] = L"fonts\\";
-    for (u32 i = 0; i < 6; ++i) path[at++] = prefix[i];
-    for (u32 i = 0; file_name[i]; ++i) path[at++] = static_cast<u8>(file_name[i]);
+#if defined(_WIN32)
+    constexpr wchar_t prefix[] = L"fonts\\";
+#else
+    constexpr wchar_t prefix[] = L"fonts/";
+#endif
+    constexpr u32 prefix_count = sizeof(prefix) / sizeof(prefix[0]) - 1;
+    constexpr u32 file_count = sizeof(kFontFile) / sizeof(kFontFile[0]) - 1;
+    if (at + prefix_count + file_count >= 1024) return false;
+    for (u32 i = 0; i < prefix_count; ++i) path[at++] = prefix[i];
+    for (u32 i = 0; i < file_count; ++i) path[at++] = kFontFile[i];
     path[at] = 0;
     return true;
 }
@@ -377,33 +357,62 @@ bool create_face_format(const TextSystem& system, const wchar_t* family, u32 sco
                                       true},
                                      format);
 }
-bool prepare_typography_face(RendererTypographyOwner& owner, UiTextFace face, u32* native_format) noexcept {
-    const u32 index = static_cast<u32>(face);
+// The bundled face's format for a typography owner: its file registered in the owner's context. On Android, which
+// ships no font files, the system interface family is used.
+bool prepare_typography_face(RendererTypographyOwner& owner, u32* native_format) noexcept {
     auto& system = owner.system;
-    wchar_t path[1024];
-    const bool private_font = index >= kSystemFaces;
-    if (private_font && (!profile_font_path(index, path) || !file_path_kind(path, nullptr))) return false;
     if (!system.native_text) return false;
-    u32 scope{};
-    return (!private_font || native_text_register_font_path(system.native_text, path, &scope)) &&
-           create_face_format(system, text_font_family(index), scope, native_format);
+#if defined(__ANDROID__)
+    return create_face_format(system, system_font_family(), 0, native_format);
+#else
+    wchar_t path[1024];
+    u32 scope = 0;
+    return bundled_font_path(path) && file_path_kind(path, nullptr) &&
+           native_text_register_font_path(system.native_text, path, &scope) &&
+           create_face_format(system, kFontFamily, scope, native_format);
+#endif
 }
-// Registers the font file of `font`, when there is one, and creates its format into `*cache`. Kept out of
-// face_format: its 2 KB path buffer and its saved registers would otherwise cost every cached lookup.
-__declspec(noinline) void create_cached_face_format(const TextSystem& system, u32 font, u32* cache) noexcept {
+// Registers the bundled font file and creates its format into `*cache`; when the file is missing, a format of the
+// system interface family. Kept out of face_format: its 2 KB path buffer and its saved registers would otherwise cost
+// every cached lookup.
+__declspec(noinline) void create_cached_face_format(const TextSystem& system, u32* cache) noexcept {
+    u32 format = 0;
+#if defined(__ANDROID__)
+    if (create_face_format(system, system_font_family(), 0, &format)) *cache = format;
+#else
+    wchar_t path[1024];
+    u32 scope = 0;
+    if (bundled_font_path(path) && file_path_kind(path, nullptr) &&
+        native_text_register_font_path(system.native_text, path, &scope)) {
+        if (create_face_format(system, kFontFamily, scope, &format)) *cache = format;
+        return;
+    }
+    if (create_face_format(system, system_font_family(), 0, &format)) *cache = format;
+#endif
+}
+// The format of the bundled face at `system`'s em size, kept in `*cache` (the typography owner's chat format).
+u32 face_format(const TextSystem& system, u32* cache) noexcept {
+    if (!*cache && system.native_text) create_cached_face_format(system, cache);
+    return *cache;
+}
+// The base text system of glyph_text.cpp: its body and code format become the bundled face when its file is beside the
+// executable. Missing assets keep the system interface family of text_system_initialize.
+void renderer_text_configure_ui_font(TextSystem* system) noexcept {
+#if defined(__ANDROID__)
+    (void)system;
+#else
+    if (!system || !system->native_text) return;
     wchar_t path[1024];
     u32 scope = 0, format = 0;
-    // Missing optional assets retain system-family fallback; existing files
-    // are registered directly.
-    const bool available = profile_font_path(font, path) && file_path_kind(path, nullptr);
-    if ((!available || native_text_register_font_path(system.native_text, path, &scope)) &&
-        create_face_format(system, text_font_family(font), scope, &format))
-        *cache = format;
-}
-// The format of font `font` at `system`'s em size, kept in `*cache` (one of the renderer's per-face format sets).
-u32 face_format(const TextSystem& system, u32 font, u32* cache) noexcept {
-    if (!*cache && system.native_text) create_cached_face_format(system, font, cache);
-    return *cache;
+    if (!bundled_font_path(path) || !file_path_kind(path, nullptr) ||
+        !native_text_register_font_path(system->native_text, path, &scope) ||
+        !create_face_format(*system, kFontFamily, scope, &format))
+        return;
+    system->native_format = format;
+    system->tracking = 0;
+    system->fixed_weight = false;
+    native_text_context_set_code_format(system->native_text, format);
+#endif
 }
 
 // Plain text of a flag-capable owner is projected into object cells (a flag
@@ -1621,37 +1630,22 @@ bool renderer_refresh_interaction_text(D3D11Renderer* renderer, const Theme& the
     return renderer_rebuild_content_text(renderer, theme);
 }
 
-// The text system of `face`: the body system with the face's format, tracking and weight, at the chat size for chat
-// faces.
+// The text system of `face`: every face uses the bundled family, so it is the base system; chat faces take the chat
+// size as their em with a format of that size.
 TextSystem renderer_text_system(D3D11Renderer* renderer, UiTextFace face) noexcept {
     auto system = renderer->glyph_text.system;
     auto* owner = renderer->typography_owner;
     const u32 index = static_cast<u32>(ui_text_face_base(face));
     if (index >= static_cast<u32>(UiTextFace::count)) return system;
-    u32* formats = renderer->native_text_faces;
-    // Chat text takes Text size in chat as its em, with formats of that size; at the body size it is the same text.
-    const bool chat = ui_text_face_is_chat(face) && owner && ui_theme_chat_size(owner->policy.value) != system.em_size;
-    if (chat) {
-        system.em_size = ui_theme_chat_size(owner->policy.value);
-        formats = owner->native_chat_faces;
-    } else if (!index) {
-        return system;
-    }
-    if (index == static_cast<u32>(UiTextFace::mono) && owner) {
-        const auto selected = static_cast<u32>(owner->policy.value.code_face);
-        system.native_format = chat ? face_format(system, selected, &formats[index]) : owner->native_code_format;
-        system.tracking = kFontTracking[selected];
-        system.fixed_weight = selected >= kSystemFaces;
-    } else {
-        // The body face of `normal` keeps the body system's tracking and weight.
-        system.native_format =
-            face_format(system, index ? index : static_cast<u32>(owner->policy.value.body_face), &formats[index]);
-        if (index) {
-            system.tracking = kFontTracking[index];
-            system.fixed_weight = index >= kSystemFaces;
-        }
-    }
-    return chat && !system.native_format ? renderer->glyph_text.system : system;
+    // Chat text takes Text size in chat as its em, with a format of that size; at the body size it is the same text.
+    if (!owner || !ui_text_face_is_chat(face)) return system;
+    const float chat_size = ui_theme_chat_size(owner->policy.value);
+    if (chat_size == system.em_size) return system;
+    system.em_size = chat_size;
+    const u32 format = face_format(system, &owner->native_chat_format);
+    if (!format) return renderer->glyph_text.system;
+    system.native_format = format;
+    return system;
 }
 
 bool renderer_prepare_typography(D3D11Renderer* renderer, const UiThemeTypography& value,
@@ -1675,12 +1669,12 @@ bool renderer_prepare_typography(D3D11Renderer* renderer, const UiThemeTypograph
     // Fresh zeroed storage supplies the system fields; policy defaults are replaced below.
     static_assert(is_trivial_v<TextSystem>);
     owner->policy.value = value;
-    owner->policy.code_fixed_weight = static_cast<u32>(value.code_face) >= kSystemFaces;
+    owner->policy.code_fixed_weight = false;
     auto& system = owner->system;
     system.em_size = value.body_size;
     system.typography = &owner->policy;
-    system.tracking = kFontTracking[static_cast<u32>(value.body_face)];
-    system.fixed_weight = static_cast<u32>(value.body_face) >= kSystemFaces;
+    system.tracking = 0;
+    system.fixed_weight = false;
     if (!source.native_fonts || !native_font_session_retain(source.native_fonts)) {
         release_typography_owner(owner);
         return false;
@@ -1690,13 +1684,12 @@ bool renderer_prepare_typography(D3D11Renderer* renderer, const UiThemeTypograph
         release_typography_owner(owner);
         return false;
     }
-    const bool ready_faces =
-        prepare_typography_face(*owner, value.body_face, &system.native_format) &&
-        prepare_typography_face(*owner, value.code_face, &owner->native_code_format);
+    // Every face is the same bundled family, so the code format is the body format.
+    const bool ready_faces = prepare_typography_face(*owner, &system.native_format) &&
+                             ((owner->native_code_format = system.native_format), true);
     bool ready = ready_faces &&
                  native_text_context_set_code_format(system.native_text, owner->native_code_format) &&
-                 native_text_format_prepare(system.native_text, system.native_format) &&
-                 native_text_format_prepare(system.native_text, owner->native_code_format);
+                 native_text_format_prepare(system.native_text, system.native_format);
     if (ready) {
         const auto body =
             text_measure_utf8(&system, {utf8_literal("Typography 012"), {}, 4096, 4096, TextWrapping::no_wrap});
@@ -1743,7 +1736,6 @@ bool renderer_commit_typography(D3D11Renderer* renderer, RendererTypographyCandi
         text.quad_count = text.batch_count = text.content_semantic_count = text.content_hit_region_count =
             0;
     }
-    for (auto& handle : renderer->native_text_faces) handle = 0;
     if (renderer->picker_glyph_cache) reset_value(renderer->picker_glyph_cache);
     shaped_text_cache_clear(renderer->shaped_text_cache);
     renderer->glyph_text.system = owner->system;

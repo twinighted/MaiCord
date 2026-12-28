@@ -162,9 +162,6 @@ void project_overview(Bank& bank, ServerAccessState& s, bool edit) noexcept {
     push_choice(community_safety_channel, "Safety Notifications Channel",
                 "Discord sends safety updates about your server here. Pick a channel only moderators can see.",
                 manage, access_channel_label(bank, d.safety_alerts_channel_id));
-    push_choice(access_locale, "Server Primary Language",
-                "This helps Discord customise features for you and your members.", manage,
-                access_locale_label({d.locale, d.locale_bytes}));
     push_editor(control_description, "Server Description",
                 "Shown in previews of this server's invite links.",
                 UiSettingsControlKind::multiline, manage, editor_description, "Describe this server.");
@@ -258,7 +255,6 @@ void activate(const SettingsLayerActivation& activation) noexcept {
                              activation.anchor);
     else if (id == community_safety_channel)
         access_open_channels(AccessMenu::safety_channel, d.safety_alerts_channel_id, false, false, activation.anchor);
-    else if (id == access_locale) access_open_locales({d.locale, d.locale_bytes}, activation.anchor);
     else if (id == community_disable && administrator()) {
         if (guild_features() & guild_feature_discoverable) {
             open_confirmation(form_community_disable, 0, "Are you sure?",
@@ -277,10 +273,6 @@ void choose(Menu menu, u32 index) noexcept {
     if (menu != Menu::server_access) return;
     const AccessMenu kind = s->menu;
     s->menu = AccessMenu::none;
-    if (kind == AccessMenu::locale) {
-        access_choose_locale(&s->overview_draft, index);
-        return;
-    }
     const u64 channel = owner->menu_channel[index];
     if (!community()) {
         if (kind == AccessMenu::rules_channel) s->community.rules_channel_id = channel;

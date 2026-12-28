@@ -109,7 +109,8 @@ bool native_text_catalogs_initialize(NativeTextCatalogs* owner) noexcept {
     if(!arena_initialize(&owner->storage,2*1024*1024,0,4096,ArenaTag::text)){native_text_catalogs_release(owner);return false;}
     owner->count=1;
 #if !defined(_WIN32)
-    owner->fallback_locale=fallback_locale_for_language();
+    // English is the only supported language: the fallback table's default CJK order (variant 0).
+    owner->fallback_locale=0;
 #endif
     return true;
 }

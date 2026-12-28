@@ -283,16 +283,14 @@ bool run(const char* mode) noexcept {
     test_language();
     if (c_string_equal(mode, "--fonts-conf")) {
         // The configuration names an xdg directory, a store path that does not exist and an include directory
-        // whose file adds the repository's bundled fonts, none of which the usual directories hold.
+        // whose file adds the repository's one bundled font, none of which the usual directories hold.
         SystemFontLocator locator{};
         locator.state = 3;
         SystemFontFile file{};
-        const Utf16 orbitron = utf16("Orbitron");
-        check(system_font_locator_find(&locator, request(orbitron), &file), "fonts_conf_bundled_font");
+        const Utf16 fredoka = utf16("Fredoka One");
+        check(system_font_locator_find(&locator, request(fredoka), &file), "fonts_conf_bundled_font");
         const FaceInfo info = read_face(file);
-        check(info.ok && same_family(info.family, orbitron.units, orbitron.count), "fonts_conf_face");
-        const Utf16 kalam = utf16("Kalam");
-        check(system_font_locator_find(&locator, request(kalam), &file), "fonts_conf_second_font");
+        check(info.ok && same_family(info.family, fredoka.units, fredoka.count), "fonts_conf_face");
         system_font_locator_release(&locator);
         return g_failures == 0;
     }

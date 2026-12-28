@@ -331,9 +331,6 @@ void project_discovery(Bank& bank, bool edit) noexcept {
                 "This allows info to appear when clicking on a custom emoji or sticker from your server in any chat. "
                 "Users will be able to see and join your server via the information that is displayed.",
                 edit, m.emoji_discoverability_enabled);
-    push_choice(access_locale, "Server Primary Language",
-                "Search shows this server first to people who speak this language.", edit,
-                access_locale_label({s.discovery_draft.locale, s.discovery_draft.locale_bytes}));
 }
 
 void project(Bank& bank) noexcept {
@@ -735,9 +732,6 @@ void activate(const SettingsLayerActivation& activation) noexcept {
     else if (id == access_discovery_emoji) {
         s.metadata_draft.emoji_discoverability_enabled = checked;
         animate_toggle(activation);
-    } else if (id == access_locale) {
-        access_open_locales({s.discovery_draft.locale, s.discovery_draft.locale_bytes}, activation.anchor);
-        return;
     }
     repaint();
 }
@@ -754,7 +748,7 @@ void choose(Menu menu, u32 index) noexcept {
         // Subcategories change at once, as the official picker does.
         s->subcategory_target = s->categories[index].id;
         server_access_queue(AccessStep::subcategory_add);
-    } else if (kind == AccessMenu::locale) access_choose_locale(&s->discovery_draft, index);
+    }
 }
 
 bool dirty() noexcept {

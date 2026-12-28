@@ -1,7 +1,8 @@
 // Linux fallback routes (included by native_system_fallback.inc inside its anonymous namespace). A route is one
 // interval of the generated table (generated/linux_fallback_data.inc); here it becomes the ordered list of families
-// the catalog tries for its scalars: first the families fontconfig sorts for a sample scalar of the interval, in the
-// user's language, when libfontconfig is available, then the table's own families that fontconfig did not name. The
+// the catalog tries for its scalars: first the families fontconfig sorts for a sample scalar of the interval, in
+// English (the only supported language), when libfontconfig is available, then the table's own families that
+// fontconfig did not name. The
 // list is built at the first scalar of the route and kept in the catalog's storage.
 constexpr u32 fallback_sorted_limit=6;
 // The route comes from native_fallback_cascade_find over the same policy, so it is below the range count.
