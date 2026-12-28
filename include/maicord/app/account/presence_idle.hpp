@@ -7,7 +7,9 @@ namespace maicord {
 // The manual status is applied separately (gateway_presence_effective), so
 // DND/invisible stay untouched.
 inline constexpr u64 kPresenceIdleTimeoutMs = 10 * 60 * 1000;
-inline constexpr u64 kPresenceIdlePollMs = 5'000;
+// While idle, Windows has no input event to watch, so the check polls. 15 s keeps the idle loop quiet; input in
+// the client's own window asks for the check at once (application_activity_note_input).
+inline constexpr u64 kPresenceIdlePollMs = 15'000;
 struct PresenceIdle {
     u64 since_unix_ms;
     bool idle;
@@ -26,9 +28,10 @@ constexpr bool presence_idle_update(PresenceIdle* state, const PresenceIdleInput
     state->since_unix_ms = !idle ? 0 : in.unix_now_ms > in.input_idle_ms ? in.unix_now_ms - in.input_idle_ms : in.unix_now_ms;
     return true;
 }
-// Delay until the state can next change: a short poll while idle (input ends
-// it), otherwise the time left before the timeout, bounded to [1 s, 60 s].
-// A call needs no check: the state changes only where the call starts or ends.
+// Delay until the state can next change: a poll while idle (input in another
+// program ends it), otherwise the time left before the timeout, bounded to
+// [1 s, 60 s]. A call needs no check: the state changes only where the call
+// starts or ends.
 constexpr u64 presence_idle_next_check_ms(const PresenceIdle& state, const PresenceIdleInput& in) noexcept {
     if (state.idle) return kPresenceIdlePollMs;
     const u64 left = kPresenceIdleTimeoutMs > in.input_idle_ms ? kPresenceIdleTimeoutMs - in.input_idle_ms : 0;

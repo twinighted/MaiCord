@@ -66,6 +66,7 @@
 #include "../account/login/auth.hpp"
 #include "../account/login/captcha_auth.hpp"
 #include "state.hpp"
+#include "window_state.hpp"
 #include "../chat/composer/text_form.hpp"
 #include "../voice/voice.hpp"
 
@@ -241,7 +242,10 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     }
     u32 timeout = account_host_wait_timeout(&g_app.account, now_ms);
     limit_timeout(timeout, now_ms, application_login_browser_deadline());
-    limit_timeout(timeout, now_ms, renderer_media_next_trim_ms(g_app.renderer));
+    // A visible window defers the glyph atlas trim to a frame it already draws (maintain_renderer_caches): its
+    // deadline must not wake an idle client. A hidden window keeps the trim schedule.
+    limit_timeout(timeout, now_ms,
+                  renderer_media_next_trim_ms(g_app.renderer, !application_window_shown() || g_app.frame_pending));
     // Account deadlines are served by the pump, which needs a running instance
     // (application_nonvisual_wake_due); a stopped account waits for its reconnect.
     const bool account_running = g_app.account.instance && !g_app.account.stop_failed;

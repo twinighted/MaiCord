@@ -11,6 +11,8 @@ namespace maicord::app_detail {
 void application_activity_tick(u64 now_ms) noexcept;
 u64 application_activity_next_wake() noexcept;
 void application_activity_clear() noexcept;
+// Input dispatched to the client's window: on Windows the idle check is due at once instead of waiting for its poll.
+void application_activity_note_input() noexcept;
 #if defined(_WIN32)
 // Windows' report of the user's presence (GUID_SESSION_USER_PRESENCE) for the main window. While it reports the user
 // away and the presence is idle, the idle check runs no timer: the report of the user's return starts it again.

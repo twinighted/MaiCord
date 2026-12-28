@@ -44,6 +44,7 @@ struct ActivityState {
     u64 account_scope;
     PresenceIdle idle;
     u64 idle_check_at, scan_at;
+    bool input_seen;
 #if !defined(_WIN32)
     u32 idle_word; // The compositor's count of idle words at the last check, plus one.
 #endif
@@ -223,6 +224,9 @@ void detect(u64 now_ms) noexcept {
         g.scan_at = 0;
         return;
     }
+    // While the user is away (automatic idle), no process snapshot runs: starting a game needs input, and the tick
+    // that ends idle asks for an immediate scan.
+    if (g.idle.idle) return;
     // The first scan waits an interval, so a process snapshot never lands in startup; 1 asks for one now.
     const bool first = !g.scan_at;
     if (first || now_ms < g.scan_at) {
@@ -337,15 +341,20 @@ void application_activity_tick(u64 now_ms) noexcept {
     if (!module()) return;
     // A call holds the user online. The check runs where the call starts and where it ends, with no timer between.
     const bool call = in_call();
+    const bool was_idle = g.idle.idle;
 #if defined(_WIN32)
     // The system has no event for input in other programs: outside a call a timer asks, but not while the presence is
-    // idle and Windows reports the user away (its report of the return makes the next check due).
-    const bool due = !call && !idle_until_return() && (!g.idle_check_at || now_ms >= g.idle_check_at);
+    // idle and Windows reports the user away (its report of the return makes the next check due). Input in this
+    // window makes the check due at once.
+    const bool due = !call && !idle_until_return() &&
+                     (!g.idle_check_at || now_ms >= g.idle_check_at || g.input_seen);
+    g.input_seen = false;
 #else
     // The compositor says when input stops and when it comes back, and its word wakes the loop: no timer asks.
     const u32 word = window_wayland_idle_changes() + 1;
     const bool due = word != g.idle_word;
     g.idle_word = word;
+    g.input_seen = false;
 #endif
     if (call != g.in_call || due) {
         g.in_call = call;
@@ -355,6 +364,8 @@ void application_activity_tick(u64 now_ms) noexcept {
         g.idle_check_at = call ? 0 : deadline_after(now_ms, presence_idle_next_check_ms(g.idle, input));
 #endif
     }
+    // Returning from idle asks for a scan at once: the scans paused while the user was away.
+    if (was_idle && !g.idle.idle) g.scan_at = 1;
 #if defined(__ANDROID__)
     static_cast<void>(now_ms);
 #else
@@ -391,6 +402,11 @@ void application_activity_tick(u64 now_ms) noexcept {
         application_request_frame();
     }
 }
+void application_activity_note_input() noexcept {
+#if defined(_WIN32)
+    g.input_seen = true;
+#endif
+}
 u64 application_activity_next_wake() noexcept {
     if (!module()) return 0;
 #if defined(_WIN32)
@@ -399,7 +415,8 @@ u64 application_activity_next_wake() noexcept {
     u64 wake = g.idle_check_at;
 #endif
 #if !defined(__ANDROID__)
-    if (g_app.preferences.game_detection || g_app.preferences.streamer_auto)
+    // While the user is away (automatic idle) the scans pause: no scan deadline wakes the loop.
+    if ((g_app.preferences.game_detection || g_app.preferences.streamer_auto) && !g.idle.idle)
         wake = earliest_deadline(wake, g.scan_at ? g.scan_at : 1);
 #endif
     return wake;

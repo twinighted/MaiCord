@@ -152,7 +152,9 @@ __declspec(noinline) void maintain_renderer_caches(u64 now_ms) noexcept {
     // four 3 MiB input buffers).
     renderer_set_shown(&g_app.renderer, application_window_shown(), now_ms);
     const bool released = g_app.renderer.hidden_media_released;
-    renderer_media_maintain(&g_app.renderer, now_ms);
+    // A visible window trims its glyph atlas only as part of a frame it already draws: evicting glyphs rebuilds the
+    // text and presents a frame, which an idle client must not do. A hidden window keeps the trim schedule.
+    renderer_media_maintain(&g_app.renderer, now_ms, !application_window_shown() || g_app.frame_pending);
     if (!released && g_app.renderer.hidden_media_released && g_app.account.instance)
         account_module_media_release_videos(g_app.account.instance);
     if (renderer_glyph_atlas_take_stale(&g_app.renderer)) {

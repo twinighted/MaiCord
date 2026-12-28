@@ -954,10 +954,14 @@ bool renderer_bind_media_atlas(D3D11Renderer* renderer, MediaAtlas* atlas) noexc
 // UI thread, every loop turn (cheap when nothing is due): records time for
 // the atlases' recency windows and runs their idle trims (shrink/compact the
 // media atlases, release unused disposal backups and idle frame caches).
+// allow_glyph_trim=false defers the glyph atlas trim while the window is shown
+// and idle: evicting glyphs rebuilds text and presents a frame, so the trim
+// waits for the next real frame (or the hidden window's release).
 // True when a surface changed; retained quads refresh their UVs at the next paint.
-bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms) noexcept;
-// Earliest pending idle trim (0: none), for the scheduler's wait timeout.
-u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer) noexcept;
+bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms, bool allow_glyph_trim = true) noexcept;
+// Earliest pending idle trim (0: none), for the scheduler's wait timeout. Pass the
+// same allow_glyph_trim as renderer_media_maintain so a deferred glyph trim wakes nothing.
+u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_trim = true) noexcept;
 // UI thread, every loop turn: whether the window is shown. kHiddenMediaReleaseMs after it was hidden,
 // renderer_media_maintain releases the preview pages and the animation caches (the owners request what shows again
 // when the window returns); on Android it also lets the GPU driver return their memory.

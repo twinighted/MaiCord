@@ -83,6 +83,8 @@
     const WindowPumpHooks pump_hooks{pump_before_event, pump_key_prefilter, pump_after_event, nullptr};
     const WindowPumpResult pumped = window_pump(256, 2'000, pump_hooks);
     const bool dispatched_messages = pumped.dispatched != 0;
+    // Input in this window ends automatic idle now, not at the next idle poll.
+    if (dispatched_messages) application_activity_note_input();
     if (pumped.before_failed || pumped.quit) {
         exit_code = pumped.before_failed ? 6 : pumped.exit_code;
         break;

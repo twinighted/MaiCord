@@ -760,7 +760,7 @@ void release_hidden_media(D3D11Renderer* renderer) noexcept {
 }
 } // namespace
 
-bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms) noexcept {
+bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms, bool allow_glyph_trim) noexcept {
     if (!renderer->graphics.device || !renderer->graphics.context1) return false;
     bool changed = false;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -794,7 +794,8 @@ bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms) noexcept {
               changed;
     changed = trim_media_atlas(renderer, renderer->media_atlas, false, now_ms) || changed;
     changed = trim_media_atlas(renderer, renderer->preview_media_atlas, true, now_ms) || changed;
-    changed = d3d11_glyph_text_trim(&renderer->glyph_text, renderer->graphics.context, now_ms) || changed;
+    if (allow_glyph_trim)
+        changed = d3d11_glyph_text_trim(&renderer->glyph_text, renderer->graphics.context, now_ms) || changed;
     if (renderer->hidden_since_ms && !renderer->hidden_media_released &&
         now_ms - renderer->hidden_since_ms >= kHiddenMediaReleaseMs) {
         release_hidden_media(renderer);
@@ -813,7 +814,7 @@ bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms) noexcept {
     return changed;
 }
 
-u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer) noexcept {
+u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_trim) noexcept {
     u64 deadline = 0;
     const auto take = [&deadline](u64 value) noexcept { deadline = earliest_deadline(deadline, value); };
     // The open keyboard grid holds the trims of its atlases (renderer_media_maintain).
@@ -828,7 +829,7 @@ u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer) noexcept {
     take(backup_release_deadline(renderer, renderer.preview_media_atlas, true));
     take(animation_frame_cache_gpu_trim_deadline(renderer.animation_gpu));
     take(animation_frame_cache_gpu_trim_deadline(renderer.preview_animation_gpu));
-    if (!held) take(d3d11_glyph_text_trim_deadline(renderer.glyph_text));
+    if (!held && allow_glyph_trim) take(d3d11_glyph_text_trim_deadline(renderer.glyph_text));
 #if defined(__ANDROID__)
     take(gpu_surface_trim_deadline(&renderer.graphics.surface));
 #endif
