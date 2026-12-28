@@ -116,8 +116,9 @@ void persist_refreshed_credential(AccountModuleRuntime* runtime, bool retry) noe
 namespace {
 
 // The session file follows the session at most every kSessionAutosaveIntervalMs, at the first pump after it: the
-// deadline wakes nothing. What the file keeps changes only with work that pumps (a READY or RESUMED, a REST response's
-// cookies, a refreshed token), and a live connection pumps at least with each heartbeat's ACK.
+// deadline wakes nothing. What the file keeps changes with work that pumps (a READY or RESUMED, a REST response's
+// cookies, a refreshed token) or with the Gateway worker's heartbeat session refresh; an idle client saves it at the
+// next pump or at stop.
 void autosave_if_due(AccountModuleRuntime* runtime, u64 monotonic_now_ms) noexcept {
     if (monotonic_now_ms < runtime->next_autosave_at_ms) return;
     GatewayUserSessionSnapshot snapshot;

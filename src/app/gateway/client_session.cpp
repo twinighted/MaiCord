@@ -269,7 +269,10 @@ static PlaintextDrive process_session(GatewayClient* client, GatewayClientRuntim
         }
         if (event.kind == GatewaySessionEventKind::heartbeat_acknowledged) {
             runtime->last_ack_ms = now_ms;
+#if defined(__ANDROID__)
+            // See heartbeat_sent in client_transport.cpp: only Android's stay-connected schedule reads it.
             publish_marker(runtime, GatewayClientEventKind::heartbeat_acknowledged, now_ms);
+#endif
             continue;
         }
         if (event.kind == GatewaySessionEventKind::ready) {

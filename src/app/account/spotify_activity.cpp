@@ -14,11 +14,6 @@ namespace {
 constexpr u64 kSpotifyTokenLifetimeMs = 50ull * 60 * 1000;
 // Nothing playing: the poll still runs, at half the pace, so a new track shows within half a minute.
 constexpr u32 kSpotifyIdlePollIntervalMs = 2 * kSpotifyPollIntervalMs;
-// The connection list changes only when the user links or unlinks Spotify in Discord: it is read at most this often
-// while a connection is held (and at this pace while there is none), so an idle client does not open a fresh HTTPS
-// connection every poll. A token the connection no longer accepts drops the connection and reads the list again on
-// the next poll.
-constexpr u32 kSpotifyConnectionRefreshMs = 4 * kSpotifyPollIntervalMs;
 constexpr u32 kSpotifyForbiddenWaitMs = 5 * 60 * 1000;
 constexpr u32 kSpotifyMinimumRetryMs = kSpotifyPollIntervalMs;
 constexpr u32 kSpotifyMaximumRetryMs = 5 * 60 * 1000;
@@ -102,19 +97,16 @@ void forget_spotify_token(SpotifyActivity* activity) noexcept {
 void forget_connection(SpotifyActivity* activity) noexcept {
     secure_clear_bytes(activity->spotify_id, sizeof(activity->spotify_id));
     activity->spotify_id_bytes = 0;
-    activity->connection_refresh_at_ms = 0;
 }
 
 // Discord's sharing Spotify connection: 0 when one is held, else the wait before the next attempt. The connection
-// list is read when none is held and every kSpotifyConnectionRefreshMs while one is; a revoked or relinked
-// connection applies on the next poll after its access token is refused.
-u32 refresh_connection(SpotifyActivity* activity, const char* user_token, u32 user_token_bytes,
-                       u64 mono_now_ms) noexcept {
+// list is read on every poll so a turned-off share toggle, a revoked connection or a relinked account applies at
+// once.
+u32 refresh_connection(SpotifyActivity* activity, const char* user_token, u32 user_token_bytes) noexcept {
     const Reply connections = get(activity, utf8_literal("discord.com"),
                                   {kConnectionsTarget, sizeof(kConnectionsTarget) - 1},
                                   {user_token, user_token_bytes});
     if (!connections.ok) {
-        activity->connection_refresh_at_ms = 0;
         if (connections.status) {
             forget_spotify_token(activity);
             forget_connection(activity);
@@ -126,7 +118,6 @@ u32 refresh_connection(SpotifyActivity* activity, const char* user_token, u32 us
     u8 id_bytes = 0;
     const Utf8View body{reinterpret_cast<const char*>(activity->response), activity->response_bytes};
     if (!spotify_sharing_connection_decode(body, {activity->structurals, kSpotifyStructuralCount}, id, &id_bytes)) {
-        forget_connection(activity);
         publish(activity, SpotifyPlayback{});
         return kSpotifyPollIntervalMs;
     }
@@ -135,14 +126,13 @@ u32 refresh_connection(SpotifyActivity* activity, const char* user_token, u32 us
         forget_spotify_token(activity);
         forget_connection(activity);
         publish(activity, SpotifyPlayback{});
-        return kSpotifyConnectionRefreshMs;
+        return kSpotifyPollIntervalMs;
     }
     if (id_bytes != activity->spotify_id_bytes || !bytes_equal(id, activity->spotify_id, id_bytes)) {
         forget_spotify_token(activity);
         copy_bytes(activity->spotify_id, id, id_bytes);
         activity->spotify_id_bytes = id_bytes;
     }
-    activity->connection_refresh_at_ms = mono_now_ms + kSpotifyConnectionRefreshMs;
     return 0;
 }
 
@@ -209,18 +199,15 @@ u32 poll_once(SpotifyActivity* activity) noexcept {
     if (!user_token_bytes) {
         publish(activity, SpotifyPlayback{});
         secure_clear_bytes(user_token, sizeof(user_token));
-        return kSpotifyConnectionRefreshMs;
+        return kSpotifyPollIntervalMs;
     }
     const u64 mono_now_ms = clock_monotonic_milliseconds();
-    // The connection list is read when none is held, when the refresh is due and after a refused access token.
-    u32 wait = 0;
-    if (!activity->spotify_id_bytes || !activity->connection_refresh_at_ms ||
-        mono_now_ms >= activity->connection_refresh_at_ms) {
-        wait = refresh_connection(activity, user_token, user_token_bytes, mono_now_ms);
-        if (wait) {
-            secure_clear_bytes(user_token, sizeof(user_token));
-            return wait;
-        }
+    // The connection list is read on every poll: a turned-off share toggle, a revoked connection or a relinked
+    // account applies at once.
+    u32 wait = refresh_connection(activity, user_token, user_token_bytes);
+    if (wait) {
+        secure_clear_bytes(user_token, sizeof(user_token));
+        return wait;
     }
     if (!activity->access_token_bytes || mono_now_ms >= activity->access_token_expires_ms) {
         wait = refresh_access_token(activity, user_token, user_token_bytes, mono_now_ms);

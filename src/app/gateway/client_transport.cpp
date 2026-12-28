@@ -529,9 +529,15 @@ OutboundDrive drive_gateway_outbound(GatewayClient* client, GatewayClientRuntime
         event.kind = GatewayClientEventKind::resuming;
         publish_phase(client, GatewayClientPhase::resuming);
     } else if (next.action == GatewayLifecycleAction::send_heartbeat) {
+#if defined(__ANDROID__)
+        // Android's stay-connected schedule follows the radio with these events. The desktop UI reads neither a sent
+        // nor an acknowledged heartbeat, and either one would wake its loop.
         event.kind = GatewayClientEventKind::heartbeat_sent;
         event.has_sequence = runtime->session.lifecycle.has_sequence;
         event.sequence = runtime->session.lifecycle.last_sequence;
+        publish_event(runtime, event);
+#endif
+        return OutboundDrive::sending;
     } else {
         return OutboundDrive::sending;
     }
