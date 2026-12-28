@@ -27,7 +27,6 @@
 #include "maicord/ui/shell/presentation.hpp"
 #include "maicord/ui/shell/navigation_foreground.hpp"
 #endif
-#include "maicord/ui/plugins/slot_surfaces.hpp"
 #include "maicord/ui/shell/popup_scene.hpp"
 
 namespace maicord {
@@ -62,13 +61,13 @@ PrivateRow find_row(const ChatStateStore* state, u64 channel_id) noexcept {
 inline bool mobile_peer(const UiPrivateRowSource& source, const PrivateRow& row) noexcept {
     return client_status_mobile_online(user_store_client_status(*source.users, row.peer));
 }
-// Where a conversation row's text ends: before its plugin badge, else its label's end (shell_text_presentation).
+// Where a conversation row's text ends: its label's end (shell_text_presentation).
 float row_text_right(const ShellNavigationScene& scene, u32 index, const UiRect& content) noexcept {
-    UiPluginSlotBadge plugin{};
-    return shell_navigation_plugin_badge(scene, index, &plugin) ? plugin.badge.rectangle.left - 6.0f : content.right;
+    (void)scene;
+    (void)index;
+    return content.right;
 }
-// Where a row's name line ends: before its plugin badge and, on a touch row, its age; the text pass takes
-// the same.
+// Where a row's name line ends: its text's end and, on a touch row, its age; the text pass takes the same.
 float row_name_right(const ShellNavigationScene& scene, u32 index,
                      [[maybe_unused]] const UiPrivateRowSource& source, [[maybe_unused]] u64 channel_id,
                      const UiRect& content) noexcept {

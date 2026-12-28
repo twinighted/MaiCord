@@ -3,8 +3,8 @@
 
 namespace maicord {
 struct PopupItem;
-// Includes visible categories/voice channels with plugin-only menus. Native
-// action availability is separate from context-target eligibility.
+// Includes visible categories/voice channels. Native action availability is
+// separate from context-target eligibility.
 bool channel_context_target_valid(const ChatStateStore&, u64 channel_id) noexcept;
 bool channel_context_target_current(const ChatStateStore&, u64 channel_id, u16 generation,
                                     u32 revision) noexcept;

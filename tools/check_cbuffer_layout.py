@@ -6,9 +6,9 @@ The host fills each constant buffer as a C++ struct laid out by HLSL packing (fx
 which only accept std140: a vec3 starts on 16, a vec2 on 8, and nothing may leave a gap. A cbuffer where the two
 disagree reads the wrong bytes on Linux without any diagnostic from fxc, so this check simulates both packings.
 
-For every file under src/render/shaders and the plugin header include/maicord/sdk/background.hlsli, and for every
+For every file under src/render/shaders and the background effect header include/maicord/render/effects/background.hlsli, and for every
 combination of the macros its #if conditions name (with and without __spirv__, which DXC defines and fxc does not; the
-plugin effects still go through DXC, and a client shader's __spirv__ branch exists only as the std140 reference of a
+background effect packages still go through DXC, and a client shader's __spirv__ branch exists only as the std140 reference of a
 cbuffer whose host layout is not std140 that no compiler reads):
 
   * with __spirv__ defined, each cbuffer member must sit at the same offset in HLSL packing and in std140, and
@@ -28,7 +28,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCES = sorted((ROOT / 'src' / 'render' / 'shaders').glob('*.hlsl')) + [ROOT / 'include' / 'maicord' / 'sdk' / 'background.hlsli']
+SOURCES = sorted((ROOT / 'src' / 'render' / 'shaders').glob('*.hlsl')) + [ROOT / 'include' / 'maicord' / 'render' / 'effects' / 'background.hlsli']
 SPIRV = '__spirv__'
 MAXIMUM_MACROS = 7
 MAXIMUM_REPORTED = 6

@@ -14,7 +14,7 @@ TextFormOwnerKey mention_confirmation;
 
 bool mention_confirmation_valid(TextFormOwnerKey key) noexcept {
     const MessageComposer& composer = g_app.message_composer;
-    return g_app.account_ui && key.scope == g_app.plugin_account_scope_serial &&
+    return g_app.account_ui && key.scope == application_account_scope() &&
            key.scope == mention_confirmation.scope && key.collection == mention_confirmation.collection &&
            key.item == mention_confirmation.item && composer.channel_id == key.collection &&
            g_app.account_ui->active_channel_id == key.collection && composer.text_revision == key.item &&
@@ -64,7 +64,7 @@ bool application_mention_confirmation_request() noexcept {
     const u32 body = message_mention_warning_body(warning, input.place, {context, kMessageMentionWarningBodyBytes});
     if (!body) return false;
     copy_bytes(context + body, footer.data, footer.bytes);
-    mention_confirmation = {g_app.plugin_account_scope_serial, composer.channel_id, composer.text_revision};
+    mention_confirmation = {application_account_scope(), composer.channel_id, composer.text_revision};
     ApplicationTextFormRequest request{warning.here ? utf8_literal("Mention @here?") : utf8_literal("Mention @everyone?"),
                                        {context, body + footer.bytes},
                                        {},

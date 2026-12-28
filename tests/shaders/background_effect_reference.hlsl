@@ -1,6 +1,6 @@
 // The reference package effect the background probe checks the effect pass against: the left half of the
 // window is the accent role at knob 0's coverage, the right half untouched.
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 float4 background(float2 pixel) {
     const float2 uv = mc_uv(pixel);

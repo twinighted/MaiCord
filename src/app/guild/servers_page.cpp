@@ -65,7 +65,7 @@ const UiSettingsAvatarMedia* media(u32) noexcept { return nullptr; }
 // Nothing on the page follows the account's data; another account closes it.
 u64 account_scope;
 bool stale() noexcept {
-    if (!application_account_available() || account_scope != g_app.plugin_account_scope_serial)
+    if (!application_account_available() || account_scope != application_account_scope())
         application_content_page_close();
     return false;
 }
@@ -75,7 +75,7 @@ constexpr ContentPageOwner kServersPage{kNavigationServersRowId, build, activate
 
 bool application_guild_servers_open() noexcept {
     if (!application_account_available() || !g_app.renderer_ready) return false;
-    account_scope = g_app.plugin_account_scope_serial;
+    account_scope = application_account_scope();
     if (!application_content_page_open(&kServersPage)) return false;
 #if defined(__ANDROID__)
     // The page takes the chat's column, which the chat page holds on a phone.

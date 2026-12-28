@@ -7,7 +7,7 @@
 // @knob rate   float 1..30     = 12   "Changes per second"
 // @uses noise
 // @blend normal
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_amount (mc_knobs[0].x)
 #define knob_size   (mc_knobs[0].y)

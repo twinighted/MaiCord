@@ -5,28 +5,7 @@ test MaiCordCoreUnitTests ENTRY maicord_notification_pcm_tests_entry CASE maicor
 test MaiCordCoreUnitTests ENTRY maicord_pages_commit_entry CASE maicord_pages_commit
 test MaiCordCoreUnitTests ENTRY maicord_stay_schedule_entry CASE maicord_stay_schedule
 test MaiCordCoreUnitTests ENTRY maicord_update_apk_entry CASE maicord_update_apk
-test MaiCordPluginTests ENTRY maicord_plugin_abi_tests_entry CASE maicord_plugin_abi
-test - TIMEOUT 15 CASE maicord_plugin_compile_valid ${plugin_compile} VALID
-    CASE maicord_plugin_compile_duplicate_hook ${plugin_compile} DUPLICATE_HOOK "MC_HOOKS: two hooks of the same kind"
-    CASE maicord_plugin_compile_unknown_hook ${plugin_compile} UNKNOWN_HOOK
-    "MC_HOOKS: no hook kind takes these parameters"
-    CASE maicord_plugin_compile_duplicate_event ${plugin_compile} DUPLICATE_EVENT
-    "MC_HOOKS: two handlers for the same event"
-    CASE maicord_plugin_compile_filter_kind ${plugin_compile} FILTER_KIND "mc::filter: this hook kind takes no filter"
-    CASE maicord_plugin_compile_wrong_state ${plugin_compile} WRONG_STATE "T must be the type named by MC_STATE"
-    CASE maicord_plugin_compile_state_not_trivial ${plugin_compile} STATE_NOT_TRIVIAL
-    "the state type must be trivially copyable"
-    CASE maicord_plugin_compile_setting_key ${plugin_compile} SETTING_KEY error_setting_key_must_be_1_to_32_bytes
-    CASE maicord_plugin_compile_choice_default ${plugin_compile} CHOICE_DEFAULT error_setting_default_out_of_range
-    CASE maicord_plugin_compile_no_owner ${plugin_compile} NO_OWNER error_plugin_owner_must_be_nonzero
-    CASE maicord_plugin_compile_missing_permission ${plugin_compile} MISSING_PERMISSION
-    "ctx.copy needs .permissions = MC_PERM_CLIPBOARD"
-    CASE maicord_plugin_compile_no_network ${plugin_compile} NO_NETWORK "ctx.http needs .network"
-test MaiCordPluginTests ENTRY maicord_plugin_binding_tests_entry TIMEOUT 15 CASE maicord_plugin_binding
-test MaiCordPluginTests ENTRY maicord_plugin_network_tests_entry TIMEOUT 15 CASE maicord_plugin_network
-test MaiCordPluginTests ENTRY maicord_plugin_pipeline_tests_entry TIMEOUT 15 CASE maicord_plugin_pipeline
 test MaiCordNetworkLoopTests CASE maicord_network_loop
-test MaiCordPluginTests ENTRY maicord_plugin_ui_tests_entry TIMEOUT 15 CASE maicord_plugin_ui
 test MaiCordAppUnitTests ENTRY maicord_update_changelog_tests_entry TIMEOUT 10 CASE maicord_update_changelog
 test MaiCordStartupRecordTests TIMEOUT 10 ENV XDG_CURRENT_DESKTOP=KDE GDMSESSION=plasma CASE maicord_startup_record
 test MaiCordTrayClickTests TIMEOUT 10 CASE maicord_tray_click

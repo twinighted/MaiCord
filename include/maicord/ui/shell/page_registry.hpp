@@ -4,8 +4,8 @@
 
 namespace maicord {
 
-// Owner namespaces isolate native and plugin page IDs. Both IDs must be nonzero.
-// A key survives compaction and can be reused after its owner unloads.
+// Owner namespaces isolate page IDs of different owners. Both IDs must be
+// nonzero. A key survives compaction and can be reused after its owner unloads.
 struct UiPageKey {
     u64 owner_id;
     u64 page_id;

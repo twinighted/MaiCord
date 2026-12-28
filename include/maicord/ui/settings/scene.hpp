@@ -100,7 +100,7 @@ inline constexpr float kUiSettingsFooterInset = 12;
 
 // Immutable projection between update calls. IDs are stable within their page;
 // labels, choices and controls are borrowed until update/release. The host owns
-// values, persistence and action dispatch, including plugin module callbacks.
+// values, persistence and action dispatch, including module callbacks.
 // Category rows head the controls that follow; notice rows show status text
 // with an optional action button. A single-line edit row's action_label is a
 // primary button beside its field (a list search with its create button).

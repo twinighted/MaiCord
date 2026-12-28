@@ -62,7 +62,7 @@ u32 creation_publication{};
 
 bool actor_current(const CreationSource& source) noexcept {
     return g_app.account_ui && !g_app.login.visible && source.ui == g_app.account_ui &&
-        source.instance == g_app.account.instance && source.account_scope == g_app.plugin_account_scope_serial &&
+        source.instance == g_app.account.instance && source.account_scope == application_account_scope() &&
         source.profile == g_app.account.status.profile_id && source.self == g_app.account_ui->chat_state.self_user_id;
 }
 bool user_message(u16 type) noexcept { return type == 0 || type == 19 || type == 20 || type == 23; }
@@ -215,7 +215,7 @@ bool settle(CreationOwner& owner) noexcept {
     return true;
 }
 CreationSource capture(const ChannelRecord& parent, const MessageRecord& message, MessageHandle handle) noexcept {
-    return {g_app.plugin_account_scope_serial, g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id,
+    return {application_account_scope(), g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id,
         parent.guild_id, parent.id, message.id, message.author_id, message.timestamp_ms, message.edited_timestamp_ms, content_signature(handle),
         g_app.account.instance, g_app.account_ui, &g_app.message_view.store, handle, message.revision, message.flags,
         parent.generation, message.type, static_cast<u8>(parent.type == 5 ? 10 : 11),
@@ -237,7 +237,7 @@ inline bool queued(const CreationOwner& owner) noexcept {
 bool application_thread_creation_available(u64 id) noexcept {
     if (!id || !g_app.account_ui || !g_app.account.instance || g_app.login.visible ||
         application_friends_active() || application_settings_active() || application_thread_browser_read_blocked() ||
-        !g_app.plugin_account_scope_serial || !g_app.account.status.profile_id || !g_app.account_ui->chat_state.self_user_id ||
+        !application_account_scope() || !g_app.account.status.profile_id || !g_app.account_ui->chat_state.self_user_id ||
         g_app.account.status.required_action != AccountRequirement::none) return false;
     const auto* message = resident(id);
     if (!message || !message->occupied || message->delivery != MessageDeliveryState::authoritative || !message->author_id ||

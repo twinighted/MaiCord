@@ -27,7 +27,7 @@ struct ApplicationSettingsChoice {
     bool active;
 };
 
-// Native panels and search share one registry with the plugins' pages.
+// Native panels and search share one registry.
 inline constexpr u32 kSettingsPageCapacity = 32;
 // One bank serves any catalog panel and search results. Keybinds, which lists every default shortcut, projects
 // into its own bank (application_keybinds_settings_bank).
@@ -102,9 +102,6 @@ extern SignedOutSession g_signed_out;
 bool settings_allowed() noexcept;
 bool page_allowed(const UiPageKey& page) noexcept;
 
-constexpr u64 kPluginsPage = static_cast<u64>(SettingsPanel::plugins) + 1;
-constexpr u64 kThemesPage = static_cast<u64>(SettingsPanel::themes) + 1;
-constexpr u64 kEffectsPage = static_cast<u64>(SettingsPanel::effects) + 1;
 // Appearance's "Your themes" palette shows up to this many installed themes, then its Browse themes tile
 // (the palette control holds 12 options).
 constexpr u32 kInstalledThemeTiles = 11;

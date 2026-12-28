@@ -36,13 +36,13 @@ namespace {
 u64 scoped_ticket_serial;
 bool actor_live() noexcept {
     return g_app.account_ui && g_app.account.instance && !g_app.account.stop_failed && !g_app.login.visible &&
-           g_app.plugin_account_scope_serial && g_app.account.status.profile_id &&
+           application_account_scope() && g_app.account.status.profile_id &&
            g_app.account_ui->chat_state.self_user_id;
 }
 bool actor_current(const ApplicationScopedReadTicket& t, bool read_epoch = true) noexcept {
     return actor_live() && t.account_ui == g_app.account_ui &&
            t.account_instance == g_app.account.instance &&
-           t.account_scope == g_app.plugin_account_scope_serial &&
+           t.account_scope == application_account_scope() &&
            t.profile_id == g_app.account.status.profile_id &&
            t.self_user_id == g_app.account_ui->chat_state.self_user_id &&
            (!read_epoch || t.read_generation == g_app.account_ui->read_state_store.generation);
@@ -210,7 +210,7 @@ bool application_scoped_read_capture(ReadScopeKind kind, u64 id,
     if (!read_scope_source(g_app.account_ui->chat_state, kind, id, &t.source)) return false;
     t.account_ui = g_app.account_ui;
     t.account_instance = g_app.account.instance;
-    t.account_scope = g_app.plugin_account_scope_serial;
+    t.account_scope = application_account_scope();
     t.profile_id = g_app.account.status.profile_id;
     t.self_user_id = g_app.account_ui->chat_state.self_user_id;
     t.read_generation = g_app.account_ui->read_state_store.generation;

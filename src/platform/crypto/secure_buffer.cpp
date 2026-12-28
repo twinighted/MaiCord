@@ -25,7 +25,7 @@ constexpr u32 kProtectedOverheadGuess = 1024;
 
 } // namespace
 
-// The callers (plugin secrets, the startup shell key and the two _block callers) give a filled plaintext and arrays of
+// The callers (the startup shell key and the two _block callers) give a filled plaintext and arrays of
 // their own.
 SecureBufferResult secure_buffer_protect_user_bound(const SecureBuffer& plaintext, ConstSlice<u8> entropy,
                                                     Slice<u8> protected_output) noexcept {

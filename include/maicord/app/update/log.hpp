@@ -7,8 +7,8 @@
 namespace maicord {
 
 // Updater diagnostics: one log line per phase, request or result,
-// "<event> key=value ...", under a category ("update" by default; the plugin
-// catalog's fetches use its own through UpdateTransport::log_category).
+// "<event> key=value ...", under a category ("update" by default; other
+// fetches use their own through UpdateTransport::log_category).
 // Values are numbers, enum ordinals (see the result enums in the update_*.hpp
 // headers) and host names only: never request paths, query strings, provider
 // base paths, tokens, keys or document contents.
@@ -39,7 +39,7 @@ struct UpdateLog {
         for (u32 i = 0; i < n && bytes + 1 < sizeof(text); ++i) text[bytes++] = digits[i];
         return *this;
     }
-    // 16 lowercase hex digits (plugin owner ids).
+    // 16 lowercase hex digits.
     __declspec(noinline) UpdateLog& hex(const char* key, u64 value) noexcept {
         add(" "); add(key); add("=");
         for (u32 shift = 64; shift && bytes + 1 < sizeof(text);) { shift -= 4; text[bytes++] = "0123456789abcdef"[(value >> shift) & 15]; }

@@ -38,12 +38,12 @@ bool ensure_background() noexcept {
     if (!background) {
         background = commit_pages<Background>();
         if (!background) return false;
-        background->account_scope = g_app.plugin_account_scope_serial;
+        background->account_scope = application_account_scope();
     }
-    if (background->account_scope != g_app.plugin_account_scope_serial) {
+    if (background->account_scope != application_account_scope()) {
         const u64 request = background->request_id;
         SecureZeroMemory(background, sizeof(Background));
-        background->account_scope = g_app.plugin_account_scope_serial;
+        background->account_scope = application_account_scope();
         application_cancel_request(account_module_guild_community, request);
     }
     return true;

@@ -31,7 +31,6 @@
 #include "maicord/ui/guild/context_policy.hpp"
 #include "maicord/ui/chat/messages/markdown.hpp"
 #include "../account/account_access.hpp"
-#include "../plugins/pipeline_host.hpp"
 
 #if defined(MAICORD_TOUCH_SHELL)
 #include "invite_page.hpp"
@@ -198,9 +197,9 @@ inline void reset_background() noexcept {
 ChatStateStore& state() noexcept { return g_app.account_ui->chat_state; }
 bool background_scope() noexcept {
     if (!g_app.account_ui) return false;
-    if (g_background.account_scope != g_app.plugin_account_scope_serial) {
+    if (g_background.account_scope != application_account_scope()) {
         reset_background();
-        g_background.account_scope = g_app.plugin_account_scope_serial;
+        g_background.account_scope = application_account_scope();
     }
     return true;
 }
@@ -210,7 +209,7 @@ inline void claim_lane(u64 id) noexcept {
     g_app.details_request_id = id;
 }
 bool scope_current() noexcept {
-    if (!owner || !application_account_available() || owner->account_scope != g_app.plugin_account_scope_serial ||
+    if (!owner || !application_account_available() || owner->account_scope != application_account_scope() ||
         owner->profile_id != g_app.account.status.profile_id)
         return false;
     if (owner->mode == Mode::invite || owner->mode == Mode::privacy) {
@@ -537,7 +536,7 @@ struct InvitePeople {
 InvitePeople* g_people;
 
 QuickSwitcherScope people_scope() noexcept {
-    return {g_app.plugin_account_scope_serial, g_app.account.status.profile_id, state().self_user_id};
+    return {application_account_scope(), g_app.account.status.profile_id, state().self_user_id};
 }
 QuickSwitcherSources people_sources() noexcept {
     return {&state(), &g_app.account_ui->user_store, application_friends_relationships()};
@@ -934,7 +933,7 @@ bool open_modal(Mode mode, Utf8View title, u64 focus) noexcept {
     p.lifetime = ++lifetime_serial;
     p.mode = mode;
     p.menu = Menu::none;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.queued = p.failed = false;
     p.op = Op::none;
@@ -1369,7 +1368,6 @@ bool application_guild_lifecycle_submit(u64 now) noexcept {
             b.leave_status = utf8_literal("Couldn't leave this server. Try again.");
             ++b.leave_revision;
         }
-        if (sent.ok()) application_plugins_own_removal(PluginOwnRemoval::guild, b.leave_guild);
         return sent.ok();
     }
     if (b.reorder_queued && !b.reorder_request && (!b.reorder_retry || b.reorder_retry <= now)) {

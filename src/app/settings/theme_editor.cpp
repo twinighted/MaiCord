@@ -2,7 +2,6 @@
 #include "../shell/cursor.hpp"
 #include "settings.hpp"
 #include "../effects/effects.hpp"
-#include "../store/store_host.hpp"
 #include "custom_theme.hpp"
 #include "../account/account_presentation.hpp"
 #include "../shell/state.hpp"
@@ -54,7 +53,7 @@ bool current(const ApplicationThemeEditor& e) noexcept {
     return e.scene.active && g_app.account_ui && !g_app.login.visible &&
            application_settings_lifetime() == e.settings_lifetime && application_settings_appearance_selected() &&
            application_settings_active() &&
-           plugin_ui_scope_current(g_app.plugin_account_scope_serial, e.account_scope) &&
+           e.account_scope && e.account_scope == g_app.account.status.profile_id &&
            g_app.account.status.profile_id == e.profile;
 }
 bool publish_foreground(ApplicationThemeEditor& e) noexcept {
@@ -262,16 +261,7 @@ bool action(ApplicationThemeEditor& e, UiThemeEditorElement element) noexcept {
         sync_packages(e);
         return true;
     }
-    if (element == UiThemeEditorElement::effect_knobs) {
-        const i32 chosen = application_effects_selected_index();
-        const EffectInfo* info = chosen >= 0 ? application_effects_info(static_cast<u32>(chosen)) : nullptr;
-        if (!info) return true;
-        char slug[sizeof(info->slug)];
-        const u32 bytes = c_string_length(info->slug);
-        copy_bytes(slug, info->slug, bytes);
-        application_theme_editor_close(true);
-        return application_store_open_effect_knobs({slug, bytes});
-    }
+    if (element == UiThemeEditorElement::effect_knobs) return true;
     if (builtin_effect(element) && application_effects_selected_index() >= 0) {
         application_effects_select_none();
         sync_packages(e);
@@ -310,7 +300,7 @@ bool application_theme_editor_open() noexcept {
     e->foreground_published = content_text_theme_signature(application_theme());
     e->previous_focus = g_app.context_focus;
     e->settings_lifetime = application_settings_lifetime();
-    e->account_scope = g_app.plugin_account_scope_serial;
+    e->account_scope = g_app.account.status.profile_id;
     e->profile = g_app.account.status.profile_id;
     e->pressed = UiThemeEditorElement::count;
     e->edit_revision = 1;

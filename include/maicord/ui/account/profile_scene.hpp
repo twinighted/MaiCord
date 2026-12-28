@@ -40,8 +40,6 @@ enum class ProfileAction : u16 {
     remove_role,
     // The "+" role button: the host opens the role picker.
     choose_roles,
-    // A plugin profile-section node; the part's target is its node index.
-    plugin_slot,
     // The modal's note field: starts editing it.
     note,
     // The popout's hover note button: the full profile at its Note field.
@@ -144,8 +142,6 @@ enum class ProfileMediaKind : u8 {
     peer_avatar,
     peer_guild,
     status_emoji,
-    // Not media: a plugin profile-section chip; source holds its icon, style its tone.
-    plugin_slot,
     // Rich presence card (source: the activity's index in activity_set): its
     // artwork and, not media, the progress track.
     activity_large,
@@ -478,7 +474,7 @@ ProfileAction profile_scene_action(const ProfileScene& scene, UiWidgetHandle wid
 bool profile_scene_over_edit(const ProfileScene& scene, float x, float y) noexcept;
 // The part behind a widget, or null.
 const ProfilePart* profile_scene_part(const ProfileScene& scene, UiWidgetHandle widget) noexcept;
-// The chip a part draws (a tag or plugin chip), or null.
+// The chip a part draws (a tag), or null.
 const UiBadgeWidget* profile_scene_badge(const ProfileScene& scene, const ProfilePart& part) noexcept;
 UiWidgetHandle profile_scene_hit_test(const ProfileScene&, float x, float y) noexcept;
 // Adds the card's widgets beneath parent for UI Automation and returns its

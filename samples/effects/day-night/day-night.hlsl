@@ -11,7 +11,7 @@
 // @knob drift   float 0..2   = 0.5 "Cloud drift"
 // @uses blue_noise clock appearance
 // @blend normal
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_follow  ((int)mc_knobs[0].x)
 #define knob_sunrise (mc_knobs[0].y)

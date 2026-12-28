@@ -74,7 +74,7 @@ const ChatStateStore* state() noexcept {
 bool scope_current() noexcept {
     const auto* s = state();
     const auto* guild = s ? chat_state_store_find_guild(*s, owner->guild_id) : nullptr;
-    return application_account_available() && owner->account_scope == g_app.plugin_account_scope_serial &&
+    return application_account_available() && owner->account_scope == application_account_scope() &&
            owner->profile_id == g_app.account.status.profile_id && guild && !guild->unavailable;
 }
 Utf8View channel_name(u64 channel) noexcept {
@@ -426,7 +426,7 @@ bool application_guild_notifications_open(u64 guild_id) noexcept {
     settings_modal_yield();
     auto& p = *owner;
     p.guild_id = guild_id;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.lifetime = ++lifetime_serial;
     p.pushed = p.shown = Screen::server;

@@ -57,8 +57,8 @@ void close_choice() noexcept {
 const UiSettingsControl* choice_control(const ApplicationSettingsChoice& choice) noexcept {
     const auto* settings = g_app.settings;
     if (!choice.active || !settings || !settings->scene.active || !settings_allowed() ||
-        choice.profile_id != g_app.account.status.profile_id ||
-        !plugin_ui_scope_current(g_app.plugin_account_scope_serial, choice.account_serial) ||
+        choice.profile_id != g_app.account.status.profile_id || !choice.account_serial ||
+        choice.account_serial != g_app.account.status.profile_id ||
         !ui_page_key_equal(settings->scene.selected_page, choice.token.page) ||
         settings->registry.revision != choice.token.registry_revision)
         return nullptr;
@@ -118,7 +118,7 @@ static bool open_choice(const UiSettingsTarget& target) noexcept {
         return false;
     choice.token = {target.page, settings->registry.revision, settings->scene.content_revision};
     choice.control_id = target.control_id;
-    choice.account_serial = g_app.plugin_account_scope_serial;
+    choice.account_serial = g_app.account.status.profile_id;
     choice.profile_id = g_app.account.status.profile_id;
     choice.choice_count = control->choices.count;
     choice.first = control->selected_choice < control->choices.count
@@ -197,15 +197,6 @@ bool open_result(ApplicationSettings& settings, u64 control_id) noexcept {
     if (navigate_link(settings, control_id)) return true;
     if (!settings_control_location(control_id, &location)) return false;
     const UiPageKey page{kSettingsNativeOwner, location.panel + 1};
-    // A store page draws its own column, with no row to reveal: its search-only rows open the page and start their
-    // action there (Themes > Import theme…).
-    if (page.page_id == kThemesPage || page.page_id == kPluginsPage || page.page_id == kEffectsPage) {
-        SettingBinding binding{};
-        control_node(control_id, &binding);
-        return navigate(settings, page, 0) &&
-               (binding != SettingBinding::import_theme ||
-                settled(settings, application_custom_theme_action(ApplicationCustomThemeAction::import_file)));
-    }
     return navigate(settings, page, control_id);
 }
 bool searching(const ApplicationSettings& settings) noexcept {
@@ -285,7 +276,6 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
                ui_settings_scene_focus(&settings->scene, target);
     default: break;
     }
-    if (target.page.page_id == kPluginsPage) return false;
 #if defined(MAICORD_TOUCH_SHELL)
     if constexpr (kUiTouchShell)
         if (request.kind == UiSettingsControlKind::disclosure && searching(*settings))
@@ -329,17 +319,11 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
         if constexpr (kUiTouchShell) return application_theme_page_open();
 #endif
         return application_theme_editor_open();
-    case SettingBinding::browse_effects:
-        return application_settings_select_page({kSettingsNativeOwner, kEffectsPage});
-    case SettingBinding::import_theme:
-        return navigate(*settings, {kSettingsNativeOwner, kThemesPage}, 0) &&
-               settled(*settings, application_custom_theme_action(ApplicationCustomThemeAction::import_file));
     case SettingBinding::installed_themes: {
-        // The tiles are the installed themes, then Browse themes.
+        // The tiles are the installed themes.
         const u32 installed = application_custom_theme_installed().count;
         const u32 shown = installed < kInstalledThemeTiles ? installed : kInstalledThemeTiles;
-        if (request.selected_choice >= shown)
-            return navigate(*settings, {kSettingsNativeOwner, kThemesPage}, 0);
+        if (request.selected_choice >= shown) return false;
         return settled(*settings, application_custom_theme_apply_installed(installed_theme_at(request.selected_choice), false));
     }
     case SettingBinding::notification_setup:

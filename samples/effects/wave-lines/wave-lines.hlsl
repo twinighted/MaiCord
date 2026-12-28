@@ -8,7 +8,7 @@
 // @knob amplitude float 0..1      = 0.55 "Wave height"
 // @knob thickness float 0.5..3    = 1.1  "Line width (DIPs)"
 // @blend screen
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_lines     ((int)mc_knobs[0].x)
 #define knob_speed     (mc_knobs[0].y)

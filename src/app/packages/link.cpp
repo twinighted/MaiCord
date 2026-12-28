@@ -99,34 +99,6 @@ bool package_link_parse(Utf8View text, PackageLink* link) noexcept {
         n -= 17;
         if (n > 5 && t[0] == '?' && prefix(t + 1, n - 1, "url=")) {
             ok = set_url(t + 5, n - 5, true, link);
-        } else if (n && t[0] == '/') {
-            // /<kind>/<slug>[/]
-            u32 kind_end = 1;
-            while (kind_end < n && t[kind_end] != '/') ++kind_end;
-            u32 slug_end = n;
-            if (slug_end > kind_end + 1 && t[slug_end - 1] == '/') --slug_end;
-            const u32 kind_bytes = kind_end - 1;
-            const char* slug = t + kind_end + 1;
-            const u32 slug_bytes = kind_end < n ? slug_end - kind_end - 1 : 0;
-            PackageLinkKind kind{};
-#if defined(__ANDROID__)
-            // Android loads no plugin (src/app/plugins/android/absent.cpp): a plugin's link is none there.
-            const bool known = kind_bytes == 5 && prefix(t + 1, 5, "theme") ? (kind = PackageLinkKind::theme, true)
-                               : kind_bytes == 6 && prefix(t + 1, 6, "effect") ? (kind = PackageLinkKind::effect, true)
-                                                                              : false;
-#else
-            const bool known = kind_bytes == 6 && prefix(t + 1, 6, "plugin") ? (kind = PackageLinkKind::plugin, true)
-                               : kind_bytes == 5 && prefix(t + 1, 5, "theme") ? (kind = PackageLinkKind::theme, true)
-                               : kind_bytes == 6 && prefix(t + 1, 6, "effect") ? (kind = PackageLinkKind::effect, true)
-                                                                              : false;
-#endif
-            if (known && package_slug_valid({slug, slug_bytes})) {
-                link->type = PackageLinkType::catalog;
-                link->kind = kind;
-                link->slug_bytes = static_cast<u8>(slug_bytes);
-                for (u32 i = 0; i < slug_bytes; ++i) link->slug[i] = slug[i];
-                ok = true;
-            }
         }
     }
     if (!ok) clear_bytes(link, sizeof(*link));

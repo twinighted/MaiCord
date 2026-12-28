@@ -12,7 +12,6 @@ struct PopupItem;
 }
 
 namespace maicord::app_detail {
-struct ApplicationPluginMenuExtra;
 
 bool clear_message_text_selection(bool rebuild) noexcept;
 // `double_click` is true for WM_LBUTTONDBLCLK; a following third press selects the paragraph.
@@ -36,10 +35,8 @@ bool open_reaction_picker(u64 message_id) noexcept;
 bool open_reaction_picker(u64 message_id, const UiRect& anchor) noexcept;
 bool open_message_context_popup(u64 message_id, const UiRect& anchor) noexcept;
 // The message menu with a right-clicked attachment's media and link groups
-// (received_attachment_menu rows) before the developer-mode Copy ID. plugin
-// names what the pointer was on for plugin rows (attachment, link, emoji).
-bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<PopupItem> media,
-                                      const ApplicationPluginMenuExtra* plugin = nullptr) noexcept;
+// (received_attachment_menu rows) before the developer-mode Copy ID.
+bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<PopupItem> media) noexcept;
 bool open_context_popup(i32 client_x, i32 client_y) noexcept;
 #if defined(MAICORD_TOUCH_SHELL)
 // A channel's context menu (a sheet on touch) at `anchor`: the touch shell's details page opens it from its bell.

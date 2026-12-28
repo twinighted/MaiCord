@@ -7,9 +7,8 @@ struct MessageScene;
 struct MessageSceneHit;
 
 inline constexpr u32 kMessageActionBarQuickReactionCount = 3;
-// Nine host items (Shift expansion) plus up to two plugin buttons.
-inline constexpr u32 kMessageActionBarPluginItems = 2;
-inline constexpr u32 kMessageActionBarCapacity = 9 + kMessageActionBarPluginItems;
+// Nine host items (Shift expansion).
+inline constexpr u32 kMessageActionBarCapacity = 9;
 inline constexpr float kMessageActionBarCellExtent = 28.0f;
 inline constexpr float kMessageActionBarSectionGap = 8.0f;
 inline constexpr float kMessageActionBarPanelPadding = 2.0f;
@@ -39,9 +38,6 @@ enum class MessageActionBarAction : u8 {
     delete_message,
     copy_id,
     retry,
-    // Plugin buttons (the message hover surface); catalog_index is the slot index.
-    plugin_0,
-    plugin_1,
 };
 
 enum class MessageActionBarItemKind : u8 {
@@ -58,7 +54,6 @@ enum class MessageActionBarItemKind : u8 {
     delete_message,
     copy_id,
     retry,
-    plugin,
 };
 
 // Host authority for one message, revalidated on every hover transition.
@@ -142,7 +137,7 @@ struct MessageActionBar {
 };
 
 static_assert(sizeof(MessageActionBarItem) == 40);
-static_assert(sizeof(MessageActionBar) == 568);
+static_assert(sizeof(MessageActionBar) == 488);
 using MessageActionBarPolicy = u16 (*)(u64 message_id) noexcept;
 
 // Pending sends never get a bar; failed sends show only Retry and Delete.

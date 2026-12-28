@@ -1,6 +1,6 @@
-"""The effect half of maicord-plugin: `effect new`, `effect build` and `effect preview`.
+"""The background effect tool behind `maicord-plugin effect new`, `effect build` and `effect preview`.
 
-An effect is one HLSL file written against maicord/sdk/background.hlsli. Its knobs and metadata are comments at
+An effect is one HLSL file written against maicord/render/effects/background.hlsli. Its knobs and metadata are comments at
 the top of the file (`// @effect`, `// @knob`, `// @uses`, `// @blend`; samples/effects/README.md); this tool reads
 them, compiles the file to ps_5_0 bytecode, lints what the client will run (only b0, t0-t4 and s0-s2, no UAVs, at most
 4,096 instructions and 64 texture reads), keeps the `<slug>.effect` sidecar in step with the comments and packs the
@@ -19,11 +19,10 @@ first pass's pixel shader as DXBC and the others, in order of first use, as SHAD
 from texture<N>.png (8-bit RGB or RGBA) or texture<N>.mcft (float data: "MCFT", u16 width, u16 height, RGBA32F
 texels; interface 3) beside the HLSL.
 
-Compiling uses fxc.exe when the Windows SDK has it (MAICORD_FXC_EXECUTABLE, the SDK's bin, PATH; the catalog's CI
-uses it, so its bytes are the catalog's), else the in-box d3dcompiler_47.dll through ctypes, so no SDK is needed.
-Both are Windows only: on Linux the DXBC comes from a package a Windows host built (`--dxbc-from`).
-The cost class (light, medium, heavy) is measured on WARP by the catalog's CI; here the static counts show whether
-an effect is likely to be refused.
+Compiling uses fxc.exe when the Windows SDK has it (MAICORD_FXC_EXECUTABLE, the SDK's bin, PATH), else the in-box
+d3dcompiler_47.dll through ctypes, so no SDK is needed. Both are Windows only: on Linux the DXBC comes from a
+package a Windows host built (`--dxbc-from`). The cost class (light, medium, heavy) is measured on WARP; here the
+static counts show whether an effect is likely to be refused.
 
 The manifest's "interface" is 1; 2 when the effect uses clock or appearance (mc_ambient, after mc_knobs); 3 with a
 pass graph, texture2/texture3 or a float data texture; 4 when the package also carries a GLSL section (type 10: the
@@ -47,8 +46,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import plugin_tool as core
-from plugin_tool import ToolError, say, write_text
+import effect_tool as core
+from effect_tool import ToolError, say, write_text
 
 # Interface 1, and the names of interface 2 (mc_ambient) and 3: an effect that uses one is packed at that interface.
 INTERFACE = 1
@@ -370,7 +369,7 @@ def find_fxc() -> str | None:
 
 
 def expand_includes(source: str, include: Path, name: str = "", seen: set | None = None, depth: int = 0) -> str:
-    """Inlines #include <...> and "..." (the SDK's background.hlsli) with #line markers, so d3dcompiler needs no
+    """Inlines #include <...> and "..." (the background effect header) with #line markers, so d3dcompiler needs no
     include handler and its errors name the right file and line."""
     seen = set() if seen is None else seen
     if depth > 8:
@@ -457,7 +456,7 @@ def compile_fxc(fxc: str, hlsl: Path, include: Path, work: Path, entry: str, pro
 
 
 def lint(assembly: str, textures: int = 4) -> dict:
-    """The static part of the catalog's gate, from the disassembly: only b0, t0-t4 (t0-t10 at interface 3: TEXTURE2/3
+    """The static lint of a package, from the disassembly: only b0, t0-t4 (t0-t10 at interface 3: TEXTURE2/3
     and the graph's targets) and s0-s2; no UAVs; at most 4,096 instructions and 64 texture reads. Vertex shaders too."""
     instructions = samples = 0
     for raw in assembly.splitlines():
@@ -481,14 +480,14 @@ def lint(assembly: str, textures: int = 4) -> dict:
         if opcode.split("_")[0] in ("sample", "ld", "gather4", "lod"):
             samples += 1
     if instructions > INSTRUCTIONS_MAX:
-        raise ToolError(f"{instructions} instructions, over the catalog's {INSTRUCTIONS_MAX}")
+        raise ToolError(f"{instructions} instructions, over the limit of {INSTRUCTIONS_MAX}")
     if samples > SAMPLES_MAX:
-        raise ToolError(f"{samples} texture reads, over the catalog's {SAMPLES_MAX}")
+        raise ToolError(f"{samples} texture reads, over the limit of {SAMPLES_MAX}")
     return {"instructions": instructions, "samples": samples}
 
 
 def cost_hint(counts: dict) -> str:
-    """A static guess; the catalog measures the real class on WARP."""
+    """A static guess; WARP measures the real class."""
     share = max(counts["instructions"] / INSTRUCTIONS_MAX, counts["samples"] / SAMPLES_MAX)
     return "likely light" if share < 0.1 else "likely medium" if share < 0.4 else "likely heavy, may be refused"
 
@@ -648,10 +647,10 @@ def sidecar_text(header: dict, sidecar: dict) -> str:
     lines.append(f"blend={header['blend']}")
     lines.append(f"resolution={sidecar.get('resolution', 50)}")
     lines.append(f"fps={sidecar.get('fps', 24)}")
-    # Every mc_knobs value, as far as the format goes (the catalog checks all of them).
+    # Every mc_knobs value, as far as the format goes.
     values = knob_values(header["knobs"])
     lines.append("knobs=" + " ".join(str(round(v * 1000)) for v in values))
-    # A pass graph as the manifest holds it (compact JSON), so the catalog can check the two agree.
+    # A pass graph as the manifest holds it (compact JSON).
     graph = graph_of(header)
     if graph:
         lines.append("targets=" + json.dumps(graph[0], separators=(",", ":")))
@@ -753,7 +752,7 @@ HLSL_TEMPLATE = '''\
 // @knob mix   float 0..1 = 0.35 "Colour strength"
 // @uses blue_noise
 // @blend normal
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 // One define per knob, reading the slot the tool assigns (a mistake is reported with the right line).
 #define knob_speed (mc_knobs[0].x)
@@ -781,7 +780,7 @@ maicord-plugin effect preview    copy the .mcfx into MaiCord's Developer Mode fo
 
 In MaiCord turn on Developer Mode, open Settings > Effects > Developer, and pick the effect in
 Settings > Appearance > Background effect. It reloads when the file changes and keeps your knob values.
-The catalog measures a cost class on WARP; `effect build` prints the static counts it limits.
+WARP measures a cost class; `effect build` prints the static counts that limit it.
 '''
 
 
@@ -807,13 +806,13 @@ def command_effect_new(arguments) -> int:
 
 def command_effect_build(arguments) -> int:
     effect = Effect(arguments.dir)
-    result = build_effect(effect, core.sdk_include(arguments.sdk), arguments.compiler, arguments.glsl,
+    result = build_effect(effect, core.include_root(arguments.include), arguments.compiler, arguments.glsl,
                           arguments.dxbc_from)
     counts = result["lint"]
     shaders = f" in {result['shaders']} shaders" if result["shaders"] > 1 else ""
     if counts:
         say(f"{result['name']}: {len(result['package']):,} bytes, {counts['instructions']} instructions, "
-            f"{counts['samples']} texture reads{shaders} ({cost_hint(counts)}; the catalog measures the class on WARP).")
+            f"{counts['samples']} texture reads{shaders} ({cost_hint(counts)}; WARP measures the class).")
     else:
         say(f"{result['name']}: {len(result['package']):,} bytes{shaders}.")
     if result["glsl"]:
@@ -902,8 +901,8 @@ def apply_simulation(arguments, folder: Path, header: dict) -> None:
 
 def command_effect_preview(arguments) -> int:
     effect = Effect(arguments.dir)
-    include = core.sdk_include(arguments.sdk)
-    folder = core.dev_folder("effect", arguments.dev_folder)
+    include = core.include_root(arguments.include)
+    folder = core.dev_folder(arguments.dev_folder)
 
     def step() -> None:
         build_effect(effect, include, arguments.compiler, arguments.glsl, arguments.dxbc_from)
@@ -912,7 +911,7 @@ def command_effect_preview(arguments) -> int:
     step()
     apply_simulation(arguments, folder, parse_header(effect.hlsl.read_text(encoding="utf-8")))
     if not arguments.watch:
-        say("In MaiCord (Developer Mode): Settings > Appearance > Background effect, or Settings > Effects > Developer.")
+        say("In MaiCord (Developer Mode): Settings > Appearance > Background effect.")
         return 0
     say("Watching for changes; Ctrl+C stops.")
     core.watch(lambda: [effect.hlsl, *effect.directory.glob("*.hlsli"), *effect.directory.glob("*.png"),

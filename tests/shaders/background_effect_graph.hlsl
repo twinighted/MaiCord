@@ -8,7 +8,7 @@
 // After k frames since the last clear the output is (k / 16, 0, 0.5) opaque, plus green 0.5 on the right half and
 // half-transparent white over two bars in the left half.
 #define MC_GRAPH
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 // Frames since the last clear: the last state plus one.
 float4 count_ps(float4 position : SV_Position) : SV_Target {

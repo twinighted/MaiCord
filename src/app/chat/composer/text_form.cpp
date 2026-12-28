@@ -833,7 +833,7 @@ bool application_text_form_notice(Utf8View title, Utf8View context) noexcept {
     request.title = title;
     request.context = context;
     request.accept = utf8_literal("Okay");
-    request.owner = {g_app.plugin_account_scope_serial, 0, 0};
+    request.owner = {application_account_scope(), 0, 0};
     request.valid = [](TextFormOwnerKey) noexcept { return true; };
     request.save = [](TextFormOwnerKey, Utf8View) noexcept { return true; };
     request.confirmation_only = true;

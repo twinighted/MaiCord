@@ -98,8 +98,8 @@ inline constexpr u32 kRemoteAuthRetryMaximumMs = 30'000;
 inline constexpr u32 kWebAuthnStructuralCapacity = 4 * 1024;
 inline constexpr u32 kGuildRailRowCapacity = 192;
 inline constexpr u32 kInitialVirtualRowCapacity = 32;
-// Root, top spacer, rows, the trailing "Add a server" button and the plugin tiles at both ends.
-inline constexpr u32 kGuildRailWidgetCapacity = kGuildRailRowCapacity + 3 + 2 * kGuildRailPluginTiles;
+// Root, top spacer, rows and the trailing "Add a server" button.
+inline constexpr u32 kGuildRailWidgetCapacity = kGuildRailRowCapacity + 3;
 inline constexpr u32 kGuildRailInitialWidgetCapacity = 32;
 inline constexpr u32 kShellNavigationRowCapacity = 192;
 inline constexpr u32 kShellNavigationWidgetCapacity = kShellNavigationRowCapacity * 4 + 2;
@@ -354,8 +354,6 @@ struct Application {
     u64 theme_editor_lifetime_serial;
     // Process-lifetime owner identity; a freed Settings address can be reused.
     u64 settings_lifetime_serial;
-    // Process-lifetime menu scope; settings/model allocations may be recycled.
-    u64 plugin_account_scope_serial;
     struct LocalPosterPresentation {
         void* instance;
         u64 profile, account_scope;
@@ -558,11 +556,8 @@ inline const MessageRecord* application_message_record(u64 id) noexcept {
     return found.ok() ? message_store_resolve(g_app.message_view.store, found.handle) : nullptr;
 }
 
-// Scope key of the active account: the plugin scope serial, else the profile id.
-inline u64 application_account_scope() noexcept {
-    return g_app.plugin_account_scope_serial ? g_app.plugin_account_scope_serial
-                                             : g_app.account.status.profile_id;
-}
+// Scope key of the active account: the profile id.
+inline u64 application_account_scope() noexcept { return g_app.account.status.profile_id; }
 
 // The signed-in account UI can issue requests.
 inline bool application_account_available() noexcept {

@@ -41,9 +41,9 @@ inline void draw_submission_bind_other(DrawSubmissionState* state) noexcept {
 }
 
 // The background effect bound its shaders, pixel constant slot 0 and blend
-// state, and cleared the pixel views when `clears_views` (a plugin shader gets
-// none). It left the input layout, instance buffer and constant slot 1 alone:
-// the next pass binds only what changed.
+// state, and cleared the pixel views when `clears_views` (a package effect
+// gets none). It left the input layout, instance buffer and constant slot 1
+// alone: the next pass binds only what changed.
 inline void draw_submission_reset_pipeline(DrawSubmissionState* state, bool clears_views) noexcept {
     state->pipeline = DrawPipeline::none;
     state->blend_stale = state->shared_bound;

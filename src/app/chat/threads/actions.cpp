@@ -40,11 +40,11 @@ ThreadOwner* owner{};
 u64 next_serial{};
 bool actor_live() noexcept {
     return g_app.account_ui && g_app.account.instance && g_app.account.status.running &&
-           !g_app.account.stop_failed && !g_app.login.visible && g_app.plugin_account_scope_serial &&
+           !g_app.account.stop_failed && !g_app.login.visible && application_account_scope() &&
            g_app.account.status.profile_id && g_app.account_ui->chat_state.self_user_id;
 }
 bool actor_current(const ApplicationThreadActionTicket& source) noexcept {
-    return actor_live() && source.account_scope == g_app.plugin_account_scope_serial &&
+    return actor_live() && source.account_scope == application_account_scope() &&
            source.profile_id == g_app.account.status.profile_id &&
            source.self_user_id == g_app.account_ui->chat_state.self_user_id &&
            source.account_instance == reinterpret_cast<usize>(g_app.account.instance);
@@ -97,7 +97,7 @@ u8 flag(Operation operation) noexcept {
 }
 ApplicationThreadActionTicket capture(const ChannelRecord& value) noexcept {
     return {0,
-            g_app.plugin_account_scope_serial,
+            application_account_scope(),
             g_app.account.status.profile_id,
             g_app.account_ui->chat_state.self_user_id,
             value.id,

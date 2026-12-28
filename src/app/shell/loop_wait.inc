@@ -27,13 +27,9 @@
     const u32 updates_handle_index = wait_handle_count;
     push_handle(application_updates_notification());
     const bool updates_handle = wait_handle_count != updates_handle_index;
-    push_handle(application_catalog_notification());
-    push_handle(application_catalog_http_notification());
     push_handle(application_packages_notification());
     // The watched folders' notifications end at quit_handle_index (loop_turn.inc passes those the wait saw set).
     const u32 dev_handle_index = wait_handle_count;
-    push_handle(application_catalog_dev_notification(0));
-    push_handle(application_catalog_dev_notification(1));
     push_handle(application_custom_theme_watch_notification());
     const u32 quit_handle_index = wait_handle_count;
     push_handle(application_platform_quit_signal());
@@ -79,8 +75,6 @@
         timeout = minimum(timeout, application_voice_message_wait_timeout(wait_now_ms));
         timeout = minimum(timeout, application_forum_attachments_wait_timeout(wait_now_ms));
     }
-    timeout = minimum(timeout, application_plugins_wait_timeout(wait_now_ms));
-    timeout = minimum(timeout, catalog_wait_timeout(wait_now_ms));
     timeout = minimum(timeout, application_custom_theme_wait_timeout(wait_now_ms));
 #if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
     // The updater's thread runs only while it works: the loop waits for its next check.

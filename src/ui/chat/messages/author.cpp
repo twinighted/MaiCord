@@ -10,12 +10,6 @@
 
 namespace maicord {
 
-// Plugin decoration tones are theme roles; MC_TONE_ROLE keeps the author colour.
-static Color message_author_decoration_color(const Theme& theme, u8 tone, const Color& author) noexcept {
-    if (tone == kUiPluginToneRole) return author;
-    return tone ? ui_icon_role_color(theme, ui_plugin_slot_role(tone)) : ui_background_muted_text_color(theme);
-}
-
 // One author-line measurement (a name, a badge or a decoration label), keyed by the author; `salt` tells the runs apart.
 static bool measure_author_text(UiTextMeasureCache* cache, u64 author_id, Utf8View text,
                                 const ConstSlice<TextStyleSpan>& spans, float width, u16 salt, UiTextFace face,
@@ -59,19 +53,6 @@ bool message_author_layout(const MessageScene& scene, const MessageTextCommand& 
     if (!name.bytes) return false;
     reset_value(out);
     out->appearance = global;
-    const auto* decoration = message_scene_row_decoration(scene, *record);
-    const auto decoration_width = [&](Utf8View text, u16 salt) noexcept {
-        if (!text.bytes) return 0.0f;
-        const TextStyleSpan span{0, text.bytes, text_style_subtext};
-        UiTextMeasureValue value{};
-        const bool measured = measure_author_text(cache, record->author_id, text, {&span, 1},
-                                                  maximum(1.f, ui_rect_width(command.rectangle)), salt,
-                                                  ui_text_face_chat(UiTextFace::normal), &value);
-        return minimum(ui_rect_width(command.rectangle) * 0.25f, (measured ? value.size.width : text.bytes * 7.f) + 2);
-    };
-    const float prefix_width = decoration ? decoration_width(decoration->name_prefix, 0x4850) : 0.0f;
-    const float suffix_width = decoration ? decoration_width(decoration->name_suffix, 0x4853) : 0.0f;
-    const float decoration_space = (prefix_width ? prefix_width + 4 : 0) + (suffix_width ? suffix_width + 4 : 0);
     auto& badge = out->badge;
     badge.owner = command.owner_handle;
     badge.style = text_style_subtext | text_style_bold;
@@ -87,20 +68,12 @@ bool message_author_layout(const MessageScene& scene, const MessageTextCommand& 
     // official client's username shows it; carried as the header's inline role colour (text_presentation_row.cpp).
     const float dot_space = command.inline_role_color.alpha > 0 ? 12.f : 0.f;
     const float name_limit = maximum(1.f, ui_rect_width(command.rectangle) - (badge_width ? badge_width + 6 : 0) -
-                                              decoration_space - dot_space);
+                                              dot_space);
     UiTextMeasureValue measured{};
     const TextStyleSpan bold{0, name.bytes, text_style_bold};
     const bool have_measure =
         measure_author_text(cache, record->author_id, name, {&bold, 1}, name_limit, 0x4844, face, &measured);
     auto bounds = command.rectangle;
-    if (prefix_width) {
-        const Color color = message_author_decoration_color(theme, decoration->name_tone, command.color);
-        out->name_prefix = {decoration->name_prefix, message_text_command_owner(command),
-                            {bounds.left, bounds.top, bounds.left + prefix_width, bounds.bottom}, command.clip, color,
-                            text_style_subtext, UiTextAlignment::start, UiTextAlignment::center,
-                            TextWrapping::no_wrap, TextOverflow::ellipsis};
-        bounds.left += prefix_width + 4;
-    }
     if (dot_space) {
         out->role_dot = {utf8_literal("\xE2\x97\x8F"), message_text_command_owner(command),
                          {bounds.left, bounds.top, bounds.left + 10, bounds.bottom}, command.clip,
@@ -142,15 +115,6 @@ bool message_author_layout(const MessageScene& scene, const MessageTextCommand& 
                                                        scene.widgets.hover_started_ms);
     }
     float tail_left = bounds.right + 8;
-    if (suffix_width) {
-        const Color color = message_author_decoration_color(theme, decoration->name_tone, command.color);
-        const UiRect suffix{bounds.right + 4, bounds.top, minimum(command.rectangle.right, bounds.right + 4 + suffix_width),
-                            bounds.bottom};
-        out->name_suffix = {decoration->name_suffix, message_text_command_owner(command), suffix, command.clip, color,
-                            text_style_subtext, UiTextAlignment::start, UiTextAlignment::center,
-                            TextWrapping::no_wrap, TextOverflow::ellipsis};
-        tail_left = suffix.right + 8;
-    }
     if (badge_width) {
         auto line = command.rectangle;
         line.left = tail_left - 2;
@@ -158,65 +122,12 @@ bool message_author_layout(const MessageScene& scene, const MessageTextCommand& 
         badge.rectangle = ui_badge_widget_layout(cache, badge, line).outer;
         tail_left = badge.rectangle.right + 8;
     }
-    // A plugin chip trails the name at tail_left and hides below 40 DIPs.
-    const auto place = [&](Utf8View label, auto style, UiRect* rectangle) noexcept {
-        auto line = command.rectangle;
-        line.left = tail_left - 2;
-        line.right = minimum(command.rectangle.right,
-                             line.left + ui_rect_width(ui_badge_layout(cache, label, command.rectangle, true, style).outer));
-        if (ui_rect_width(line) < 40) return false;
-        *rectangle = ui_badge_layout(cache, label, line, true, style).outer;
-        tail_left = rectangle->right + 8;
-        return true;
-    };
-    auto& plugin = out->plugin;
-    if (ui_plugin_slot_badge(kUiPluginSlotMessageAccessory, record->channel_id, record->id, record->author_id,
-                             command.owner_handle,
-                             &plugin) &&
-        !place(plugin.badge.label, plugin.badge.style, &plugin.badge.rectangle))
-        reset_value(&plugin);
-    for (u32 i = 0; decoration && i < decoration->badge_count && i < kUiPluginRenderBadges; ++i) {
-        const auto& node = decoration->badges[i];
-        const Utf8View label = node.text.bytes ? node.text : node.tooltip;
-        if (!label.bytes) continue;
-        auto& slot = out->decorations[out->decoration_count];
-        slot.badge.owner = command.owner_handle;
-        slot.badge.label = label;
-        slot.badge.leading = true;
-        slot.badge.style = text_style_subtext | text_style_bold;
-        slot.icon = node.icon;
-        slot.tone = node.tone;
-        slot.owner_id = node.owner_id;
-        if (!place(label, slot.badge.style, &slot.badge.rectangle)) {
-            reset_value(&slot);
-            break;
-        }
-        ++out->decoration_count;
-    }
     if (command.styles_count > 1 && tail_left < command.rectangle.right) {
         const auto& tail = command.styles_data[1];
         if (tail.byte_offset <= command.text_bytes &&
             tail.byte_count <= command.text_bytes - tail.byte_offset) {
             const Utf8View time{command.text_data + tail.byte_offset, tail.byte_count};
             UiRect stamp{tail_left, command.rectangle.top, command.rectangle.right, command.rectangle.bottom};
-            // A mark follows the time 4 DIPs after it, and the time ends where it does.
-            const float mark_width = decoration ? decoration_width(decoration->mark, 0x484D) : 0.0f;
-            if (mark_width) {
-                const TextStyleSpan span{0, time.bytes, tail.flags};
-                UiTextMeasureValue value{};
-                const float time_width =
-                    measure_author_text(cache, record->author_id, time, {&span, 1}, ui_rect_width(stamp), 0x4854,
-                                        ui_text_face_chat(UiTextFace::normal), &value)
-                        ? value.size.width + 2
-                        : time.bytes * 7.f;
-                stamp.right = minimum(stamp.right, stamp.left + time_width);
-                out->mark = {decoration->mark, message_text_command_owner(command),
-                             {stamp.right + 4, stamp.top, minimum(command.rectangle.right, stamp.right + 4 + mark_width),
-                              stamp.bottom},
-                             command.clip, message_author_decoration_color(theme, decoration->mark_tone, command.color),
-                             text_style_subtext, UiTextAlignment::start, UiTextAlignment::center,
-                             TextWrapping::no_wrap, TextOverflow::ellipsis};
-            }
             out->timestamp = {time,
                               message_text_command_owner(command),
                               stamp,
@@ -237,14 +148,13 @@ MessageProfileHit message_author_compact_hit(const MessageScene& scene, const Me
     // The hit rectangle is inside the command's clip, so a point outside the clip needs no measurement.
     if (!ui_rect_contains(command.clip, x, y)) return {};
     const auto* row = message_scene_resolve(scene, command.owner_handle);
-    // The name is the first bold span: a plugin name prefix (a non-bold span), the author's avatar cell and the role
-    // dot's cell (compact_content) may precede it.
+    // The name is the first bold span: the author's avatar cell and the role dot's cell (compact_content) may
+    // precede it.
     u32 name_span = 0;
     while (name_span + 1 < command.styles_count && name_span < 1 &&
            !(command.styles_data[name_span].flags & text_style_bold))
         ++name_span;
     if (!row || (row->grouped && !scene.display.compact) || command.owner_manager != &scene.widgets ||
-        (command.source_id && !ui_plugin_render_source(command.source_id)) ||
         !ui_widget_handle_equal(command.owner_handle, row->content) || command.message_id != row->message_id ||
         command.message_revision != row->message_revision || !command.styles_count ||
         (!(command.styles_data[name_span].flags & text_style_bold)) ||
@@ -369,23 +279,4 @@ MessageAppCheckHit message_author_app_check_hit_test(const MessageScene& scene, 
     return {};
 }
 
-MessagePluginSlotHit message_author_plugin_hit_test(const MessageScene& scene, const MessageTextPresentation& text,
-                                                    const ChatStateStore& state, const UserStore& users,
-                                                    UiTextMeasureCache* cache, const Theme& theme, float x,
-                                                    float y) noexcept {
-    if (!ui_plugin_slot_surface_active(kUiPluginSlotMessageAccessory) || !scene.active ||
-        !ui_rect_contains(scene.viewport, x, y)) return {};
-    for (u32 i = 0; i < text.command_count; ++i) {
-        const auto& command = text.commands[i];
-        const auto* row = command_row(scene, command, x, y);
-        if (!row) continue;
-        MessageAuthorLayout header;
-        if (!message_author_layout(scene, command, state, users, cache, theme, &header) || !header.plugin.action_id ||
-            !ui_rect_contains(ui_rect_intersection(header.plugin.badge.rectangle, command.clip), x, y))
-            continue;
-        const auto* record = message_store_resolve(*scene.timeline->store, row->message);
-        if (record) return {header.plugin.owner_id, header.plugin.action_id, record->channel_id, record->id};
-    }
-    return {};
-}
 } // namespace maicord

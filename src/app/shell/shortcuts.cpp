@@ -17,7 +17,6 @@
 #include "../chat/messages/forward.hpp"
 #include "../chat/messages/interaction.hpp"
 #include "../chat/messages/pinned_messages.hpp"
-#include "../plugins/plugins.hpp"
 #include "quick_switcher.hpp"
 #include "../chat/search/search.hpp"
 #include "../settings/settings.hpp"
@@ -252,8 +251,7 @@ bool application_custom_keybind_input(UiInputKind kind, u32 code, bool repeated)
         return false;
     const auto& custom = application_custom_keybinds();
     const u32 index = custom.count ? custom_keybinds_find(custom, shortcut_chord_from_keyboard(code)) : kCustomKeybindMaximum;
-    // Plugin chords never match a custom keybind; they apply only outside overlays.
-    if (index >= kCustomKeybindMaximum) return application_plugins_keybind_input(kind, code, repeated);
+    if (index >= kCustomKeybindMaximum) return false;
     if (!repeated) run_custom(custom.items[index].action);
     return true;
 }

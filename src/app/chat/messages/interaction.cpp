@@ -54,7 +54,6 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
     if (application_member_moderation_action(action)) return application_member_moderation_activate(action);
     if (g_app.popup_owner_kind == PopupOwnerKind::account_menu)
         return application_account_menu_action(action);
-    if (application_plugins_menu_action_id(action)) return application_plugins_menu_action(action);
     if (g_app.popup_owner_kind == PopupOwnerKind::friends) return application_friends_popup_action(action);
     if (!g_app.popup_scene.active || action == 0) return false;
     if (thread_menu_action(action)) {
@@ -119,7 +118,7 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
     if (on_message && (action == static_cast<u32>(MessageContextAction::pin_message) ||
                        action == static_cast<u32>(MessageContextAction::unpin_message))) {
         const bool pin = action == static_cast<u32>(MessageContextAction::pin_message);
-        // Release popup/plugin borrows before opening confirmation. Permissions,
+        // Release popup borrows before opening confirmation. Permissions,
         // message lifetime and pending mutations may have changed since capture.
         if (!dismiss_popup()) return false;
         if (!application_pinned_messages_can_pin(owner_id)) return true;
@@ -198,7 +197,7 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
         const auto* parent = chat_state_store_find_channel(g_app.account_ui->chat_state, owner_id);
         const bool current = parent && parent->generation == browser_menu_scope.generation &&
                              owner_id == browser_menu_scope.parent &&
-                             browser_menu_scope.account == g_app.plugin_account_scope_serial &&
+                             browser_menu_scope.account == application_account_scope() &&
                              browser_menu_scope.profile == g_app.account.status.profile_id &&
                              browser_menu_scope.self == g_app.account_ui->chat_state.self_user_id;
         if (!dismiss_popup()) return false;

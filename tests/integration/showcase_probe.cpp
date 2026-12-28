@@ -1221,15 +1221,9 @@ bool open_settings(Fixture& f, D3D11Renderer& r, SettingsPanel shown = SettingsP
     bool ok = true;
     for (u32 panel = 0; ok && panel < kSettingsPanelCount; ++panel) {
         const auto& source = settings_catalog_panel(static_cast<SettingsPanel>(panel));
-        // As settings_projection's ensure(): the store pages are wide hosts without a summary or rows of their own.
-        const auto owner = static_cast<SettingsPanel>(panel);
-        const bool store =
-            owner == SettingsPanel::plugins || owner == SettingsPanel::themes || owner == SettingsPanel::effects;
-        const u32 count = store ? 0 : project_panel(panel, f.controls[panel], f.looks[panel]);
+        const u32 count = project_panel(panel, f.controls[panel], f.looks[panel]);
         const u32 revision = f.contents[panel].revision + 1;
-        f.contents[panel] = {source.title, store ? Utf8View{} : source.summary, {f.controls[panel], count},
-                             revision};
-        f.contents[panel].host = f.contents[panel].wide = store;
+        f.contents[panel] = {source.title, source.summary, {f.controls[panel], count}, revision};
         f.contents[panel].presentation = f.looks[panel];
         ok = registered ||
              ui_page_registry_register(&f.registry,
@@ -1252,24 +1246,12 @@ bool open_settings(Fixture& f, D3D11Renderer& r, SettingsPanel shown = SettingsP
     ui_settings_scene_set_navigation_note(&f.settings, utf8_literal("MaiCord 0.8.4\nWindows x64"));
     ui_settings_scene_set_search(&f.settings, {{{}, 0, 0, true, false, false}, nullptr, utf8_literal("Search")});
     renderer_bind_settings_scene(&r, &f.settings);
-    const bool store =
-        shown == SettingsPanel::plugins || shown == SettingsPanel::themes || shown == SettingsPanel::effects;
     return check(ui_page_registry_select(&f.registry, page).ok() &&
                      ui_settings_scene_update(&f.settings, &f.registry, viewport) &&
-                     (store || f.settings.content.controls.count),
+                     f.settings.content.controls.count,
                  "settings_open_failed");
 }
-// Settings on the Plugins, Themes or Effects page over the catalog (showcase_probe_store.cpp).
-bool open_store(Fixture& f, D3D11Renderer& r, CatalogKind kind) noexcept {
-    const SettingsPanel panel = kind == CatalogKind::plugin  ? SettingsPanel::plugins
-                                : kind == CatalogKind::theme ? SettingsPanel::themes
-                                                             : SettingsPanel::effects;
-    const UiRect viewport{0, 0, r.width * 96.f / r.dpi, r.height * 96.f / r.dpi};
-    return open_settings(f, r, panel) &&
-           check(showcase_store_page(r, &f.settings, &f.registry, kind, viewport), "store_page_failed");
-}
 void close_settings(D3D11Renderer& r) noexcept {
-    showcase_store_close(r);
     renderer_bind_settings_scene(&r, nullptr);
 }
 
@@ -2277,9 +2259,6 @@ bool readme_shots(Fixture& f, D3D11Renderer& r) noexcept {
     if (set_theme(f, r, ClientTheme::light)) shot(f, r, L"readme-chat-light.bmp");
     if (set_theme(f, r, ClientTheme::aurora)) {
         if (open_settings(f, r)) shot(f, r, L"readme-themes.bmp");
-        if (open_store(f, r, CatalogKind::theme)) shot(f, r, L"readme-themes-store.bmp");
-        if (open_store(f, r, CatalogKind::effect)) shot(f, r, L"readme-effects.bmp");
-        if (open_store(f, r, CatalogKind::plugin)) shot(f, r, L"readme-plugins.bmp");
         close_settings(r);
     }
     log_u64(g_failures ? LogLevel::error : LogLevel::info, "showcase", "failures", g_failures);

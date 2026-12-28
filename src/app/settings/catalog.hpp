@@ -171,8 +171,6 @@ enum class SettingBinding : u16 {
     image_zoom_square,
     image_zoom_factor,
     image_zoom_size,
-    browse_effects,
-    import_theme,
     chat_font_size,
     underline_links,
     display_name_styles,
@@ -274,7 +272,6 @@ enum class SettingsPanel : u8 {
     notifications,
     appearance,
     accessibility,
-    plugins,
     advanced,
     updates,
     voice,
@@ -289,8 +286,6 @@ enum class SettingsPanel : u8 {
     keybinds,
     system,
     activity_privacy,
-    themes,
-    effects,
 #if defined(MAICORD_TOUCH_SHELL)
     // Discord's mobile Chat page: the chat's rows of Appearance and Discord's mobile chat settings (catalog.cpp
     // kTouchChat). Its page and its search hits are a touch screen's only.
@@ -305,7 +300,7 @@ enum class SettingsPanel : u8 {
 };
 inline constexpr u32 kSettingsPanelCount = static_cast<u32>(SettingsPanel::count);
 // The panels of the catalog data (catalog_data.inc), which every build shares. A touch build adds its own after them.
-inline constexpr u32 kSettingsCatalogPanelCount = static_cast<u32>(SettingsPanel::effects) + 1;
+inline constexpr u32 kSettingsCatalogPanelCount = static_cast<u32>(SettingsPanel::activity_privacy) + 1;
 const UiSettingsSchema& settings_catalog() noexcept;
 const UiSettingsSchemaPanel& settings_catalog_panel(SettingsPanel) noexcept;
 // Sidebar: section headers, native panel pages (owner 1, page panel + 1),
@@ -338,12 +333,11 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_signed_out() noexcept
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_dotted(ConstSlice<UiSettingsNavEntry> navigation,
                                                                    UiSettingsNavEntry* storage) noexcept;
 #if defined(MAICORD_TOUCH_SHELL)
-// The pages a touch screen shows: never System (desktop-only) nor Plugins (a plugin is an x86-64 image,
-// src/app/plugins/loader.cpp, which an arm64 phone cannot load), nor Registered Games (game detection scans the
+// The pages a touch screen shows: never System (desktop-only), nor Registered Games (game detection scans the
 // desktop's processes; a phone shows an app none of the others), nor Keybinds (Android has no global shortcuts).
 // Updates stays: the APK updates itself (src/app/update/android).
 constexpr bool settings_panel_touch(SettingsPanel panel) noexcept {
-    return panel != SettingsPanel::system && panel != SettingsPanel::plugins &&
+    return panel != SettingsPanel::system &&
            panel != SettingsPanel::registered_games && panel != SettingsPanel::keybinds;
 }
 // The rows a touch screen shows: not the desktop's (ui_settings_schema_desktop, which Android's catalog leaves out) nor

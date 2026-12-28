@@ -78,11 +78,13 @@ static SettingBinding binding_of(const UiSettingsSchemaNode& node) noexcept {
 }
 
 bool theme_panel(const UiPageKey& page) noexcept {
-    return page.owner_id == kSettingsNativeOwner && (page.page_id == static_cast<u64>(SettingsPanel::appearance) + 1 ||
+    if (page.owner_id != kSettingsNativeOwner) return false;
+    if (page.page_id == static_cast<u64>(SettingsPanel::appearance) + 1) return true;
 #if defined(MAICORD_TOUCH_SHELL)
-                                                     page.page_id == static_cast<u64>(SettingsPanel::customize_theme) + 1 ||
+    return page.page_id == static_cast<u64>(SettingsPanel::customize_theme) + 1;
+#else
+    return false;
 #endif
-                                                     page.page_id == static_cast<u64>(SettingsPanel::themes) + 1);
 }
 u32 installed_theme_at(u32 tile) noexcept {
     const u32 count = application_custom_theme_installed().count;
@@ -138,8 +140,8 @@ static Utf8View search_query(const ApplicationSettings& settings) noexcept {
     return {settings.search_text, settings.search_bytes};
 }
 // The "Your themes" tile captions: installed theme names (borrowed from the installed list, which only changes
-// with a new theme revision and so a new projection), then "Browse" (opens Themes; a swatch caption fits one word).
-static Utf8View g_theme_tiles[kInstalledThemeTiles + 1];
+// with a new theme revision and so a new projection).
+static Utf8View g_theme_tiles[kInstalledThemeTiles];
 
 // Accessibility's preview sample: your name, the official preview's role colour (#dd80f4) at the user-colour
 // saturation and Role Colors' style, and the display choices it follows. Projected with its row; the row's
@@ -307,8 +309,6 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
     case SettingBinding::customize_theme:
         control->enabled = theme_idle;
         return true;
-    case SettingBinding::browse_effects:
-    case SettingBinding::import_theme: return true;
     case SettingBinding::installed_themes: {
         const auto installed = application_custom_theme_installed();
         const u32 active = application_custom_theme_installed_active();
@@ -319,11 +319,8 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
             g_theme_tiles[i] = {installed[at].name, installed[at].name_bytes};
             if (at == active) control->selected_choice = i;
         }
-        g_theme_tiles[shown] = utf8_literal("Browse");
-        control->choices = {g_theme_tiles, shown + 1};
+        control->choices = {g_theme_tiles, shown};
         control->enabled = theme_idle;
-        // The row icon marks the last tile as the Browse tile: the scene draws it as an arrow, not a theme.
-        presentation->icon_plus_one = static_cast<u8>(UiIcon::arrow_right) + 1;
         return true;
     }
     case SettingBinding::notification_setup:
@@ -728,9 +725,7 @@ ApplicationSettings* ensure() noexcept {
     const auto& schema = settings_catalog();
     for (u32 i = 0; i < kSettingsSearchPage; ++i) {
         const Utf8View label = i < kSettingsPanelCount ? schema.panels[i].title : utf8_literal("Search results");
-        const bool store = i == kPluginsPage - 1 || i == kThemesPage - 1 || i == kEffectsPage - 1;
-        settings->content[i] = {label, i < kSettingsPanelCount && !store ? schema.panels[i].summary : Utf8View{}, {}, 1};
-        settings->content[i].host = settings->content[i].wide = store;
+        settings->content[i] = {label, i < kSettingsPanelCount ? schema.panels[i].summary : Utf8View{}, {}, 1};
         ui_page_registry_register(&settings->registry, {{kSettingsNativeOwner, i + 1}, label, &settings->content[i]});
     }
     ui_page_registry_select(&settings->registry, {kSettingsNativeOwner, static_cast<u64>(SettingsPanel::appearance) + 1});

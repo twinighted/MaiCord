@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Fetches and builds the pinned shader toolchain of the Linux plugin-effect path into a cache directory.
+"""Fetches and builds the pinned shader toolchain of the Linux background-effect path into a cache directory.
 
 The client's own shaders are hand-written GLSL (src/render/shaders/gles) and need none of this. What needs it is the GLSL
-section of a plugin effect (tools/glsl_translate.py, tools/maicord-plugin/mcfx_tool.py effect build --glsl). tools/linux_shader_toolchain.json
+section of a background effect (tools/glsl_translate.py, tools/maicord-plugin/mcfx_tool.py effect build --glsl). tools/linux_shader_toolchain.json
 pins what that translation is made with:
 
   * DXC, the release tarball of microsoft/DirectXShaderCompiler (size and SHA-256 checked, extracted once);

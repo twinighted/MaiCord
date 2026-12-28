@@ -29,7 +29,7 @@ ObservedSurface observe(RendererLayerSurface surface, bool allowed) noexcept {
     if (surface == RendererLayerSurface::forum_form) {
         if (!forum_form || renderer.login_visible || settings) return {};
         const auto* scene = renderer.forum_form->scene;
-        return {{reinterpret_cast<u64>(scene), g_app.plugin_account_scope_serial, scene->content.owner_serial, 0}, allowed};
+        return {{reinterpret_cast<u64>(scene), g_app.account.status.profile_id, scene->content.owner_serial, 0}, allowed};
     }
     if (surface == RendererLayerSurface::profile) {
         const auto* profile = renderer.profile_scene;
@@ -57,23 +57,23 @@ ObservedSurface observe(RendererLayerSurface surface, bool allowed) noexcept {
         };
     }
     if (surface == RendererLayerSurface::popup && application_downloads_active())
-        return {{reinterpret_cast<u64>(renderer.download_scene), g_app.plugin_account_scope_serial,
+        return {{reinterpret_cast<u64>(renderer.download_scene), g_app.account.status.profile_id,
                  g_app.downloads_lifetime_serial, 0x444C4F41u}, allowed && !form};
     // The dialog keeps the layer while its options menu is open over it: the menu does not fade the dialog again.
     if (surface == RendererLayerSurface::popup) {
         const u32 shown = d3d11_renderer_shown<d3d11_surfaces_popup>(renderer);
         if (shown & d3d11_surface_go_live)
-            return {{reinterpret_cast<u64>(renderer.go_live_scene), g_app.plugin_account_scope_serial,
+            return {{reinterpret_cast<u64>(renderer.go_live_scene), g_app.account.status.profile_id,
                      renderer.go_live_scene->opens, 0x474c4956u}, allowed && !form};
         if (shown & d3d11_surface_message_forward)
-            return {{reinterpret_cast<u64>(renderer.message_forward_scene), g_app.plugin_account_scope_serial,
+            return {{reinterpret_cast<u64>(renderer.message_forward_scene), g_app.account.status.profile_id,
                      g_app.message_forward_lifetime_serial, 0x465744u}, allowed && !form};
         if (shown & d3d11_surface_quick_switcher)
-            return {{reinterpret_cast<u64>(renderer.quick_switcher_scene), g_app.plugin_account_scope_serial,
+            return {{reinterpret_cast<u64>(renderer.quick_switcher_scene), g_app.account.status.profile_id,
                      g_app.quick_switcher_lifetime_serial, 0x51554943u}, allowed && !form};
         // The touch shell's Notifications page slides in with the stack instead of a popout's entrance.
         if (shown & d3d11_surface_inbox)
-            return {{reinterpret_cast<u64>(renderer.inbox_scene), g_app.plugin_account_scope_serial,
+            return {{reinterpret_cast<u64>(renderer.inbox_scene), g_app.account.status.profile_id,
                      application_inbox_opens(), 0x494e4258u}, allowed && !form
 #if defined(MAICORD_TOUCH_SHELL)
                                                                   && !renderer.inbox_scene->page

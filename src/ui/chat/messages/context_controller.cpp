@@ -99,8 +99,8 @@ MessageContextControllerResult message_context_controller_open(
         extras);
     if (!built.ok()) return reject(MessageContextControllerError::menu);
     PopupItem combined[kMessageContextMaximumPopupItems];
-    // Media groups precede the developer-mode Copy ID, which stays last of
-    // the built-in rows; plugin extras follow everything.
+    // Media groups precede the developer-mode Copy ID, which stays last of the
+    // rows.
     const bool trailing_id =
         menu.count && menu.items[menu.count - 1].action == static_cast<u32>(MessageContextAction::copy_id);
     const u32 leading = menu.count - (trailing_id ? 1u : 0u);

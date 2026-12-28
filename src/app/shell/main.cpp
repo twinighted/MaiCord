@@ -27,7 +27,6 @@
 #include "../guild/settings/settings.hpp"
 #include "../update/updates.hpp"
 #include "maicord/core/deadline.hpp"
-#include "../plugins/catalog_service.hpp"
 #include "../account/friends.hpp"
 #include "../chat/composer/text_form.hpp"
 #include "../chat/threads/forum_form.hpp"
@@ -56,7 +55,6 @@
 #include "../settings/custom_theme.hpp"
 #include "../settings/streamer_mode.hpp"
 #include "../settings/account_settings.hpp"
-#include "../plugins/pipeline_host.hpp"
 #include "../packages/packages.hpp"
 #include "scrolling.hpp"
 #include "../chat/read_state.hpp"
@@ -137,13 +135,7 @@ void pump_after_event(void*) noexcept {
 }
 
 // The loop's per-turn work that is not on the usual path, kept out of line: link-time inlining would otherwise
-// fold the catalog service (its dev-folder scan, consent and sideload) and the renderer's cache trims into the
-// loop's own frame and code. The catalog wrappers compile for size, as the catalog service's sources do: inlined
-// here, its code would otherwise take this unit's -O3.
-__declspec(noinline) __attribute__((minsize)) void poll_catalog() noexcept { application_catalog_poll(); }
-__declspec(noinline) __attribute__((minsize)) u32 catalog_wait_timeout(u64 now_ms) noexcept {
-    return application_catalog_wait_timeout(now_ms);
-}
+// fold the renderer's cache trims into the loop's own frame and code.
 // Media atlas recency clock and idle trims (one wake per upload burst).
 __declspec(noinline) void maintain_renderer_caches(u64 now_ms) noexcept {
     // A hidden window (minimized, in the notification area, a stopped activity) shows nothing: after a while its
@@ -339,9 +331,6 @@ __attribute__((minsize)) int start_interface() noexcept {
     application_trace_load_stage("window_shown");
     MAICORD_PERF_MARK("window_shown");
     application_request_frame();
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-    application_catalog_initialize_default();
-#endif
     return 0;
 }
 
@@ -379,7 +368,6 @@ __attribute__((minsize)) void stop_application(int exit_code) noexcept {
     application_preferences_shutdown();
     // After Restart to update, a normal exit swaps in the update this process verified.
     application_updates_release(exit_code == 0);
-    application_catalog_release();
     application_notifications_prepare_shutdown(&g_app);
     application_taskbar_attention_release();
     application_composer_spellcheck_release();

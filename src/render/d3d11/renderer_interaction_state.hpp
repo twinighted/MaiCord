@@ -109,13 +109,11 @@ inline u32 d3d11_renderer_settings_overlay_revision(const D3D11Renderer& rendere
     const auto* dialog = renderer.settings_profile_dialog;
     const u32 a = preview && preview->active ? preview->revision * 2u + 1u : 0;
     const u32 b = dialog && dialog->active ? dialog->revision * 2u + 1u : 0;
-    const auto* store = renderer.settings_store;
-    const u32 c = store && store->active ? (store->revision + store->motion * 7u) * 2u + 1u : 0;
     const auto* guild = renderer.settings_guild_preview;
     const u32 d = guild && guild->active ? guild->revision * 2u + 1u : 0;
     // The Server Profile overlays also show the hovered option (the banner upload tile's shade).
     const u32 e = renderer.settings_scene ? renderer.settings_scene->palette_hovered_index + 1u : 0;
-    return a ^ (b * 0x9E3779B1u) ^ (c * 0x85EBCA6Bu) ^ (d * 0xC2B2AE35u) ^ (e * 0x27D4EB2Fu);
+    return a ^ (b * 0x9E3779B1u) ^ (d * 0xC2B2AE35u) ^ (e * 0x27D4EB2Fu);
 }
 
 // What a pass over the renderer shows: one bit per surface, each the surface's own rule (open, current, not covered by

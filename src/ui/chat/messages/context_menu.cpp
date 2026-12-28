@@ -240,7 +240,7 @@ u32 message_context_format_link(u64 guild_id, u64 channel_id, u64 message_id, co
 #if defined(MAICORD_TOUCH_SHELL)
 namespace {
 // Each MessageContextAction's place in the sheet: its card in the high four bits (0 the reaction tiles and the nudge,
-// 3 the dangerous rows), its rank in the low four; 0x27 is the media and plugin rows' place.
+// 3 the dangerous rows), its rank in the low four; 0x27 is the media rows' place.
 constexpr u8 kSheetPlace[] = {0x27, 0x00, 0x01, 0x02, 0x03, 0x05, 0x23, 0x10, 0x11, 0x20, 0x28, 0x30, 0x2B, 0x11, 0x30,
                               0x26, 0x24, 0x24, 0x12, 0x22, 0x13, 0x25, 0x29, 0x2A, 0x31, 0x21, 0x04, 0x06, 0x24, 0x24};
 static_assert(sizeof(kSheetPlace) == action(MessageContextAction::create_reminder) + 1);

@@ -65,7 +65,7 @@ Form* owner;
 u64 lifetime_serial, nonce_sequence;
 
 bool scope_current() noexcept {
-    if (!owner || !application_account_available() || owner->account_scope != g_app.plugin_account_scope_serial ||
+    if (!owner || !application_account_available() || owner->account_scope != application_account_scope() ||
         owner->profile_id != g_app.account.status.profile_id)
         return false;
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, owner->channel_id);
@@ -305,7 +305,7 @@ bool application_poll_create_open(u64 channel_id) noexcept {
     p.lifetime = ++lifetime_serial;
     p.channel_id = channel_id;
     p.channel_generation = channel->generation;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.queued = p.failed = false;
     reset_value(&p.status);

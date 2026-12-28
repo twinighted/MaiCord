@@ -342,9 +342,8 @@ bool project(const Utf8View& input) noexcept {
     c.count = c.rail_count = c.body_count = 0;
     c.query_bytes = utf8_copy_truncated(c.query, sizeof(c.query), query.text);
     const CommandIndex* builtins = builtin_commands_index();
-    const CommandIndex* plugin_index = plugin_commands_index();
-    const u32 capacity = c.index[0].command_count + c.index[1].command_count +
-                         (builtins ? builtins->command_count : 0) + (plugin_index ? plugin_index->command_count : 0);
+    const u32 capacity =
+        c.index[0].command_count + c.index[1].command_count + (builtins ? builtins->command_count : 0);
     // A table of the candidates by id: a power of two, at least two slots for each command.
     u32 table = 1;
     while (table < 2 * capacity) table <<= 1;
@@ -371,15 +370,14 @@ bool project(const Utf8View& input) noexcept {
         return false;
     u32 candidate_count = 0, app_count = 0;
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, c.channel);
-    const CommandIndex* const sources[] = {&c.index[0], &c.index[1], plugin_index};
+    const CommandIndex* const sources[] = {&c.index[0], &c.index[1]};
     for (const CommandIndex* source_pointer : sources)
         for (u32 n = 0; source_pointer && n < source_pointer->command_count; ++n) {
             const auto& source = *source_pointer;
             const auto& command = source.commands[n];
             if ((!c.guild && !command.dm_permission) || (command.guild_id && command.guild_id != c.guild))
                 continue;
-            if (source_pointer != plugin_index && channel && channel->permissions_resolved &&
-                !(channel->effective_permissions & (1ull << 31)))
+            if (channel && channel->permissions_resolved && !(channel->effective_permissions & (1ull << 31)))
                 continue;
             // The index comes from the network: the same command can be in it two times.
             u32 slot = static_cast<u32>(hash64_mix(kHash64Seed, command.id)) & (table - 1);

@@ -9,7 +9,6 @@
 
 namespace maicord::message_scene_detail {
 
-bool plugin_folded(const MessageScene& scene, const MessageRecord& record) noexcept;
 bool edited_tail(const MessageScene& scene, const MessageRecord& record) noexcept;
 const MessageRichRecord* row_rich(const MessageScene& scene, const MessageRecord& record) noexcept;
 const MessagePollRecord* row_poll(const MessageScene& scene, const MessageRecord& record) noexcept;

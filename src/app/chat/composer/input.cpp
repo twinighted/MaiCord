@@ -15,7 +15,6 @@
 #include "../messages/send.hpp"
 #include "../../shell/state.hpp"
 #include "reply_draft.hpp"
-#include "../../plugins/surface_host.hpp"
 #include "../../voice/application_voice_message.hpp"
 
 #include "maicord/app/chat/composer/message_composer_controller.hpp"
@@ -23,22 +22,11 @@
 #include "maicord/core/time.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/chat/composer/message_composer_scene.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/platform/window/key.hpp"
 #include "maicord/ui/media/picker.hpp"
 
 namespace maicord::app_detail {
 namespace {
-
-// Same contract as the message accessory: buttons run the plugin's slot action.
-bool activate_plugin_slot(u32 index) noexcept {
-    UiPluginSlotNode nodes[kMessageComposerPluginSlots];
-    const u32 count = ui_plugin_slot_toolbar(kUiPluginSlotComposerToolbar, {nodes, kMessageComposerPluginSlots});
-    if (index < count && nodes[index].action_id)
-        application_plugin_surfaces_activate(nodes[index].owner_id, {kUiPluginSlotComposerToolbar, 0, 0, 0, 0},
-                                             nodes[index].action_id);
-    return true;
-}
 
 // Client DIPs of a mouse message position.
 UiPoint dip_point(const WindowEvent& event) noexcept {
@@ -54,8 +42,6 @@ bool activate_composer_control(MessageComposerControl control) noexcept {
         return button && application_channel_follow_open(button->rectangle);
     }
     if (application_voice_message_activate(control)) return true;
-    if (control == MessageComposerControl::plugin_slot)
-        return activate_plugin_slot(message_composer_scene_focused_plugin_slot(g_app.message_composer_scene));
     if (control == MessageComposerControl::add_attachment) return application_attachment_add_menu();
     if (control == MessageComposerControl::attachments) return application_manage_attachments();
     if (control == MessageComposerControl::send) return queue_message_send() && pump_message_history();
@@ -189,8 +175,6 @@ bool handle_composer_click(const WindowEvent& event) noexcept {
             log_write(LogLevel::warning, "ui", "attachment_strip_action_failed");
         return true;
     }
-    if (hit == MessageComposerControl::plugin_slot)
-        return activate_plugin_slot(message_composer_scene_plugin_slot(g_app.message_composer_scene, x, y));
     // On a touch screen Send and the reply's mention toggle leave the focus on the field, so the keyboard stays up
     // (Discord). The press gave the button the focus (ui_button_pointer_target): the edit takes it back before the
     // control acts, or the field would lose its text input and the keyboard would go down. On a touch screen the emoji

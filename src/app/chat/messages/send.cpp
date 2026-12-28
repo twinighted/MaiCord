@@ -15,8 +15,6 @@
 #include "../threads/actions.hpp"
 #include "../composer/reply_draft.hpp"
 #include "../../settings/emoji_preferences.hpp"
-#include "../../plugins/plugins.hpp"
-#include "../../plugins/pipeline_host.hpp"
 #include "../composer/mention_confirmation.hpp"
 
 #include "maicord/app/chat/composer/message_composer_controller.hpp"
@@ -54,7 +52,7 @@ bool queue_composer_message(bool mention_confirmed) noexcept {
         &g_app.account_ui->message_composer_controller, g_app.message_composer_scene.channel_allows_send,
         g_app.account_ui->chat_state.self_user_id, clock_unix_milliseconds(),
         clock_monotonic_milliseconds(), &reply, {attachments, attachment_count},
-        {attachment_sizes, attachment_count}, nullptr, {}, application_plugins_take_suppress_embeds(),
+        {attachment_sizes, attachment_count}, nullptr, {}, false,
         application_commands_take_tts());
     if (!queued.ok()) {
         log_u64(LogLevel::error, "message", "message_send_queue_error", static_cast<u64>(queued.error));
@@ -85,13 +83,7 @@ bool queue_message_send() noexcept {
     // Before READY the text stays in the composer; READY confirms the right to send.
     if (g_app.startup_shell_provisional) return true;
     if (application_composer_text_input_composing()) return true;
-    if (g_app.message_edit.editor_active) {
-        // Plugins may rewrite or cancel the edited text before it is saved; not again while a save is in flight.
-        bool plugin_handled = false;
-        if (g_app.message_edit.phase == MessageEditRequestPhase::idle &&
-            !application_plugins_compose(&plugin_handled)) return false;
-        return plugin_handled ? refresh_message_composer_ui() : queue_message_edit();
-    }
+    if (g_app.message_edit.editor_active) return queue_message_edit();
     if (!composer_can_send_now()) return true;
 #if defined(MAICORD_TOUCH_SHELL)
     // A touch Send with attachments still uploading waits for them; the attachments' pump sends then.
@@ -101,9 +93,6 @@ bool queue_message_send() noexcept {
     bool prepared_handled = false;
     if (!application_composer_prepare_send(&prepared_handled)) return false;
     if (prepared_handled) return refresh_message_composer_ui();
-    bool plugin_handled = false;
-    if (!application_plugins_compose(&plugin_handled)) return false;
-    if (plugin_handled) return refresh_message_composer_ui();
     bool command_handled = false;
     if (!application_commands_send(&command_handled)) return false;
     if (command_handled) return refresh_message_composer_ui();

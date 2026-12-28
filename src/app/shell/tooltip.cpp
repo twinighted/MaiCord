@@ -9,17 +9,16 @@
 #include "../account/account_presentation.hpp"
 #include "../settings/settings.hpp"
 #include "../account/friends.hpp"
+#include "maicord/ui/account/friends_scene.hpp"
 #include "../chat/threads/browser.hpp"
 #include "../chat/search/search.hpp"
 #include "../media/media_page.hpp"
 #include "../media/video.hpp"
 #include "../guild/folders.hpp"
 #include "../voice/voice.hpp"
-#include "../plugins/plugins.hpp"
 #include "../chat/messages/reaction_tooltip.hpp"
 #include "../media/emoji_tooltip.hpp"
 #include "../chat/composer/interaction_card.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/ui/text/timestamp_format.hpp"
 #include "maicord/ui/widgets/tooltip.hpp"
@@ -273,17 +272,6 @@ bool composer_target(UiPoint point, bool keyboard, u64 scope, UiTooltipTarget* t
                    label};
         return true;
     }
-    case MessageComposerControl::plugin_slot: {
-        // Plugin tooltip text stays borrowed until the next slot revision.
-        const u32 index = keyboard ? message_composer_scene_focused_plugin_slot(scene)
-                                   : message_composer_scene_plugin_slot(scene, point.x, point.y);
-        UiPluginSlotNode nodes[kMessageComposerPluginSlots];
-        if (index >= ui_plugin_slot_toolbar(kUiPluginSlotComposerToolbar, {nodes, kMessageComposerPluginSlots}))
-            return false;
-        return widget_target(scene.widgets, scene.plugin_slots[index], scope, g_app.account_ui->active_channel_id,
-                             g_plugin_surface_revision, 0x180u + index,
-                             nodes[index].tooltip.bytes ? nodes[index].tooltip : nodes[index].text, target);
-    }
     default: return false;
     }
     return widget_target(scene.widgets, handle, scope, g_app.account_ui->active_channel_id,
@@ -315,11 +303,8 @@ bool message_target(UiPoint point, u64 scope, UiTooltipTarget* target) noexcept 
     if (application_friends_active() || application_thread_browser_read_blocked() || !bar.active || bar.owner.manager != &g_app.message_scene.widgets)
         return false;
     const auto hit = message_action_bar_hit_test(bar, point.x, point.y);
-    const Utf8View label =
-        hit.action == MessageActionBarAction::plugin_0 || hit.action == MessageActionBarAction::plugin_1
-            ? application_plugins_hover_label(hit.catalog_index)
-            : name_list_at(kActionBarLabels,
-                           static_cast<u32>(hit.action) - static_cast<u32>(MessageActionBarAction::add_reaction));
+    const Utf8View label = name_list_at(kActionBarLabels, static_cast<u32>(hit.action) -
+                                                              static_cast<u32>(MessageActionBarAction::add_reaction));
     if (!label.bytes) return false;
     const auto* message = application_message_record(bar.message_id);
     if (!message || message->channel_id != g_app.account_ui->active_channel_id ||
@@ -616,21 +601,6 @@ bool theme_editor_target(UiPoint point, bool keyboard, u64 scope, UiTooltipTarge
     }
     return false;
 }
-bool plugin_surface_target(UiPoint point, u64 scope, UiTooltipTarget* target) noexcept {
-    ApplicationPluginSurfaceHit hit{};
-    if (!application_plugins_surface_hit(point.x, point.y, &hit) || !hit.label.bytes || !hit.manager ||
-        !ui_rect_has_area(hit.anchor))
-        return false;
-    const u64 identity = hit.target.channel_id ? hit.target.channel_id : hit.target.guild_id;
-    *target = {{{hit.manager, hit.owner}, scope, identity, g_plugin_surface_revision,
-                0x5700u + hit.target.surface * 4 + hit.index},
-               hit.anchor,
-               hit.label};
-    if (hit.target.surface == kUiPluginSlotGuildRail || hit.target.surface == kUiPluginSlotServerTop ||
-        hit.target.surface == kUiPluginSlotServerBottom)
-        target->placement = rail_placement();
-    return true;
-}
 // The media viewer's toolbar and chevrons, and a media page's header buttons (`identity` tells their owners apart:
 // the viewer's reveal, the page shown).
 bool viewer_target(const UiImageViewer& scene, u64 identity, UiPoint point, bool keyboard, u64 scope,
@@ -808,8 +778,8 @@ bool resolve_target(UiPoint point, bool keyboard, UiTooltipTarget* target, UiToo
         if (!application_friends_active() && application_emoji_tooltip_target(point, scope, target, style))
             return true;
     }
-    return plugin_surface_target(point, scope, target) || composer_target(point, false, scope, target) ||
-           guild_target(point, false, scope, target) || shell_target(point, false, scope, target);
+    return composer_target(point, false, scope, target) || guild_target(point, false, scope, target) ||
+           shell_target(point, false, scope, target);
 }
 ApplicationTooltip* ensure() noexcept {
     if (g_app.tooltip) return g_app.tooltip;

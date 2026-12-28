@@ -175,7 +175,7 @@ const GameRecord* known_game(u64 id) noexcept {
 }
 
 bool scope_current() noexcept {
-    return owner && application_account_available() && owner->account_scope == g_app.plugin_account_scope_serial &&
+    return owner && application_account_available() && owner->account_scope == application_account_scope() &&
            owner->profile_id == g_app.account.status.profile_id;
 }
 
@@ -364,7 +364,7 @@ bool application_game_profile_open(u64 game_id) noexcept {
     settings_modal_yield();
     auto& p = *owner;
     p.game_id = game_id;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     reset_value(&p.game);
     p.link_count = 0;

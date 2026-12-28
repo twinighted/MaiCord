@@ -7,7 +7,6 @@
 #include "../../shell/retained_projection.hpp"
 #include "maicord/ui/shell/navigation_context.hpp"
 #include "maicord/ui/chat/messages/author.hpp"
-#include "../../plugins/surface_host.hpp"
 #include "../../account/profile.hpp"
 #include "../composer/commands.hpp"
 #include "../composer/attachments.hpp"
@@ -40,7 +39,7 @@ bool creation_menu_current(const MessageThreadCreationMenuScope& source) noexcep
     const auto* ui = g_app.account_ui;
     const auto* parent = ui ? chat_state_store_find_channel(ui->chat_state, source.parent) : nullptr;
     const auto* message = application_message_record(source.message);
-    return source.available && ui && source.account == g_app.plugin_account_scope_serial &&
+    return source.available && ui && source.account == application_account_scope() &&
            source.profile == g_app.account.status.profile_id &&
            source.self == ui->chat_state.self_user_id && source.parent == ui->active_channel_id &&
            parent && parent->generation == source.channel_generation && message &&
@@ -88,7 +87,7 @@ UnreadContextSource unread_source(UnreadContextKind kind, u64 id, bool retry) no
                                : kind == UnreadContextKind::channel &&
                                      (retry ? application_read_state_channel_unread_retry_available(id)
                                             : application_read_state_channel_unread_available(id));
-    return {g_app.plugin_account_scope_serial,
+    return {application_account_scope(),
             g_app.account.status.profile_id,
             ui ? ui->chat_state.self_user_id : 0,
             g_app.account.instance,
@@ -270,7 +269,6 @@ bool refresh_popup_text() noexcept {
 bool dismiss_popup() noexcept {
     const bool changed = popup_scene_close(&g_app.popup_scene);
     application_scoped_read_menu_clear();
-    application_plugins_menu_dismissed();
     set_popup_owner(PopupOwnerKind::none);
     reset_value(&thread_menu_scope);
     reset_value(&creation_menu_scope);
@@ -350,8 +348,7 @@ bool open_message_context_popup(u64 message_id, const UiRect& anchor) noexcept {
     return open_message_media_context_popup(message_id, anchor, {});
 }
 
-bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<PopupItem> media,
-                                      const ApplicationPluginMenuExtra* plugin) noexcept {
+bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<PopupItem> media) noexcept {
     if (!g_app.account_ui || g_app.login.visible || message_id == 0) return false;
     const MessageRecord* record = application_message_record(message_id);
     if (!record) return false;
@@ -359,9 +356,6 @@ bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<
         message_rich_store_find(g_app.account_ui->message_rich_store, message_id);
     const bool can_unread = unread_context_available(unread_source(UnreadContextKind::message, message_id),
                                                      UnreadContextKind::message, message_id);
-    PopupItem plugin_items[kApplicationPluginMenuRows]{};
-    const u32 plugin_count = application_plugins_menu_items(ApplicationPluginMenuSurface::message, record->id,
-                                                            {plugin_items, kApplicationPluginMenuRows}, 0, plugin);
     const auto open = [&](ConstSlice<PopupItem> extra) noexcept {
         return message_context_controller_open(
             &g_app.message_context, &g_app.popup_scene, *record,
@@ -375,17 +369,11 @@ bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<
             application_thread_creation_available(record->id), g_app.preferences.developer_mode,
             application_user_actions_message_extras(*record), media);
     };
-    auto menu = open({plugin_items, plugin_count});
-    if (!menu.ok() && plugin_count) {
-        log_u64(LogLevel::warning, "plugins", "message_menu_open_failed_using_builtins",
-                static_cast<u64>(menu.error));
-        application_plugins_menu_dismissed();
-        menu = open({});
-    }
+    auto menu = open({});
     if (!menu.ok()) return false;
     const auto* parent =
         chat_state_store_find_channel(g_app.account_ui->chat_state, record->channel_id);
-    creation_menu_scope = {g_app.plugin_account_scope_serial,
+    creation_menu_scope = {application_account_scope(),
                            g_app.account.status.profile_id,
                            g_app.account_ui->chat_state.self_user_id,
                            record->channel_id,
@@ -395,7 +383,6 @@ bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<
                            record->generation,
                            application_thread_creation_available(record->id)};
     set_popup_owner(PopupOwnerKind::message);
-    if (!application_plugins_menu_bind()) return false;
     if (!unread_popup_capture(UnreadContextKind::message, message_id, can_unread,
                               static_cast<u32>(MessageContextAction::mark_unread)))
         return false;
@@ -432,9 +419,7 @@ inline static bool open_message_link_context_popup(const MessageTextHit& hit, Ui
     const bool chip = (hit.reserved & kMessageMarkdownAttachmentChip) && name.bytes;
     const u32 count = chip ? attachment_link_menu({link_menu.items, kMessageLinkMenuItems})
                            : message_link_menu(url, {link_menu.items, kMessageLinkMenuItems});
-    // Plugins get the URL and the link's visible text (an autolink's is the URL).
-    const ApplicationPluginMenuExtra plugin{PluginMenuKind::link, 0, 0, false, url, chip ? name : url};
-    if (!count || !open_message_media_context_popup(hit.message_id, anchor, {link_menu.items, count}, &plugin))
+    if (!count || !open_message_media_context_popup(hit.message_id, anchor, {link_menu.items, count}))
         return false;
     link_menu.hit = hit;
     link_menu.opens = g_app.message_context.opens;
@@ -512,7 +497,6 @@ bool begin_reply_from_action(u64 message_id, bool without_mention) noexcept {
 u16 application_message_action_bar_capabilities(u64 message_id) noexcept {
     const MessageRecord* record = g_app.account_ui ? application_message_record(message_id) : nullptr;
     if (!record || record->delivery != MessageDeliveryState::authoritative) return 0;
-    application_plugin_surfaces_hover(message_id);
     u16 capabilities = 0;
     const auto add = [&](bool condition, MessageActionBarCapability capability) noexcept {
         if (condition) capabilities = static_cast<u16>(capabilities | capability);
@@ -560,10 +544,6 @@ bool application_message_action_bar_activate(const MessageActionBarHit& hit, boo
     case MessageActionBarAction::retry:
         message_action_bar_close(&g_app.message_action_bar);
         return retry_failed_message(id);
-    case MessageActionBarAction::plugin_0:
-    case MessageActionBarAction::plugin_1:
-        application_plugins_hover_activate(hit.catalog_index, id);
-        return true;
     case MessageActionBarAction::none: return true;
     default: break;
     }
@@ -633,21 +613,15 @@ bool open_profile_context_popup(const UiRect& anchor) noexcept {
     return application_user_menu_open(profile.data.user_id, anchor, profile.data.guild_id, UserMenuSource::profile);
 }
 
-// A reaction chip opens the message menu with the reaction's emoji rows for
-// plugins (the official client has no separate reaction menu). False: not on a reaction.
+// A reaction chip opens the message menu (the official client has no separate reaction menu). False: not on a
+// reaction.
 inline bool open_reaction_context_popup(const MessageSceneHit& hit, UiRect anchor) noexcept {
     const u32 index = message_scene_reaction_index(g_app.message_scene, hit);
     if (!g_app.account_ui || index == kMessageSceneNoReaction) return false;
     const auto* record = application_message_record(hit.message_id);
     const auto* rich = record ? message_rich_store_find(g_app.account_ui->message_rich_store, hit.message_id) : nullptr;
     if (!rich || rich->message_revision != record->revision || index >= rich->reaction_count) return false;
-    const auto& reaction = rich->reactions[index];
-    Utf8View name = message_rich_store_string(g_app.account_ui->message_rich_store, reaction.name);
-    if (!name.bytes && reaction.emoji_id)
-        if (const auto* emoji = chat_state_store_find_emoji(g_app.account_ui->chat_state, reaction.emoji_id))
-            name = chat_state_store_emoji_name(*emoji);
-    const ApplicationPluginMenuExtra plugin{PluginMenuKind::emoji, 0, reaction.emoji_id, (reaction.flags & 4) != 0, {}, name};
-    return open_message_media_context_popup(hit.message_id, anchor, {}, &plugin);
+    return open_message_media_context_popup(hit.message_id, anchor, {});
 }
 
 #if defined(MAICORD_TOUCH_SHELL)
@@ -756,10 +730,10 @@ bool open_channel_context_popup(u64 channel_id, UiRect anchor) noexcept {
     constexpr u32 native_capacity = 4 + 1 + 6 + 1 + 6 + 1 + kNotificationMenuItemCount + kUserContextMaximumItems;
 #if defined(MAICORD_TOUCH_SHELL)
     // Room for a sheet's header before the rows (list_sheet_header).
-    PopupItem slots[1 + native_capacity + kApplicationPluginMenuRows]{};
+    PopupItem slots[1 + native_capacity]{};
     PopupItem* items = slots + 1;
 #else
-    PopupItem items[native_capacity + kApplicationPluginMenuRows]{};
+    PopupItem items[native_capacity]{};
 #endif
     const auto thread_view = application_thread_actions_view(channel_id);
     const auto thread_header = application_thread_header_projection(thread_view);
@@ -784,7 +758,7 @@ bool open_channel_context_popup(u64 channel_id, UiRect anchor) noexcept {
     }
     const bool browse = application_thread_browser_available(channel_id);
     browser_menu_scope =
-        browse ? ThreadBrowserMenuScope{g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+        browse ? ThreadBrowserMenuScope{application_account_scope(), g_app.account.status.profile_id,
                                         g_app.account_ui->chat_state.self_user_id, channel_id,
                                         channel->generation}
                : ThreadBrowserMenuScope{};
@@ -795,18 +769,14 @@ bool open_channel_context_popup(u64 channel_id, UiRect anchor) noexcept {
     builtins += application_notification_menu_items(0, channel_id, {items + builtins, native_capacity - builtins});
     if (channel->type == 1)
         builtins += application_user_actions_private_channel_items(channel_id, {items + builtins, native_capacity - builtins});
-    u32 count =
-        builtins + application_plugins_menu_items(ApplicationPluginMenuSurface::channel, channel_id,
-                                                  {items + builtins, kApplicationPluginMenuRows});
+    u32 count = builtins;
     if (!count) return dismiss_popup();
     if (!builtins) items[0].flags &= ~popup_item_separator_before;
 #if defined(MAICORD_TOUCH_SHELL)
-    // On a phone: the channel's or conversation's header over its rows in Discord's cards (captures 18, 19); the
-    // plugin rows keep their order in a card of their own.
+    // On a phone: the channel's or conversation's header over its rows in Discord's cards (captures 18, 19).
     if (popup_scene_sheet(g_app.popup_scene, PopupKind::context_menu)) {
         list_sheet_icons({items, builtins}, builtins);
         popup_items_sheet_cards({items, builtins}, builtins, list_sheet_place);
-        if (builtins && count > builtins) items[builtins].flags |= popup_item_separator_before;
         if (list_sheet_header(*channel, &slots[0])) {
             items = slots;
             ++count;
@@ -822,20 +792,11 @@ bool open_channel_context_popup(u64 channel_id, UiRect anchor) noexcept {
                                    anchor, application_viewport_dips(),
                                    thread_count || count > builtins ? 240.0f : 184.0f, false, 0, 0,
                                    thread_count ? thread_view.ticket.publication_revision : 0, footer);
-    if (!opened.ok() && count > builtins) {
-        application_plugins_menu_dismissed();
-        if (!builtins) return dismiss_popup();
-        opened =
-            popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, channel_id, {items, builtins},
-                             anchor, application_viewport_dips(), thread_count ? 240.0f : 184.0f, false, 0,
-                             0, thread_count ? thread_view.ticket.publication_revision : 0, footer);
-    }
     if (!opened.ok()) return false;
     thread_menu_scope = {thread_view.ticket, thread_count != 0, false};
     set_popup_owner(channel->type == 1 ? PopupOwnerKind::private_channel : PopupOwnerKind::channel);
     shell_navigation_scene_focus_channel(&g_app.shell_navigation_scene, channel_id);
     g_app.context_focus = &g_app.shell_navigation_scene.widgets;
-    if (!application_plugins_menu_bind()) return false;
     if (!unread_popup_capture(UnreadContextKind::channel, channel_id, can_unread || can_retry_unread,
                               can_retry_unread ? popup_action_retry_channel_unread
                                                : popup_action_mark_channel_unread))
@@ -868,7 +829,6 @@ bool application_thread_actions_menu_open(const ApplicationThreadActionTicket& t
                           ticket.publication_revision, feedback.text.bytes ? &feedback : nullptr)
              .ok())
         return false;
-    application_plugins_menu_dismissed();
     reset_value(&unread_popup);
     thread_menu_scope = {host.ticket, true, true};
     set_popup_owner(PopupOwnerKind::channel);

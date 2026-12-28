@@ -130,7 +130,6 @@ bool layout_popout(ProfileScene* s, const UiRect& viewport) noexcept {
     // A bot popout lists its Commands after the bio, before roles.
     section(commands_section(s, s->body, x0, y, content));
     section(roles(s, s->body, x0, y, content, true));
-    section(plugin_section(s, s->body, x0, y, content));
     section(nameplate_row(s, s->body, x0, y, content));
     const float body_content = y > 4 ? y - 12 + 8 : 12;
     // Footer: Message @name for others, Edit Profile for self.
@@ -771,7 +770,6 @@ bool layout_modal(ProfileScene* s, const UiRect& viewport) noexcept {
         const float h = heading(s, s->body, cp, y, content, utf8_literal("Roles"));
         y += h + roles(s, s->body, cp, y + h, content, false) + 24;
     }
-    section(plugin_section(s, s->body, cp, y, content));
     section(s->hide_personal ? 0.f : connections(s, s->body, cp, y, content));
     section(s->hide_personal ? 0.f : note_section(s, s->body, cp, y, content));
     s->content_height = (y > 0 ? y - 24 : 0) + cp;
@@ -868,7 +866,6 @@ bool layout_panel(ProfileScene* s, const UiRect& viewport) noexcept {
     section(game_collection(s, s->body, x0, y, content));
     section(member_since(s, s->body, x0, y, content, ProfileTone::strong));
     section(commands_section(s, s->body, x0, y, content));
-    section(plugin_section(s, s->body, x0, y, content));
     // Streamer Mode hides the connections here as in the full profile.
     section(s->hide_personal ? 0.f : connections(s, s->body, x0, y, content));
     const float body_content = y > 0 ? y - 20 + 16 : 16;

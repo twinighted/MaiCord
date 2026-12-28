@@ -7,7 +7,7 @@
 // @knob size    float 0.5..2   = 1.0  "Disc size"
 // @knob glow    float 0.2..1.5 = 0.8  "Brightness"
 // @blend screen
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_density (mc_knobs[0].x)
 #define knob_speed   (mc_knobs[0].y)

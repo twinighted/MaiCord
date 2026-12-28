@@ -89,7 +89,7 @@ bool forum_parent_authority_current(u64 id, const ForumParentAuthority& authorit
 }
 bool forum_actor_current(const ForumSource& source) noexcept {
     return g_app.account_ui && !g_app.login.visible && source.ui == g_app.account_ui &&
-           source.instance == g_app.account.instance && source.scope == g_app.plugin_account_scope_serial &&
+           source.instance == g_app.account.instance && source.scope == application_account_scope() &&
            source.profile == g_app.account.status.profile_id &&
            source.self == g_app.account_ui->chat_state.self_user_id;
 }
@@ -376,7 +376,7 @@ bool forum_phase_editable(const ForumOwner& owner) noexcept {
 bool application_forum_post_available(u64 id) noexcept {
     if (!g_app.account_ui || !g_app.account.instance ||
         g_app.login.visible || application_friends_active() || application_settings_active() ||
-        !g_app.plugin_account_scope_serial || !g_app.account.status.profile_id ||
+        !application_account_scope() || !g_app.account.status.profile_id ||
         !g_app.account_ui->chat_state.self_user_id ||
         g_app.account.status.required_action != AccountRequirement::none)
         return false;
@@ -404,7 +404,7 @@ bool application_forum_post_begin(u64 id, ApplicationForumPostTicket* output) no
         owner.actor_floor = 0;
     }
     const auto* parent = application_channel_record(id);
-    owner.source = {g_app.plugin_account_scope_serial,
+    owner.source = {application_account_scope(),
                     g_app.account.status.profile_id,
                     g_app.account_ui->chat_state.self_user_id,
                     parent->guild_id,

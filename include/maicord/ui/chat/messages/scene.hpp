@@ -7,7 +7,6 @@
 #include "maicord/ui/chat/search/message_result_card.hpp"
 #include "maicord/ui/chat/messages/media_policy.hpp"
 #include "maicord/ui/chat/messages/markdown.hpp"
-#include "maicord/ui/plugins/render.hpp"
 #include "maicord/ui/theme/theme.hpp"
 
 namespace maicord {
@@ -341,9 +340,6 @@ struct MessageScene {
     // Age-restricted channel not yet confirmed: rows paint no content.
     bool content_gated;
     u32 invite_scan_reset_generation;
-    // Applies plugin message decorations (the timeline scene only): hidden
-    // rows collapse to nothing, collapsed rows drop their rich content.
-    bool plugin_decorations;
     // The chat scroller anchors short content to the composer: when the
     // resident rows (and intro) are shorter than the viewport they are laid out
     // against its bottom edge. The leading gap is lead_dips.
@@ -392,31 +388,10 @@ bool message_scene_bind_invite_cards(MessageScene* scene, const InviteCardCache*
 bool message_scene_bind_scheduled_events(MessageScene* scene, const ScheduledEventStore* events) noexcept;
 MessageMediaPolicyResult message_scene_media_policy(const MessageScene&, const MessageMediaOwner&) noexcept;
 bool message_scene_set_media_policy(MessageScene*, const MessageMediaPolicy&) noexcept;
-MessageMediaObscure message_scene_media_obscure(const MessageScene&, const MessageMediaOwner&,
-                                                u64 plugin_message_id, u64 reveal_key, bool spoiler,
-                                                bool explicit_media) noexcept;
-MessageMediaObscure message_scene_media_obscure(const MessageScene&, MessageMediaPolicyResult,
-                                                u64 plugin_message_id, u64 reveal_key, bool spoiler,
-                                                bool explicit_media) noexcept;
-// Cached plugin decoration of a message revision, null for none (never runs plugin code; see ui_plugin_render).
-inline const UiPluginRenderDecoration* message_scene_plugin_decoration(const MessageScene& scene, u64 message_id,
-                                                                      u32 revision) noexcept {
-    return scene.plugin_decorations ? ui_plugin_render(message_id, revision) : nullptr;
-}
-// The decoration a row paints: the plugins' verdict, plus the "deleted" mark of a kept deleted message (a tombstone)
-// at the end of its author line. Views stay valid until the next call.
-const UiPluginRenderDecoration* message_scene_tombstone_decoration(const MessageScene& scene,
-                                                                   const MessageRecord& record) noexcept;
-inline const UiPluginRenderDecoration* message_scene_row_decoration(const MessageScene& scene,
-                                                                   const MessageRecord& record) noexcept {
-    return record.delivery == MessageDeliveryState::retained
-               ? message_scene_tombstone_decoration(scene, record)
-               : message_scene_plugin_decoration(scene, record.id, record.revision);
-}
-inline u8 message_scene_plugin_visibility(const MessageScene& scene, const MessageRecord& record) noexcept {
-    const auto* decoration = message_scene_plugin_decoration(scene, record.id, record.revision);
-    return decoration ? decoration->visibility : ui_plugin_render_normal;
-}
+MessageMediaObscure message_scene_media_obscure(const MessageScene&, const MessageMediaOwner&, u64 reveal_key,
+                                                bool spoiler, bool explicit_media) noexcept;
+MessageMediaObscure message_scene_media_obscure(const MessageScene&, MessageMediaPolicyResult, u64 reveal_key,
+                                                bool spoiler, bool explicit_media) noexcept;
 // Returns true when the item was newly revealed; the host repaints.
 bool message_scene_reveal_media(MessageScene* scene, u64 reveal_key) noexcept;
 // Returns true when the item was newly marked; the scene paints and labels it again.

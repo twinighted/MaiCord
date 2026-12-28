@@ -42,7 +42,7 @@ Slice<u32> json_scratch() noexcept {
 // scope_current, busy, saving and changes run only where the owner exists; editable refuses a null owner itself
 // (SettingsEditors calls it from a binding's ready callback).
 bool scope_current() noexcept {
-    if (!application_account_available() || owner->account_scope != g_app.plugin_account_scope_serial ||
+    if (!application_account_available() || owner->account_scope != application_account_scope() ||
         owner->profile_id != g_app.account.status.profile_id || state().self_user_id != owner->self_user_id)
         return false;
     if (owner->tab != ProfileEditorTab::guild || !owner->guild_id) return true;

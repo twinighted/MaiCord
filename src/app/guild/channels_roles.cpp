@@ -743,7 +743,7 @@ bool application_guild_channels_roles_open(u64 guild_id) noexcept {
     if (application_content_page() == &kRolesPage && p.guild_id == guild_id) return true;
     if (p.save_at) save();
     p.guild_id = guild_id;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.browse = p.browse_only = !(g->upload_features & guild_record_onboarding_prompts);
     p.phase = Phase::ready;

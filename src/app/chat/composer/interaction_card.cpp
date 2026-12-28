@@ -39,7 +39,7 @@ Cache g_cache;
 
 bool available() noexcept {
     return g_app.account_ui && !g_app.login.visible && g_app.message_scene.active &&
-           g_card.scope == g_app.plugin_account_scope_serial;
+           g_card.scope == application_account_scope();
 }
 
 inline const MessageSceneRowWidget* find_row(u64 message_id) noexcept {
@@ -111,7 +111,7 @@ bool application_interaction_card_toggle(u64 message_id) noexcept {
     if (!name.bytes) return false;
     g_card.open = true;
     g_card.phase = Phase::wanted;
-    g_card.scope = g_app.plugin_account_scope_serial;
+    g_card.scope = application_account_scope();
     g_card.message_id = message_id;
     g_card.channel_id = record->channel_id;
     g_card.submitted_id = g_card.closed_by_press = 0;

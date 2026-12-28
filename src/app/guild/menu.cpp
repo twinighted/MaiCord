@@ -12,7 +12,6 @@
 #include "../chat/messages/interaction.hpp"
 #include "../notifications/controls.hpp"
 #include "../notifications/guild_page.hpp"
-#include "../plugins/plugins.hpp"
 #include "../shell/state.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/core/time.hpp"
@@ -112,7 +111,6 @@ inline bool open_settings_pages(u64 guild_id) noexcept {
         application_guild_settings_page_items(guild_id, action_settings_page, {rows, kGuildSettingsPageCount});
     if (!count) return dismiss_popup();
     const UiRect anchor = g_app.popup_scene.anchor;
-    application_plugins_menu_dismissed();
     const auto opened = popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, guild_id, {rows, count},
                                          anchor, application_viewport_dips(), kGuildHeaderMenuWidth);
     if (!opened.ok() || !g_app.popup_scene.active) {

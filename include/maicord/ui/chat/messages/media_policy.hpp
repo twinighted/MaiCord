@@ -48,11 +48,10 @@ enum class MessageMediaObscure : u8 {
     spoiler,          // blurred behind "Spoiler" until clicked
     explicit_content, // blurred behind "Explicit content" until clicked
     blocked,          // replaced by a notice; never revealed
-    plugin_hidden,    // a plugin hid the media: a notice like blocked
 };
 // Notice boxes replace the preview entirely.
 constexpr bool message_media_obscure_notice(MessageMediaObscure obscure) noexcept {
-    return obscure == MessageMediaObscure::blocked || obscure == MessageMediaObscure::plugin_hidden;
+    return obscure == MessageMediaObscure::blocked;
 }
 
 enum class MessageMediaSource : u8 { attachment, embed, component };

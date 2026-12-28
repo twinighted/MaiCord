@@ -16,7 +16,7 @@
 // @pass compose in=glow
 // @pass spark vs=spark_vs quads=1024 in=parts blend=add
 #define MC_GRAPH
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_speed (mc_knobs[0].x)
 #define knob_glow  (mc_knobs[0].y)

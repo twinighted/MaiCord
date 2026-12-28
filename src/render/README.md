@@ -80,8 +80,7 @@ interface 4 carries a GLSL section (type 10, one entry per DXBC shader: `include
 Windows ignores and Linux runs through `gpu_*_shader_create_blob`. `tools/maicord-plugin/mcfx_tool.py effect build --glsl auto|yes|no
 [--dxbc-from PACKAGE]` makes it with `tools/glsl_translate.py` (DXC and SPIRV-Cross, pinned in `tools/linux_shader_toolchain.json`; the
 client's own shaders are hand-written GLSL, `src/render/shaders/gles`, and use none of it;
-`MAICORD_GLSL_TOOLCHAIN=<dir>` names a prebuilt toolchain). MaiCord-plugins' `scripts/build_universal.py` makes the catalog package from the
-Windows build, and `plugin_index.py` (`check_source`, `check_universal`) checks it.
+`MAICORD_GLSL_TOOLCHAIN=<dir>` names a prebuilt toolchain).
 
 ## Lottie stickers
 

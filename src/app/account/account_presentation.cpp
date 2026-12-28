@@ -39,7 +39,6 @@
 #include "../chat/composer/text_input.hpp"
 #include "../voice/voice.hpp"
 #include "../voice/application_voice_message.hpp"
-#include "../plugins/plugins.hpp"
 #include "../chat/private_channel.hpp"
 #include "../chat/channel_follow.hpp"
 #include "../settings/user_settings.hpp"
@@ -54,7 +53,6 @@
 #include "maicord/ui/chat/messages/text_coordinator.hpp"
 #include "maicord/ui/theme/theme.hpp"
 #include "maicord/ui/theme/style_projection.hpp"
-#include "maicord/ui/plugins/slot_surfaces.hpp"
 
 namespace maicord::app_detail {
 namespace {
@@ -74,8 +72,6 @@ Utf8View application_account_notice() noexcept {
     }
     const auto sync = application_account_sync_notice();
     if (sync.bytes) return sync;
-    const auto plugin = application_plugins_composer_notice();
-    if (plugin.bytes) return plugin;
     return application_composer_status_notice();
 }
 
@@ -386,9 +382,6 @@ bool synchronize_shell_widget_scenes() noexcept {
         const MemberListView* member_source =
             application_channel_details_members(g_app.account_ui ? &g_app.account_ui->member_list : nullptr);
 #endif
-        UiPluginSlotNode member_header;
-        if (ui_rect_has_area(member_viewport) && ui_plugin_member_list_header(&member_header))
-            member_viewport.top = minimum(member_viewport.bottom, member_viewport.top + kUiPluginMemberListHeaderHeight);
         const auto member_scene = member_list_scene_update(
 #if defined(MAICORD_TOUCH_SHELL)
             &g_app.member_list_scene, member_source,

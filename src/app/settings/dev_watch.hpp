@@ -4,8 +4,8 @@
 #include "maicord/core/win32_types.hpp"
 #include "maicord/os/file.hpp"
 
-// A folder watcher (Developer Mode's dev folders, the installed themes): one change notification on a folder, joined to
-// the UI wait set, and a settle delay so a linker that writes a DLL (or a generator a theme) in several steps is read
+// A folder watcher (the installed themes): one change notification on a folder, joined to
+// the UI wait set, and a settle delay so a generator that writes a theme in several steps is read
 // once, after the last write. UI thread only; zero-initialized, caller-owned.
 namespace maicord::app_detail {
 

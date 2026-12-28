@@ -279,7 +279,7 @@ bool enqueue(SoundboardRequest request, ConstSlice<u8> file = {}) noexcept {
         return false;
     }
     slot.request = request;
-    slot.account_scope = g_app.plugin_account_scope_serial;
+    slot.account_scope = application_account_scope();
     ++board.count;
     return true;
 }
@@ -740,7 +740,7 @@ bool application_soundboard_preview(u64 sound_id, u16 volume) noexcept {
 
 bool application_soundboard_pending(u64 now) noexcept {
     // Writes from a previous account scope are dropped unsent.
-    while (board.count && board.queue[board.head].account_scope != g_app.plugin_account_scope_serial)
+    while (board.count && board.queue[board.head].account_scope != application_account_scope())
         drop_head();
     if (board.in_flight_request || (board.retry_at_ms && now < board.retry_at_ms) ||
         !g_app.account.instance)

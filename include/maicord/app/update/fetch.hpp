@@ -26,7 +26,7 @@ constexpr u64 update_version_number(u32 major, u32 minor, u32 patch, u32 preview
 constexpr UpdateChannel update_version_channel(u64 version) noexcept {
     return version % 1000 == kUpdateStableSequence ? UpdateChannel::stable : UpdateChannel::preview;
 }
-// "1.2.3" or "1.2.3-preview.4" (plugin index versions); returns bytes
+// "1.2.3" or "1.2.3-preview.4" (preview versions); returns bytes
 // written, 0 when it does not fit.
 u32 update_version_text(u64 version, const Slice<char>& output) noexcept;
 // An application build: "1.2.3", or "1.2.4-dev.5" for a master build,
@@ -41,7 +41,7 @@ bool update_repository_valid(Utf8View repository) noexcept;
 bool update_public_key_from_hex(Utf8View hex, Slice<u8> output) noexcept;
 
 // pages is a repository's "<owner>.github.io"; provider is any other
-// validated host (a plugin catalog provider). Both are closed origins.
+// validated host (a package provider). Both are closed origins.
 enum class UpdateHost : u8 { none, github, objects, release_assets, pages, provider };
 // The fixed host names; pages and provider hosts travel in UpdateLocation.
 Utf8View update_host_name(UpdateHost) noexcept;

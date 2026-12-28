@@ -21,8 +21,6 @@
 #include "../chat/threads/browser.hpp"
 #include "state.hpp"
 #include "../voice/voice.hpp"
-#include "../plugins/plugins.hpp"
-#include "../plugins/surface_host.hpp"
 
 #include "maicord/render/d3d11/renderer.hpp"
 #include "../../render/d3d11/renderer_interaction_state.hpp"
@@ -33,7 +31,6 @@
 #include "maicord/ui/shell/popup_scene.hpp"
 #include "maicord/ui/chat/messages/action_bar.hpp"
 #include "maicord/ui/chat/composer/message_composer_scene.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/settings/scene.hpp"
 #include "maicord/ui/chat/pinned_messages_scene.hpp"
 #include "maicord/ui/voice/channel_rows.hpp"
@@ -45,22 +42,6 @@
 
 namespace maicord::app_detail {
 namespace {
-// The header toolbar badge as the shell paints it: right-aligned in the title
-// label across the full title bar height.
-UiPluginSlotBadge header_plugin_hit(float x, float y) noexcept {
-    const auto* label = ui_scene_node(g_app.shell_scene, UiSemantic::title_label);
-    const auto* title = ui_scene_node(g_app.shell_scene, UiSemantic::title_bar);
-    UiPluginSlotBadge badge{};
-    if (!label || !title) return badge;
-    UiRect line = label->rectangle;
-    line.top = title->rectangle.top;
-    line.bottom = title->rectangle.bottom;
-    if (!ui_plugin_slot_line_badge(kUiPluginSlotHeaderToolbar, 0, ui_scene_widget(g_app.shell_scene, UiSemantic::title_label),
-                                   line, nullptr, &badge) ||
-        !ui_rect_contains(badge.badge.rectangle, x, y))
-        reset_value(&badge);
-    return badge;
-}
 bool voice_disconnect_contains(float x, float y) noexcept {
     const auto* footer = ui_scene_node(g_app.shell_scene, UiSemantic::channel_footer);
     return footer && g_app.account_ui && g_app.account_ui->navigation_view.connected_voice_channel_id &&
@@ -205,10 +186,6 @@ bool select_client_cursor(i32 pixel_x, i32 pixel_y, UiCursor* out) noexcept {
         cursor = ui_action_cursor(true, composer == MessageComposerControl::edit);
         return true;
     }
-    ApplicationPluginSurfaceHit surface{};
-    if (header_plugin_hit(x, y).action_id || (application_plugins_surface_hit(x, y, &surface) && surface.action_id) ||
-        (g_app.member_list_scene.active && member_list_plugin_hit(g_app.member_list_scene, x, y, nullptr).action_id))
-        return true;
     const auto guild = guild_rail_scene_hit_test(g_app.guild_rail_scene, x, y);
     if (guild.selectable || guild.folder || guild.add_server || guild.conversation) return true;
     // Nonselectable rows with an ID still occlude the lower-priority lists.
@@ -270,7 +247,7 @@ bool handle_shell_hover(const WindowEvent& event) noexcept {
     const float x = client_dip_x(event);
     const float y = client_dip_y(event);
     if (pane_resize_hit(x, y) != PaneResizeKind::none) return true;
-    if (application_plugins_surface_hover(x, y) || application_voice_shell_hover(x, y)) {
+    if (application_voice_shell_hover(x, y)) {
         if (g_app.shell_scene.widgets.hovered.generation &&
             ui_widget_manager_hover(&g_app.shell_scene.widgets, ui_widget_invalid_handle()))
             application_request_frame();
@@ -334,11 +311,6 @@ bool handle_shell_click(const WindowEvent& event) noexcept {
     if (g_app.login.visible) return false;
     const float x = client_dip_x(event), y = client_dip_y(event);
     if (application_voice_shell_click(x, y)) return true;
-    if (const auto header = header_plugin_hit(x, y); header.action_id) {
-        application_plugin_surfaces_activate(header.owner_id, {kUiPluginSlotHeaderToolbar, 0, 0, 0, 0}, header.action_id);
-        return true;
-    }
-    if (application_plugins_surface_click(x, y)) return true;
     const UiWidgetHandle hit = ui_widget_manager_hit_test(g_app.shell_scene.widgets, x, y);
     const UiWidget* widget = ui_widget_manager_resolve(g_app.shell_scene.widgets, hit);
     if (widget && widget->id == static_cast<u32>(UiSemantic::settings) + 1u)
@@ -502,12 +474,6 @@ bool handle_member_click(const WindowEvent& event) noexcept {
     const float y = client_dip_y(event);
     const MemberListHit hit = member_list_scene_hit_test(g_app.member_list_scene, x, y);
     if (hit.user_id == 0) return false;
-    u64 badge_user = 0;
-    const auto badge = member_list_plugin_hit(g_app.member_list_scene, x, y, &badge_user);
-    if (badge.action_id) {
-        application_plugin_surfaces_activate(badge.owner_id, {kUiPluginSlotMemberBadge, 0, 0, badge_user, 0}, badge.action_id);
-        return true;
-    }
     member_list_scene_focus_user(&g_app.member_list_scene, hit.user_id);
     const auto* row = member_list_scene_layout_node(g_app.member_list_scene, hit.widget);
     return application_profile_open(hit.user_id, row ? row->rectangle : g_app.member_list_scene.viewport,

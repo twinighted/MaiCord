@@ -63,46 +63,16 @@ bool message_scene_set_media_policy(MessageScene* scene, const MessageMediaPolic
 }
 
 MessageMediaObscure message_scene_media_obscure(const MessageScene& scene, const MessageMediaOwner& owner,
-                                                u64 message_id, u64 reveal_key, bool spoiler,
-                                                bool explicit_media) noexcept {
-    return message_scene_media_obscure(scene, message_scene_media_policy(scene, owner), message_id,
-                                       reveal_key, spoiler, explicit_media);
+                                                u64 reveal_key, bool spoiler, bool explicit_media) noexcept {
+    return message_scene_media_obscure(scene, message_scene_media_policy(scene, owner), reveal_key, spoiler,
+                                       explicit_media);
 }
 
 MessageMediaObscure message_scene_media_obscure(const MessageScene& scene, MessageMediaPolicyResult policy,
-                                                u64 message_id, u64 reveal_key, bool spoiler,
-                                                bool explicit_media) noexcept {
-    const MessageMediaObscure obscure = message_media_obscure(
+                                                u64 reveal_key, bool spoiler, bool explicit_media) noexcept {
+    return message_media_obscure(
         scene.media_reveals, reveal_key, spoiler, explicit_media, policy.filter,
         message_rich_display().spoilers == MessageSpoilerReveal::always, policy.explicit_reveal_allowed);
-    if (obscure == MessageMediaObscure::blocked || !message_id || !kUiPlugins || !scene.plugin_decorations ||
-        !g_ui_plugin_render_query || !scene.timeline || !scene.timeline->store)
-        return obscure;
-    // Plugin media verdicts: hide replaces the preview like blocked media,
-    // blur obscures it like explicit content until clicked.
-    const MessageRecord* record = message_store_find_record(*scene.timeline->store, message_id);
-    const auto* decoration =
-        record ? message_scene_plugin_decoration(scene, record->id, record->revision) : nullptr;
-    if (!decoration) return obscure;
-    if (decoration->media == ui_plugin_media_hide) return MessageMediaObscure::plugin_hidden;
-    if (decoration->media == ui_plugin_media_blur && obscure == MessageMediaObscure::none &&
-        !message_media_revealed(scene.media_reveals, reveal_key))
-        return MessageMediaObscure::explicit_content;
-    return obscure;
-}
-
-namespace {
-UiPluginRenderDecoration g_tombstone_decoration;
-constexpr u8 kTombstoneTone = 4; // MC_TONE_CRITICAL
-} // namespace
-const UiPluginRenderDecoration* message_scene_tombstone_decoration(const MessageScene& scene,
-                                                                   const MessageRecord& record) noexcept {
-    const auto* plugin = message_scene_plugin_decoration(scene, record.id, record.revision);
-    if (plugin) copy_value(&g_tombstone_decoration, *plugin);
-    else reset_value(&g_tombstone_decoration);
-    g_tombstone_decoration.mark = utf8_literal("deleted");
-    g_tombstone_decoration.mark_tone = kTombstoneTone;
-    return &g_tombstone_decoration;
 }
 
 bool message_scene_reveal_media(MessageScene* scene, u64 reveal_key) noexcept {
@@ -136,7 +106,7 @@ u32 message_scene_invite_codes(const MessageScene& scene, const MessageRecord& r
                                const Slice<InviteLink>& output) noexcept {
     if (!scene.invite_cards || !scene.timeline || !scene.timeline->store ||
         record.content_availability != MessageContentAvailability::available || record.content_bytes < 12 ||
-        message_type_is_system(record.type) || plugin_folded(scene, record))
+        message_type_is_system(record.type))
         return 0;
     const MessageStoreResult found = message_store_find(*scene.timeline->store, record.id);
     if (!found.ok()) return 0;
@@ -691,8 +661,8 @@ MessageSceneResult message_scene_update(MessageScene* scene, const UiRect& viewp
 
     // The same rows over the same data, viewport and preparation epoch need no
     // row pass: every input a row reads moves one of the observed counters,
-    // the epoch or `dirty` (plugin verdicts, unread state and display changes
-    // all do). Only a poll's vote revision moves none of them.
+    // the epoch or `dirty` (unread state and display changes all do). Only a
+    // poll's vote revision moves none of them.
     const MessageStore& store = *scene->timeline->store;
     const bool unchanged =
         !scene->result_cards && scene->active && !scene->dirty &&

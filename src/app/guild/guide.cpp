@@ -291,11 +291,11 @@ constexpr ContentPageOwner kGuidePage{kNavigationGuideRowId, build, activate, me
 
 bool ensure_page() noexcept {
     if (!page && !(page = owner_allocate<Page>())) return false;
-    if (page->account_scope != g_app.plugin_account_scope_serial || page->profile_id != g_app.account.status.profile_id) {
+    if (page->account_scope != application_account_scope() || page->profile_id != g_app.account.status.profile_id) {
         reset_value(&page->known_ids);
         reset_value(&page->known);
         page->guild_id = 0;
-        page->account_scope = g_app.plugin_account_scope_serial;
+        page->account_scope = application_account_scope();
         page->profile_id = g_app.account.status.profile_id;
     }
     return true;

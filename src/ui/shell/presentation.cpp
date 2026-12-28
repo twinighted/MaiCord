@@ -5,6 +5,9 @@
 #include "maicord/ui/chat/messages/mention_badge.hpp"
 #include "maicord/ui/widgets/presence.hpp"
 #include "maicord/ui/shell/presentation.hpp"
+#include "maicord/ui/guild/rail_scene.hpp"
+#include "maicord/ui/shell/navigation_scene.hpp"
+#include "maicord/ui/shell/navigation_drag.hpp"
 #include "maicord/ui/shell/channel_topic.hpp"
 #include "maicord/ui/shell/touch_stack.hpp"
 #include "maicord/ui/shell/notice_band.hpp"
@@ -23,8 +26,6 @@
 #include "maicord/ui/voice/panel.hpp"
 #include "maicord/model/voice/channel_info_store.hpp"
 #include "maicord/ui/widgets/icon.hpp"
-#include "maicord/ui/plugins/slots.hpp"
-#include "maicord/ui/plugins/slot_surfaces.hpp"
 #include "maicord/ui/chat/private_channel_rows.hpp"
 #include "maicord/ui/guild/banner.hpp"
 #include "maicord/ui/guild/card_scene.hpp"
@@ -166,29 +167,6 @@ bool paint_rail_badge(PaintStream* stream, const UiRect& badge, const Theme& the
     return paint_stream_push_rounded_border(stream, badge.left - cutout, badge.top - cutout, badge.right + cutout,
                                             badge.bottom + cutout, theme.notification, theme.base_lowest,
                                             ui_rect_height(badge) * 0.5f + cutout, cutout);
-}
-
-// Plugin tiles at both ends of the server list: rail tiles holding the plugin's icon; a toggle that is on (or
-// a hover) takes the accent, a disabled one is dimmed, a count becomes a badge cut out of the rail.
-bool paint_plugin_tiles(PaintStream* stream, const GuildRailScene& scene, const Theme& theme) noexcept {
-    if (!scene.materialized_top && !scene.materialized_bottom) return true;
-    for (u32 end = 1; end <= 2; ++end)
-        for (u32 index = 0; index < kGuildRailPluginTiles; ++index) {
-            GuildRailPluginTile tile;
-            if (!guild_rail_plugin_tile(scene, end, index, &tile)) continue;
-            const bool hovered = ui_widget_handle_matches(tile.widget, scene.widgets.hovered);
-            const bool disabled = (tile.node.state & kUiPluginSlotDisabled) != 0;
-            const bool accent = !disabled && (hovered || (tile.node.state & kUiPluginSlotActive));
-            if (!paint_rail_tile(stream, tile.tile, accent, theme) ||
-                !ui_icon_paint(stream, ui_plugin_slot_icon(tile.node),
-                               ui_rect_centered(tile.tile, kUiGuildRailGlyphExtent),
-                               disabled ? ui_background_muted_text_color(theme)
-                               : accent ? rail_tile_ink(true, theme)
-                                        : ui_plugin_slot_ink(theme, tile.node.tone, theme.text_primary)) ||
-                (tile.node.badge && !paint_rail_badge(stream, ui_mention_badge_guild_rectangle(tile.tile, tile.node.badge), theme)))
-                return false;
-        }
-    return true;
 }
 
 bool paint_voice_participants(PaintStream* stream, const ShellNavigationRowWidget& row_widget,
@@ -501,12 +479,8 @@ bool shell_header_topic(const UiScene& scene, const NavigationView& navigation, 
     const UiLayoutNode* title = ui_scene_node(scene, UiSemantic::title_bar);
     const ChannelRecord* channel = chat_state_store_find_channel(state, shown);
     if (!label || !title || !channel || channel_is_private(channel->type)) return false;
-    // The title's own line (text_presentation.cpp): the label across the bar, short of a plugin's header badge.
+    // The title's own line (text_presentation.cpp): the label across the bar.
     UiRect line{label->rectangle.left, title->rectangle.top, label->rectangle.right, title->rectangle.bottom};
-    UiPluginSlotBadge slot{};
-    if (ui_plugin_slot_line_badge(kUiPluginSlotHeaderToolbar, 0, ui_scene_widget(scene, UiSemantic::title_label), line,
-                                  nullptr, &slot))
-        line.right = slot.badge.rectangle.left - 8;
     out->line = line;
     out->name_width = shell_text_width(measure, channel->id, kShellMeasureTitleName,
                                        chat_state_store_channel_name(state, *channel), text_style_none,
@@ -772,10 +746,9 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                                                              : theme.surface_high, rail_tile_radius(rectangle, theme))) {
                 return false;
             }
-            // Mention and plugin badges sit above the icon's media:
-            // shell_presentation_build_guild_rail_overlay.
+            // Mention badges sit above the icon's media: shell_presentation_build_guild_rail_overlay.
         }
-        if (!paint_add_server(stream, *guild_scene, theme) || !paint_plugin_tiles(stream, *guild_scene, theme) ||
+        if (!paint_add_server(stream, *guild_scene, theme) ||
             !paint_drag_visual(stream, guild_scene->drag, theme, theme.scale.radius_lg))
             return false;
         if (!paint_stream_pop_clip(stream)) return false;
@@ -1017,10 +990,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                         shell_navigation_limit_pill(row_rectangle, row, row_hovered, row_selected, &pill) &&
                         !paint_limit_pill(stream, pill, theme))
                         return false;
-                    UiPluginSlotBadge plugin{};
-                    if (shell_navigation_plugin_badge(*channel_scene, index, &plugin) &&
-                        !ui_plugin_slot_badge_paint(plugin, channel_scene->widgets, theme, stream))
-                        return false;
                     if (row.voice_count && navigation->voice_states &&
                         !paint_voice_participants(stream, row_widget, row_rectangle, *navigation->voice_states,
                                                   channel_navigation->rectangle, theme))
@@ -1096,10 +1065,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         UiRect line = title_label->rectangle;
         line.top = title->rectangle.top;
         line.bottom = title->rectangle.bottom;
-        UiPluginSlotBadge header{};
-        if (ui_plugin_slot_line_badge(kUiPluginSlotHeaderToolbar, 0, ui_scene_widget(scene, UiSemantic::title_label), line, nullptr, &header) &&
-            !ui_plugin_slot_badge_paint(header, scene.widgets, theme, stream))
-            return false;
         // The divider between the name and the channel's topic (text_presentation.cpp writes the topic).
         ShellHeaderTopic topic{};
         if (navigation && measure.state &&
@@ -1315,28 +1280,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         if (!ui_voice_panel_paint(stream, voice, footer, theme) ||
             !ui_voice_account_controls_paint(stream, voice, footer, theme))
             return false;
-        UiPluginSlotNode plugin_nodes[kUiPluginSlotAccountButtons];
-        const u32 plugin_count = ui_plugin_slot_account_buttons({plugin_nodes, kUiPluginSlotAccountButtons});
-        for (u32 i = 0; i < plugin_count; ++i) {
-            const UiRect r = ui_plugin_slot_account_button(footer, i);
-            const bool hovered = g_ui_plugin_slot_hover.active &&
-                                 g_ui_plugin_slot_hover.surface == kUiPluginSlotAccountPanel &&
-                                 g_ui_plugin_slot_hover.index == i;
-            const UiPluginSlotNode& node = plugin_nodes[i];
-            const bool disabled = (node.state & kUiPluginSlotDisabled) != 0;
-            const bool on = !disabled && (node.state & kUiPluginSlotActive) != 0;
-            if (((hovered && !disabled) || on) &&
-                !paint_stream_push_rounded(stream, r,
-                                           on ? ui_background_hover_color(theme, theme.interactive, .28f)
-                                              : ui_background_hover_color(theme, theme.surface_high, .20f),
-                                           theme.scale.radius_sm))
-                return false;
-            if (!ui_icon_paint(stream, ui_plugin_slot_icon(node), ui_rect_shrink(r, 7),
-                               disabled ? ui_background_muted_text_color(theme)
-                                        : ui_plugin_slot_ink(theme, node.tone, theme.text_secondary)) ||
-                (node.badge && !ui_plugin_slot_count_paint(stream, r, node.badge, theme)))
-                return false;
-        }
     }
     if (const auto* friends = touch_home ? nullptr : ui_scene_node(scene, UiSemantic::friends_button)) {
         const bool hovered = ui_widget_handle_equal(scene.widgets.hovered, ui_scene_widget(scene, UiSemantic::friends_button));
@@ -1538,25 +1481,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         !ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->send, send_icon, theme,
                               send_selected, false, send_surface)) {
         return false;
-    }
-    UiPluginSlotNode plugin_nodes[kMessageComposerPluginSlots];
-    const u32 plugin_count = follow ? 0u : minimum<u32>(
-        composer_scene->plugin_count,
-        ui_plugin_slot_toolbar(kUiPluginSlotComposerToolbar, {plugin_nodes, kMessageComposerPluginSlots}));
-    for (u32 i = 0; i < plugin_count; ++i) {
-        const UiPluginSlotNode& node = plugin_nodes[i];
-        const UiLayoutNode* cell = ui_widget_manager_layout_node(composer_scene->widgets, composer_scene->plugin_slots[i]);
-        if (node.state & kUiPluginSlotDisabled) {
-            // A disabled button keeps its place, dimmed, and ignores the pointer.
-            if (!cell || !ui_icon_paint(stream, ui_plugin_slot_icon(node), ui_rect_shrink(cell->rectangle, 7),
-                                        ui_background_muted_text_color(theme)))
-                return false;
-        } else if (!ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->plugin_slots[i],
-                                         ui_plugin_slot_icon(node), theme, (node.state & kUiPluginSlotActive) != 0)) {
-            return false;
-        }
-        if (node.badge && cell && !ui_plugin_slot_count_paint(stream, cell->rectangle, node.badge, theme))
-            return false;
     }
     if (message_composer_scene_attachment_row(*composer_scene) &&
         !ui_composer_attachment_strip_paint_base(message_composer_scene_attachment_view(*composer_scene, true), theme,
@@ -1781,9 +1705,6 @@ bool shell_presentation_build_member_status_overlay(const MemberListScene* membe
         const auto tag = member_list_badge(*member_scene, media_stamp, index);
         if (tag.owner.generation && !ui_badge_paint(tag, member_scene->widgets, theme, stream))
             return false;
-        if (!ui_plugin_slot_badge_paint(member_list_plugin_badge(*member_scene, index), member_scene->widgets, theme,
-                                        stream))
-            return false;
         const GuildMemberRecord* member = member_scene->members && row.source_row.member_slot < member_scene->members->capacity
                                               ? &member_scene->members->records[row.source_row.member_slot]
                                               : nullptr;
@@ -1837,11 +1758,6 @@ bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const Gui
         if (outside || (row.folder_role == GuildFolderRole::header && row.folder_expanded)) continue;
         if (row.mention_count != 0 &&
             !paint_rail_badge(stream, ui_mention_badge_guild_rectangle(rectangle, row.mention_count), theme))
-            return false;
-        // Plugin badge on the opposite (top-right) corner.
-        UiPluginSlotCorner plugin{};
-        if (guild_rail_plugin_corner(*guild_scene, index, &plugin) &&
-            !ui_plugin_slot_corner_paint(plugin, theme.base_lowest, theme, stream))
             return false;
 #if defined(MAICORD_TOUCH_SHELL)
         // The server of the call you are in (captures 47, 48): Discord's 16 green disc in the icon's top-right corner,

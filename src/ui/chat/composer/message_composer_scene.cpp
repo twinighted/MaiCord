@@ -5,7 +5,6 @@
 #include "maicord/core/ascii.hpp"
 #include "maicord/core/decimal.hpp"
 #include "maicord/ui/text/regional_flag.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/layout/surface_geometry.hpp"
 #include "maicord/ui/core/widget_builder.hpp"
 
@@ -76,8 +75,7 @@ inline constexpr u32 kComposerGifId = 11;
 inline constexpr u32 kComposerStickerId = 12;
 inline constexpr u32 kComposerReplyMentionId = 13;
 inline constexpr u32 kComposerReplyCancelId = 14;
-inline constexpr u32 kComposerPluginId = 15; // through 15 + kMessageComposerPluginSlots - 1
-inline constexpr u32 kComposerCommandBarId = kComposerPluginId + kMessageComposerPluginSlots;
+inline constexpr u32 kComposerCommandBarId = 15;
 inline constexpr u32 kComposerCommandCloseId = kComposerCommandBarId + 1;
 
 inline float accessory_width(const UiResolvedThemeStyles* styles) noexcept {
@@ -85,12 +83,6 @@ inline float accessory_width(const UiResolvedThemeStyles* styles) noexcept {
 }
 inline float accessory_height(const UiResolvedThemeStyles* styles) noexcept {
     return maximum(32.f, ui_theme_metrics(styles).control_height);
-}
-// Plugin composer-toolbar buttons currently published; global, so the static
-// width functions and the scene agree without a scene argument.
-u32 plugin_slot_count() noexcept {
-    UiPluginSlotNode nodes[kMessageComposerPluginSlots];
-    return ui_plugin_slot_toolbar(kUiPluginSlotComposerToolbar, {nodes, kMessageComposerPluginSlots});
 }
 inline constexpr float kComposerReplyHeight = 28.0f;
 inline constexpr float kComposerTypingHeight = 20.0f;
@@ -196,47 +188,44 @@ UiLayoutStyle edit_style(const UiResolvedThemeStyles* styles = nullptr) noexcept
 
 // Inline text gets at least the width of the complete trailing action group.
 // Below that width the four trailing actions wrap after the editor instead.
-float full_controls_minimum_width(const UiResolvedThemeStyles* styles, u32 plugin_count) noexcept {
+float full_controls_minimum_width(const UiResolvedThemeStyles* styles) noexcept {
     const auto& metrics = ui_theme_metrics(styles);
     const float accessory = accessory_width(styles), gap = metrics.composer_padding;
-    const float plugins = static_cast<float>(plugin_count);
-    const float trailing_width = (4.f + plugins) * accessory + (3.f + plugins) * gap;
-    return gap + gap + (5.f + plugins) * (accessory + gap) + trailing_width + metrics.menu_gap + metrics.menu_gap;
+    const float trailing_width = 4.f * accessory + 3.f * gap;
+    return gap + gap + 5.f * (accessory + gap) + trailing_width + metrics.menu_gap + metrics.menu_gap;
 }
 
 // Between the compact and the full width the GIF and sticker buttons fold
-// into the emoji picker (its tabs reach both), so attach, editor, plugins,
-// emoji and send keep one row with at least this much editable width.
+// into the emoji picker (its tabs reach both), so attach, editor, emoji and
+// send keep one row with at least this much editable width.
 inline constexpr float kComposerCompactEditorMinimum = 120.0f;
-float compact_controls_minimum_width(const UiResolvedThemeStyles* styles, u32 plugin_count) noexcept {
+float compact_controls_minimum_width(const UiResolvedThemeStyles* styles) noexcept {
     const auto& metrics = ui_theme_metrics(styles);
-    const float plugins = static_cast<float>(plugin_count);
     return metrics.composer_padding + metrics.composer_padding +
-           (3.f + plugins) * (accessory_width(styles) + metrics.composer_padding) + kComposerCompactEditorMinimum +
+           3.f * (accessory_width(styles) + metrics.composer_padding) + kComposerCompactEditorMinimum +
            metrics.menu_gap + metrics.menu_gap;
 }
-inline bool compact_controls(float composer_width, const UiResolvedThemeStyles* styles, u32 plugin_count) noexcept {
-    return composer_width >= compact_controls_minimum_width(styles, plugin_count) &&
-           composer_width < full_controls_minimum_width(styles, plugin_count);
+inline bool compact_controls(float composer_width, const UiResolvedThemeStyles* styles) noexcept {
+    return composer_width >= compact_controls_minimum_width(styles) &&
+           composer_width < full_controls_minimum_width(styles);
 }
 // The editable width beside the controls. Above the full width the GIF and sticker buttons show, between the compact
 // and the full width they fold away, and below the compact width the actions wrap to a toolbar.
-float controls_text_width(float composer_width, const UiResolvedThemeStyles* styles, u32 plugin_count) noexcept {
+float controls_text_width(float composer_width, const UiResolvedThemeStyles* styles) noexcept {
     const auto& metrics = ui_theme_metrics(styles);
-    const float plugins = static_cast<float>(plugin_count);
-    const float actions = composer_width >= full_controls_minimum_width(styles, plugin_count)      ? 5.f + plugins
-                          : composer_width >= compact_controls_minimum_width(styles, plugin_count) ? 3.f + plugins
-                                                                                                    : 1.f;
+    const float actions = composer_width >= full_controls_minimum_width(styles)      ? 5.f
+                          : composer_width >= compact_controls_minimum_width(styles) ? 3.f
+                                                                                      : 1.f;
     return maximum(0.f, composer_width - metrics.composer_padding - metrics.composer_padding -
                             actions * (accessory_width(styles) + metrics.composer_padding) - metrics.menu_gap -
                             metrics.menu_gap);
 }
 // The height of the wrapped toolbar below the compact width (0 at or above it). composer_width is positive.
-float controls_toolbar_height(float composer_width, const UiResolvedThemeStyles* styles, u32 plugin_count) noexcept {
-    if (composer_width >= compact_controls_minimum_width(styles, plugin_count)) return 0.f;
+float controls_toolbar_height(float composer_width, const UiResolvedThemeStyles* styles) noexcept {
+    if (composer_width >= compact_controls_minimum_width(styles)) return 0.f;
     const float gap = ui_theme_metrics(styles).composer_padding;
     const float available = maximum(0.f, composer_width - gap - gap);
-    const u32 trailing = 4u + plugin_count;
+    const u32 trailing = 4u;
     const u32 columns =
         minimum(trailing, maximum(1u, static_cast<u32>((available + gap) / (accessory_width(styles) + gap))));
     const u32 rows = (trailing + columns - 1u) / columns;
@@ -276,11 +265,11 @@ void configure_controls(MessageComposerScene* scene, const UiRect& viewport, flo
 #else
     constexpr bool touch = false;
 #endif
-    // The recording bar folds the media pickers and plugins away; the touch shell folds GIF and sticker into the
-    // expression panel, as Discord's mobile app does. Follow keeps only the notice and its button.
+    // The recording bar folds the media pickers away; the touch shell folds GIF and sticker into the expression
+    // panel, as Discord's mobile app does. Follow keeps only the notice and its button.
     const bool voice_bar = ui_composer_voice_bar_visible(scene->voice_mode);
     const bool follow = scene->follow != MessageComposerFollow::none;
-    const bool compact = compact_controls(width, styles, scene->plugin_count) || voice_bar || touch;
+    const bool compact = compact_controls(width, styles) || voice_bar || touch;
     const UiWidgetHandle accessories[]{scene->add_attachment, scene->gif, scene->sticker, scene->emoji,
                                        scene->send};
     const UiLayoutStyle accessory = fixed_control_style(accessory_width(styles), styles);
@@ -290,13 +279,7 @@ void configure_controls(MessageComposerScene* scene, const UiRect& viewport, flo
         if ((compact && (i == 1 || i == 2)) || (follow && i != 4)) // GIF and sticker; all but Send for Follow
             node->spec.style.flags = static_cast<u16>(node->spec.style.flags & ~ui_layout_node_visible);
     }
-    for (u32 i = 0; i < kMessageComposerPluginSlots; ++i) {
-        auto* plugin = layout(scene->plugin_slots[i]);
-        plugin->spec.style = accessory;
-        if (i >= scene->plugin_count || voice_bar || follow)
-            plugin->spec.style.flags = static_cast<u16>(plugin->spec.style.flags & ~ui_layout_node_visible);
-    }
-    const float toolbar = touch || follow ? 0.f : controls_toolbar_height(width, styles, scene->plugin_count);
+    const float toolbar = touch || follow ? 0.f : controls_toolbar_height(width, styles);
     controls->spec.style = controls_style(styles);
     edit->spec.style = edit_style(styles);
     scene->widgets.layout.wrap_nodes = toolbar != 0.f ? 1u : 0u;
@@ -325,7 +308,7 @@ void configure_controls(MessageComposerScene* scene, const UiRect& viewport, flo
         const auto surface = surface_style(styles);
         controls->spec.style.flow = UiLayoutFlow::horizontal_wrap;
         edit->spec.style.width =
-            ui_layout_fixed(controls_text_width(width, styles, scene->plugin_count) +
+            ui_layout_fixed(controls_text_width(width, styles) +
                             edit->spec.style.padding.left + edit->spec.style.padding.right);
         edit->spec.style.height = ui_layout_fixed(
             maximum(accessory.height.value, ui_rect_height(viewport) - chrome - toolbar -
@@ -860,8 +843,8 @@ enum ComposerStyle : u8 {
     composer_style_hidden,
     composer_style_count
 };
-// One widget of the composer tree: the scene member that keeps its handle (null for the next plugin slot) and the
-// member of its parent (null for the root).
+// One widget of the composer tree: the scene member that keeps its handle and the member of its parent (null for
+// the root).
 struct ComposerWidgetSpec {
     UiWidgetHandle MessageComposerScene::*handle;
     UiWidgetHandle MessageComposerScene::*parent;
@@ -914,14 +897,6 @@ constexpr ComposerWidgetSpec kComposerWidgets[]{
                     UiWidgetKind::button, composer_style_row, kComposerControlFlags),
     composer_widget(&Scene::edit, &Scene::controls, utf8_literal("MessageEdit"), kComposerEditId,
                     UiWidgetKind::text_field, composer_style_edit, kComposerFocusFlags),
-    composer_widget(nullptr, &Scene::controls, utf8_literal("PluginSlot"), kComposerPluginId, UiWidgetKind::button,
-                    composer_style_hidden),
-    composer_widget(nullptr, &Scene::controls, utf8_literal("PluginSlot"), kComposerPluginId + 1,
-                    UiWidgetKind::button, composer_style_hidden),
-    composer_widget(nullptr, &Scene::controls, utf8_literal("PluginSlot"), kComposerPluginId + 2,
-                    UiWidgetKind::button, composer_style_hidden),
-    composer_widget(nullptr, &Scene::controls, utf8_literal("PluginSlot"), kComposerPluginId + 3,
-                    UiWidgetKind::button, composer_style_hidden),
     composer_widget(&Scene::gif, &Scene::controls, utf8_literal("GIFs"), kComposerGifId, UiWidgetKind::button,
                     composer_style_row, kComposerFocusFlags),
     composer_widget(&Scene::sticker, &Scene::controls, utf8_literal("Stickers"), kComposerStickerId,
@@ -931,7 +906,6 @@ constexpr ComposerWidgetSpec kComposerWidgets[]{
     composer_widget(&Scene::send, &Scene::controls, utf8_literal("Send"), kComposerSendId, UiWidgetKind::button,
                     composer_style_row, kComposerFocusFlags),
 };
-static_assert(kMessageComposerPluginSlots == 4, "kComposerWidgets lists one entry for each plugin slot");
 static_assert(kComposerCommandCloseId <= 0xFF);
 
 } // namespace
@@ -981,12 +955,11 @@ bool message_composer_scene_initialize_owned(MessageComposerScene* scene) noexce
     styles[composer_style_hidden] = styles[composer_style_row];
     styles[composer_style_hidden].flags = static_cast<u16>(styles[composer_style_row].flags & ~ui_layout_node_visible);
     UiWidgetBuilder b(scene->widgets);
-    u32 plugin = 0;
     for (const ComposerWidgetSpec& spec : kComposerWidgets) {
         const UiWidgetResult result =
             b.widget(spec.parent ? scene->*spec.parent : ui_widget_invalid_handle(),
                      {spec.id, {spec.name, spec.name_bytes}}, spec.kind, spec.flags, styles[spec.style]);
-        (spec.handle ? scene->*spec.handle : scene->plugin_slots[plugin++]) = result.handle;
+        scene->*spec.handle = result.handle;
     }
     if (!b.ok()) {
         message_composer_scene_release(scene);
@@ -1015,7 +988,7 @@ bool message_composer_scene_control_visible(const MessageComposerScene& scene,
 
 float message_composer_scene_toolbar_height(float composer_width,
                                             const UiResolvedThemeStyles* styles) noexcept {
-    return composer_width <= 0.f ? 0.f : controls_toolbar_height(composer_width, styles, plugin_slot_count());
+    return composer_width <= 0.f ? 0.f : controls_toolbar_height(composer_width, styles);
 }
 
 // The input row: at least a control high with the surface's padding, at most the maximum. The touch shell's row
@@ -1150,26 +1123,18 @@ MessageComposerSceneResult message_composer_scene_update(
         enabled_if(voice_bar ? voice_controls : attachments.can_attach);
     send->flags = editing ? enabled_if(send_enabled) : kComposerFocusFlags;
     emoji->flags = !editing ? ui_widget_none : enabled_if(voice_bar ? voice_controls : channel_allows_send);
-    const u32 plugin_count = plugin_slot_count();
 #if defined(MAICORD_TOUCH_SHELL)
     const bool folded = projection && projection->touch;
 #else
     constexpr bool folded = false;
 #endif
     gif->flags = sticker->flags =
-        compact_controls(ui_rect_width(viewport), scene->theme_styles, plugin_count) || voice_bar || folded || !editing
+        compact_controls(ui_rect_width(viewport), scene->theme_styles) || voice_bar || folded || !editing
             ? ui_widget_none
             : enabled_if(can_send);
     edit->flags = !editing  ? ui_widget_none
                   : voice_bar ? static_cast<u16>(ui_widget_hit_test)
                               : enabled_if(channel_allows_send);
-    for (u32 i = 0; i < kMessageComposerPluginSlots; ++i)
-        ui_widget_manager_resolve(&scene->widgets, scene->plugin_slots[i])->flags =
-            i < plugin_count && !voice_bar && editing
-                ? static_cast<u16>(ui_widget_enabled | ui_widget_hit_test | ui_widget_focusable)
-                : ui_widget_none;
-    const bool plugins_changed = scene->plugin_count != plugin_count;
-    scene->plugin_count = static_cast<u8>(plugin_count);
     UiWidget* reply = ui_widget_manager_resolve(&scene->widgets, scene->reply);
     UiLayoutNode* reply_layout =
         ui_widget_manager_layout_node(&scene->widgets, scene->reply);
@@ -1261,7 +1226,7 @@ MessageComposerSceneResult message_composer_scene_update(
     cancel->flags = reply_message_id != 0 ? kComposerInteractiveFlags : ui_widget_none;
     ui_widget_manager_reconcile_input(&scene->widgets);
     const bool attachments_resized = previous_attachment_row != attachment_row;
-    const bool relayout = scene->geometry_dirty || !scene->active || reply_changed || plugins_changed ||
+    const bool relayout = scene->geometry_dirty || !scene->active || reply_changed ||
                           mention_visibility_changed || attachments_resized || bar_resized || touch_changed ||
                           follow_changed ||
                           !ui_rect_equal(scene->viewport, viewport);
@@ -1354,18 +1319,9 @@ MessageComposerControl message_composer_scene_hit_test(const MessageComposerScen
     case kComposerReplyMentionId: return MessageComposerControl::reply_mention;
     case kComposerAttachmentsId: return MessageComposerControl::attachments;
     default:
-        return widget->id >= kComposerPluginId && widget->id < kComposerPluginId + scene.plugin_count
-                   ? MessageComposerControl::plugin_slot
-                   : MessageComposerControl::none;
+        (void)scene;
+        return MessageComposerControl::none;
     }
-}
-
-u32 message_composer_scene_plugin_slot(const MessageComposerScene& scene, float x, float y) noexcept {
-    if (!scene.active) return kMessageComposerPluginSlots;
-    const UiWidget* widget = ui_widget_manager_resolve(scene.widgets, ui_widget_manager_hit_test(scene.widgets, x, y));
-    return widget && widget->id >= kComposerPluginId && widget->id < kComposerPluginId + scene.plugin_count
-               ? widget->id - kComposerPluginId
-               : kMessageComposerPluginSlots;
 }
 
 const UiLayoutNode* message_composer_scene_layout_node(const MessageComposerScene& scene,
@@ -1513,15 +1469,7 @@ MessageComposerControl message_composer_scene_focused_control(const MessageCompo
         const auto handle = control_handle(scene, control);
         if (ui_widget_handle_equal(handle, scene.widgets.focused)) return control;
     }
-    return message_composer_scene_focused_plugin_slot(scene) < kMessageComposerPluginSlots
-               ? MessageComposerControl::plugin_slot
-               : MessageComposerControl::none;
-}
-
-u32 message_composer_scene_focused_plugin_slot(const MessageComposerScene& scene) noexcept {
-    for (u32 i = 0; scene.active && i < scene.plugin_count; ++i)
-        if (ui_widget_handle_equal(scene.plugin_slots[i], scene.widgets.focused)) return i;
-    return kMessageComposerPluginSlots;
+    return MessageComposerControl::none;
 }
 
 void message_composer_scene_release(MessageComposerScene* scene) noexcept {

@@ -119,7 +119,6 @@ Utf8View message_media_obscure_label(MessageMediaObscure obscure) noexcept {
     case MessageMediaObscure::spoiler: return utf8_literal("Spoiler");
     case MessageMediaObscure::explicit_content: return utf8_literal("Explicit content");
     case MessageMediaObscure::blocked: return utf8_literal("Explicit content blocked");
-    case MessageMediaObscure::plugin_hidden: return utf8_literal("Media hidden by a plugin");
     default: return {};
     }
 }

@@ -15,7 +15,6 @@
 #include "../messages/forward.hpp"
 #include "../../guild/channel_overview.hpp"
 #include "../../settings/settings.hpp"
-#include "../../store/store_host.hpp"
 #include "../threads/browser.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/core/memory.hpp"
@@ -57,12 +56,9 @@ Field base_field() noexcept {
         return Field::gallery;
     return application_search_edit_focused() && application_search_edit_model() ? Field::search : Field::composer;
 }
-// Settings' own editor that has the focus: the store page's search editor, else the settings search. One copy: field()
-// and the field's model, target, bounds and refresh all ask.
-__declspec(noinline) MessageComposer* page_edit() noexcept {
-    MessageComposer* store = application_store_edit_model();
-    return store ? store : application_settings_search_model();
-}
+// Settings' own editor that has the focus: the settings search. One copy: field() and the field's model, target,
+// bounds and refresh all ask.
+__declspec(noinline) MessageComposer* page_edit() noexcept { return application_settings_search_model(); }
 // Field::overview is the editor of Settings or of a modal: a modal's focused editor, else page_edit().
 __declspec(noinline) bool settings_edit() noexcept {
     return application_channel_overview_edit_focused() || page_edit();
@@ -233,8 +229,7 @@ void changed(void* context) noexcept {
                            : f == Field::quick    ? application_quick_switcher_edit_changed()
                            : f == Field::overview ? (application_channel_overview_edit_focused()
                                                          ? application_channel_overview_edit_changed(content)
-                                                         : application_store_edit_changed(content) ||
-                                                               application_settings_search_changed(content))
+                                                         : application_settings_search_changed(content))
                            : f == Field::profile  ? application_profile_refresh_message()
                            : f == Field::friends  ? application_friends_search_changed(content)
                            : f == Field::gallery  ? application_media_picker_edit_changed(content)

@@ -5,7 +5,7 @@ The Linux client draws and computes with the GLSL here. Each file is the **twin*
 `tools/build_gles_shader_pack.py` prunes the files for each packed shader (`rules/generated.txt`, in `ShaderId`
 order), strips comments and whitespace, renames the variables, functions, structures and blocks it defines to short names
 (one set of names for all the shaders; `--dump` shows what the driver compiles), and packs the texts into one deflate
-stream (`src/gpu/gles/shader_pack.cpp` inflates it). No shader compiler runs in a client build. The plugin effects keep HLSL, DXC and SPIRV-Cross
+stream (`src/gpu/gles/shader_pack.cpp` inflates it). No shader compiler runs in a client build. The package effects keep HLSL, DXC and SPIRV-Cross
 (`tools/glsl_translate.py`): nothing here is theirs.
 
 ## Keeping a twin in step
@@ -44,7 +44,7 @@ may be a directive except `#extension` (hoisted below `#version 310 es`). Fragme
   A fragment output is `out_color`. Names GLSL reserves or hides are not used (`sample`, `active`, `packed`, `step`, `input`,
   `output`, `layout`, `filter`, `distance` as a variable).
 - **Vertex shaders** end `gl_Position = vec4(clip.x, -clip.y, -1.0, 1.0)`: the Y flip and the depth fix-up that give Direct3D's
-  picture and range, which every shader of the pack and every translated plugin shader agrees on (a draw never sets
+  picture and range, which every shader of the pack and every translated effect shader agrees on (a draw never sets
   `glClipControl`). A pixel shader's `gl_FragCoord.xy` is `SV_Position.xy` with no further flip. A corner of the quad strip
   is `vec2(gl_VertexID & 1, gl_VertexID >> 1)`.
 - **Uniform blocks** are `layout(std140, binding = N)` named after the HLSL cbuffer; `N` is the register in a vertex or

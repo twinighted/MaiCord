@@ -1,7 +1,6 @@
 #include "user_actions.hpp"
 #include "maicord/app/gateway/client_event.hpp"
 #include "../guild/community.hpp"
-#include "../plugins/pipeline_host.hpp"
 #include "activity.hpp"
 #include "../chat/messages/components.hpp"
 #include "../chat/private_channel.hpp"
@@ -53,7 +52,6 @@
 #include "../chat/threads/forum_preview.hpp"
 #include "../chat/composer/preview.hpp"
 #include "friends.hpp"
-#include "../plugins/plugins.hpp"
 #include "../notifications/notifications.hpp"
 #include "../media/video.hpp"
 #include "../shell/tooltip.hpp"
@@ -303,12 +301,6 @@ GatewayClientPopResult application_pop_account_gateway(void* source, GatewayClie
 #endif
     application_channel_overview_gateway(
         *event, {reinterpret_cast<const char*>(payload_output.data), popped.payload_bytes});
-    if (event->kind == GatewayClientEventKind::ready) application_plugins_account_scope_invalidated();
-    // Kept deletions and edits, and the plugin event feed, copy from the cached state before the pump applies the
-    // event. An oversized guild record lives outside this buffer; its event goes without a name.
-    application_plugins_pipeline_gateway(*event, popped.payload_bytes <= payload_output.count
-                                                     ? ConstSlice<u8>{payload_output.data, popped.payload_bytes}
-                                                     : ConstSlice<u8>{});
     application_friends_gateway(*event, {payload_output.data, popped.payload_bytes});
     application_guild_folders_gateway(*event, {payload_output.data, popped.payload_bytes});
     application_user_settings_gateway(*event, {payload_output.data, popped.payload_bytes});
@@ -546,7 +538,6 @@ void application_prepare_account_stop() noexcept {
     application_media_picker_release();
     application_video_close();
     application_notifications_account_stop(&g_app);
-    application_plugins_account_scope_invalidated();
     application_voice_message_release();
     application_cancel_attachments();
     application_forum_attachments_release();
@@ -625,7 +616,6 @@ bool application_stop_account() noexcept {
 
 bool application_hide_account_scenes() noexcept {
     popup_scene_close(&g_app.popup_scene);
-    application_plugins_menu_dismissed();
     g_app.popup_owner_kind = PopupOwnerKind::none;
     g_app.message_action_bar.active = false;
     g_app.member_list_scene.active = false;
@@ -804,7 +794,6 @@ bool application_account_restart() noexcept {
     AccountPaths paths;
     if (!account_paths_resolve(&paths).ok() || (!host.module && !application_account_module_load()))
         return false;
-    application_plugins_account_scope_invalidated();
     const AccountModuleStartResult started = start_account_worker(paths);
     if (!started.ok()) return false;
     // The cached shell stays up and usable; READY (or RESUMED) replaces its state.
@@ -881,7 +870,6 @@ void application_account_attach_if_present() noexcept {
         }
         g_app.account.instance = early.instance;
         early.instance = nullptr;
-        application_plugins_account_scope_invalidated();
         publish_started_account(early.paths, early.started);
         reset_value(&early);
         return;
@@ -919,7 +907,6 @@ void application_account_attach_if_present() noexcept {
         application_account_module_release();
         return;
     }
-    application_plugins_account_scope_invalidated();
     const AccountModuleStartResult started = start_account_worker(paths);
     if (!started.ok()) {
         AccountUiRuntime& ui = *g_app.account_ui;

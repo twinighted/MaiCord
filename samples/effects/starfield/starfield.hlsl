@@ -7,7 +7,7 @@
 // @knob size    float 0.5..3    = 1.2  "Star size"
 // @knob twinkle float 0..1      = 0.6  "Twinkle"
 // @blend add
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_density (mc_knobs[0].x)
 #define knob_speed   (mc_knobs[0].y)

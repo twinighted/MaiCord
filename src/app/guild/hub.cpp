@@ -113,7 +113,7 @@ constexpr char kStatQuestions[] = "The top players in this server.\0Ranked by ti
 constexpr char kTrouble[] = "This could not load. Try again later.";
 
 bool scope_current() noexcept {
-    return owner && application_account_available() && owner->account_scope == g_app.plugin_account_scope_serial &&
+    return owner && application_account_available() && owner->account_scope == application_account_scope() &&
            owner->profile_id == g_app.account.status.profile_id;
 }
 
@@ -1020,7 +1020,7 @@ void sharing_open(u64 guild_id, Need need_now, bool games) noexcept {
     settings_modal_yield();
     auto& d = *dialog;
     d.guild_id = guild_id;
-    d.account_scope = g_app.plugin_account_scope_serial;
+    d.account_scope = application_account_scope();
     d.profile_id = g_app.account.status.profile_id;
     d.need = need_now;
     d.games = games;
@@ -1074,7 +1074,7 @@ bool application_guild_hub_open(u64 guild_id) noexcept {
         return false;
     auto& p = *owner;
     p.guild_id = guild_id;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.hydrate_failed = p.mounted = false;
     request();
@@ -1179,7 +1179,7 @@ void application_guild_hub_sharing_release() noexcept {
 bool application_guild_hub_sharing_synchronize() noexcept {
     if (!application_guild_hub_sharing_active()) return true;
     auto& d = *dialog;
-    if (!application_account_available() || d.account_scope != g_app.plugin_account_scope_serial ||
+    if (!application_account_available() || d.account_scope != application_account_scope() ||
         d.profile_id != g_app.account.status.profile_id) {
         application_guild_hub_sharing_close(false);
         return true;

@@ -16,7 +16,6 @@
 #include "../account/friends.hpp"
 #include "../notifications/notifications.hpp"
 #include "theme_editor.hpp"
-#include "../store/store_host.hpp"
 #include "../chat/composer/text_edit_keys.hpp"
 #include "user_settings.hpp"
 #include "account_settings.hpp"
@@ -64,7 +63,7 @@ bool choice_action(u32 action, const ApplicationSettingsChoice* captured) noexce
     if (!choice_control(choice)) return refresh();
     const bool result =
         activate({UiSettingsTargetKind::control, choice.token.page, choice.control_id}, false, false, selected);
-    if (!plugin_ui_scope_current(g_app.plugin_account_scope_serial, choice.account_serial) ||
+    if (!choice.account_serial || choice.account_serial != g_app.account.status.profile_id ||
         g_app.account.status.profile_id != choice.profile_id)
         return false;
     return refresh() && result;
@@ -279,7 +278,7 @@ void application_settings_cancel_pointer() noexcept {
     auto* settings = g_app.settings;
     if (!settings) return;
     const bool restore = settings->slider_preview &&
-                         settings->pressed_account_serial == g_app.plugin_account_scope_serial &&
+                         settings->pressed_account_serial == g_app.account.status.profile_id &&
                          settings->pressed_profile == g_app.account.status.profile_id;
     settings->slider_preview = false;
     settings->preference_key = 0;
@@ -334,7 +333,7 @@ void application_settings_refresh_pages() noexcept {
     if (!g_app.settings) return;
     project(*g_app.settings);
     if (g_app.settings->scene.active && !refresh())
-        log_write(LogLevel::warning, "plugins", "settings_refresh_failed");
+        log_write(LogLevel::warning, "settings", "settings_refresh_failed");
 }
 void application_settings_drop_borrowed() noexcept {
     auto* settings = g_app.settings;
@@ -490,7 +489,6 @@ void application_settings_close(bool restore_focus) noexcept {
     application_theme_editor_close(true);
     if (application_theme_editor_active()) return;
     close_choice();
-    application_store_visible(false, CatalogKind::plugin);
     auto* settings = g_app.settings;
     if (!settings || !settings->scene.active) return;
     ui_scroll_host_cancel(&g_app.scroll_host);
@@ -562,9 +560,6 @@ bool application_settings_touch_back(bool go) noexcept {
     return true;
 }
 UiScrollBinding application_settings_touch_scroll_list(float x, float y) noexcept {
-    // A host page (the store) draws and scrolls its own column: the finger holds that list, not the settings page,
-    // which has no rows of its own there.
-    if (const UiScrollBinding store = application_store_scroll_list(x, y); store.read) return store;
     const UiSettingsScene* settings = application_settings_scene();
     for (u32 sidebar = 0; settings && sidebar < 2; ++sidebar) {
         UiRect viewport{};
@@ -618,7 +613,6 @@ bool application_settings_synchronize() noexcept {
     if (!update_scene(*settings, application_viewport_dips())) return recover_rejected_page(*settings);
     const u64 now = application_motion_now_ms();
     bool animating = ui_settings_scene_tick(&settings->scene, now, application_reduced_motion());
-    animating = application_store_synchronize(&settings->scene) || animating;
     const auto& timing = ui_theme_settings(application_theme().styles);
     if (settings->scene.flash_control) {
         const u64 elapsed = now - settings->flash_started_ms;
@@ -670,7 +664,6 @@ bool application_settings_synchronize() noexcept {
 }
 void application_settings_choice_account_invalidated() noexcept { close_choice(); }
 void application_settings_release() noexcept {
-    application_store_release();
     application_theme_editor_release();
     application_channel_overview_release();
     application_settings_close(false);

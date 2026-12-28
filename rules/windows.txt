@@ -83,7 +83,7 @@ library maicord_app_core
     # Go Live sending: the session, RTP/RTCP sender and bandwidth estimation; the call's camera stream on the same
     # sender (MAICORD_CAMERA_SEND: the tests here; empty in the client).
     gateway/go_live_stream voice/go_live_send voice/camera_send
-    # acceptance_record.cpp: durable floor records shared by update_acceptance and the plugin catalog.
+    # acceptance_record.cpp: durable floor records shared by update_acceptance and the updater.
     account/login/acceptance_record gateway/guild_details guild/account_guild_moderation guild/account_guild_automation
     update/changelog media/embed_resolver media/embed_exchange media/segmented_video_fetch
     account/client_session_metadata
@@ -101,15 +101,6 @@ library maicord_text src/ui/ text/text text/native_text_candidate text/native_te
 # neither is a static import.
 library maicord_uia src/platform/uia/provider.cpp src/platform/uia/provider_patterns.cpp
     src/platform/uia/provider_text.cpp
-# The native plugin runtime: the pinned-directory loader with its PE checks, per-plugin bindings (state, settings,
-# persisted store, call ledger), the mc_api host table and the hook dispatch lists.
-library maicord_plugin_runtime src/app/ plugins/call_ledger plugins/loader plugins/binding plugins/api plugins/store
-    plugins/dispatch plugins/call_watchdog plugins/http plugins/secrets plugins/consent plugins/settings_page
-    plugins/http_network plugins/ui_registry plugins/ui_menu plugins/ui_command plugins/ui_feedback plugins/keep
-    plugins/pipeline plugins/pipeline_api plugins/decorations plugins/buttons plugins/reads plugins/icons
-    plugins/dev_console
-# The official catalog's pure parts: the format-2 index verifier and the catalog-state.bin record.
-library maicord_plugin_catalog src/app/plugins/catalog_index.cpp src/app/plugins/catalog_state.cpp
 library maicord_ui_input src/ platform/window/win32/clipboard ui/text/secure_edit ui/text/secure_edit_target
     ui/text/secure_edit_history ui/text/secure_text_store platform/window/win32/clipboard_system
 library maicord_message_runtime src/app/ chat/messages/edit_runtime chat/composer/message_composer_controller

@@ -122,7 +122,7 @@ bool scope_current() noexcept {
     if (!owner || !application_account_available()) return false;
     const auto* guild = chat_state_store_find_guild(state(), owner->guild_id);
     return guild && !guild->unavailable && guild->generation == owner->guild_generation &&
-           owner->account_scope == g_app.plugin_account_scope_serial &&
+           owner->account_scope == application_account_scope() &&
            owner->profile_id == g_app.account.status.profile_id && owner->self_user_id == state().self_user_id;
 }
 bool connected() noexcept { return application_account_connected(); }
@@ -758,7 +758,7 @@ u64 creation_serial{};
 
 bool creation_current(TextFormOwnerKey key) noexcept {
     return creation.serial && key.scope == creation.serial && key.collection == creation.guild_id &&
-           g_app.account_ui && !g_app.login.visible && creation.account_scope == g_app.plugin_account_scope_serial &&
+           g_app.account_ui && !g_app.login.visible && creation.account_scope == application_account_scope() &&
            guild_context_can_create_channel(g_app.account_ui->chat_state, creation.parent_id ? 0 : creation.guild_id,
                                             creation.parent_id);
 }
@@ -1404,7 +1404,7 @@ bool application_guild_settings_open(u64 guild_id, u8 requested_page) noexcept {
     p.lifetime = ++lifetime_serial;
     p.guild_id = guild_id;
     p.guild_generation = guild->generation;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.self_user_id = state().self_user_id;
     p.access = guild_settings_access(state(), guild_id);
@@ -1637,7 +1637,7 @@ bool application_guild_settings_create_channel(u64 guild_id, u64 category_id, u8
     creation.guild_id = guild;
     creation.parent_id = category_id;
     creation.type = type;
-    creation.account_scope = g_app.plugin_account_scope_serial;
+    creation.account_scope = application_account_scope();
     static char context[kGuildAdminNameBytes + 16];
     Bank bank{context, sizeof(context), 0};
     if (category) {

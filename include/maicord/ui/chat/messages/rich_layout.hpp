@@ -112,9 +112,6 @@ struct MessageRichItemLayout {
     // Measured width of the reply preview line (avatar gap excluded); paint
     // puts the trailing attachment/sticker/command/voice icon after it.
     float reply_width;
-    // A plugin card at the start of the notice container, laid out and painted as an embed: where it starts (below
-    // a truncation notice), how tall and how wide it is, 0 for none. The text pass measures it and paint draws it.
-    float plugin_card_top, plugin_card_height, plugin_card_width;
     // Height of the group that holds the "(edited)" line; the text pass sets it.
     float edited_height;
 };

@@ -12,7 +12,6 @@
 #include "../../media/downloads.hpp"
 #include "../composer/edit_menu.hpp"
 #include "../composer/attachments.hpp"
-#include "../../plugins/plugins.hpp"
 
 #include "../../account/account_presentation.hpp"
 #include "../composer/composer.hpp"

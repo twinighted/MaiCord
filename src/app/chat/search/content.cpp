@@ -24,7 +24,7 @@ struct SearchContentOwner {
 } content_owner{};
 static_assert(sizeof(SearchContentOwner) <= 192);
 
-u64 account_scope() noexcept { return g_app.plugin_account_scope_serial; }
+u64 account_scope() noexcept { return application_account_scope(); }
 bool resolve(const SearchContentRequest& request, bool snapshot,
              ApplicationSearchSourceView* view) noexcept {
     return g_app.account_ui && g_app.account.instance && !g_app.account.stop_failed &&
@@ -56,12 +56,10 @@ bool attachment_media_allowed(const SearchContentRequest& owner, bool activate) 
     const bool spoiler = message_rich_attachment_spoiler(*view.rich_store, attachment);
     const bool explicit_media = message_rich_attachment_explicit(attachment);
     if (activate)
-        return !application_media_activation_consumed(*scene, media_owner, owner.ticket.message_id,
-            key, spoiler, explicit_media);
+        return !application_media_activation_consumed(*scene, media_owner, key, spoiler, explicit_media);
     // Deferred refresh completion can only open already admitted media. It
     // must never reveal an item or request confirmation without a new gesture.
-    return message_scene_media_obscure(*scene, media_owner, owner.ticket.message_id,
-        key, spoiler, explicit_media) == MessageMediaObscure::none;
+    return message_scene_media_obscure(*scene, media_owner, key, spoiler, explicit_media) == MessageMediaObscure::none;
 }
 bool attachment_source(const SearchContentRequest& owner,
                        const ReceivedAttachmentOpenIdentity& identity, Utf8View* source) noexcept {

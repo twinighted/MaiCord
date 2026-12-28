@@ -836,38 +836,6 @@ bool queue_settings_profile_overlays(D3D11Renderer* renderer, const Theme& theme
         renderer->settings_preview_effect_media_first_batch = media_end;
         renderer->settings_preview_controls_first_batch = paint_end;
     }
-    if (const auto* store = renderer->settings_store; store && store->active) {
-        // The Plugins, Themes and Effects pages: plates, then the pictures, then the pills over them; the dialog
-        // is one layer above the pop-up menu.
-        if (dialog) {
-            if (!store->dialog_open) return true;
-            paint_first = paint_stream_seal(&paint);
-            if (!ui_store_scene_paint(*store, theme, &paint, 2)) return false;
-            foreground = paint_end = paint_stream_seal(&paint);
-            return true;
-        }
-        paint_first = paint_stream_seal(&paint);
-        if (!ui_store_scene_paint(*store, theme, &paint, 0)) return false;
-        foreground = paint_stream_seal(&paint);
-        media_first = renderer->media_batch_count;
-        UiStoreMedia picture{};
-        bool first = true;
-        for (u32 cursor = 0; ui_store_scene_next_media(*store, &cursor, &picture);) {
-            const auto allocation = media_atlas_peek(picture.domain ? renderer->preview_media_atlas : renderer->media_atlas, picture.key);
-            if (!allocation.ok()) continue;
-            const u32 before = renderer->media_quad_count;
-            if (!queue_media_quad(renderer, allocation, picture.rect, picture.clip, false, first,
-                                  MediaQuadStyle{picture.mask, 1.f, 0, picture.mask_radius, 0, picture.domain}))
-                return false;
-            first = first && renderer->media_quad_count == before;
-        }
-        media_end = renderer->media_batch_count;
-        renderer->settings_preview_effect_media_first_batch = media_end;
-        if (!ui_store_scene_paint(*store, theme, &paint, 1)) return false;
-        paint_end = paint_stream_seal(&paint);
-        renderer->settings_preview_controls_first_batch = paint_end;
-        return true;
-    }
     if (!dialog && renderer->settings_scene) {
         // The Server Profile page: its live preview card (a pinned guild card in the aside) and the marks over the
         // page's grid cells (a chosen game's check) and upload tile (its hover shade), and Accessibility's example

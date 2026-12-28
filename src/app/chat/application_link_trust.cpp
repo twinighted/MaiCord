@@ -59,7 +59,7 @@ void launch(const Utf8View& url) noexcept {
 }
 
 bool pending_valid(TextFormOwnerKey key) noexcept {
-    return pending.bytes && g_app.account_ui && key.scope == g_app.plugin_account_scope_serial &&
+    return pending.bytes && g_app.account_ui && key.scope == application_account_scope() &&
            key.collection == g_app.account.status.profile_id && key.item == pending.serial;
 }
 
@@ -135,7 +135,7 @@ bool application_link_open(Utf8View url, bool trusted_text) noexcept {
                                        {},
                                        website ? utf8_literal("Visit Site") : utf8_literal("Open Link"),
                                        {},
-                                       {g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+                                       {application_account_scope(), g_app.account.status.profile_id,
                                         pending.serial},
                                        pending_valid,
                                        nullptr,

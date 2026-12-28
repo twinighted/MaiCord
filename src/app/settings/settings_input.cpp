@@ -4,7 +4,6 @@
 #include "../shell/input.hpp"
 #include "../shell/window_events.hpp"
 #include "keybinds_settings.hpp"
-#include "../store/store_host.hpp"
 #include "maicord/ui/controls/settings_controls.hpp"
 #include "maicord/ui/widgets/button.hpp"
 #include "maicord/ui/widgets/settings_choice.hpp"
@@ -68,15 +67,11 @@ bool application_settings_input(UiInputKind kind, u32 code, bool repeated) noexc
             g_app.settings_held_key = code;
             if (choice_control(choice))
                 activate({UiSettingsTargetKind::control, choice.token.page, choice.control_id}, code == key::left);
-            if (plugin_ui_scope_current(g_app.plugin_account_scope_serial, choice.account_serial) &&
+            if (choice.account_serial && choice.account_serial == g_app.account.status.profile_id &&
                 choice.profile_id == g_app.account.status.profile_id)
                 refresh();
         }
         return true;
-    }
-    if (application_store_input(kind, code, repeated)) {
-        g_app.settings_held_key = code;
-        return refresh();
     }
     const bool control_key = application_control_down();
     const bool reverse = application_shift_down();
@@ -138,7 +133,7 @@ bool application_settings_input(UiInputKind kind, u32 code, bool repeated) noexc
                 if (preview && !settings->slider_preview) {
                     settings->slider_baseline = g_app.preferences;
                     settings->slider_target = focused;
-                    settings->pressed_account_serial = g_app.plugin_account_scope_serial;
+                    settings->pressed_account_serial = g_app.account.status.profile_id;
                     settings->pressed_profile = g_app.account.status.profile_id;
                     settings->slider_preview = true;
                 }
@@ -198,7 +193,6 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
     if (application_channel_overview_window_event(event)) return true;
     auto* settings = g_app.settings;
     if (!settings || !settings->scene.active) return false;
-    if (application_store_window_event(event)) return true;
     if (input_press(event, PointerButton::back) || input_press(event, PointerButton::forward) ||
         input_press(event, PointerButton::middle)) {
         const u32 button = input_press(event, PointerButton::middle) ? key::mbutton
@@ -212,7 +206,6 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
         // A dialog over Settings types its own text (on Linux characters reach this handler before its own).
         if (g_app.text_form) return false;
         const u32 character = event.character.unit;
-        if (application_store_character(character)) return true;
         if (character < 0x20 || character == 0x7f || character > 0xffff || settings->choice.active)
             return true;
         const auto zone = ui_settings_scene_focus_zone(settings->scene);
@@ -261,7 +254,7 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
             const auto* control = ui_settings_scene_control(settings->scene, target);
             const bool current = control && control->kind == UiSettingsControlKind::slider &&
                                  target.page.owner_id == kSettingsNativeOwner &&
-                                 settings->pressed_account_serial == g_app.plugin_account_scope_serial &&
+                                 settings->pressed_account_serial == g_app.account.status.profile_id &&
                                  settings->pressed_profile == g_app.account.status.profile_id &&
                                  settings->slider_generation == settings->scene.widgets.generation &&
                                  ui_rect_equal(settings->slider_viewport, settings->scene.viewport) &&
@@ -407,14 +400,14 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
                                                {x, y});
         if (pointer.changed) application_request_frame();
         if (step == PointerStep::press) {
-            const u64 account_serial = g_app.plugin_account_scope_serial, profile = g_app.account.status.profile_id;
+            const u64 account_serial = g_app.account.status.profile_id, profile = g_app.account.status.profile_id;
             settings->pressed = hit;
             ui_settings_scene_focus(&settings->scene, hit);
             application_focus_window();
             application_capture_pointer();
             refresh();
             if (g_app.settings != settings || !settings->scene.active ||
-                account_serial != g_app.plugin_account_scope_serial || profile != g_app.account.status.profile_id)
+                account_serial != g_app.account.status.profile_id || profile != g_app.account.status.profile_id)
                 return true;
             settings->pressed_revision = settings->scene.revision;
             if (hit.kind == UiSettingsTargetKind::search && application_pointer_captured()) {
@@ -451,7 +444,7 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
             const u64 serial = settings->pressed_account_serial, profile = settings->pressed_profile;
             reset_value(&settings->pressed);
             application_release_capture();
-            if (g_app.settings == settings && settings->scene.active && serial == g_app.plugin_account_scope_serial &&
+            if (g_app.settings == settings && settings->scene.active && serial == g_app.account.status.profile_id &&
                 profile == g_app.account.status.profile_id && pointer.activate &&
                 ui_settings_target_equal(hit, pressed) && revision == settings->scene.revision) {
                 UiSettingsActivation value{};

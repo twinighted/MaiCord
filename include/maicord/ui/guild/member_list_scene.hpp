@@ -17,7 +17,6 @@ struct UiBadgeWidget;
 
 struct UiActivityStatus;
 
-struct UiPluginSlotBadge;
 enum class UiPresence : u8;
 
 inline constexpr u32 kMemberListSceneOverscanRows = 2;
@@ -159,10 +158,6 @@ inline constexpr float kUiMemberTagGap = kUiTouchNameLineGap;
 #else
 inline constexpr float kUiMemberCrownExtent = 14, kUiMemberCrownGap = 4, kUiMemberTagGap = 6;
 #endif
-// Plugin member badge, right-aligned in the row; empty when it would overlap the name badge.
-UiPluginSlotBadge member_list_plugin_badge(const MemberListScene&, u32 index) noexcept;
-// The plugin badge under the point, with its row's user; empty when none.
-UiPluginSlotBadge member_list_plugin_hit(const MemberListScene&, float x, float y, u64* user_id) noexcept;
 // A verified APP tag's check under the point (its "Verified App" tooltip
 // anchor), with its row's user and widget; empty when none.
 UiRect member_list_app_check_hit(const MemberListScene&, float x, float y, u64* user_id,

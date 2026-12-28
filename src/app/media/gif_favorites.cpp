@@ -75,7 +75,7 @@ constexpr FrecencyWriter kWriter{write, saved};
 
 bool interested(const ApplicationGifFavorites& p) noexcept { return p.visible || p.hovered; }
 bool hover_current(const ApplicationGifFavorites& p) noexcept {
-    return g_app.account_ui && p.hover_scope == g_app.plugin_account_scope_serial && p.hover_channel &&
+    return g_app.account_ui && p.hover_scope == application_account_scope() && p.hover_channel &&
            p.hover_epoch == g_app.load_trace.channel_epoch &&
            p.hover_channel == g_app.account_ui->active_channel_id &&
            p.hover_channel == g_app.account_ui->chat_state.selected_channel_id &&
@@ -240,7 +240,7 @@ bool open_interest(bool hover) noexcept {
     const bool became_visible = !interested(p);
     if (hover) {
         p.hovered = true;
-        p.hover_scope = g_app.plugin_account_scope_serial;
+        p.hover_scope = application_account_scope();
         p.hover_channel = g_app.account_ui->active_channel_id;
         p.hover_epoch = g_app.load_trace.channel_epoch;
     } else {

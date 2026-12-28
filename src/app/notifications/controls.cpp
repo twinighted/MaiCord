@@ -5,7 +5,6 @@
 #include "../chat/composer/composer.hpp"
 #include "../chat/messages/interaction.hpp"
 #include "notifications.hpp"
-#include "../plugins/plugins.hpp"
 #include "../shell/state.hpp"
 #include "maicord/protocol/user/guild_settings.hpp"
 #include "maicord/ui/text/timestamp_format.hpp"
@@ -67,9 +66,9 @@ const ChatStateStore* state() noexcept {
     return g_app.account_ui ? &g_app.account_ui->chat_state : nullptr;
 }
 void scope() noexcept {
-    if (owner.account_scope == g_app.plugin_account_scope_serial) return;
+    if (owner.account_scope == application_account_scope()) return;
     application_notification_controls_clear();
-    owner.account_scope = g_app.plugin_account_scope_serial;
+    owner.account_scope = application_account_scope();
 }
 MessageNotificationSetting current_setting(u64 guild, u64 channel) noexcept {
     const auto* store = application_notifications_store(&g_app);
@@ -161,7 +160,6 @@ bool open_follow_up(u64 guild, u64 channel, bool mute) noexcept {
 #endif
     }
     const UiRect anchor = g_app.popup_scene.anchor;
-    application_plugins_menu_dismissed();
     const auto opened = popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, channel ? channel : guild,
                                          {owner.items, count}, anchor, application_viewport_dips(),
                                          mute ? 220.f : 300.f);

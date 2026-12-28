@@ -296,7 +296,7 @@ bool application_channel_topic_dialog() noexcept {
     request.detail = {detail, bytes};
     request.detail_styles = {styles, count};
     request.accept = utf8_literal("Close");
-    request.owner = {g_app.plugin_account_scope_serial, 0, 0};
+    request.owner = {application_account_scope(), 0, 0};
     request.valid = [](TextFormOwnerKey) noexcept { return true; };
     request.save = [](TextFormOwnerKey, Utf8View) noexcept { return true; };
     request.confirmation_only = true;

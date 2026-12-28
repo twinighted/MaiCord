@@ -4,7 +4,6 @@
 #include "maicord/ui/widgets/badge.hpp"
 #include "maicord/ui/accessibility/accessibility.hpp"
 #include "maicord/ui/widgets/icon.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/model/guild/role_policy.hpp"
 #include "maicord/ui/account/profile_appearance.hpp"
 #include "maicord/ui/layout/scrollbar.hpp"
@@ -127,10 +126,9 @@ Theme card_theme(const Theme& theme, const TextPalette& c) noexcept {
 // carry none and a card without badges or an edit field never makes one.
 __declspec(noinline) bool paint_badge(const ProfileScene& s, const ProfilePart& p, const UiBadgeWidget& badge,
                                       const Theme& theme, const TextPalette& c, PaintStream* paint) noexcept {
+    (void)p;
     const Theme local = card_theme(theme, c);
-    return p.media == ProfileMediaKind::plugin_slot
-               ? ui_plugin_slot_badge_paint({badge, p.source, static_cast<u8>(p.style), 0, 0}, s.widgets, local, paint)
-               : ui_badge_paint(badge, s.widgets, local, paint);
+    return ui_badge_paint(badge, s.widgets, local, paint);
 }
 __declspec(noinline) bool paint_edit(const ProfileScene& s, const Theme& theme, const TextPalette& c,
                                      const UiEditGeometry* edit, u32 dpi, PaintStream* paint) noexcept {
@@ -1010,7 +1008,7 @@ bool profile_scene_text_output(const ProfileScene& s, const Theme& theme, UiText
                        {&s.widgets, p.widget},
                        r,
                        clip,
-                       p.media == ProfileMediaKind::plugin_slot ? theme.tokens.text.link : tone_color(c, theme, p),
+                       tone_color(c, theme, p),
                        p.style | (underline ? text_style_underline : 0),
                        p.centered || p.look == ProfileLook::pill ? UiTextAlignment::center
                        : p.media == ProfileMediaKind::activity_clock ? UiTextAlignment::end

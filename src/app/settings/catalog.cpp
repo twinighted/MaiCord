@@ -111,9 +111,6 @@ constexpr u8 kNavigation[]{
     page(SettingsPanel::authorized_apps),
     header(3),
     page(SettingsPanel::updates),
-    page(SettingsPanel::plugins),
-    page(SettingsPanel::themes),
-    page(SettingsPanel::effects),
     page(SettingsPanel::advanced, true),
     kNavigationLogOut,
 };
@@ -891,8 +888,6 @@ constexpr TouchStep kTouchNavigation[]{
     title(utf8_literal("App Settings")),
     row(SettingsPanel::voice, utf8_literal("Voice & Video"), TouchValue::voice),
     row(SettingsPanel::appearance, utf8_literal("Appearance"), TouchValue::appearance),
-    row(SettingsPanel::themes, utf8_literal("Themes")),
-    row(SettingsPanel::effects, utf8_literal("Effects")),
     row(SettingsPanel::accessibility, utf8_literal("Accessibility")),
     row(SettingsPanel::language_time, utf8_literal("Language"), TouchValue::language),
     row(SettingsPanel::chat, utf8_literal("Chat")),

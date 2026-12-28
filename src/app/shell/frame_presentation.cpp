@@ -57,7 +57,6 @@
 #endif
 #include "content_input.hpp"
 #include "../settings/theme_editor.hpp"
-#include "../store/store_host.hpp"
 #include "../account/friends.hpp"
 #include "../account/account_menu.hpp"
 #include "../chat/search/search.hpp"
@@ -72,7 +71,6 @@
 #include "quick_switcher.hpp"
 #include "../chat/messages/forward.hpp"
 #include "../account/self_status.hpp"
-#include "../plugins/plugins.hpp"
 #include "surface_motion.hpp"
 #include "../account/application_account_module.hpp"
 #include "../account/profile.hpp"
@@ -140,7 +138,6 @@ void synchronize_loading_spinners(u64 now_ms) noexcept {
                       ui_settings_scene_spinner_visible(*renderer.settings_scene)
                   ? const_cast<UiSettingsScene*>(renderer.settings_scene)
                   : nullptr),
-        phase((surfaces & d3d11_surface_settings_page) ? application_store_spinner_scene() : nullptr),
         phase(ui_image_viewer_spinner_visible(g_app.image_viewer.scene) ? &g_app.image_viewer.scene : nullptr),
         phase(application_media_page_spinner()),
         phase((surfaces & d3d11_surface_media_picker) &&
@@ -569,7 +566,6 @@ void application_resize_surface(u32 width, u32 height) noexcept {
          gpu_surface_height(&g_app.renderer.graphics.surface) >= height + g_app.renderer.caption_height))
         return;
     popup_scene_close(&g_app.popup_scene);
-    application_plugins_menu_dismissed();
     g_app.popup_owner_kind = PopupOwnerKind::none;
     const bool resized = renderer_resize(&g_app.renderer, width, height);
     const bool shell_ready = resized && synchronize_shell_layout();

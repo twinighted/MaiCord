@@ -77,12 +77,12 @@ bool read_surfaces_blocked() noexcept {
 }
 bool account_live() noexcept {
     return g_app.account_ui && g_app.account.instance &&
-           !g_app.account.stop_failed && !g_app.login.visible && g_app.plugin_account_scope_serial &&
+           !g_app.account.stop_failed && !g_app.login.visible && application_account_scope() &&
            g_app.account.status.profile_id && g_app.account_ui->chat_state.self_user_id;
 }
 bool actor_matches(const ApplicationReadState& o, u64 user_id) noexcept {
     return o.account_ui == g_app.account_ui && o.account_instance == g_app.account.instance &&
-           o.account_serial == g_app.plugin_account_scope_serial &&
+           o.account_serial == application_account_scope() &&
            o.profile_id == g_app.account.status.profile_id && user_id == g_app.account_ui->chat_state.self_user_id;
 }
 bool scoped(const ApplicationReadState& o) noexcept {
@@ -262,7 +262,7 @@ ApplicationReadState* ensure_owner() noexcept {
     owner->read_generation = g_app.account_ui->read_state_store.generation;
     owner->account_ui = g_app.account_ui;
     owner->account_instance = g_app.account.instance;
-    owner->account_serial = g_app.plugin_account_scope_serial;
+    owner->account_serial = application_account_scope();
     owner->profile_id = g_app.account.status.profile_id;
     g_app.read_state = owner;
     return owner;
@@ -466,7 +466,7 @@ void application_read_state_ready() noexcept {
     owner.user_id = ui.chat_state.self_user_id;
     owner.account_ui = g_app.account_ui;
     owner.account_instance = g_app.account.instance;
-    owner.account_serial = g_app.plugin_account_scope_serial;
+    owner.account_serial = application_account_scope();
     owner.profile_id = g_app.account.status.profile_id;
     owner.action_count = owner.echo_count = 0;
     reset_value(&owner.submitted_manual);

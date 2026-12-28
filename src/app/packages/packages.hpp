@@ -11,8 +11,7 @@
 
 // Themes and background effects as data packages: validation, install from a link, a file or
 // a drop, the "not reviewed" session, the installed-effect library and its knob values, and the maicord://
-// handler. A package is data: nothing in one runs on the CPU. Catalog items arrive through package_validate and
-// the files the catalog service writes; this module never talks to the catalog.
+// handler. A package is data: nothing in one runs on the CPU.
 //
 // Threads: package_validate is pure and runs on any thread. Everything named application_* is UI thread only,
 // except application_packages_library_changed.
@@ -27,7 +26,7 @@ namespace maicord::app_detail {
 enum class PackageError : u8 {
     none,
     busy,           // another install session is open
-    unsupported,    // a plugin or an unknown file type
+    unsupported,    // an executable or an unknown file type
     bad_file,       // unreadable
     unreachable,    // the host could not be reached, or answered with an error
     redirect,       // the host redirected somewhere else
@@ -36,7 +35,6 @@ enum class PackageError : u8 {
     refused_shader, // the bytecode is not a ps_5_0 shader, or the GPU's runtime refused it
     too_heavy,      // the selection probe: too heavy for this GPU
     capacity,       // the library is full
-    conflict,       // the slug belongs to a catalog item
     storage,        // the file could not be written
 };
 
@@ -48,8 +46,7 @@ struct PackageInfo {
 };
 // Checks a downloaded file: .mcfx container and manifest, or a theme document (64 KiB). Allocates its scratch.
 PackageError package_validate(PackageLinkKind kind, ConstSlice<u8> bytes, PackageInfo* info) noexcept;
-// A catalog file changed on disk (installed, updated, rolled back, removed): the library rescans on the next
-// frame. Any thread.
+// An installed file changed on disk: the library rescans on the next frame. Any thread.
 void application_packages_library_changed() noexcept;
 
 enum class PackagePhase : u8 { idle, working, ready, failed };
@@ -89,18 +86,10 @@ bool application_packages_preview_start() noexcept;
 bool application_packages_previewing() noexcept;
 // The selection probe for the previewed effect: this GPU's frame time at the window size.
 EffectCost application_packages_preview_cost() noexcept;
-// Installs the candidate (the user clicked Install) and ends the session. Records it as unreviewed in the
-// catalog state. Does not select or apply it.
+// Installs the candidate (the user clicked Install) and ends the session. Does not select or apply it.
 PackageError application_packages_commit() noexcept;
 void application_packages_cancel() noexcept;
 
-// A link the handler received (or Install from link parsed): a catalog form for the page to open on that item,
-// taken once. A `url` form starts a session instead (see application_packages_status).
-struct PackageDeepLink {
-    PackageLinkKind kind;
-    char slug[kPackageSlugMaximumBytes + 1];
-};
-bool application_packages_take_deep_link(PackageDeepLink* link) noexcept;
 // Routes a maicord:// URL from the command line, WM_COPYDATA or the paste box. False: refused (logged without
 // content). Queued until the account is ready.
 bool application_packages_open_link(ConstSlice<wchar_t> url) noexcept;
@@ -109,17 +98,13 @@ void application_packages_tick(u64 now_ms) noexcept;
 HANDLE application_packages_notification() noexcept;
 void application_packages_poll() noexcept;
 void application_packages_release() noexcept;
-// Implemented by the store pages: opens Settings on the page for `kind` (and its detail view for a catalog
-// link). Called from the tick.
-bool application_store_open(PackageLinkKind kind) noexcept;
-
 // Opt-in registration (HKCU\Software\Classes\maicord only). `asked` is false until the user answered once.
 bool application_packages_protocol_asked() noexcept;
 // "Turn on" registers; "Not now" only records that the question was answered.
 bool application_packages_protocol_answer(bool enable) noexcept;
 
-// Drag and drop of a file onto the window while the install dialog is open (the store pages enable it for
-// that time). The first dropped file starts a session; every other drop goes to attachments.
+// Drag and drop of a file onto the window while the install dialog is open (enabled for that time). The first
+// dropped file starts a session; every other drop goes to attachments.
 void application_packages_drop_enable(bool wanted) noexcept;
 bool application_packages_drop(DroppedFiles* drop) noexcept;
 

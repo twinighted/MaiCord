@@ -8,8 +8,6 @@
 #include "text_input.hpp"
 #include "../../shell/state.hpp"
 #include "../../shell/window_state.hpp"
-#include "../../plugins/popup_plugin_owner.hpp"
-#include "../../plugins/pipeline_host.hpp"
 #include "../../settings/user_settings.hpp"
 #include "../../settings/emoji_preferences.hpp"
 #include "../../media/picker.hpp"
@@ -283,7 +281,6 @@ void application_member_query_cancel() noexcept {
 }
 
 void set_popup_owner(PopupOwnerKind owner) noexcept {
-    application_popup_plugin_owner_transition(owner);
     if (owner != PopupOwnerKind::none && owner != PopupOwnerKind::autocomplete && owner != PopupOwnerKind::commands)
         application_composer_text_input_suspend();
     ui_button_keyboard_cancel(&g_app.button_keyboard);
@@ -356,7 +353,6 @@ static void note_local_typing_input() noexcept {
         g_app.message_composer.channel_id != channel_id)
         return;
     if (g_app.message_composer.bytes == 0) return stop_local_typing(channel_id);
-    if (application_plugins_typing_suppressed(channel_id)) return;
     const TypingStoreResult noted = typing_store_note_local_input(
         &ui.typing_store, channel_id, ui.chat_state.self_user_id, clock_monotonic_milliseconds());
     if (!noted.ok()) {

@@ -106,7 +106,7 @@ bool enqueue(StageRequest request) noexcept {
         request.topic = {slot.topic, request.topic.bytes};
     }
     slot.request = request;
-    slot.account_scope = g_app.plugin_account_scope_serial;
+    slot.account_scope = application_account_scope();
     ++stage->count;
     stage->retry_at_ms = 0;
     application_request_frame();
@@ -130,7 +130,7 @@ bool form_valid(TextFormOwnerKey key) noexcept {
     const auto& f = stage->form;
     const auto* channel = channel_of(f.channel_id);
     return f.serial && key.scope == f.serial && key.collection == f.channel_id && channel &&
-           f.account_scope == g_app.plugin_account_scope_serial && !g_app.login.visible &&
+           f.account_scope == application_account_scope() && !g_app.login.visible &&
            stage_moderator(self_permissions(*channel));
 }
 bool form_save(TextFormOwnerKey key, Utf8View text) noexcept {
@@ -170,7 +170,7 @@ void begin_form(const ChannelRecord& channel) noexcept {
     stage->form.serial = ++stage->form_serial; // A u64 serial does not wrap in a session.
     stage->form.channel_id = channel.id;
     stage->form.guild_id = channel.guild_id;
-    stage->form.account_scope = g_app.plugin_account_scope_serial;
+    stage->form.account_scope = application_account_scope();
 }
 bool open_topic_form(const ChannelRecord& channel, bool start) noexcept {
     if (g_app.text_form) return false;
@@ -370,7 +370,7 @@ void application_stage_pump() noexcept {
 bool application_stage_pending(u64 now) noexcept {
     // Requests from a previous account scope are dropped unsent.
     if (!stage) return false;
-    while (stage->count && stage->queue[stage->head].account_scope != g_app.plugin_account_scope_serial)
+    while (stage->count && stage->queue[stage->head].account_scope != application_account_scope())
         drop_head();
     return stage->count && !stage->in_flight_request && (!stage->retry_at_ms || now >= stage->retry_at_ms) &&
            g_app.account.instance;

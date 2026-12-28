@@ -101,7 +101,7 @@ bool member_of(u64 guild_id) noexcept {
 bool open_now() noexcept { return g_card && g_card->phase != Phase::closed && g_card->scene.active; }
 bool joining(u64 guild_id) noexcept {
     return guild_id && g_join.phase != JoinPhase::idle && g_join.guild_id == guild_id &&
-           g_join.scope == g_app.plugin_account_scope_serial;
+           g_join.scope == application_account_scope();
 }
 // An invite to the server already resolved in chat (a known invite).
 const InviteCardEntry* known_invite(u64 guild_id) noexcept {
@@ -340,14 +340,14 @@ bool ensure() noexcept {
     if (!g_card) {
         g_card = static_cast<State*>(commit_pages(sizeof(State)));
         if (!g_card) return false;
-        g_card->scope = g_app.plugin_account_scope_serial;
+        g_card->scope = application_account_scope();
     }
-    if (g_card->scope != g_app.plugin_account_scope_serial) {
+    if (g_card->scope != application_account_scope()) {
         application_guild_card_close();
         const auto scene = g_card->scene;
         clear_bytes(g_card, static_cast<u32>(sizeof(State)));
         g_card->scene = scene;
-        g_card->scope = g_app.plugin_account_scope_serial;
+        g_card->scope = application_account_scope();
     }
     return true;
 }
@@ -372,7 +372,7 @@ void activate() noexcept {
             application_guild_invite_open({code, bytes});
         } else if ((c.profile.features & guild_profile_discoverable) && application_guild_community_join(c.guild_id)) {
             if (g_join.phase == JoinPhase::captcha) application_action_captcha_cancel();
-            g_join = {c.guild_id, g_app.plugin_account_scope_serial, 0, JoinPhase::requesting};
+            g_join = {c.guild_id, application_account_scope(), 0, JoinPhase::requesting};
             project();
         }
         return;
@@ -689,7 +689,7 @@ bool application_guild_card_window_event(const WindowEvent& event) noexcept {
 void application_guild_card_join_poll(u64 now_ms) noexcept {
     if (g_join.phase == JoinPhase::idle) return;
     const u64 guild = g_join.guild_id;
-    if (g_join.scope != g_app.plugin_account_scope_serial || !available()) {
+    if (g_join.scope != application_account_scope() || !available()) {
         reset_value(&g_join);
         return;
     }
@@ -730,7 +730,7 @@ void application_guild_card_synchronize(u64 now_ms) noexcept {
     application_guild_card_join_poll(now_ms);
     if (!open_now()) return;
     auto& c = *g_card;
-    if (!available() || c.scope != g_app.plugin_account_scope_serial) {
+    if (!available() || c.scope != application_account_scope()) {
         application_guild_card_close();
         return;
     }

@@ -8,7 +8,7 @@
 // @knob curtains int   1..4   = 3    "Curtains"
 // @uses blue_noise
 // @blend normal
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_speed    (mc_knobs[0].x)
 #define knob_strength (mc_knobs[0].y)

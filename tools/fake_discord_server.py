@@ -233,10 +233,9 @@ def post(channel, author, content, **extra) -> dict:
 def seed() -> None:
     post(CID, OTHER, "Welcome to the QA guild. This server is fake: nothing leaves this machine.")
     post(CID, OTHER, "Have a look at https://example.com/page?utm_source=newsletter&id=7 for the tracking parameters.")
-    post(CID, UID, "A message of my own, to see the plugin's buttons on it. Emoji: 😀 🎉 and the guild's own "
+    post(CID, UID, "A message of my own, with my emoji and the guild's own "
                    f"<:blobwave:{EMOJI_ID}>.")
-    post(CID, OTHER, "**Bold**, *italic*, ~~struck~~, `code` and a [link](https://example.com/docs). The last message: plugins "
-                     "decorate names and add buttons to messages.", reactions=[reaction("👍", 3), reaction("blobwave", 1, True, EMOJI_ID)])
+    post(CID, OTHER, "**Bold**, *italic*, ~~struck~~, `code` and a [link](https://example.com/docs).", reactions=[reaction("👍", 3), reaction("blobwave", 1, True, EMOJI_ID)])
     post(MEDIA, OTHER, "A picture, a clip and a file in one message:", attachments=[
         attachment("sunset.png", "image/png", SUNSET, width=480, height=270),
         attachment("clip.mp4", "video/mp4", open(MP4_PATH, "rb").read() if os.path.exists(MP4_PATH) else b"", width=96, height=96,

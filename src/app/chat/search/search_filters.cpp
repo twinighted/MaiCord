@@ -21,7 +21,7 @@ void current_scope(ApplicationSearch& s) noexcept {
     u64 id = 0;
     selected_scope(&kind, &id);
     const u64 user = g_app.account_ui ? g_app.account_ui->chat_state.self_user_id : 0;
-    const u64 profile = g_app.account.status.profile_id, epoch = g_app.plugin_account_scope_serial;
+    const u64 profile = g_app.account.status.profile_id, epoch = application_account_scope();
     if (s.scope == kind && s.scope_id == id && s.account_id == user && s.profile_id == profile &&
         s.account_scope == epoch)
         return;
@@ -117,7 +117,7 @@ SearchFilterStamp choices_stamp(const ApplicationSearch& s) noexcept {
     v.ui = &ui;
     v.relationships = relationships;
     v.private_channels = state.private_channels;
-    v.account = g_app.plugin_account_scope_serial;
+    v.account = application_account_scope();
     v.profile = g_app.account.status.profile_id;
     v.epoch = s.action_epoch;
     v.channel_epoch = g_app.load_trace.channel_epoch;

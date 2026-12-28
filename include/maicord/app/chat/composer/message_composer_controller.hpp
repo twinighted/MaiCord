@@ -78,7 +78,7 @@ struct MessageComposerRequest {
     bool reply_unavailable;
     // A leading "@silent" was stripped from the stored text.
     bool suppress_notifications;
-    // The send suppresses link embeds (SUPPRESS_EMBEDS), asked by a plugin.
+    // The send suppresses link embeds (SUPPRESS_EMBEDS).
     bool suppress_embeds;
     // Sent with "tts": true (the /tts command).
     bool tts;
@@ -187,7 +187,7 @@ MessageComposerControllerResult message_composer_controller_queue_send(
     const ConstSlice<u64>& attachment_sizes = {},
     MessageComposer* source = nullptr, const ConstSlice<u64>& sticker_ids = {},
     bool suppress_embeds = false, bool tts = false) noexcept;
-// A complete message from outside the composer (plugin actions). The reply
+// A complete message from outside the composer. The reply
 // target is explicit and independent of the active draft, which is left
 // untouched; silent sends SUPPRESS_NOTIFICATIONS. The caller checked that the
 // channel is sendable and the reply target is cached in it.

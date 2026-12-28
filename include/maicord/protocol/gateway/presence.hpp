@@ -48,7 +48,7 @@ GatewayCommandWriteResult gateway_write_presence_update(const GatewayPresenceUpd
                                                         Slice<u8> output) noexcept;
 
 // Local presence the UI owns: automatic idle and the shared activity (a
-// detected game or a plugin's rich presence). It never changes the synced
+// detected game or a rich presence activity). It never changes the synced
 // status setting.
 inline constexpr u32 kGatewayLocalGameNameBytes = 128;
 inline constexpr u32 kGatewayLocalActivityTextBytes = 128;

@@ -1,6 +1,7 @@
 #include "maicord/ui/account/profile_appearance.hpp"
 #include "maicord/core/hash.hpp"
 #include "maicord/ui/guild/member_list_scene.hpp"
+#include "maicord/ui/widgets/badge.hpp"
 #include "maicord/ui/account/profile_media.hpp"
 #include "maicord/model/guild/thread_member_store.hpp"
 #include "maicord/core/memory.hpp"
@@ -9,7 +10,6 @@
 #include "maicord/model/chat/chat_state.hpp"
 #include "maicord/model/guild/member_store.hpp"
 #include "maicord/model/user/private_channel_store.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/core/scene.hpp"
 #include "maicord/ui/widgets/activity_status.hpp"
 #include "maicord/ui/widgets/presence.hpp"
@@ -69,9 +69,9 @@ UiLayoutStyle status_style() noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
 // The details page's table rows (DiscordMobileRef.md §2.3, capture 14): a card kUiTouchCardMargin inside the page's
 // sides, the avatar in the row's icon box with the status dot on its lower right as on the desktop row, the name and
-// status lines from the label inset, and the row's trailing badge (a plugin's) as far from the card's edge as the rule
-// for a row's ends puts a line of text (ui_touch_row_inset); a heading is a group title kUiTouchGroupGap above its
-// card, which leaves the card above it a gap.
+// status lines from the label inset, and the row's trailing tag as far from the card's edge as the rule for a row's
+// ends puts a line of text (ui_touch_row_inset); a heading is a group title kUiTouchGroupGap above its card, which
+// leaves the card above it a gap.
 constexpr float kTouchAvatarLeft = kUiTouchCardMargin + ui_touch_row_inset(kUiTouchRowHeight, kUiTouchRowIconBox);
 constexpr float kTouchAvatarTop = ui_touch_row_inset(kUiTouchRowHeight, kUiTouchRowIconBox);
 constexpr float kTouchLabelInset = (kUiTouchRowHeight - 28.f) * .5f;
@@ -595,30 +595,6 @@ UiRect member_list_crown_rectangle(const MemberListScene& s, u32 index) noexcept
     const float left = line.left + member_name_width(s, index, room) + kUiMemberCrownGap;
     const float middle = (line.top + line.bottom) * .5f, half = kUiMemberCrownExtent * .5f;
     return {left, middle - half, left + kUiMemberCrownExtent, middle + half};
-}
-UiPluginSlotBadge member_list_plugin_badge(const MemberListScene& s, u32 index) noexcept {
-    UiPluginSlotBadge plugin{};
-    if (!ui_plugin_slot_surface_active(kUiPluginSlotMemberBadge) || index >= s.count) return plugin;
-    const auto& row = s.rows[index];
-    if (!member_list_scene_row_resident(s, index) || row.kind != MemberListRowKind::member) return plugin;
-    const auto* label = member_list_scene_layout_node(s, row.label);
-    if (!label) return plugin;
-    auto line = label->content_rectangle;
-    line.top = (line.top + line.bottom) * .5f - 10;
-    line.bottom = line.top + 20;
-    if (!ui_plugin_slot_line_badge(kUiPluginSlotMemberBadge, row.user_id, row.label, line, s.measure, &plugin))
-        return plugin;
-    const auto tag = member_list_badge(s, member_media_scene_stamp(s), index);
-    if (tag.label.bytes && plugin.badge.rectangle.left < tag.rectangle.right + 4) reset_value(&plugin);
-    return plugin;
-}
-UiPluginSlotBadge member_list_plugin_hit(const MemberListScene& s, float x, float y, u64* user_id) noexcept {
-    const auto* row = member_list_scene_resolve(s, ui_widget_manager_hit_test(s.widgets, x, y));
-    if (!row) return {};
-    const auto plugin = member_list_plugin_badge(s, static_cast<u32>(row - s.rows.data));
-    if (!plugin.badge.label.bytes || !ui_rect_contains(plugin.badge.rectangle, x, y)) return {};
-    if (user_id) *user_id = row->user_id;
-    return plugin;
 }
 UiRect member_list_app_check_hit(const MemberListScene& s, float x, float y, u64* user_id,
                                  UiWidgetHandle* row_widget) noexcept {

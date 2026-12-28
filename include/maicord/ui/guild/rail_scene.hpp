@@ -51,9 +51,6 @@ struct GuildRailRowWidget {
 
 inline constexpr u32 kGuildRailFolderMotionSlots = 8;
 
-// Plugin tiles (kUiPluginSlotServerTop above the first server, kUiPluginSlotServerBottom after "Add a server").
-inline constexpr u32 kGuildRailPluginTiles = 4;
-
 struct GuildRailHit {
     u64 id;
     UiWidgetHandle widget;
@@ -62,8 +59,6 @@ struct GuildRailHit {
     bool folder; // id is a folder header row id
     bool add_server; // the "Add a server" button after the last row (id is zero)
     bool conversation; // id is a pinned conversation's channel
-    // A plugin tile: 1 above the servers, 2 after "Add a server" (0 none), and its index within that end.
-    u8 plugin_end = 0, plugin_index = 0;
 };
 
 struct GuildRailScene {
@@ -92,10 +87,6 @@ struct GuildRailScene {
     NavigationDragVisual drag;
     // "Add a server" button after the last row (list coordinates).
     UiWidgetHandle add_button;
-    // Plugin tiles: how many each end takes (read from the plugin query on every update, so the list's height
-    // follows), how many are materialized, and their widgets (top first, then bottom).
-    u8 plugin_top, plugin_bottom, materialized_top, materialized_bottom;
-    UiWidgetHandle plugin_tiles[2 * kGuildRailPluginTiles];
 #if defined(MAICORD_TOUCH_SHELL)
     // Host-set where the touch shell lays the rail out (its scene's ui_shell_layout_touch): Discord's 48-DIP tiles,
     // else 0 (the theme's).
@@ -129,8 +120,6 @@ void guild_rail_scene_set_horizontal(GuildRailScene* scene, bool horizontal) noe
 
 // The add button's laid-out rectangle; empty while it is not materialized.
 UiRect guild_rail_scene_add_rectangle(const GuildRailScene& scene) noexcept;
-// A plugin tile's laid-out rectangle (end 1 top, 2 bottom); empty while it is not materialized.
-UiRect guild_rail_scene_plugin_rectangle(const GuildRailScene& scene, u32 end, u32 index) noexcept;
 bool guild_rail_scene_initialize(GuildRailScene* scene, Slice<GuildRailRowWidget> row_storage,
                                  Slice<UiWidget> widget_storage,
                                  Slice<UiLayoutNode> layout_storage) noexcept;

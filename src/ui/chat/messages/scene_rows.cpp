@@ -191,28 +191,21 @@ u64 rich_layout_signature(const MessageRichRecord* rich) noexcept {
     return hash;
 }
 
-constexpr float kPluginHiddenRowHeight = 1.0f / static_cast<float>(kUiExtentUnitsPerDip);
 } // namespace
-// Collapsed and hidden plugin verdicts drop the row's rich content, polls and
-// invite cards; the decoration cache answers without running plugin code.
-bool plugin_folded(const MessageScene& scene, const MessageRecord& record) noexcept {
-    return scene.plugin_decorations && message_scene_plugin_visibility(scene, record) != ui_plugin_render_normal;
-}
 
 // A message with an edit time but no text shows "(edited)" on a line of its own after its accessories; every
 // other edited message shows it inline after its text (compact rows always do).
 bool edited_tail(const MessageScene& scene, const MessageRecord& record) noexcept {
     return record.edited_timestamp_ms != 0 && record.content_bytes == 0 && !compact(scene) &&
            record.content_availability == MessageContentAvailability::available &&
-           record.delivery == MessageDeliveryState::authoritative && !message_type_is_system(record.type) &&
-           !plugin_folded(scene, record);
+           record.delivery == MessageDeliveryState::authoritative && !message_type_is_system(record.type);
 }
 
 namespace {
-// The record that the rich store holds for a row, of any revision. Null for a row that a plugin folds.
+// The record that the rich store holds for a row, of any revision.
 const MessageRichRecord* row_stored_rich(const MessageScene& scene, const MessageRecord& record) noexcept {
     const MessageRichStore* store = scene.timeline->rich_store;
-    return store && !plugin_folded(scene, record) ? message_rich_store_find(*store, record.id) : nullptr;
+    return store ? message_rich_store_find(*store, record.id) : nullptr;
 }
 const MessageRichRecord* current_rich(const MessageRichRecord* stored, const MessageRecord& record) noexcept {
     return stored && stored->message_revision == record.revision ? stored : nullptr;
@@ -226,10 +219,11 @@ const MessageRichRecord* row_rich(const MessageScene& scene, const MessageRecord
 }
 
 namespace {
-// Whether a row can show a poll: an available, authoritative message that no plugin folds.
+// Whether a row can show a poll: an available, authoritative message.
 bool poll_row(const MessageScene& scene, const MessageRecord& record) noexcept {
+    (void)scene;
     return record.content_availability == MessageContentAvailability::available &&
-           record.delivery == MessageDeliveryState::authoritative && !plugin_folded(scene, record);
+           record.delivery == MessageDeliveryState::authoritative;
 }
 } // namespace
 const MessagePollRecord* row_poll(const MessageScene& scene, const MessageRecord& record) noexcept {
@@ -453,9 +447,6 @@ bool set_resident_height(MessageScene* scene, u32 index, u32 units) noexcept {
 
 float row_required_height(const MessageScene& scene, const MessageSceneRowWidget& row,
                           const MessageRichRecord* rich) noexcept {
-    // A plugin-hidden timeline row keeps its list slot at one extent unit.
-    if (row.redacted && scene.plugin_decorations)
-        return kPluginHiddenRowHeight + intro_row_height(scene, row);
     if (row.forwarded_snapshot)
         return snapshot_header(scene) + 2.0f * snapshot_padding(scene) +
                desired_content_height(scene, row) + row.rich_layout.total();
@@ -475,10 +466,6 @@ float row_required_height(const MessageScene& scene, const MessageSceneRowWidget
 }
 
 const MessageRichRecord* snapshot_rich(const MessageScene& scene, u64 message_id) noexcept {
-    if (kUiPlugins && scene.plugin_decorations && g_ui_plugin_render_query) {
-        const MessageRecord* record = message_store_find_record(*scene.timeline->store, message_id);
-        if (record && plugin_folded(scene, *record)) return nullptr;
-    }
     return scene.timeline->rich_store ? message_rich_store_snapshot(*scene.timeline->rich_store, message_id)
                                       : nullptr;
 }
@@ -524,8 +511,6 @@ bool prepare_resident_measurements(MessageScene* scene, const UiRect& viewport) 
     epoch = hash64_mix(epoch, timeline.list->structural_updates);
     epoch = hash64_mix(epoch, timeline.list->generation);
     epoch = hash64_mix(epoch, ui_extent_units(scene->intro_height));
-    // Plugin verdicts can hide rows; remeasure when any decoration changes.
-    if (scene->plugin_decorations) epoch = hash64_mix(epoch, g_ui_plugin_render_revision);
     if (rich_store) {
         epoch = hash64_mix(epoch, rich_store->updated);
         epoch = hash64_mix(epoch, rich_store->deleted);
@@ -577,17 +562,7 @@ bool prepare_resident_measurements(MessageScene* scene, const UiRect& viewport) 
         const MessageHandle handle = message_scene_source_handle(*scene, index);
         const MessageRecord* record = message_store_resolve(store, handle);
         if (!record) return false;
-        // A plugin-hidden message keeps a one-unit slot and neither starts nor
-        // continues a group, so its neighbours keep their own headers.
-        if (scene->plugin_decorations &&
-            message_scene_plugin_visibility(*scene, *record) == ui_plugin_render_hidden) {
-            if (!ui_variable_list_set_height(
-                    timeline.list, index,
-                    ui_extent_units(kPluginHiddenRowHeight + intro_index_height(*scene, index))))
-                return false;
-            continue;
-        }
-        const MessageRichRecord* stored = rich_store && !plugin_folded(*scene, *record)
+        const MessageRichRecord* stored = rich_store
                                               ? message_rich_store_find_next(*rich_store, record->id, &rich_cursor)
                                               : nullptr;
         const MessageRichRecord* rich = current_rich(stored, *record);
@@ -693,11 +668,6 @@ static bool apply_row_specs(MessageScene* scene, MessageSceneRowWidget* row, con
     UiLayoutNode* row_node = ui_widget_manager_layout_node(&scene->widgets, row->widget);
     row_node->spec.style.height = ui_layout_fixed(resident_height);
     row_node->spec.style.gap = avatar_gap(*scene);
-    if (scene->plugin_decorations) {
-        auto* widget = ui_widget_manager_resolve(&scene->widgets, row->widget);
-        widget->flags = row->redacted ? static_cast<u16>(widget->flags | ui_widget_block_input)
-                                      : static_cast<u16>(widget->flags & ~ui_widget_block_input);
-    }
     row_node->spec.style.padding =
         UiInsets{metrics(*scene).message_left,
                  row_top_padding(*scene, row->grouped) + row_leading(*scene, *row) +
@@ -827,12 +797,6 @@ static bool refresh_row(MessageScene* scene, MessageSceneRowWidget* row, u32 sou
     row->source_index = source_index;
     row->rich_signature = signature;
     row->grouped = grouped;
-    if (scene->plugin_decorations) {
-        // Timeline rows reuse the redacted presentation for plugin-hidden rows.
-        const bool hidden = message_scene_plugin_visibility(*scene, *record) == ui_plugin_render_hidden;
-        *data_changed = *data_changed || row->redacted != hidden;
-        row->redacted = hidden;
-    }
     if (const auto* child = message_scene_snapshot_row(*scene, *row))
         row->snapshot_height =
             row_required_height(*scene, *child, nullptr) + snapshot_following_gap(*scene, rich);

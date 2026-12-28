@@ -44,9 +44,9 @@ struct FollowPicker {
 FollowPicker* picker;
 
 bool scope_current() noexcept {
-    if (follow.scope != g_app.plugin_account_scope_serial) {
+    if (follow.scope != application_account_scope()) {
         reset_value(&follow);
-        follow.scope = g_app.plugin_account_scope_serial;
+        follow.scope = application_account_scope();
     }
     return g_app.account_ui && g_app.account.instance;
 }

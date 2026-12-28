@@ -12,6 +12,10 @@ namespace maicord::app_detail {
 // API on the command lane, answering with a local notice as the client's bot
 // message does.
 inline constexpr u64 kBuiltinCommandApplication = 1;
+// A command of the built-in section: never sent to an application.
+inline bool local_command_application(u64 application_id) noexcept {
+    return application_id == kBuiltinCommandApplication;
+}
 // The section as a command index (application "Built-in"), decoded once.
 const CommandIndex* builtin_commands_index() noexcept;
 bool builtin_command_available(const ApplicationCommand&, u64 channel_id) noexcept;
@@ -21,7 +25,7 @@ enum class BuiltinCommandRun : u8 {
     failed,
     // *text is the message to send in place of the draft.
     text,
-    // *text replaces the draft and stays there unsent (a plugin command's insert).
+    // *text replaces the draft and stays there unsent.
     insert,
     handled,
     // Nothing runs and the draft stays: /gif and /sticker had no result to

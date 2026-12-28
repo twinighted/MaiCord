@@ -368,7 +368,7 @@ MessageMediaObscure item_obscure(const UiSearchScene& s, const UiSearchItem& ite
     }
     return message_scene_media_obscure(
         s.rich_projection->scene,
-        message_media_owner(*record, message_rich_store_find(*timeline.rich_store, record->id)), record->id,
+        message_media_owner(*record, message_rich_store_find(*timeline.rich_store, record->id)),
         message_media_reveal_key(record->id, source, item.rich_index, item.snapshot), spoiler,
         explicit_media);
 }

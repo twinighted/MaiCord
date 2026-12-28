@@ -13,8 +13,6 @@ PATH, which the runner images have.
 | `sign_android.ps1` | Signs the build's APK with the Android release key and checks its certificate and version |
 | `cng_p256.py` | ECDSA P-256 key generation, signing and verification through CNG |
 | `generate_update_key.py` | Creates a signing key pair and prints the public key forms |
-| `plugin_index.py` | Renders, signs and verifies the catalog index (format 2: plugins, themes and effects) with the client's strict schema |
-| `test_plugin_index_tools.py` | Checks `plugin_index.py` against the vectors in `tests/fixtures/plugin_index/format2`; CI runs it on every build |
 | `test_release_tools.py` | Self-test with a throwaway key and a scratch git history; CI runs it on every build |
 | `RELEASE_STEPS.md` | Step-by-step guide: get a Windows zip from GitHub (CI **Run workflow**), make a signed GitHub release, or build on a PC |
 
@@ -389,98 +387,6 @@ Client behaviour:
   package, and a newer offer replaces it.
 - A package carries only `MaiCord.exe`. New fonts or licenses need a fresh
   download of the portable zip.
-
-## Plugin catalog
-
-The official catalog lives in
-[maj113/MaiCord-plugins](https://github.com/maj113/MaiCord-plugins): plugin
-sources, themes and background effects. Its `catalog.yml` workflow builds every
-item, renders the format-2 index with `plugin_index.py` from this repository's
-`master` once per client reader (`plugin_index.INDEXES`), signs them, verifies
-them, and deploys them to GitHub Pages:
-
-- `https://maj113.github.io/MaiCord-plugins/index-4.json` (+ `.sig`): the Linux
-  client's index (`plugin_index.reader_source(source, 4)`), signed three
-  sequences above `index.json`. It is `index-3.json` with each effect's
-  interface 4 package: the same package with the manifest naming `interface`
-  4 and a GLSL section (type 10) holding the effect's shaders translated to
-  GLSL ES 3.10 (`maicord-plugin effect build --glsl yes --dxbc-from`), which
-  the Linux GLES backend runs where Windows runs the DXBC. The source names it
-  in the effect item's `universal` member (a file record like `file`, for the
-  same version): only the source has it, `reader_source` swaps it in as `file`
-  for reader 4 and drops it for every other reader, and `check_source`
-  validates it. `plugin_index.check_universal(plain, universal)` checks the
-  two packages (every other section byte for byte the same, the GLSL section
-  one well-formed entry per shader, DXBC order and stage). A Linux client
-  refuses a package without the section (`McfxError::payload`), which is why
-  an effect's DXBC package stays what the other three indexes list.
-- `https://maj113.github.io/MaiCord-plugins/index-3.json` (+ `.sig`): every
-  item, which MaiCord 0.6.4 and later read on Windows. Any item (plugin, theme or effect)
-  may name the interface it needs in `interface`: an effect's `.mcfx` interface,
-  a theme's document interface (2 for a theme with `variants`, which changes
-  with the time of day), a plugin entry's level (1). The client lists an item
-  above its own level as needing a newer MaiCord and doesn't download it. Its
-  reader skips members and item kinds it doesn't know (and still refuses a
-  malformed value of one it knows), so later fields land in this file without
-  another split.
-- `https://maj113.github.io/MaiCord-plugins/index-full.json` (+ `.sig`): the
-  index for 0.6.3 (`plugin_index.reader_source(source, 2)`), signed one
-  sequence lower. Its reader refuses the whole index over an unknown member and
-  takes `interface` on effects only, so it leaves out the themes and plugins
-  that name one.
-- `https://maj113.github.io/MaiCord-plugins/index.json` (+ `.sig`): the index for
-  0.6.0 to 0.6.2 (`reader_source(source, 1)`), signed two sequences lower.
-  Their reader refuses `interface` anywhere and their package reader any
-  interface but 1, so it also leaves out the effects that need one, and a
-  theme's link to them.
-- `details/<sha256>.md` and `previews/<sha256>.png` (the item pages the
-  site and the client show) and `files/<sha256>.dll|.mcfx|.json` (the packages)
-
-The index signature covers SHA-256 of `"MaiCord plugin index v2\n"` and the
-document (64-byte P1363). The schema is `plugin_index.py`; the shared vectors
-are `tests/fixtures/plugin_index/format2`. The workflow runs on every push to
-`main`, on manual dispatch and weekly. Each run issues an index valid for 30
-days (the client accepts at most 35) whose `sequence` is its issue time, so
-every run outranks the last one. Each newer client's index takes one more
-(`index-full.json` +1, `index-3.json` +2, `index-4.json` +3), so updating MaiCord from 0.6.2 to
-0.6.3 to 0.6.4 always moves to an index above the one it last accepted. A
-scheduled run also lands an empty commit when `main` is 45 days old, because
-GitHub disables the schedules of a public repository after 60 days without one.
-
-Keys:
-
-- **Current** key: `%USERPROFILE%\maicord-plugin-catalog-key.jwk`. Its contents
-  are the secret `MAICORD_PLUGIN_CATALOG_SIGNING_KEY` in the plugins
-  repository's `catalog` environment (deployment branch `main`, no required
-  reviewer, which would hold every weekly re-signing). Its point is the
-  variable `MAICORD_PLUGIN_CATALOG_PUBLIC_KEY` in both repositories; the
-  workflow verifies against it before deploying.
-- **Next** key: `%USERPROFILE%\maicord-plugin-catalog-next-key.jwk`, kept
-  offline and used for nothing until a rotation. Its point is this
-  repository's variable `MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY`.
-
-Create a key pair with `generate_update_key.py` (ignore the updater names it
-prints) and back both files up offline. `rules/client.txt` compiles both
-points in as the defaults, as it does the updater key, so every build, local
-ones included, trusts the official catalog. `ci.yml` and `release.yml` also pass both
-variables to the client build as the environment variables of the same names,
-which override those defaults; setting both empty compiles the official catalog
-as not configured. A rotation updates the defaults in `rules/client.txt` along
-with the variables.
-
-Rotating to the next key needs no client release, because clients already
-trust it:
-
-1. Store the next JWK as `MAICORD_PLUGIN_CATALOG_SIGNING_KEY` and its point as
-   the plugins repository's `MAICORD_PLUGIN_CATALOG_PUBLIC_KEY`, then run the
-   workflow.
-2. Generate a new next key. In this repository set
-   `MAICORD_PLUGIN_CATALOG_PUBLIC_KEY` to the point now signing and
-   `MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY` to the new one, and release. Keep
-   the retired key's backup until no supported build trusts it alone.
-
-Never commit a private key or print its contents; only the 130-digit points
-belong in variables, logs and documents.
 
 ## Local dry run
 

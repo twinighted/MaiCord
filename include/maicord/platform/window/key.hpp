@@ -5,7 +5,7 @@
 namespace maicord {
 
 // A portable key code. The numbering is the Windows virtual-key numbering (0 = none): custom keybinds, the
-// push-to-talk key and the plugin SDK persist these values, so every platform translates to them. Letters and
+// push-to-talk key settings persist these values, so every platform translates to them. Letters and
 // digits are their upper-case ASCII codes ('A'..'Z', '0'..'9').
 using Key = u8;
 

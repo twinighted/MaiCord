@@ -33,7 +33,7 @@ const ContentPageOwner* showcase_channels_page(const ShowcaseWorld& world) noexc
     if (!showcase_account_ui(world) || (!page && !(page = owner_allocate<Page>()))) return nullptr;
     auto& p = *page;
     p.guild_id = world.guild;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.browse = true;
     p.browse_only = false;

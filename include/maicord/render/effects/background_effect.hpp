@@ -4,7 +4,7 @@
 #include "maicord/render/effects/background_fx_data.hpp"
 #include "maicord/ui/theme/theme.hpp"
 
-// Package background effects (maicord/sdk/background.hlsli): the data the
+// Package background effects (maicord/render/effects/background.hlsli): the data the
 // renderer's effect pass takes, and the CPU-side policy around it (the
 // resolution and frame-rate steps, the GPU budget controller, the cost probe's
 // extrapolation). Nothing here touches D3D11.

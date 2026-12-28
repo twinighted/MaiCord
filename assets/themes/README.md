@@ -23,9 +23,8 @@ effect and its knob values.
 
 ## Installing
 
-Themes and effects come from the catalog, from a link (`https://…`), from a file or from a drop onto the install dialog.
-Anything that is not from the catalog is shown as *not reviewed* with a live preview before it is installed, and never updates
-on its own. `maicord://install/<theme|effect|plugin>/<slug>` links open the catalog entry in MaiCord. Registering MaiCord for
-these links is optional: it is asked once, when the catalog is first opened, and only writes
+Themes and effects install from a link (`https://…`), from a file or from a drop onto the window. An installed one is shown
+as *not reviewed* with a live preview before it is installed, and never updates on its own. Registering MaiCord for install
+links is optional: it is asked once, when the first link is opened, and only writes
 `HKEY_CURRENT_USER\Software\Classes\maicord` on Windows, and a desktop entry and the default for the scheme in `mimeapps.list`
 on Linux.

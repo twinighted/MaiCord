@@ -17,9 +17,7 @@ struct GameStore;
 
 struct ChatStateStore;
 
-// Plugin composer-toolbar buttons sit before the GIF button.
-inline constexpr u32 kMessageComposerPluginSlots = 4;
-inline constexpr u32 kMessageComposerWidgetCapacity = 16 + kMessageComposerPluginSlots;
+inline constexpr u32 kMessageComposerWidgetCapacity = 16;
 inline constexpr u32 kMessageComposerDisplayBytes = kMessageComposerMaximumBytes;
 inline constexpr u32 kMessageComposerSelectionRectangleCapacity = 48;
 inline constexpr u32 kMessageComposerProjectionSpanCapacity = 128;
@@ -135,7 +133,6 @@ enum class MessageComposerControl : u8 {
     gif,
     sticker,
     reply_mention,
-    plugin_slot,
     // The option bar's close button: ends the selected command.
     command_close,
 };
@@ -240,7 +237,6 @@ struct MessageComposerScene {
     UiWidgetHandle gif, sticker;
     UiWidgetHandle send;
     UiWidgetHandle typing_indicator;
-    UiWidgetHandle plugin_slots[kMessageComposerPluginSlots];
     UiRect viewport;
     char* display;
     char* reply_label;
@@ -306,8 +302,6 @@ struct MessageComposerScene {
     // The attachments' uploads Send takes, and a send waiting for them (MessageComposerAttachmentInput).
     bool attachments_uploading, send_waiting;
 #endif
-    // Visible plugin_slots, from the composer toolbar plugin query.
-    u8 plugin_count;
     // The account's premium_type, from the last projection (message length).
     u8 premium_type;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -355,8 +349,6 @@ float message_composer_scene_toolbar_height(float composer_width,
 float message_composer_scene_controls_rows_height(const MessageComposerScene&, float composer_width) noexcept;
 // False for accessories folded away at the current width.
 bool message_composer_scene_control_visible(const MessageComposerScene&, MessageComposerControl) noexcept;
-// Keyboard-focused plugin toolbar button, or kMessageComposerPluginSlots.
-u32 message_composer_scene_focused_plugin_slot(const MessageComposerScene&) noexcept;
 // attachments is a MessageComposerAttachmentRow; true selects the strip. The
 // typing strip above the surface is always part of the height, so showing or
 // hiding the indicator never moves the message list.
@@ -382,7 +374,7 @@ MessageComposerSceneResult message_composer_scene_update(
 bool message_composer_scene_can_send(const MessageComposerScene& scene) noexcept;
 // Voice message mode. available turns Send into the microphone; the recording
 // modes turn the editor into the recording bar, Add into Delete and Emoji into
-// Stop or Play/Pause, and fold GIF, stickers and plugins away (the next update relayouts as needed).
+// Stop or Play/Pause, and fold GIF and stickers away (the next update relayouts as needed).
 void message_composer_scene_set_voice(MessageComposerScene* scene, const UiComposerVoiceView* view) noexcept;
 UiComposerVoiceMode message_composer_scene_voice_mode(const MessageComposerScene& scene) noexcept;
 Utf8View message_composer_scene_attachment_label(const MessageComposerScene& scene) noexcept;
@@ -401,8 +393,6 @@ bool message_composer_scene_attachment_select(MessageComposerScene* scene, u32 i
 u32 message_composer_scene_attachment_selected(const MessageComposerScene& scene) noexcept;
 MessageComposerControl message_composer_scene_hit_test(const MessageComposerScene& scene, float x,
                                                        float y) noexcept;
-// Index of the plugin_slot under the point, or kMessageComposerPluginSlots.
-u32 message_composer_scene_plugin_slot(const MessageComposerScene& scene, float x, float y) noexcept;
 const UiLayoutNode* message_composer_scene_layout_node(const MessageComposerScene& scene,
                                                        MessageComposerControl control) noexcept;
 bool message_composer_scene_focus_edit(MessageComposerScene* scene) noexcept;
@@ -442,12 +432,12 @@ struct MessageComposerChipRange {
 u32 message_composer_scene_chip_ranges(const MessageComposerScene& scene,
                                        const Slice<MessageComposerChipRange>& output) noexcept;
 
-// Size budget: 512 bytes plus the plugin slot handles and count, the spelling
-// slice and its revision, the voice view, the status tone (one aligned word)
-// and the widget manager's hit filter (function and context). Selected command
-// identity adds exactly one 16-byte inline record, without another allocation,
-// and its option bar two widget handles, its text pointer and one aligned word.
-static_assert(sizeof(MessageComposerScene) < 512 + sizeof(UiWidgetHandle) * kMessageComposerPluginSlots + 8 +
+// Size budget: 512 bytes plus the spelling slice and its revision, the voice
+// view, the status tone (one aligned word) and the widget manager's hit filter
+// (function and context). Selected command identity adds exactly one 16-byte
+// inline record, without another allocation, and its option bar two widget
+// handles, its text pointer and one aligned word.
+static_assert(sizeof(MessageComposerScene) < 512 + 8 +
                                                  sizeof(ConstSlice<TextCompositionSpan>) + 8 +
                                                  sizeof(const UiComposerVoiceView*) + 8 + 2 * sizeof(void*) +
                                                  sizeof(MessageComposerCommand) + 2 * sizeof(UiWidgetHandle) +

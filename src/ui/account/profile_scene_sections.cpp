@@ -438,47 +438,6 @@ float roles(ProfileScene* s, UiWidgetHandle owner, float left, float top, float 
     return y + 24;
 }
 
-float plugin_section(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
-    UiPluginSlotNode nodes[8];
-    const u32 count = ui_plugin_slots(kUiPluginSlotProfileSection, 0, 0, s->profile->user_id, {nodes, 8});
-    float x = 0, y = 0;
-    bool chips = false;
-    for (u32 i = 0; i < count; ++i) {
-        const auto& node = nodes[i];
-        const Utf8View label = node.text.bytes ? node.text : node.tooltip;
-        if (!label.bytes || node.kind == ui_plugin_node_link) continue;
-        const float chip =
-            ui_rect_width(ui_badge_layout(s->measure, label, {0, 0, width, 26}, true, text_style_subtext).outer);
-        if (x > 0 && x + chip > width) {
-            x = 0;
-            y += 30;
-        }
-        auto* part = blank(s, owner, {left + x, top + y, left + x + chip, top + y + 26},
-                           node.kind == ui_plugin_node_button ? ProfileAction::plugin_slot : ProfileAction::none);
-        attach_badge(s, part) = {.owner = part->widget, .style = text_style_subtext, .label = label, .leading = true};
-        part->target = i;
-        part->media = ProfileMediaKind::plugin_slot;
-        part->source = node.icon;
-        part->style = node.tone;
-        x += chip + 6;
-        chips = true;
-    }
-    if (chips) y += 26;
-    // Link rows open their URL through the link confirmation (application side).
-    for (u32 i = 0; i < count; ++i) {
-        const auto& node = nodes[i];
-        const Utf8View label = node.text.bytes ? node.text : node.tooltip;
-        if (!label.bytes || node.kind != ui_plugin_node_link) continue;
-        if (y > 0) y += 4;
-        auto* part = add(s, owner, {left, top + y, left + width, top + y + 20}, label, ProfileAction::plugin_slot,
-                         kSm, ProfileLook::plain, ProfileTone::link);
-        part->target = i;
-        part->media = ProfileMediaKind::plugin_slot;
-        y += 20;
-    }
-    return y;
-}
-
 // Display name row, then username, pronouns, guild tag and badges in one
 // wrapping row. Returns the block height.
 float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, bool large) noexcept {

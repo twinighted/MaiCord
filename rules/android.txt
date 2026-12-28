@@ -53,24 +53,22 @@ library maicord_app_update src/app/ update/manifest update/artifact update/accep
     update/service update/changelog account/login/acceptance_record update/android/package update/android/install
     update/linux/stage
 library maicord_app_packages src/app/packages/ link mcfx install
-library maicord_app_catalog_index src/app/plugins/catalog_index
 # The application proper, as on Linux: every unit of src/app the libraries above do not hold, but the shell, the entries,
 # the window glue (src/app/android is the client's own) and the other systems' units. src/app/android/accessibility.cpp
 # replaces the AT-SPI host; src/platform/dbus/android/absent.cpp answers for the notification area, the launcher entry
-# and the single-instance guard as a session without a bus. Out under __ANDROID__: game detection, Registered Games, the
-# composer's misspelling marks, the taskbar badge and the plugin runtime (a plugin is an x86-64 image;
-# src/app/plugins/android/absent.cpp answers for it). The effect and theme catalog stays. The desktop integration:
+# and the single-instance guard as a session without a bus. Out under __ANDROID__: game detection, Registered Games and
+# the composer's misspelling marks. The desktop integration:
 # launch and link parsing, notifications, the documents and photo pickers and the Download folder; the services that
 # need more of the Java adapter (eyedropper, security keys) report themselves unavailable.
-library maicord_app_client src/app/**.cpp src/app/plugins/ catalog_app catalog_service catalog_state catalog_worker
-    dev_console http pipeline_host src/platform/desktop/ integration android/integration browser_sign_in_launcher
+library maicord_app_client src/app/**.cpp
+    src/platform/desktop/ integration android/integration browser_sign_in_launcher
     android/notifications linux/notification_identity android/unavailable android/file_picker android/upload_image
     android/upload_video src/ platform/dbus/android/absent model/chat/message_reconcile EXCLUDE
     src/app/{shell,windows,linux,android,update/linux,account/linux,accessibility/linux}/**
     src/app/accessibility/accessibility src/app/update/package
     src/app/account/{game_detection,game_detection_system,detectable_list}.cpp src/app/chat/composer/spellcheck
-    src/app/notifications/taskbar_attention src/app/plugins/*.cpp maicord_app_net maicord_app_update
-    maicord_app_packages maicord_app_catalog_index
+    maicord_app_net maicord_app_update
+    maicord_app_packages
 # The secure text field; the Linux text store drives the window backend's text input (the soft keyboard).
 library maicord_ui_secure_text src/ui/text/ secure_edit secure_edit_history secure_edit_target linux/secure_text_store
 # The stub libraries: one for each Bionic or NDK library in src/core/android/imports.txt, defining the names the image
@@ -107,7 +105,7 @@ program MaiCord SHARED src/app/shell/*.cpp src/app/android/ entry platform_windo
     maicord_window_android maicord_audio_aaudio maicord_aac_decoder maicord_video_decode maicord_desktop_system
     maicord_model maicord_protocol maicord_voice_encoder maicord_media_core maicord_media_codec maicord_compression
     maicord_crypto maicord_net maicord_capture maicord_video_encode maicord_core maicord_app_update maicord_app_packages
-    maicord_app_net maicord_desktop_system maicord_net maicord_app_catalog_index maicord_protocol maicord_edit_history
+    maicord_app_net maicord_desktop_system maicord_net maicord_protocol maicord_edit_history
     maicord_crypto maicord_theme maicord_font maicord_unicode maicord_media_core maicord_vector_geometry
     maicord_gpu_gles maicord_media_codec maicord_compression maicord_core
 # The text the image shows names no other system: no Windows, Linux or desktop wording.

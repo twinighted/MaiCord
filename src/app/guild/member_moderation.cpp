@@ -63,7 +63,7 @@ Moderation moderation{};
 u64 moderation_serial{};
 
 Actor current_actor() noexcept {
-    return {g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+    return {application_account_scope(), g_app.account.status.profile_id,
             g_app.account_ui ? g_app.account_ui->chat_state.self_user_id : 0, g_app.account.instance};
 }
 

@@ -57,7 +57,7 @@ bool source_current(const ApplicationAccountLogout& owner) noexcept {
     return !account_logout_stop_owned(owner.stop) && g_app.account_ui && !g_app.login.visible &&
            g_app.account_ui == owner.source_ui && g_app.account.instance == owner.source_instance &&
            !g_app.account.stop_failed &&
-           g_app.plugin_account_scope_serial == owner.actor_scope &&
+           application_account_scope() == owner.actor_scope &&
            g_app.account.status.profile_id == owner.key.collection &&
            g_app.account_ui->chat_state.self_user_id == owner.key.item;
 }
@@ -270,7 +270,7 @@ bool application_account_logout_open() noexcept {
     initialize_key(owner, g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id);
     owner.source_ui = g_app.account_ui;
     owner.source_instance = g_app.account.instance;
-    owner.actor_scope = g_app.plugin_account_scope_serial;
+    owner.actor_scope = application_account_scope();
     owner.phase = LogoutPhase::confirmation;
     return open_form(owner);
 }

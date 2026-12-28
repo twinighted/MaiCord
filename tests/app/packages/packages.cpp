@@ -564,17 +564,11 @@ PackageLink link;
 bool parsed(const char* text) noexcept { return package_link_parse({text, c_string_length(text)}, &link); }
 
 void test_links(Check check) noexcept {
-    check(parsed("maicord://install/effect/aurora") && link.type == PackageLinkType::catalog && link.kind == PackageLinkKind::effect &&
-              text_is(link.slug, "aurora") && parsed("MAICORD://install/effect/a") && link.type == PackageLinkType::catalog,
-          "link: a catalog link names a kind and a slug");
-    check(parsed("maicord://install/theme/fjord-2/") && link.kind == PackageLinkKind::theme && text_is(link.slug, "fjord-2") &&
-              parsed("maicord://install/plugin/translate") && link.kind == PackageLinkKind::plugin,
-          "link: theme and plugin kinds, with an optional trailing slash");
-    check(!parsed("maicord://install/effect/") && !parsed("maicord://install/effect") && !parsed("maicord://install/effect/Aurora") &&
-              !parsed("maicord://install/effect/-a") && !parsed("maicord://install/effect/a/b") &&
-              !parsed("maicord://install/gizmo/a") && !parsed("maicord://open") && !parsed("maicord://install/effect/a?x=1") &&
-              !parsed("maicord://install/effect/a%20b") && !parsed("maicord:/install/effect/a") && !parsed("maicord//install/effect/a"),
-          "link: the grammar is closed; kinds, slugs and extra parts outside it are dropped");
+    check(!parsed("maicord://install/effect/aurora") && !parsed("MAICORD://install/theme/fjord-2/") &&
+              !parsed("maicord://install/plugin/translate") && !parsed("maicord://open") &&
+              !parsed("maicord:/install?url=https://example.org/a.mcfx") &&
+              !parsed("maicord//install?url=https://example.org/a.mcfx"),
+          "link: the closed grammar accepts no catalog form and no extra parts");
     check(parsed("maicord://install?url=https://example.org/a.mcfx") && link.type == PackageLinkType::url &&
               text_is(link.url, "https://example.org/a.mcfx") &&
               parsed("maicord://install?url=https%3A%2F%2Fexample.org%2Fa.mcfx%3Fv%3D1") &&
@@ -599,8 +593,9 @@ void test_links(Check check) noexcept {
     long_url[kPackageUrlMaximumBytes + 1] = 0;
     long_url[kPackageUrlMaximumBytes] = 'a';
     check(at_limit && !parsed(long_url), "link: a URL of 2,048 bytes is accepted and one byte more is not");
-    const wchar_t wide_ok[] = L"maicord://install/effect/aurora", wide_bad[] = L"maicord://install/effect/au\u00e9";
-    check(package_link_parse_wide({wide_ok, sizeof(wide_ok) / 2 - 1}, &link) && link.type == PackageLinkType::catalog &&
+    const wchar_t wide_ok[] = L"maicord://install?url=https://example.org/a.mcfx",
+                  wide_bad[] = L"maicord://install?url=https://example.org/\u00e9.mcfx";
+    check(package_link_parse_wide({wide_ok, sizeof(wide_ok) / 2 - 1}, &link) && link.type == PackageLinkType::url &&
               !package_link_parse_wide({wide_bad, sizeof(wide_bad) / 2 - 1}, &link),
           "link: the wide form takes ASCII only");
     UpdateLocation location{};
@@ -608,9 +603,9 @@ void test_links(Check check) noexcept {
     const bool located = package_link_location(link, &location) && location.host == UpdateHost::provider &&
                          location.origin_bytes == 11 && text_is(location.origin, "example.org") &&
                          text_is(location.target, "/dir/a.mcfx?v=2");
-    parsed("maicord://install/effect/aurora");
-    check(located && !package_link_location(link, &location),
-          "link: a url link fetches from its own host only; a catalog link has no location");
+    PackageLink empty{};
+    check(located && !package_link_location(empty, &location),
+          "link: a url link fetches from its own host only and a link without one has no location");
     check(package_slug_valid(utf8_literal("a-b9")) && !package_slug_valid(utf8_literal("")) && !package_slug_valid(utf8_literal("A")) &&
               !package_slug_valid(utf8_literal("a_b")) && !package_slug_valid(utf8_literal("-a")),
           "link: the slug grammar matches the catalog's");
@@ -674,7 +669,6 @@ void test_install(Check check) noexcept {
               exists(theme_path) && theme_path[theme_units - 1] == L'n',
           "install: a theme lands in themes\\<slug>.maicord-theme.json");
     check(!package_file_path(root, PackageLinkKind::theme, utf8_literal("..\\x"), nullptr, {theme_path, 512}, &theme_units) &&
-              !package_file_path(root, PackageLinkKind::plugin, slug, first, {theme_path, 512}, &theme_units) &&
               !package_install(root, PackageLinkKind::effect, utf8_literal("A/B"), {file, bytes}, first),
           "install: a slug that is not valid never builds a path");
     check(package_uninstall(root, PackageLinkKind::effect, slug) && !exists(other) && package_uninstall(root, PackageLinkKind::effect, slug) &&

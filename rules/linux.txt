@@ -79,8 +79,6 @@ library maicord_app_update src/app/update/ manifest artifact acceptance fetch ht
     src/app/account/login/ acceptance_record src/app/update/ linux/package linux/portable linux/stage
 # Effect and theme packages (src/app/packages); the session owner packages.cpp builds with maicord_app_client.
 library maicord_app_packages src/app/packages/ link mcfx install
-# The catalog's index reader (src/app/plugins): the client links it through maicord_app_client.
-library maicord_app_catalog_index src/app/plugins/catalog_index.cpp
 # The live video decoders (src/platform/decode); Windows decodes through DXVA. Software: libopenh264 and libdav1d,
 # dlopen()ed. Hardware: VA-API (libva.so.2, libva-drm.so.2) with the parameter builders and the stream backends both
 # systems build (av1_dxva_parameters.cpp for av1_warp_valid). The stream decoder over both, and the movie decoder.
@@ -101,7 +99,7 @@ library maicord_app_client src/app/**.cpp
     linux/fido2 linux/webauthn_ceremony linux/notifications linux/notification_identity linux/file_picker
     screen_color src/model/chat/ message_reconcile
     EXCLUDE src/app/{shell,windows,linux}/** **/android/** src/app/accessibility/accessibility src/app/update/package
-    maicord_app_net maicord_app_update maicord_app_packages maicord_app_catalog_index
+    maicord_app_net maicord_app_update maicord_app_packages
 # The secure text field: the edit model, its history and target, and the Linux text store (the Windows one is the
 # message-driven store in secure_text_store.cpp).
 library maicord_ui_secure_text src/ui/text/ secure_edit secure_edit_history secure_edit_target linux/secure_text_store
@@ -117,7 +115,7 @@ program MaiCord src/app/shell/*.cpp src/app/linux/ entry platform_window shutdow
     maicord_desktop_system maicord_dbus maicord_atspi maicord_model maicord_protocol maicord_voice_encoder
     maicord_notification_pcm maicord_media_core maicord_media_codec maicord_compression maicord_crypto maicord_net
     maicord_core maicord_app_update maicord_app_packages maicord_app_net maicord_desktop_system maicord_net
-    maicord_app_catalog_index maicord_capture maicord_video_encode maicord_ui maicord_model maicord_protocol
+    maicord_capture maicord_video_encode maicord_ui maicord_model maicord_protocol
     maicord_edit_history maicord_crypto maicord_theme maicord_media_core maicord_vector_geometry maicord_font_system
     maicord_font maicord_unicode maicord_dbus maicord_video_vaapi maicord_gpu_gles maicord_video_software
     maicord_media_codec maicord_compression maicord_core

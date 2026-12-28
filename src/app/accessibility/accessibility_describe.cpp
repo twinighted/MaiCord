@@ -1077,8 +1077,6 @@ void build_account(UiAccessTree* tree) noexcept {
     if (settings) {
         ui_access_add_widgets(tree, 0, g_app.renderer.settings_scene->widgets,
                               {describe_settings, nullptr, surface_settings, false});
-        if (g_app.renderer.settings_store && g_app.renderer.settings_store->active)
-            ui_access_add_store(tree, 0, *g_app.renderer.settings_store, surface_store);
     } else if (g_app.shell_scene.count) {
         add_scene(tree, 0, g_app.shell_scene.widgets, describe_shell, surface_shell);
     }

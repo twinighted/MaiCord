@@ -407,7 +407,7 @@ bool activate(UiInboxTarget target) noexcept {
 
 bool application_inbox_available() noexcept {
     return g_app.account_ui && !g_app.login.visible && g_app.account_ui->chat_state.self_user_id &&
-           g_app.plugin_account_scope_serial;
+           application_account_scope();
 }
 bool application_inbox_active() noexcept { return inbox && inbox->open; }
 bool application_inbox_toggle() noexcept {
@@ -417,14 +417,14 @@ bool application_inbox_toggle() noexcept {
     }
     if (!application_inbox_available() || !ensure()) return false;
     auto& value = *inbox;
-    if (value.account_scope != g_app.plugin_account_scope_serial) {
+    if (value.account_scope != application_account_scope()) {
         const UiInboxSource source = value.source;
         cancel_request();
         ui_inbox_scene_release(&value.scene);
         clear_bytes(&value, sizeof(value));
         value.source = source;
         value.everyone = value.roles = true;
-        value.account_scope = g_app.plugin_account_scope_serial;
+        value.account_scope = application_account_scope();
     }
     application_composer_text_input_suspend();
     g_app.message_composer.focused = false;
@@ -484,7 +484,7 @@ bool application_inbox_synchronize() noexcept {
         return true;
     }
     auto& value = *inbox;
-    if (!application_inbox_available() || value.account_scope != g_app.plugin_account_scope_serial) {
+    if (!application_inbox_available() || value.account_scope != application_account_scope()) {
         application_inbox_close();
         return true;
     }
@@ -569,7 +569,7 @@ bool application_inbox_synchronize() noexcept {
 bool application_inbox_pending(u64 now_ms) noexcept {
     return inbox && inbox->open && inbox->queued && !inbox->request_id && application_account_connected() &&
            (!inbox->retry_at || inbox->retry_at <= now_ms) &&
-           inbox->account_scope == g_app.plugin_account_scope_serial;
+           inbox->account_scope == application_account_scope();
 }
 bool application_inbox_submit(u64 request_id, u64 now_ms) noexcept {
     if (!request_id || !application_inbox_pending(now_ms)) return false;

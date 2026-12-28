@@ -428,7 +428,7 @@ bool reaction_current(const ApplicationMediaPicker& p) noexcept {
     if (!ui || !scope.message_id || scope.message_id != p.reaction_message_id) return false;
     const auto* channel = chat_state_store_find_channel(ui->chat_state, scope.channel_id);
     const auto* message = application_message_record(scope.message_id);
-    return scope.account_serial == g_app.plugin_account_scope_serial &&
+    return scope.account_serial == application_account_scope() &&
            scope.profile_id == g_app.account.status.profile_id &&
            scope.self_user_id == ui->chat_state.self_user_id && scope.channel_id == ui->active_channel_id &&
            channel && channel->occupied && channel->generation == scope.channel_generation && message &&

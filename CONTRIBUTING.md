@@ -122,7 +122,7 @@ Overrides a user or an operator may want are not hooks: every build reads them, 
 | `MAICORD_VAAPI=off`, `MAICORD_VAAPI_DEVICE=/dev/dri/renderD128` | Linux | Disable VA-API hardware decode; pick the render node |
 | `MAICORD_SECRET_SERVICE=off` | Linux | Keep the master key in the 0600 key file instead of the Secret Service |
 | `MAICORD_NOTIFICATION_BACKEND=portal\|direct` | Linux | Force the notification route |
-| `MAICORD_PLUGIN_DEV`, `MAICORD_EFFECT_DEV` | both | Developer Mode folders |
+| `MAICORD_EFFECT_DEV` | both | The Developer Mode folder for effects |
 | `MAICORD_FPS_TITLE=1` | both | Frame rate in the window title |
 | `MAICORD_OPUS_VECTORS=DIR` | both | Runs `maicord_opus_conformance` (else skipped): `DIR` is `opus_newvectors` from [opus_testvectors-rfc8251.tar.gz](https://opus-codec.org/docs/opus_testvectors-rfc8251.tar.gz). Run it for every change to the Opus decoder: `-Test -TestNames maicord_opus_conformance` (`--test --test-names` on Linux) |
 
@@ -206,10 +206,10 @@ test MaiCordFooTests TIMEOUT 10 CASE maicord_foo
 ## Project layout
 
 ```
-include/maicord/   public headers; each module's folders mirror its src/ folders (sdk/: the plugin API, sys/: the Win32
-                   and Linux system declarations, os/ and gpu/: the per-system seams)
+include/maicord/   public headers; each module's folders mirror its src/ folders (sys/: the Win32 and Linux system
+                   declarations, os/ and gpu/: the per-system seams)
 src/app/           the client by feature: shell (window, input, startup), chat, voice, account, guild, media, settings,
-                   gateway, net, plugins, store, packages (theme, effect and link install), update, ..., and each
+                   gateway, net, packages (theme, effect and link install), update, ..., and each
                    system's entry (windows, linux)
 src/core/          freestanding runtime: memory, strings, JSON, containers, the log
 src/model/         chat state: chat, guild, user, voice, notifications
@@ -222,9 +222,9 @@ src/text/          text engine: unicode, opentype, fonts, shaping, scripts, layo
 src/media/         decoders: image, video, audio, containers, compression
 src/platform/      per-system services (table below)
 tests/             unit tests mirroring src/, shared support/, fixtures/, generated/ data and integration/ probes
-samples/           example plugins and background effects
+samples/           example background effects
 rules/, config/    build rules; application manifest and resource scripts
-tools/             build scripts, PE and ELF audits, QA scripts, perf harness, release scripts, the maicord-plugin tool
+tools/             build scripts, PE and ELF audits, QA scripts, perf harness, release scripts, the effect tool
 packaging/         Linux packages, AppImage, installer and repositories
 third_party/       Lucide icons, Wayland protocol XML
 assets/            fonts, icons, flags, sounds, the Linux desktop files, the example theme and license notices
@@ -242,7 +242,7 @@ with the area's design and test notes.
 | Sockets, I/O loop | `platform/net` | completion ports | io_uring, [`src/platform/net/linux`](src/platform/net/linux/README.md) |
 | Window service | `platform/window/{window,event,key,pump}.hpp` | `src/platform/window/win32`; glue `src/app/windows` | [`src/platform/window/wayland`](src/platform/window/wayland/README.md) ([`third_party/wayland`](third_party/wayland/README.md)); glue `src/app/linux`. Android: [`src/platform/window/android`](src/platform/window/android/README.md), glue `src/app/android` |
 | GPU | `gpu/api.hpp` | Direct3D 11, `src/gpu/d3d11` | OpenGL ES 3.1 over EGL, [`src/gpu/gles`](src/gpu/gles/README.md) |
-| Client shaders | | HLSL, `src/render/shaders` | GLSL ES 3.10 twins packed with Python, [`src/render/shaders/gles`](src/render/shaders/gles/README.md); only plugin effects use DXC and SPIRV-Cross |
+| Client shaders | | HLSL, `src/render/shaders` | GLSL ES 3.10 twins packed with Python, [`src/render/shaders/gles`](src/render/shaders/gles/README.md); only background effect packages use DXC and SPIRV-Cross |
 | Renderer, effects, Lottie geometry | [`src/render`](src/render/README.md), shared | | |
 | Text input | `ui/text/secure_text_store.hpp` | TSF | text-input-v3, `src/ui/text/linux` |
 | Audio, speech | `platform/audio` | WASAPI, SAPI; in-house AAC | [`src/platform/audio`](src/platform/audio/README.md): `pulse`, `speechd`; in-house AAC |
@@ -254,7 +254,6 @@ with the area's design and test notes.
 | Accessibility | | UI Automation, `src/platform/uia` | AT-SPI, [`src/platform/atspi`](src/platform/atspi/README.md) |
 | System fonts | `platform/font` | GDI | fontconfig, [`src/platform/font`](src/platform/font/README.md) |
 | Time zones, dates | `os/local_time.hpp` | | [`src/platform/time`](src/platform/time/README.md) |
-| Plugin loader, catalog | [`src/app/plugins`](src/app/plugins/README.md) | PE | ELF |
 | Client entry, identity, updater, OS text | `src/app/shell`, `src/app/update` | `src/app/windows` | [`src/app/linux`](src/app/linux/README.md), `src/app/update/linux` |
 | Packaging, release | | [`tools/release`](tools/release/README.md) | [`packaging`](packaging/README.md) |
 
@@ -270,19 +269,15 @@ the Java adapter (file picker, capture, speech) reports unavailable.
 - A failed `os/` call leaves a Win32 code in `thread_last_error()`; `network_last_error()` keeps the Winsock values. File
   sharing is an advisory `flock` on Linux: a test for both systems asserts sharing under `#if defined(_WIN32)`.
 
-## Themes, effects and plugins
+## Themes and background effects
 
-[README.md](README.md#themes-effects-and-plugins) says what each kind is. Formats and tools:
+[README.md](README.md#themes-and-background-effects) says what each kind is. Formats and tools:
 
 - **Themes**: [`assets/themes/README.md`](assets/themes/README.md).
 - **Background effects**: [`samples/effects/README.md`](samples/effects/README.md); the runtime is in
   [`src/render/README.md`](src/render/README.md#background-effects).
-- **Plugins**: the SDK in [`include/maicord/sdk/README.md`](include/maicord/sdk/README.md), examples in
-  [`samples/plugins`](samples/plugins), the loader in [`src/app/plugins/README.md`](src/app/plugins/README.md).
-- [`tools/maicord-plugin`](tools/maicord-plugin) creates, builds, checks and packs plugins and builds effects (Python 3.9+;
-  no Visual Studio on Windows, clang and ld.lld on Linux). The catalog is the
-  [MaiCord-plugins](https://github.com/maj113/MaiCord-plugins) repository; its index is described in
-  [`tools/release/README.md`](tools/release/README.md#plugin-catalog).
+- [`tools/maicord-plugin`](tools/maicord-plugin) creates, builds and previews background effects (Python 3.9+; no
+  Visual Studio on Windows, clang and ld.lld on Linux).
 
 ## Code guidelines
 
@@ -313,7 +308,7 @@ the Java adapter (file picker, capture, speech) reports unavailable.
 - **One implementation means no function table.** A table of function pointers, a hook or a callback struct with one shipped
   implementation costs an indirect call, a load and a null check per use and blocks inlining: call the implementation by
   name. Seams with several implementations (text input targets, upload sources, settings pages, video sinks, the Linux
-  decoder tiers) or one per system stay tables, as do the `dlopen`/`GetProcAddress` tables, COM vtables and the plugin ABI.
+  decoder tiers) or one per system stay tables, as do the `dlopen`/`GetProcAddress` tables and COM vtables.
 - **Tests fake at link time.** A test defines the function it fakes and the link takes that definition over the library's. A
   fake replaces a whole source file, so a replaceable function sits in a file of its own and the test lists its fake in
   `SOURCES` (`tests/support/voice_log_sink.cpp` for `src/app/voice/log_record.cpp`). A test that links application code lists
@@ -341,7 +336,7 @@ the Java adapter (file picker, capture, speech) reports unavailable.
 - **Constant buffers.** An HLSL cbuffer keeps the layout its C++ struct has under HLSL packing, and Linux reads the same
   buffer as a std140 uniform block (a `float3` or `uint2` that straddles a register, or a `packoffset` gap, differs). Where
   the two differ, name the bytes with scalars and the gaps with `_unused_` members inside `#if defined(__spirv__)` (the
-  spelling the GLSL twin's block copies and plugin effects compile with); `tools/check_cbuffer_layout.py` (every build)
+  spelling the GLSL twin's block copies and background effects compile with); `tools/check_cbuffer_layout.py` (every build)
   rejects a divergent cbuffer or a twin block whose members are elsewhere.
 - **Logging.** One event is one line: build it with `LogEvent` (`core/log_event.hpp`) and `write` it once, never one
   `log_u64` per value, and keep user names, paths and account ids out of it. The log is `maicord.log` in

@@ -18,10 +18,11 @@
 #include "maicord/core/memory.hpp"
 #include "maicord/ui/text/measure_cache.hpp"
 #include "maicord/core/utf.hpp"
-#include "maicord/ui/plugins/slots.hpp"
-#include "maicord/ui/plugins/slot_surfaces.hpp"
 #include "maicord/ui/chat/private_channel_rows.hpp"
 #include "maicord/ui/shell/presentation.hpp"
+#include "maicord/ui/guild/rail_scene.hpp"
+#include "maicord/ui/shell/navigation_scene.hpp"
+#include "maicord/ui/shell/navigation_drag.hpp"
 #include "maicord/ui/shell/channel_topic.hpp"
 #include "maicord/ui/shell/notice_band.hpp"
 #include "maicord/model/guild/member_store.hpp"
@@ -156,8 +157,8 @@ Utf8View ui_guild_acronym(const Utf8View& name, const Slice<char>& storage, u32*
     return {storage.data, used};
 }
 
-// The channel or DM name in the header with its plugin badge and a DM's activity line; outlined with its
-// name and activity buffers so they stay off the main frame.
+// The channel or DM name in the header with a DM's activity line; outlined with its name and activity buffers
+// so they stay off the main frame.
 static __declspec(noinline) bool title_output(const UiScene& scene, const ChatStateStore& state,
                                               const NavigationView& navigation, const Theme& theme,
                                               UiTextOutput* stream, const UserStore* users,
@@ -201,12 +202,6 @@ static __declspec(noinline) bool title_output(const UiScene& scene, const ChatSt
         title_text_rectangle.left += kUiPrivateHeaderAvatar + 8.0f;
     // A content page's name follows its row's glyph (presentation.cpp).
     if (title_label && navigation_page_row(visual_selected_channel_id)) title_text_rectangle.left += 28.0f;
-    UiPluginSlotBadge header_slot{};
-    if (title_label && ui_plugin_slot_line_badge(kUiPluginSlotHeaderToolbar, 0, ui_scene_widget(scene, UiSemantic::title_label),
-                                                 title_text_rectangle, nullptr, &header_slot))
-        title_text_rectangle.right = header_slot.badge.rectangle.left - 8;
-    if (header_slot.badge.label.bytes && !ui_badge_text_output(header_slot.badge, scene.widgets, theme, stream))
-        return reject(stream);
     // A one-to-one DM's name wears its peer's display-name font and effect, as in the DM list.
     TextLook title_look = selected_channel && channel_is_private(selected_channel->type) ? kLookLineOwned : kLookLine;
     UiTextEffect title_effect;
@@ -292,7 +287,7 @@ static __declspec(noinline) bool footer_output(const UiScene& scene, const ChatS
         if (self) {
             auto r = footer->rectangle;
             r.left += 52;
-            r.right -= navigation.voice_panel ? kUiVoiceAccountButtonsWidth + 4 + ui_plugin_slot_account_width() : 44;
+            r.right -= navigation.voice_panel ? kUiVoiceAccountButtonsWidth + 4 : 44;
             r.top += 6;
             r.bottom = r.top + 22;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -715,42 +710,6 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                                               rectangle, clip, stream))
                 return reject(stream);
         }
-        if (guild_scene->materialized_top || guild_scene->materialized_bottom)
-            for (u32 end = 1; end <= 2; ++end)
-                for (u32 index = 0; index < kGuildRailPluginTiles; ++index) {
-                    GuildRailPluginTile tile;
-                    if (!guild_rail_plugin_tile(*guild_scene, end, index, &tile) || !tile.node.badge) continue;
-                    if (!ui_mention_badge_text_output(
-                            tile.node.badge, guild_scene->widgets, tile.widget,
-                            ui_mention_badge_guild_rectangle(tile.tile, tile.node.badge),
-                            ui_rect_intersection(guild_navigation->rectangle, guild_scene->viewport), stream))
-                        return reject(stream);
-                }
-    }
-    if (ui_plugin_slot_surface_active(kUiPluginSlotAccountPanel) && navigation.voice_panel) {
-        const auto* footer = ui_scene_node(scene, UiSemantic::channel_footer);
-        UiPluginSlotNode nodes[kUiPluginSlotAccountButtons];
-        const u32 count = footer ? ui_plugin_slot_account_buttons({nodes, kUiPluginSlotAccountButtons}) : 0;
-        for (u32 i = 0; i < count; ++i)
-            if (nodes[i].badge &&
-                !ui_mention_badge_text_output(
-                    nodes[i].badge, scene.widgets, ui_scene_widget(scene, UiSemantic::channel_footer),
-                    ui_plugin_slot_count_rectangle(ui_plugin_slot_account_button(footer->rectangle, i), nodes[i].badge),
-                    footer->rectangle, stream))
-                return reject(stream);
-    }
-    if (composer_scene && ui_plugin_slot_surface_active(kUiPluginSlotComposerToolbar)) {
-        UiPluginSlotNode nodes[kMessageComposerPluginSlots];
-        const u32 count = minimum<u32>(composer_scene->plugin_count,
-                                       ui_plugin_slot_toolbar(kUiPluginSlotComposerToolbar, {nodes, kMessageComposerPluginSlots}));
-        for (u32 i = 0; i < count; ++i) {
-            const auto* cell = ui_widget_manager_layout_node(composer_scene->widgets, composer_scene->plugin_slots[i]);
-            if (!cell || !nodes[i].badge) continue;
-            const UiRect badge = ui_plugin_slot_count_rectangle(cell->rectangle, nodes[i].badge);
-            if (!ui_mention_badge_text_output(nodes[i].badge, composer_scene->widgets, composer_scene->plugin_slots[i],
-                                              badge, ui_rect_shrink(badge, -1), stream))
-                return reject(stream);
-        }
     }
     if (channel_navigation && channel_scene.active) {
         for (u32 index = 0; index < channel_scene.count; ++index) {
@@ -800,15 +759,7 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                                                   {subtitle_storage, sizeof(subtitle_storage)}, &subtitle_glyph)
                         : Utf8View{};
                 UiRect name_rectangle = label_layout->content_rectangle;
-                // A plugin badge ends the name (and the DM subtitle) early.
-                UiPluginSlotBadge plugin{};
-                float text_right = label_layout->content_rectangle.right;
-                if (shell_navigation_plugin_badge(channel_scene, index, &plugin)) {
-                    text_right = plugin.badge.rectangle.left - 6.0f;
-                    name_rectangle.right = minimum(name_rectangle.right, text_right);
-                    if (!ui_badge_text_output(plugin.badge, channel_scene.widgets, theme, stream))
-                        return reject(stream);
-                }
+                const float text_right = label_layout->content_rectangle.right;
                 if (channel && channel_is_private(channel->type)) {
                     const UiRect content = label_layout->content_rectangle;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -1242,19 +1193,6 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
                                                                  stream))
         return false;
 #endif
-    {
-        UiPluginSlotNode header;
-        if (ui_plugin_member_list_header(&header)) {
-            const UiRect strip{member_scene->viewport.left, member_scene->viewport.top - kUiPluginMemberListHeaderHeight,
-                               member_scene->viewport.right, member_scene->viewport.top};
-            TextLook look = kLookGroup;
-            look.owned = true;
-            if (!append_command(member_scene->widgets, member_scene->root, ui_plugin_slot_label(header),
-                                {strip.left + 16.0f, strip.top, strip.right - 8.0f, strip.bottom}, strip,
-                                ui_background_muted_text_color(theme), stream, look))
-                return false;
-        }
-    }
     char group_storage[160];
     const auto* hovered_row = member_list_scene_resolve(*member_scene, member_scene->widgets.hovered);
     const u64 media_stamp = member_media_scene_stamp(*member_scene);
@@ -1290,8 +1228,6 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         // The name's box ends a DIP past its measured width (member_list_badge_resolve puts the tag a gap after it):
         // a box short of the width cuts the name to an ellipsis, as a touch row's 4 DIP gap did with the 5 DIPs here.
         if (bot || tag) r.right = badge.rectangle.left - (kUiMemberTagGap - 1);
-        const auto plugin = member_list_plugin_badge(*member_scene, index);
-        if (plugin.badge.label.bytes) r.right = minimum(r.right, plugin.badge.rectangle.left - 5);
         const auto* name_style = guild && guild->name.font_id ? guild : global;
         // As in the official client, a group DM's member list draws the display-name effect, animated while the row
         // is hovered. A server's keeps the style's font, and an enhanced role style paints its gradient over the
@@ -1310,28 +1246,7 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         look.owned = group; // the heading is formatted into a local buffer
         if (!group && name_style) look.face = profile_name_face(name_style->name.font_id);
         look.effect = &name_effect;
-        // A plugin's name prefix and suffix (a username beside the display name) join the label, which is then
-        // formatted into a local buffer.
-        char joined[224];
-        Utf8View shown = name;
-        UiPluginSlotNode affix[2];
-        if (!group && ui_plugin_slots(kUiPluginSlotMemberName, 0, 0, row.user_id, {affix, 2}) == 2) {
-            u32 used = 0;
-            const auto put = [&](Utf8View text, bool space_before) noexcept {
-                if (!text.bytes) return;
-                const u32 room = sizeof(joined) - used;
-                const u32 take = utf8_truncated_length(text, room > 1 ? room - 1 : 0);
-                if (!take) return;
-                if (space_before && used) joined[used++] = ' ';
-                copy_bytes(joined + used, text.data, minimum(take, static_cast<u32>(sizeof(joined)) - used));
-                used += minimum(take, static_cast<u32>(sizeof(joined)) - used);
-            };
-            put(affix[0].text, false);
-            put(name, true);
-            put(affix[1].text, true);
-            shown = {joined, used};
-            look.owned = true;
-        }
+        const Utf8View shown = name;
         if (role_rgb && member_scene->role_style == kMessageRoleColorsDot) {
             // The official RoleDot: 8 DIPs in a 12-DIP slot before the name (the author line's dot glyph).
             Color dot = ui_role_color(role_rgb);
@@ -1363,9 +1278,6 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
                 return false;
         }
         if ((bot || tag) && !ui_badge_text_output(badge, member_scene->widgets, theme, stream))
-            return false;
-        if (plugin.badge.label.bytes &&
-            !ui_badge_text_output(plugin.badge, member_scene->widgets, theme, stream))
             return false;
     }
     return true;

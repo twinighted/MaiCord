@@ -50,8 +50,6 @@ jobs:
         id: version
         env:
           PUBLIC_KEY: ${{ vars.MAICORD_UPDATE_PUBLIC_KEY }}
-          CATALOG_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_PUBLIC_KEY }}
-          CATALOG_NEXT_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY }}
         run: |
           set -eu
           python3 -B tools/release/maicord_release.py version "$TAG" --check-project .
@@ -59,10 +57,6 @@ jobs:
             { echo "::error::Release tags must point at a commit on master."; exit 1; }
           [ -n "$PUBLIC_KEY" ] ||
             { echo "::error::Set the MAICORD_UPDATE_PUBLIC_KEY repository variable (see tools/release/README.md)."; exit 1; }
-          if [ -z "$CATALOG_PUBLIC_KEY" ] || [ -z "$CATALOG_NEXT_PUBLIC_KEY" ]; then
-            echo "::error::Set the MAICORD_PLUGIN_CATALOG_PUBLIC_KEY and MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY repository variables (see tools/release/README.md)."
-            exit 1
-          fi
 
       - name: Check for an existing release
         id: existing
@@ -101,9 +95,8 @@ jobs:
         shell: powershell
         run: python -B tools/release/test_release_tools.py
 
-      # The updater and the official plugin catalog are compiled with this
-      # repository's published keys and the release's version and commit; see
-      # tools/release/README.md.
+      # The updater is compiled with this repository's published key and the
+      # release's version and commit; see tools/release/README.md.
       - name: Build, audit and test
         shell: powershell
         env:
@@ -111,8 +104,6 @@ jobs:
           MAICORD_UPDATE_PUBLIC_KEY: ${{ vars.MAICORD_UPDATE_PUBLIC_KEY }}
           MAICORD_UPDATE_VERSION: ${{ needs.prepare.outputs.semver }}
           MAICORD_UPDATE_COMMIT: ${{ github.sha }}
-          MAICORD_PLUGIN_CATALOG_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_PUBLIC_KEY }}
-          MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY }}
           # A packed stream missing from tools/deflate_cache.txt fails the build instead of shipping a zlib fallback.
           MAICORD_REQUIRE_DEFLATE_CACHE: "1"
         run: tools\build.cmd -Test -TestDeadlineSeconds 300 -TestTimeoutScale 5 -ExcludeTestLabels 'gpu,display'
@@ -183,14 +174,12 @@ jobs:
       id-token: write     # Sigstore identity for build provenance
       attestations: write
     env:
-      # The updater and the plugin catalog are compiled with this repository's published keys and the release's version and
-      # commit, as in the Windows job; the tarball's updater enables itself only in a build told that the channels carry it.
+      # The updater is compiled with this repository's published key and the release's version and commit, as in the
+      # Windows job; the tarball's updater enables itself only in a build told that the channels carry it.
       MAICORD_UPDATE_REPOSITORY: ${{ github.repository }}
       MAICORD_UPDATE_PUBLIC_KEY: ${{ vars.MAICORD_UPDATE_PUBLIC_KEY }}
       MAICORD_UPDATE_VERSION: ${{ needs.prepare.outputs.semver }}
       MAICORD_UPDATE_COMMIT: ${{ github.sha }}
-      MAICORD_PLUGIN_CATALOG_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_PUBLIC_KEY }}
-      MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY }}
       MAICORD_LINUX_RELEASES: ${{ vars.MAICORD_LINUX_RELEASES }}
       MAICORD_REQUIRE_DEFLATE_CACHE: "1"
       SEMVER: ${{ needs.prepare.outputs.semver }}
@@ -288,8 +277,6 @@ jobs:
           MAICORD_UPDATE_PUBLIC_KEY: ${{ vars.MAICORD_UPDATE_PUBLIC_KEY }}
           MAICORD_UPDATE_VERSION: ${{ needs.prepare.outputs.semver }}
           MAICORD_UPDATE_COMMIT: ${{ github.sha }}
-          MAICORD_PLUGIN_CATALOG_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_PUBLIC_KEY }}
-          MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY }}
           # The Android updater runs only in an APK signed with this certificate (the build identity of rules/client.txt).
           MAICORD_UPDATE_ANDROID_CERTIFICATE: ${{ vars.MAICORD_ANDROID_CERTIFICATE_SHA256 }}
           MAICORD_REQUIRE_DEFLATE_CACHE: "1"

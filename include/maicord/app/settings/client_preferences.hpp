@@ -160,6 +160,7 @@ inline constexpr u32 kClientAccentColors[kClientAccentCount]{0,       0xed4245, 
 // The chosen accent index (0 on a touch build, which has no accent row).
 constexpr u8 client_preferences_accent(const ClientPreferences& preferences) noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
+    (void)preferences;
     return 0;
 #else
     return preferences.accent;

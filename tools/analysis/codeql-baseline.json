@@ -8,9 +8,6 @@
  "cpp/suspicious-allocation-size|src/app/account/login/browser_sign_in_receiver.cpp|Allocated memory (4096 bytes) is not a multiple of the size of 'Runtime' (184 bytes).",
  "cpp/suspicious-allocation-size|src/app/account/login/captcha_bridge.cpp|Allocated memory (4096 bytes) is not a multiple of the size of 'Runtime' (200 bytes).",
  "cpp/suspicious-allocation-size|src/app/chat/threads/browser.cpp|Allocated memory (786432 bytes) is not a multiple of the size of 'ForumPostEntry' (2976 bytes).",
- "cpp/suspicious-allocation-size|src/app/plugins/binding.cpp|Allocated memory (4096 bytes) is not a multiple of the size of 'PluginBinding' (1424 bytes).",
- "cpp/suspicious-allocation-size|src/app/plugins/keep.cpp|Allocated memory (69632 bytes) is not a multiple of the size of 'Store' (68040 bytes).",
- "cpp/suspicious-allocation-size|src/app/settings/settings_projection.cpp|Allocated memory (787624 bytes) is not a multiple of the size of 'ApplicationPluginSettingsPage' (1192 bytes).",
  "cpp/suspicious-pointer-scaling|src/model/voice/state_store.cpp|This pointer might have type [VoiceState](1) (size 32), but this pointer arithmetic is done with type u32 * (size 4).",
  "cpp/suspicious-pointer-scaling|src/render/text/edit_layout.cpp|This pointer might have type [NativeEditGeometry](1) (size 112), but this pointer arithmetic is done with type NativeParagraphHitCluster * (size 24).",
  "cpp/suspicious-pointer-scaling|src/render/text/edit_layout.cpp|This pointer might have type [NativeEditGeometry](1) (size 112), but this pointer arithmetic is done with type NativeParagraphHitLine * (size 16).",
@@ -23,5 +20,4 @@
  "cpp/uninitialized-local|src/media/audio/aac_sbr.cpp|The variable [a1_im](1) may not be initialized at this access.",
  "cpp/uninitialized-local|src/media/audio/aac_sbr.cpp|The variable [a1_re](1) may not be initialized at this access.",
  "cpp/use-after-free|src/app/guild/folders.cpp|Memory may have been previously freed by [call to VirtualFree](1).",
- "cpp/user-controlled-bypass|src/app/plugins/loader.cpp|Untrusted input [external](1) might be vulnerable to a spoofing attack. Untrusted input [external](1) might be vulnerable to a spoofing attack. Untrusted input [external](1) might be vulnerable to a spoofing attack. Untrusted input [external](1) might be vulnerable to a spoofing attack. Untrusted input [external](1) might be vulnerable to a spoofing attack."
 ]

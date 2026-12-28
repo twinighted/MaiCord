@@ -11,8 +11,7 @@ options ${size} UNLESS -Oz EXCLUDE src/app/update/*/* FILES src/app/ update/*.cp
         platform/net/file platform/desktop/file_picker platform/desktop/clipboard_attachment
         platform/desktop/clipboard_source platform/desktop/file_identity platform/desktop/timezone
         platform/crypto/secure_buffer platform/window/win32/clipboard_system
-    TARGETS MaiCord maicord_protocol maicord_model maicord_plugin_catalog
-        maicord_plugin_runtime maicord_packages
+    TARGETS MaiCord maicord_protocol maicord_model maicord_packages
         maicord_account_host maicord_client_preferences maicord_account_paths maicord_webauthn
     # The user store stays -O3 (member-list model time 6% lower); the guild member store and member list compile for
     # size through minsize regions that leave their update and rebuild paths -O3.
@@ -135,8 +134,7 @@ options -fno-unroll-loops FILES src/media/ windows:audio/opus/celt_bands windows
 # The Linux and Android clients: their application is one library, cold but for what Windows leaves at -O2 (Gateway
 # dispatch and payload decode, media decode pumps and video, voice audio, crypto and RTP, the frame loop).
 if !windows
-options ${size} UNLESS -Oz TARGETS maicord_app_client maicord_app_net maicord_app_update maicord_app_packages
-    maicord_app_catalog_index EXCLUDE
+options ${size} UNLESS -Oz TARGETS maicord_app_client maicord_app_net maicord_app_update maicord_app_packages EXCLUDE
     */app/gateway/{dispatch{_notifications,_payload,},guild_admin_dispatch,member_list_dispatch,payload_writer,presence_dispatch,private_dispatch,read_state_dispatch,relationship_dispatch,state_dispatch{_objects,_records,},state_payload,thread_member_dispatch,user_payload,voice_dispatch}.cpp
     */app/media/{account_media_video,account_video_session{_audio,},cdn_media_pipeline,video{_input,_sources,}}.cpp
     */app/notifications/{gateway_notification_records,sound_assets}.cpp
@@ -175,8 +173,7 @@ options ${fold} IF -Oz FILES src/ {protocol,model,render,text}/*.cpp
     app/account/login/{account_credential_forget{_io,},browser_sign_in_receiver,captcha_bridge,captcha_challenge,remote_auth_client,remote_auth_handshake}.cpp
     app/gateway/client{_outputs,_storage,}.cpp app/media/{account_media_requests,regional_flag_assets}.cpp
     app/packages/{link,mcfx}.cpp
-    app/plugins/{api,binding,catalog_index,catalog_service,catalog_state,http,http_network,keep,pipeline_api,settings_page}.cpp
-    app/settings/{catalog,client_theme_document}.cpp app/shell/startup_shell_state app/store/store_{act,page}.cpp
+    app/settings/{catalog,client_theme_document}.cpp app/shell/startup_shell_state
     app/update/{acceptance,artifact,https,package,service}.cpp app/voice/{account_voice_message,connection_setup}.cpp
     platform/uia/provider{_patterns,}.cpp EXCLUDE src/model/{chat,voice}/* src/protocol/{encoding,http}/*
     src/render/{text,media}/* src/text/opentype/* src/gpu/d3d11/shader_pack.cpp

@@ -513,8 +513,7 @@ Utf8View message_text_selection_copy(MessageTextSelectionText* text, const Messa
         if (!message) {
             // Inside the selection but never presented while selected: its stored text, unless the row hides it.
             if (at_start || at_end || !scene || scene->content_gated ||
-                record->content_availability != MessageContentAvailability::available ||
-                message_scene_plugin_visibility(*scene, *record) != ui_plugin_render_normal)
+                record->content_availability != MessageContentAvailability::available)
                 continue;
             const Utf8View content = message_store_content(store, handle);
             if (content.bytes == 0) continue;

@@ -289,11 +289,8 @@ bool application_commands_send(bool* handled) noexcept {
         };
         char text_storage[kMessageComposerMaximumBytes];
         Utf8View text{};
-        const auto run = plugin_command_application(c.selected.command->application_id)
-                             ? plugin_command_execute(*c.selected.command, {options, writer.used}, c.channel, c.guild,
-                                                      {text_storage, sizeof(text_storage)}, &text)
-                             : builtin_command_run(*c.selected.command, {options, writer.used}, c.channel,
-                                                   {text_storage, sizeof(text_storage)}, &text);
+        const auto run = builtin_command_run(*c.selected.command, {options, writer.used}, c.channel,
+                                             {text_storage, sizeof(text_storage)}, &text);
         if (run == BuiltinCommandRun::failed) {
             c.error = utf8_literal("This command couldn't run. Try again.");
             return reopen();
@@ -306,10 +303,9 @@ bool application_commands_send(bool* handled) noexcept {
             shake_app();
             return reopen() && refresh_message_composer_ui();
         }
-        // A built-in's use is recorded as it runs (a plugin's is not: its ids are not Discord's).
+        // A built-in's use is recorded as it runs.
         frecency_track(*c.selected.command, c.guild);
-        const bool speaks = run == BuiltinCommandRun::text && !plugin_command_application(c.selected.command->application_id) &&
-                            builtin_command_speaks(*c.selected.command);
+        const bool speaks = run == BuiltinCommandRun::text && builtin_command_speaks(*c.selected.command);
         builtin_command_results(nullptr, {}, {});
         command_autocomplete_cancel(&c.autocomplete);
         reset_value(&c.error);
@@ -850,10 +846,6 @@ bool application_commands_tick(u64 now) noexcept {
     if (!commands) return true;
     auto& c = *commands;
     shake_step(now);
-    if (plugin_commands_changed()) {
-        drop_index(c, plugin_commands_storage());
-        plugin_commands_refresh();
-    }
     if (!builtin_commands_tick()) return false;
     if (c.echo_dirty) {
         c.echo_dirty = false;
@@ -1068,7 +1060,7 @@ bool insert_now() noexcept {
     return application_composer_fill_command(name);
 }
 bool insert_confirmation_valid(TextFormOwnerKey key) noexcept {
-    return commands && g_app.account_ui && key.scope == g_app.plugin_account_scope_serial &&
+    return commands && g_app.account_ui && key.scope == application_account_scope() &&
            key.scope == insert_confirmation.scope && key.collection == insert_confirmation.collection &&
            key.item == insert_confirmation.item && key.collection == g_app.account_ui->active_channel_id;
 }
@@ -1089,7 +1081,7 @@ bool application_commands_insert(u64 application_id, u64 command_id, Utf8View na
     c.insert_command = command_id;
     c.insert_name_bytes = utf8_copy_truncated(c.insert_name, sizeof(c.insert_name), name);
     if (!g_app.message_composer.bytes) return insert_now();
-    insert_confirmation = {g_app.plugin_account_scope_serial, g_app.account_ui->active_channel_id, command_id};
+    insert_confirmation = {application_account_scope(), g_app.account_ui->active_channel_id, command_id};
     ApplicationTextFormRequest request{};
     request.title = utf8_literal("Clear message?");
     request.context = utf8_literal(
@@ -1104,7 +1096,6 @@ bool application_commands_insert(u64 application_id, u64 command_id, Utf8View na
 }
 void application_commands_release() noexcept {
     builtin_commands_release();
-    plugin_commands_release();
     if (!commands) return;
     command_autocomplete_cancel(&commands->autocomplete);
     command_index_release(&commands->index[0]);

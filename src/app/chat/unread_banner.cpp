@@ -18,7 +18,6 @@
 #include "maicord/model/guild/permission_compute.hpp"
 #include "maicord/ui/text/timestamp_format.hpp"
 #include "maicord/os/local_time.hpp"
-#include "maicord/app/plugins/ui.hpp"
 #include "../account/account_ui_runtime.hpp"
 
 namespace maicord::app_detail {
@@ -35,9 +34,6 @@ constinit UiUnreadBannerScene& g_banner = g_banner_storage.scene;
 bool g_pressed_inside{};
 // The card shows the account's connection notice, which outranks the conversation's.
 bool g_connection_notice{};
-// The card shows a plugin's banner: its action and Dismiss belong to that plugin.
-bool g_plugin_notice{};
-constexpr u64 kPluginNoticeId = 0x504C4E4200000000ull;
 
 bool motion_allowed() noexcept {
     return !application_reduced_motion() && !g_app.renderer.live_resize &&
@@ -169,9 +165,6 @@ inline bool perform(UiUnreadBannerAction action) noexcept {
     if (g_connection_notice && action == UiUnreadBannerAction::notice_primary)
         return application_account_reconnect_now();
     if (g_connection_notice && action == UiUnreadBannerAction::notice_secondary) return false;
-    if (g_plugin_notice && (action == UiUnreadBannerAction::notice_primary ||
-                            action == UiUnreadBannerAction::notice_secondary))
-        return plugin_banner_resolve(action == UiUnreadBannerAction::notice_primary);
     application_read_state_activity();
     if (const u64 guild = action == UiUnreadBannerAction::notice_primary ||
                                   action == UiUnreadBannerAction::notice_secondary
@@ -212,12 +205,6 @@ void application_unread_banner_synchronize(u64 now_ms) noexcept {
     if (presented && !notice.id) notice = conversation_notice(*channel);
     if (presented && !notice.id)
         notice = application_view_as_role_notice(in.channel_id, {view_title, sizeof(view_title)});
-    // A plugin's banner shows when nothing of the client's own does.
-    PluginBannerView plugin_banner{};
-    g_plugin_notice = presented && !notice.id && plugin_banner_current(&plugin_banner);
-    if (g_plugin_notice)
-        notice = {kPluginNoticeId | plugin_banner.serial, plugin_banner.title, plugin_banner.text,
-                  plugin_banner.action, utf8_literal("Dismiss"), plugin_banner.warning};
     if (notice.id && !projection.view.channel_id) projection.view.channel_id = in.channel_id;
     const bool notice_changed = ui_unread_banner_set_notice(&g_banner, &notice);
     char label[kUiUnreadBannerLabelBytes];

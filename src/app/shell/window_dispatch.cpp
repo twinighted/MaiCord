@@ -4,7 +4,6 @@
 #include "../account/dm_profile.hpp"
 #include "../account/application_account_module.hpp"
 #include "../account/mfa_verification.hpp"
-#include "../plugins/pipeline_host.hpp"
 #include "../effects/effects.hpp"
 #include "../packages/packages.hpp"
 #include "navigation_drag.hpp"
@@ -61,7 +60,6 @@
 #include "../settings/account_settings.hpp"
 #include "../settings/theme_editor.hpp"
 #include "../account/friends.hpp"
-#include "../plugins/plugins.hpp"
 #include "../chat/read_state.hpp"
 #include "../notifications/notifications.hpp"
 #include "../media/video.hpp"
@@ -401,7 +399,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
         return true;
     case EventType::scale_changed:
         popup_scene_close(&g_app.popup_scene);
-        if (!logout_blocked) application_plugins_menu_dismissed();
         g_app.popup_owner_kind = PopupOwnerKind::none;
 #if defined(__ANDROID__)
         // A new density keeps the window's pixel size, so no resize follows to lay the interface out in the new DIPs:
@@ -526,17 +523,14 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
             if (application_alt_text_toggle(dip.x, dip.y) || application_gif_favorite_star_press(dip.x, dip.y) ||
                 application_message_media_reveal_at(dip.x, dip.y) || application_image_viewer_open_at(dip.x, dip.y) ||
                 application_dm_profile_pointer(UiButtonPointerEvent::press, dip) || handle_member_click(content) ||
-                handle_message_click(content) || handle_content_click(content) || handle_navigation_click(content) ||
-                application_plugins_message_click(content, false, 1))
+                handle_message_click(content) || handle_content_click(content) || handle_navigation_click(content))
                 return true;
             if (begin_message_text_selection(content)) {
                 application_focus_window();
                 return true;
             }
         } else if (input_press(event, PointerButton::middle)) {
-            if (g_app.renderer_ready && (application_navigation_middle_click(content) ||
-                                         application_plugins_message_click(content, true, 1)))
-                return true;
+            if (g_app.renderer_ready && application_navigation_middle_click(content)) return true;
         } else if (input_double(event)) {
             if (application_profile_double_click({client_dip_x(content), client_dip_y(content)}))
                 return true;
@@ -549,8 +543,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
                 application_focus_window();
                 return true;
             }
-            // A plugin may take a double click on a message before the word selection does.
-            if (g_app.renderer_ready && application_plugins_message_click(content, false, 2)) return true;
             if (g_app.renderer_ready && begin_message_text_selection(content, true)) {
                 application_focus_window();
                 return true;

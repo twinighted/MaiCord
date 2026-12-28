@@ -424,7 +424,7 @@ GatewayCommandWriteResult write_self_presence(GatewayClientRuntime* runtime, con
         activity = {{custom.text, custom.text_bytes}, {custom.emoji_name, custom.emoji_name_bytes}, custom.emoji_id,
                     custom.expires_at_ms};
     // The game and the Spotify playback are shared only while "Share my activity" is on. Spotify gives way to
-    // another listening activity (a plugin's or a detected one).
+    // another listening activity (a detected one).
     const auto& local = runtime->local_presence;
     bool share = true;
     const bool shared = visible && self_status_settings_read_show_game(status_group, &share) && share;

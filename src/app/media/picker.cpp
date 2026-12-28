@@ -343,7 +343,7 @@ static bool open_popout(UiRect anchor, u64 message_id, const ChannelRecord* chan
     p.reaction_anchor = anchor;
     if (message_id) {
         p.reaction_message_id = message_id;
-        p.reaction_scope = {g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+        p.reaction_scope = {application_account_scope(), g_app.account.status.profile_id,
                             g_app.account_ui->chat_state.self_user_id, channel->id, channel->generation, message_id};
     } else {
         p.field_mode = true;

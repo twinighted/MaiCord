@@ -43,9 +43,6 @@ struct MessageTimelineApplyResult {
     constexpr bool ok() const noexcept { return error == MessageTimelineError::none; }
 };
 
-// Whether a deleted message stays on screen as a tombstone (plugins that keep deletions); null when none do.
-inline bool (*g_message_retain_query)(u64 message_id) noexcept = nullptr;
-
 struct MessageTimeline {
     MessageStore* store;
     MessageRichStore* rich_store;
@@ -63,9 +60,6 @@ struct MessageTimeline {
     u32 reset_generation;
     bool follow_bottom;
     bool newer_refetch_required;
-    // The live timeline asks g_message_retain_query before it forgets a deleted message; scratch
-    // timelines never do. message_timeline_reset keeps it.
-    bool retains;
 };
 
 bool message_timeline_initialize(MessageTimeline* timeline, MessageStore* store, UiVariableList* list,
@@ -95,9 +89,6 @@ MessageTimelineApplyResult message_timeline_insert_local(
     const ConstSlice<GatewayMessageAttachment>& attachments = {}) noexcept;
 MessageTimelineApplyResult message_timeline_remove_local(
     MessageTimeline* timeline, u64 message_id) noexcept;
-// Puts a kept deleted message back as a tombstone (delivery retained), at its place in time, when
-// it lies inside the resident window; reports inserted == false when it does not.
-MessageTimelineApplyResult message_timeline_insert_retained(MessageTimeline* timeline, const MessageInput& input) noexcept;
 bool message_timeline_set_delivery(MessageTimeline* timeline, u64 message_id,
                                    MessageDeliveryState delivery,
                                    MessageTimelineInvalidation* invalidation) noexcept;
@@ -125,8 +116,8 @@ MessageTimelineApplyResult message_timeline_apply(
 #if defined(MAICORD_ACCOUNT_IMAGE)
 // The resident window against a latest history page (newest first; it reaches the channel start when shorter than a
 // page). Authoritative rows that it does not hold leave if they are at or below its newest message or `through`, the
-// window's newest message when the page was asked for: inside its range they were deleted (a message a plugin keeps
-// stays as a tombstone, as a live delete leaves it), below a full page they are unverified. Rows it holds take its
+// window's newest message when the page was asked for: inside its range they were deleted (a message kept as a
+// tombstone stays, as a live delete leaves it), below a full page they are unverified. Rows it holds take its
 // content and reactions where they differ. Newer rows arrived while it was in flight and stay; the page's other
 // messages are left to message_timeline_apply_history_page.
 MessageTimelineApplyResult message_timeline_reconcile_page(

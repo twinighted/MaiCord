@@ -1,9 +1,8 @@
 # Background effects
 
 Pixel shaders that draw MaiCord's background. Each sample is one HLSL file written against
-`<maicord/sdk/background.hlsli>` (`include/maicord/sdk/background.hlsli`) and a small `.effect` sidecar. An effect
-is **data**, not code: MaiCord never runs anything of it on the CPU, so it installs from a link or a file without the
-consent a plugin needs.
+`<maicord/render/effects/background.hlsli>` (`include/maicord/render/effects/background.hlsli`) and a small `.effect`
+sidecar. An effect is **data**, not code: MaiCord never runs anything of it on the CPU.
 
 | Sample | Blend | Default | Inputs |
 |---|---|---|---|
@@ -38,7 +37,7 @@ maicord-plugin effect preview --watch     # copy it into MaiCord, again on every
 ```
 
 In MaiCord turn on Developer Mode (Settings > Advanced), pick the effect in Settings > Appearance > Background effect
-(Settings > Effects > Developer lists what the dev folder holds), and edit the `.hlsl`. Each save compiles in the tool
+(Developer Mode lists the effects of the dev folder there), and edit the `.hlsl`. Each save compiles in the tool
 (a compile error prints there, with file, line and column), copies the `.mcfx` into
 `%LOCALAPPDATA%\MaiCord\effects\dev` (`$XDG_DATA_HOME/maicord/effects/dev` on Linux, or the folder in `%MAICORD_EFFECT_DEV%`), and MaiCord scans the folder again
 about a third of a second later: the effect keeps its place as the background and the values of its knobs.
@@ -128,7 +127,7 @@ knob takes it at once.
 ### The sidecar
 
 `<slug>.effect` sits next to the sample, one `key=value` per line. `effect build` writes it from the annotations and keeps
-the two keys you edit by hand; the catalog's CI checks that the sidecar and the annotations agree.
+the two keys you edit by hand.
 
 | Key | Value |
 |---|---|
@@ -213,19 +212,13 @@ clouds, and a knob to follow the clock, the appearance, or either.
 **Older MaiCord.** An effect that uses either input is packed as manifest `"interface": 2`; every other effect stays
 `1` and runs everywhere. A MaiCord from before interface 2 refuses such a package when it reads it (its manifest names
 an input that MaiCord doesn't have) instead of drawing it with the inputs missing, so the effect doesn't appear in its
-library. The catalog's index lists only the interface-1 inputs of an effect, as an older index reader refuses any
-other name; `clock` and `appearance` live in the package's manifest. The catalog lists such an effect, with its
-`"interface"`, in `index-3.json` (MaiCord 0.6.4 and later) and `index-full.json` (0.6.3), whose readers show an
-effect above their own interface as needing a newer MaiCord; `index.json`, which 0.6.0 to 0.6.2 read, leaves it out.
+library.
 
 **Linux.** The Linux client runs GLSL, not DXBC. A package of manifest `"interface": 4` carries both (a GLSL section next
-to the DXBC, one file for both systems), and the catalog serves that file to the Linux client in `index-4.json` while
-`index-3.json` and the older indexes keep the DXBC package of the same version for Windows. The catalog's build makes
-the interface 4 package from the one you submit (scripts/build_universal.py in MaiCord-plugins), so a submission is
-still one HLSL file. `maicord-plugin effect build` adds the section itself when the shader toolchain is there (see
-`--glsl`); without it the package runs on Windows only, and a Linux client reports that it has no payload for it. A
-package built without the section still loads on Windows, so an effect tested only there needs this step before it
-shows on Linux.
+to the DXBC, one file for both systems). `maicord-plugin effect build` adds the section itself when the shader
+toolchain is there (see `--glsl`); without it the package runs on Windows only, and a Linux client reports that it has
+no payload for it. A package built without the section still loads on Windows, so an effect tested only there needs
+this step before it shows on Linux.
 
 **Previewing.** `maicord-plugin effect preview` can stand in for both inputs while you work, for every effect, in
 Developer Mode:
@@ -281,7 +274,7 @@ only shaders, and every count and size below is checked when MaiCord reads the p
 // @pass compose in=glow                         to=out (the effect's output) unless `to` says otherwise
 // @pass spark vs=spark_vs quads=1024 in=parts blend=add
 #define MC_GRAPH                                  // before the include: no main(); each pass names its entry points
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 ```
 
 - **Targets**: `rgba8`, `rgba16f` or `rgba32f`, either a fixed `<W>x<H>` up to 512x512 or `<P>%` (1 to 100) of the
@@ -306,10 +299,7 @@ only shaders, and every count and size below is checked when MaiCord reads the p
 - **Cost**: the whole graph is one effect frame. The GPU budget times every pass together, the resolution and
   frame rate apply to the output (a target sized by a share follows them), and the graph pauses as an effect does.
 
-`spark-ribbon` is the small graph to start from. The largest in the catalog is Silk Waves
-([`effects/silk-waves`](https://github.com/maj113/MaiCord-plugins/tree/main/effects/silk-waves) in MaiCord-plugins):
-six passes over a persistent `rgba32f` state target that eases its knobs, a 128x128 grid for the folding sheet, a
-blurred glow chain at a quarter of the output and 4,096 glitter quads, following the clock and the appearance.
+`spark-ribbon` is the small graph to start from.
 
 **Textures.** Interface 3 adds `@uses texture2 texture3` (`mc_tex2`, `mc_tex3`), and any of the four may be float
 data instead of a PNG: `texture<N>.mcft` beside the HLSL holds `MCFT`, the width and height as little-endian 16-bit
@@ -319,25 +309,24 @@ writes the second.
 
 **Older MaiCord.** A graph, `texture2`, `texture3` or float data make the package `"interface": 3`. A MaiCord before
 interface 3 refuses such a package when it reads it, and a single-pass effect without them keeps interface 1 or 2 and
-runs exactly as it did. As with interface 2, the catalog lists such an effect only for MaiCord 0.6.3 and later.
+runs exactly as it did.
 
 ## Building
 
-`maicord-plugin effect build` does what the catalog's CI does, except the cost measurement:
+`maicord-plugin effect build`:
 
 1. reads the annotations and the sidecar, and checks the defines and the graph's limits;
 2. compiles to `ps_5_0` (`/O3 /Ges /WX`, debug and reflection stripped; at most 64 KiB) with `fxc.exe` (found through
-   `MAICORD_FXC_EXECUTABLE`, the Windows SDK, or `PATH`) or the in-box `d3dcompiler_47.dll` (`--compiler` picks one:
-   the bytes of the two can differ, and the catalog rebuilds yours from source, with `fxc`, so that doesn't matter);
-   a graph compiles each pass's entry points, to `ps_5_0` and `vs_5_0`;
+   `MAICORD_FXC_EXECUTABLE`, the Windows SDK, or `PATH`) or the in-box `d3dcompiler_47.dll` (`--compiler` picks one;
+   the bytes of the two can differ); a graph compiles each pass's entry points, to `ps_5_0` and `vs_5_0`;
 3. lints each shader's disassembly: only constant buffer `b0`, textures `t0` to `t4` (`t10` under interface 3) and
    samplers `s0` to `s2`, no unordered-access or 3D resources, at most 4,096 instructions and 64 texture reads;
 4. packs the container (manifest `"interface": 3` for a graph or its textures, 2 when the effect uses `clock` or
    `appearance`, else 1; 4 when it adds the GLSL section for Linux, see **Linux** above) and writes `build\<slug>.mcfx`.
 
 It prints the instruction and texture-read counts and a guess ("likely light"). The real **cost class** (light,
-medium, heavy) is measured in the catalog's CI by rendering 300 frames on WARP, the in-box software rasterizer; an effect
-slower than the heavy class is refused, and the picker shows the cost measured on the user's own GPU.
+medium, heavy) is measured by rendering 300 frames on WARP, the in-box software rasterizer; an effect slower than the
+heavy class is refused, and the picker shows the cost measured on the user's own GPU.
 
 Without `fxc`, errors print as `soft-rain.hlsl(23,19-28): error X3004: undeclared identifier 'x'`.
 
@@ -350,8 +339,8 @@ textures, the source and a preview (interface 4 adds a GLSL section for Linux). 
 describes the layout, and the client never runs a package on the CPU: it checks the container and the manifest, then
 asks D3D11 (Windows) or the OpenGL ES driver (Linux, with the GLSL) to build the shaders.
 
-You can also drop a `.mcfx` onto Settings > Effects > Install from link or file; it appears behind a "not reviewed"
-card with a live preview and never updates by itself. Packages from the catalog live in
+Drop the `.mcfx` onto the MaiCord window (or open a `maicord://install/effect/...` link) to install it; it appears
+behind a "not reviewed" card with a live preview and never updates by itself. Installed effects live in
 `%LOCALAPPDATA%\MaiCord\effects` (`$XDG_DATA_HOME/maicord/effects` on Linux).
 
 ## Porting from Shadertoy
@@ -366,25 +355,6 @@ card with a live preview and never updates by itself. Packages from the catalog 
 
 A Shadertoy shader without a stated licence is CC BY-NC-SA 3.0 by default: ask the author, or rewrite the idea.
 Put the author in `derived_from` (URL, author, licence); the picker shows the credit.
-
-## Publishing to the catalog
-
-Effects go to [maj113/MaiCord-plugins](https://github.com/maj113/MaiCord-plugins) as source:
-
-```
-effects/<slug>/
-    <slug>.hlsl        written against maicord/sdk/background.hlsli
-    <slug>.effect      the sidecar (effect build writes it)
-    catalog.json       name, summary, authors, license, categories, version, preview_alt, and optional
-                       homepage, derived_from, changelog
-    details.md         the page (headings, paragraphs, - lists, code, **bold**, https links)
-```
-
-CI compiles with the pinned `fxc`, lints, measures the cost class, renders a still and a short loop on WARP for the
-preview (an effect with `clock` or `appearance` is rendered at noon on 21 June in the dark appearance), and a
-maintainer reviews. The licence must allow redistribution and modification (CC BY-NC-SA is fine), and
-credit (`authors`, `derived_from`) is shown to users. Bump `version` in `catalog.json` when you change an effect, so
-clients notice; installed catalog effects update on their own and keep the values of the knobs whose ids still exist.
 
 ## Building and trying the repository's samples
 

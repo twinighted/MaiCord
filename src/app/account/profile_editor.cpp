@@ -124,7 +124,7 @@ bool application_profile_editor_open(ProfileEditorTab tab, u64 guild_id) noexcep
     settings_modal_yield();
     auto& p = *owner;
     p.lifetime = ++lifetime_serial;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.self_user_id = s.self_user_id;
     p.tab = tab;

@@ -14,7 +14,6 @@
 #include "community.hpp"
 #include "hub.hpp"
 #include "../account/custom_status.hpp"
-#include "../plugins/settings_dialog.hpp"
 #include "../settings/modal.hpp"
 #include "../account/account_presentation.hpp"
 #include "../chat/composer/text_input.hpp"
@@ -175,7 +174,6 @@ constexpr HostedModal kModals[] = {
     MAICORD_HOSTED_MODAL(remote_auth, application_remote_auth_caret_wake),
 #endif
     {MAICORD_HOSTED_VIEW(custom_status, nullptr)},
-    {MAICORD_HOSTED_VIEW(plugin_settings, nullptr)},
     {MAICORD_HOSTED_VIEW(game_profile, nullptr)},
     {MAICORD_HOSTED_VIEW(guild_hub_sharing, nullptr)},
 #if defined(MAICORD_TOUCH_SHELL)

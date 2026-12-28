@@ -31,8 +31,6 @@
 #include "friends_search.hpp"
 #include "friends_storage.hpp"
 #include "../chat/composer/text_edit_keys.hpp"
-#include "../plugins/plugins.hpp"
-#include "../plugins/pipeline_host.hpp"
 #include "user_actions.hpp"
 #include "maicord/model/user/active_now.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
@@ -781,7 +779,7 @@ bool more(ApplicationFriends& friends, const UiFriendsTarget& target, UiRect anc
     if (!ui_friends_scene_activation(scene, {UiFriendsAction::more, target.user_id, friends.tab}, &checked)) return false;
     const auto* relationship = relationship_store_find(friends.store, target.user_id);
     if (!relationship) return false;
-    PopupItem items[6 + kApplicationPluginMenuRows];u32 count = 0;
+    PopupItem items[6];u32 count = 0;
     popup_item_set(&items[count++], utf8_literal("Profile"), friends_popup_action_base + static_cast<u32>(UiFriendsAction::profile), popup_item_enabled);
     if (relationship->type == RelationshipType::friend_) {
         popup_item_set(&items[count++], utf8_literal("Start Voice Call"),
@@ -798,24 +796,17 @@ bool more(ApplicationFriends& friends, const UiFriendsTarget& target, UiRect anc
         popup_item_set(&items[count++], relationship->ignored ? utf8_literal("Unignore") : utf8_literal("Ignore"),
             friends_popup_action_base + static_cast<u32>(relationship->ignored ? UiFriendsAction::unignore : UiFriendsAction::ignore), popup_item_enabled);
     }
-    const u32 builtins = count;
-    count += application_plugins_menu_items(ApplicationPluginMenuSurface::friends, target.user_id,
-        {items + count, kApplicationPluginMenuRows});
     if (anchor.right <= anchor.left || anchor.bottom <= anchor.top) {
         const auto handle = scene.widgets.focused;
         const auto* node = ui_widget_manager_layout_node(scene.widgets, handle);
         anchor = node ? node->rectangle : scene.surface;
     }
     search_focus(friends, false);
-    // Without the plugins' rows when the whole menu cannot open.
-    for (u32 shown = count;; shown = builtins) {
-        if (popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, target.user_id, {items, shown}, anchor,
-                             application_viewport_dips(), 200.f).ok()) break;
-        if (shown == builtins) return false;
-        application_plugins_menu_dismissed();
-    }
+    if (!popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, target.user_id, {items, count}, anchor,
+                          application_viewport_dips(), 200.f)
+             .ok())
+        return false;
     set_popup_owner(PopupOwnerKind::friends);g_app.context_focus = &scene.widgets;
-    if (!application_plugins_menu_bind()) return false;
     return renderer_rebuild_content_text(&g_app.renderer, application_theme()) && application_request_frame();
 }
 // Nonzero key of a relationship request a CAPTCHA belongs to.
@@ -866,7 +857,6 @@ bool queue(RelationshipOperation operation, u64 id = 0, Utf8View username = {}, 
     pending.username_bytes = username.bytes;
     if (username.bytes) copy_bytes(pending.username, username.data, username.bytes);
     friends->request = pending;
-    if (operation == RelationshipOperation::remove) application_plugins_own_removal(PluginOwnRemoval::relationship, id);
     friends->stranger_confirmation = false;
     friends->status = operation == RelationshipOperation::list ? utf8_literal("Loading friends…") : utf8_literal("Sending request…");
     project(*friends, true);repaint();

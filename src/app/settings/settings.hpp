@@ -1,6 +1,5 @@
 #pragma once
 #include "maicord/ui/core/input_router.hpp"
-#include "maicord/app/plugins/ui.hpp"
 #include "maicord/ui/shell/page_registry.hpp"
 #include "maicord/ui/layout/scroll_host.hpp"
 #include "maicord/model/chat/message_composer.hpp"

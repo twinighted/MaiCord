@@ -69,7 +69,7 @@ const ChatStateStore& state() noexcept { return g_app.account_ui->chat_state; }
 ChannelOverviewScope scope(u64 id) noexcept {
     if (!g_app.account_ui) return {};
     const auto* channel = chat_state_store_find_channel(state(), id);
-    return channel ? ChannelOverviewScope{g_app.plugin_account_scope_serial,
+    return channel ? ChannelOverviewScope{application_account_scope(),
                                           g_app.account.status.profile_id,
                                           state().self_user_id,
                                           channel->guild_id,

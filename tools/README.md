@@ -24,8 +24,8 @@ describes the build and test runs. [`perf/`](perf/README.md) and [`release/`](re
 | `generate_aac_fixtures.py [--fdk-aac-enc PATH] [CASE ...]` | Renews the AAC-LC and HE-AAC fixtures and libavcodec's decode that `maicord_aac` compares with (`tests/fixtures/aac`; PyAV, and FDK's `aac-enc` for HE-AAC) |
 | `linux_memory_report.py PID` | Splits a running Linux client's resident memory by mapping |
 | `linux_portable_tests.py`, `linux_portable_tests.txt` | The portable test set that CI runs in distribution containers |
-| `maicord-plugin/` | The plugin and effect tool for plugin authors ([SDK](../include/maicord/sdk/README.md)) |
-| `glsl_translate.py`, `fetch_linux_shader_toolchain.py`, `linux_shader_toolchain.json`, `shadertool/` | HLSL to GLSL for the Linux section of a plugin effect (`maicord-plugin effect build --glsl`) |
+| `maicord-plugin/` | The background effect tool ([guide](../samples/effects/README.md)) |
+| `glsl_translate.py`, `fetch_linux_shader_toolchain.py`, `linux_shader_toolchain.json`, `shadertool/` | HLSL to GLSL for the Linux section of a background effect (`maicord-plugin effect build --glsl`) |
 | `fake_discord_server.py`, `fake_discord_world.py`, `run_fake_server_client.ps1`, `test_go_live_loopback.py` | A fake Discord ([below](#the-fake-discord-server)), its Windows runner and the Go Live loopback test's driver |
 | `test_*.sh`, `client_flow.py`, `sway_test.sh`, `qa_common.sh`, `dbus_test_bus.sh`, `wayland_pointer.py` | The Linux integration runs ([below](#linux-integration-runs)) |
 | `analysis/` | The CodeQL gate of `.github/workflows/analysis.yml` |

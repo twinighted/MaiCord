@@ -17,7 +17,6 @@
 #include "maicord/platform/audio/notification_audio.hpp"
 #include "maicord/platform/desktop/notification_identity.hpp"
 #include "../../support/test_user_bank.hpp"
-#include "maicord/app/plugins/pipeline.hpp"
 
 namespace maicord {
 namespace notification_application_probe {
@@ -33,12 +32,6 @@ struct Captured {
     DesktopNotificationKind kind;
     bool silent;
 };
-struct Answered {
-    u64 channel_id;
-    char text[64];
-    u32 text_bytes, sends, reads;
-};
-Answered answered;
 // What the fake in-app notification (src/app/android/in_app_notice.hpp) took.
 struct InApp {
     DesktopNotificationActivation target;
@@ -263,8 +256,8 @@ const MessageNotificationStore& settings_store() noexcept { return *application_
 }
 
 constexpr auto dm_ready = utf8_literal(R"({"v":9,"user":{"id":"1","username":"self"},"session_id":"notification-fixture","resume_gateway_url":"wss://gateway.discord.gg","users":[{"id":"2","username":"Peer"},{"id":"3","username":"Other"}],"guilds":[{"id":"10","name":"Guild","owner_id":"99","default_message_notifications":0,"joined_at":"2026-10-01T00:00:00Z","roles":[{"id":"10","name":"@everyone","permissions":"68608"}],"members":[{"user":{"id":"1","username":"self"},"roles":[]}],"channels":[{"id":"20","type":0,"name":"selected","permission_overwrites":[]},{"id":"21","type":0,"name":"other","permission_overwrites":[]}],"threads":[]}],"private_channels":[{"id":"40","type":1,"recipient_ids":["2"],"last_message_id":"40"},{"id":"41","type":3,"recipient_ids":["2","3"],"owner_id":"2","name":"Group","last_message_id":"41"},{"id":"42","type":1,"recipient_ids":["3"],"last_message_id":"42"},{"id":"43","type":1,"recipient_ids":["3"],"last_message_id":"4300"}],"read_state":{"entries":[{"id":"43","last_message_id":"4200","mention_count":2}],"partial":false,"version":1},"user_guild_settings":{"entries":[{"guild_id":"10","message_notifications":1,"muted":false,"channel_overrides":[]},{"guild_id":null,"message_notifications":3,"muted":false,"channel_overrides":[{"channel_id":"42","muted":true,"message_notifications":3}]}],"partial":false,"version":10},"notification_settings":{"flags":0},"user_settings_proto":""})");
-// Android: each notification names its conversation and its channel kind, and a notification's Reply and Mark as Read
-// go through the plugin host's send and mark read and withdraw the conversation's notification.
+// Android: each notification names its conversation and its channel kind, and a notification's Reply queues its text
+// on the conversation and Mark as Read marks it read; both withdraw the conversation's notification.
 void android_regressions(void(*check)(bool,const char*) noexcept) noexcept {
     using namespace notification_application_probe;
     using namespace app_detail;
@@ -279,18 +272,27 @@ void android_regressions(void(*check)(bool,const char*) noexcept) noexcept {
     check(dispatch(utf8_literal("MESSAGE_CREATE"),utf8_literal(R"({"id":"1301","channel_id":"21","type":0,"author":{"id":"2","username":"Peer","public_flags":0},"content":"hi","timestamp":"2026-10-02T00:00:00Z","mention_everyone":false,"mentions":[{"id":"1","username":"self"}],"mention_roles":[]})"),3) &&
         f.delivered==2 && f.last.kind==DesktopNotificationKind::mention && conversation(utf8_literal("Guild #other")),
         "android notifications: a message that pings the user goes to the mentions");
-    answered={};
     const u32 withdrawn=f.channel_removals;
+    const auto replied=[&](Utf8View expected) noexcept {
+        const auto& controller=g_app.account_ui->message_composer_controller;
+        if(controller.request_count!=1) return false;
+        for(u32 i=0;i<kMessageComposerRequestCapacity;++i) {
+            const auto& request=controller.requests[i];
+            if(request.occupied && request.channel_id==21)
+                return utf8_equal({reinterpret_cast<const char*>(controller.request_text+request.text_offset),
+                                   request.text_bytes},expected);
+        }
+        return false;
+    };
     check(application_notifications_answer(&g_app,{77,21,1301},true,utf8_literal("on my way")) &&
-        answered.sends==1 && answered.channel_id==21 &&
-        utf8_equal({answered.text,answered.text_bytes},utf8_literal("on my way")) &&
+        replied(utf8_literal("on my way")) &&
         f.channel_removals==withdrawn+1 && f.channel_removed==21,
         "android notifications: Reply sends its text to the conversation and withdraws its notification");
-    check(application_notifications_answer(&g_app,{77,21,1301},false,{}) && answered.reads==1 &&
-        answered.sends==1 && f.channel_removals==withdrawn+2,
+    check(application_notifications_answer(&g_app,{77,21,1301},false,{}) &&
+        g_app.account_ui->message_composer_controller.request_count==1 && f.channel_removals==withdrawn+2,
         "android notifications: Mark as Read reads the conversation and withdraws its notification");
-    check(!application_notifications_answer(&g_app,{88,21,1301},true,utf8_literal("lost")) && answered.sends==1 &&
-        answered.reads==1 && f.channel_removals==withdrawn+2,
+    check(!application_notifications_answer(&g_app,{88,21,1301},true,utf8_literal("lost")) &&
+        g_app.account_ui->message_composer_controller.request_count==1 && f.channel_removals==withdrawn+2,
         "android notifications: a notification of another account answers nothing");
     check(initialize() && hydrate(dm_ready) && message(4001,11,40) && f.last.kind==DesktopNotificationKind::direct &&
         !f.last.conversation_bytes,
@@ -560,22 +562,6 @@ bool desktop_notifications_take_activation(DesktopNotifications*, DesktopNotific
 }
 void desktop_notifications_discard_activations(DesktopNotifications*) noexcept {}
 void desktop_notifications_release(DesktopNotifications*) noexcept {}
-
-// The plugin host's send and mark read (src/app/plugins/pipeline_host.cpp), which a notification's Reply and Mark as
-// Read take: the fake records them.
-mc_status plugin_host_send(u64, const PluginSend& send) noexcept {
-    auto& a = notification_application_probe::answered;
-    ++a.sends;
-    a.channel_id = send.channel_id;
-    a.text_bytes = utf8_copy_truncated(a.text, send.text);
-    return MC_OK;
-}
-mc_status plugin_host_mark_read(u64, u32 scope, u64 id) noexcept {
-    auto& a = notification_application_probe::answered;
-    a.reads += scope == MC_READ_CHANNEL;
-    a.channel_id = id;
-    return MC_OK;
-}
 
 // The notification audio worker (src/platform/audio/notification_audio.cpp), replaced at link time: it takes each
 // request the fixture lets it, reports fixture.sound_status and records the epoch and switch of each reset.

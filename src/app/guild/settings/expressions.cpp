@@ -1,6 +1,5 @@
 #include "page_common.hpp"
 #include "maicord/core/memory.hpp"
-#include "../../plugins/pipeline_host.hpp"
 #include "../../shell/state.hpp"
 #include "maicord/media/core/asset.hpp"
 
@@ -305,7 +304,6 @@ bool expression_save(TextFormOwnerKey key, Utf8View text) noexcept {
         if (!guild || !guild_delete_confirmed(text, chat_state_store_guild_name(state(), *guild)))
             return reject(utf8_literal("Type the server name exactly as it appears."));
         queue(Op::guild_delete);
-        application_plugins_own_removal(PluginOwnRemoval::guild, p.guild_id);
         break;
     }
     default: return false;

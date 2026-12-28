@@ -23,7 +23,6 @@
 #include "maicord/platform/audio/speech.hpp"
 #include "maicord/protocol/messages/application_commands.hpp"
 #include "maicord/protocol/guild/admin.hpp"
-#include "../plugins/plugins.hpp"
 #include "maicord/ui/guild/context_policy.hpp"
 #include "maicord/ui/account/user_context_menu.hpp"
 #include "account_access.hpp"
@@ -42,7 +41,7 @@ constexpr u32 kModerationCapacity = 7;
 constexpr u32 kPrivateMemberCapacity = 4;
 constexpr u32 kLeadingCapacity = 4;
 constexpr u32 kMenuCapacity = kLeadingCapacity + kUserContextMaximumItems + kModerationCapacity +
-                              kPrivateMemberCapacity + 2 + kApplicationPluginMenuRows;
+                              kPrivateMemberCapacity + 2;
 constexpr u32 kInviteSentMemory = 16;
 // Invite to server: the official client creates a one-use invite and sends its link in DM.
 constexpr u32 kInviteMaxAgeSeconds = 86'400;
@@ -99,13 +98,13 @@ State* ensure() noexcept {
     if (!g_state) {
         g_state = static_cast<State*>(commit_pages(sizeof(State)));
         if (!g_state) return nullptr;
-        g_state->scope = g_app.plugin_account_scope_serial;
+        g_state->scope = application_account_scope();
     }
-    if (g_state->scope != g_app.plugin_account_scope_serial) {
+    if (g_state->scope != application_account_scope()) {
         auto* notes = g_state->notes;
         const auto speech = g_state->speech;
         clear_bytes(g_state, static_cast<u32>(offsetof(State, notes)));
-        g_state->scope = g_app.plugin_account_scope_serial;
+        g_state->scope = application_account_scope();
         g_state->speech = speech;
         if (notes) user_note_reset(notes);
         g_state->notes = notes;
@@ -177,7 +176,7 @@ u32 collect_roles(u64 guild_id, u64 user_id, u64* ids, bool* held, u32 capacity)
 bool role_busy() noexcept { return g_state && (g_state->role_queued || g_state->work == Work::role); }
 
 bool menu_current(u64 user_id) noexcept {
-    if (!g_state || g_state->scope != g_app.plugin_account_scope_serial || g_state->menu_user != user_id ||
+    if (!g_state || g_state->scope != application_account_scope() || g_state->menu_user != user_id ||
         !g_app.popup_scene.active)
         return false;
     if (g_app.popup_owner_kind == PopupOwnerKind::private_channel)
@@ -186,7 +185,6 @@ bool menu_current(u64 user_id) noexcept {
 }
 bool reopen(const ConstSlice<PopupItem>& items, u64 owner, PopupOwnerKind kind, float width) noexcept {
     const UiRect anchor = g_app.popup_scene.anchor;
-    application_plugins_menu_dismissed();
     if (!popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, owner, items, anchor,
                           application_viewport_dips(), width)
              .ok())
@@ -247,7 +245,7 @@ constexpr bool kSelfNote = true;
 constexpr bool kSelfNote = false;
 #endif
 bool note_form_valid(TextFormOwnerKey key) noexcept {
-    return g_state && available() && key.scope == g_app.plugin_account_scope_serial &&
+    return g_state && available() && key.scope == application_account_scope() &&
            key.collection == g_state->note_form_serial && key.item && (kSelfNote || key.item != self_id());
 }
 bool note_form_save(TextFormOwnerKey key, Utf8View text) noexcept {
@@ -279,7 +277,7 @@ bool open_note_form(u64 user_id) noexcept {
     request.label = utf8_literal("Note");
     request.accept = utf8_literal("Save");
     request.initial = notes() ? user_note_text(*notes(), user_id) : Utf8View{};
-    request.owner = {g_app.plugin_account_scope_serial, s.note_form_serial, user_id};
+    request.owner = {application_account_scope(), s.note_form_serial, user_id};
     request.valid = note_form_valid;
     request.save = note_form_save;
     request.maximum_codepoints = kUserNoteMaximumCodepoints;
@@ -437,18 +435,10 @@ bool application_user_menu_open(u64 user_id, UiRect anchor, u64 guild_id, UserMe
                    static_cast<u16>(popup_item_enabled | popup_item_separator_before));
     if (g_app.preferences.developer_mode)
         popup_item_set(&items[count++], utf8_literal("Copy user ID"), popup_action_copy_member_id, popup_item_enabled);
-    const u32 native = count;
-    count += application_plugins_menu_items(ApplicationPluginMenuSurface::user, user_id,
-                                            {items + count, kApplicationPluginMenuRows}, guild);
-    // Without the plugins' rows when the whole menu cannot open.
-    for (u32 shown = count;; shown = native) {
-        if (popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, user_id, {items, shown}, anchor,
-                             application_viewport_dips(), 240.0f, false, 0, 0, 0, feedback)
-                .ok())
-            break;
-        if (shown == native) return false;
-        application_plugins_menu_dismissed();
-    }
+    if (!popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, user_id, {items, count}, anchor,
+                          application_viewport_dips(), 240.0f, false, 0, 0, 0, feedback)
+             .ok())
+        return false;
     s.menu_user = user_id;
     s.menu_guild = guild;
     s.menu_message = 0;
@@ -456,7 +446,6 @@ bool application_user_menu_open(u64 user_id, UiRect anchor, u64 guild_id, UserMe
     s.source = source;
     s.follow = FollowUp::none;
     set_popup_owner(PopupOwnerKind::member);
-    if (!application_plugins_menu_bind()) return false;
     if (source == UserMenuSource::member_list) {
         member_list_scene_focus_user(&g_app.member_list_scene, user_id);
         g_app.context_focus = &g_app.member_list_scene.widgets;

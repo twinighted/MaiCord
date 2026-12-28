@@ -172,8 +172,7 @@ RendererPresentationStamp renderer_capture_presentation_stamp(const D3D11Rendere
         const auto& settings = *renderer.settings_scene;
         const auto* popup = d3d11_renderer_settings_popup(renderer);
         s.push(renderer.settings_scene, settings.revision, settings.motion_revision,
-               settings.spinner_phase, renderer.settings_store ? renderer.settings_store->spinner_phase : 0,
-               renderer.width, renderer.height, renderer.dpi, renderer.login_visible,
+               settings.spinner_phase, renderer.width, renderer.height, renderer.dpi, renderer.login_visible,
                renderer.content_text, renderer.glyph_text.allocator.evicted_entries,
                renderer.glyph_text.allocator.full_resets, renderer.glyph_text.ready,
                renderer.interaction_text_settings_revision, renderer.interaction_text_active_mask,

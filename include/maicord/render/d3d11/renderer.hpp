@@ -630,9 +630,6 @@ struct D3D11Renderer {
     // ProfileScene in preview presentation) and its modal dialog (image crop,
     // collectible picker). Each draws paint, media, foreground, then text.
     const ProfileScene* settings_profile_preview;
-    // The Plugins, Themes and Effects pages (UiStoreScene): drawn in the profile preview's slot and its
-    // dialog's, since only one of the two is ever on screen.
-    const UiStoreScene* settings_store;
     const UiProfileDialogScene* settings_profile_dialog;
     // The Server Profile settings page's live preview: a guild card pinned in the page's aside, drawn in the
     // profile preview's slot (with the marks over the page's grid cells).
@@ -867,7 +864,7 @@ void renderer_bind_target_origin(D3D11Renderer* renderer, u32 origin_y) noexcept
 // widget, retained paint/text and media generations remain untouched.
 // Returns success, including an unchanged valid phase; invalid input fails.
 bool renderer_set_background_phase(D3D11Renderer*, float seconds) noexcept;
-// The selected package background effect (maicord/sdk/background.hlsli), applied every frame: repaints when
+// The selected package background effect (maicord/render/effects/background.hlsli), applied every frame: repaints when
 // the package or the user's settings change, and does nothing when neither did. The result carries the
 // device's CreatePixelShader failure, or `refused` when the cost probe judged the effect too heavy here;
 // renderer.effect.verdict says when the renderer later turned it off. A package selected while another is

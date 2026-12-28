@@ -54,8 +54,7 @@ MessageMediaObscure viewer_obscure(const ApplicationSearchSourceView& source, bo
         *scene,
         message_media_owner(*source.message,
                             message_rich_store_find(*source.rich_store, source.message->id)),
-        source.message->id, message_media_reveal_key(source.message->id, kind, index, snapshot), spoiler,
-        explicit_media);
+        message_media_reveal_key(source.message->id, kind, index, snapshot), spoiler, explicit_media);
 }
 bool viewer_item_visible(const ApplicationSearchSourceView& source,
                          const ApplicationMediaViewerItem& item) noexcept {
@@ -390,7 +389,7 @@ void record_identity(const MessageRecord& message, MessageHandle handle, bool sn
     viewer.source_slot = handle.slot;
     viewer.source_generation = handle.generation;
     viewer.attachment_snapshot = snapshot;
-    viewer.account_scope = g_app.plugin_account_scope_serial;
+    viewer.account_scope = application_account_scope();
     viewer.profile_id = g_app.account.status.profile_id;
     viewer.self_user_id = g_app.account_ui->chat_state.self_user_id;
 }
@@ -604,7 +603,7 @@ bool application_image_viewer_source(ApplicationSearchSourceView* out) noexcept 
     const auto& viewer = g_app.image_viewer;
     reset_value(out);
     if (!viewer.scene.active || !g_app.account_ui || !g_app.account.instance || g_app.account.stop_failed || g_app.login.visible ||
-        viewer.account_scope != g_app.plugin_account_scope_serial || viewer.profile_id != g_app.account.status.profile_id ||
+        viewer.account_scope != application_account_scope() || viewer.profile_id != g_app.account.status.profile_id ||
         viewer.self_user_id != g_app.account_ui->chat_state.self_user_id ||
         (!viewer.search_result && g_app.account_ui->active_channel_id != viewer.channel_id) ||
         !resolve_item_message(viewer.search_result ? &viewer.search_source : nullptr, viewer.message_id,
@@ -828,9 +827,9 @@ bool application_image_viewer_open_at(float x, float y, bool probe) noexcept {
                                                       content_scope != 0);
             if (probe)
                 return !message_media_obscure_notice(message_scene_media_obscure(
-                    scene, owner, message->id, key, message_rich_attachment_spoiler(store, attachment),
+                    scene, owner, key, message_rich_attachment_spoiler(store, attachment),
                     message_rich_attachment_explicit(attachment)));
-            if (application_media_activation_consumed(g_app.message_scene, owner, message->id, key,
+            if (application_media_activation_consumed(g_app.message_scene, owner, key,
                                                       message_rich_attachment_spoiler(store, attachment),
                                                       message_rich_attachment_explicit(attachment)))
                 return true;
@@ -872,9 +871,9 @@ bool application_image_viewer_open_at(float x, float y, bool probe) noexcept {
                                                       content_scope != 0);
             if (probe)
                 return !message_media_obscure_notice(
-                    message_scene_media_obscure(scene, owner, message->id, key, false,
+                    message_scene_media_obscure(scene, owner, key, false,
                                                 message_rich_embed_explicit(rich->embeds[member])));
-            if (application_media_activation_consumed(g_app.message_scene, owner, message->id, key, false,
+            if (application_media_activation_consumed(g_app.message_scene, owner, key, false,
                                                       message_rich_embed_explicit(rich->embeds[member])))
                 return true;
             OpenRequest request{preview, MessageSceneRichItemKind::embed, member, MediaEmbedResource::none,
@@ -948,7 +947,6 @@ bool application_image_viewer_open_search(const ApplicationSearchSourceTicket& t
     const bool attachment = kind == MessageSceneRichItemKind::attachment;
     if (application_media_activation_consumed(
             *policy_scene, message_media_owner(*source.message, message_rich_store_find(store, source.message->id)),
-            source.message->id,
             message_media_reveal_key(source.message->id,
                                      attachment ? MessageMediaSource::attachment : MessageMediaSource::embed, index,
                                      snapshot),
@@ -981,7 +979,6 @@ bool application_image_viewer_open_video(u64 message_id, u32 revision, bool embe
     if (application_media_activation_consumed(
             *policy_scene,
             message_media_owner(*item.message, snapshot ? message_rich_store_find(store, message_id) : rich),
-            message_id,
             message_media_reveal_key(message_id,
                                      embed ? MessageMediaSource::embed : MessageMediaSource::attachment,
                                      index, snapshot),

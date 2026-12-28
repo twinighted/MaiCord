@@ -31,7 +31,7 @@ const MessageRecord* deletable_record(u64 message_id) noexcept {
 bool confirmation_valid(TextFormOwnerKey key) noexcept {
     const MessageRecord* record = deletable_record(key.item);
     return record && key.scope == delete_confirmation.scope && key.collection == delete_confirmation.collection &&
-           key.item == delete_confirmation.item && key.scope == g_app.plugin_account_scope_serial &&
+           key.item == delete_confirmation.item && key.scope == application_account_scope() &&
            record->channel_id == key.collection;
 }
 
@@ -63,7 +63,7 @@ bool application_message_delete_request(u64 message_id, bool skip_confirmation) 
         message_store_content(g_app.message_view.store, found.handle),
         rich && rich->attachment_count, {context + lead.bytes, 512});
     copy_bytes(context + lead.bytes + preview, tip.data, tip.bytes);
-    delete_confirmation = {g_app.plugin_account_scope_serial, record->channel_id, record->id};
+    delete_confirmation = {application_account_scope(), record->channel_id, record->id};
     ApplicationTextFormRequest request{utf8_literal("Delete message?"),
                                              {context, lead.bytes + preview + tip.bytes},
                                              {},

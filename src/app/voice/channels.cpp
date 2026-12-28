@@ -165,7 +165,7 @@ Hit hit(float x, float y) noexcept {
 bool form_valid(TextFormOwnerKey key) noexcept {
     const auto& f = vc.form;
     return f.serial && key.scope == f.serial && key.collection == f.channel_id &&
-           voice_channel(f.channel_id) && f.account_scope == g_app.plugin_account_scope_serial &&
+           voice_channel(f.channel_id) && f.account_scope == application_account_scope() &&
            !g_app.login.visible && vc.extras.status_channel_id == f.channel_id;
 }
 Utf8View current_status(u64 channel_id) noexcept {
@@ -212,7 +212,7 @@ inline void open_status_form(u64 channel_id) noexcept {
     vc.form.serial = ++vc.form_serial;
     vc.form.channel_id = channel->id;
     vc.form.guild_id = channel->guild_id;
-    vc.form.account_scope = g_app.plugin_account_scope_serial;
+    vc.form.account_scope = application_account_scope();
     ApplicationTextFormRequest request{};
     request.title = utf8_literal("Channel status");
     request.context = utf8_literal("Everyone sees it under the channel name.");

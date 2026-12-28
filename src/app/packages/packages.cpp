@@ -2,7 +2,6 @@
 #include "../account/application_account_logout.hpp"
 #include "../chat/composer/attachments.hpp"
 #include "../notifications/desktop.hpp"
-#include "../plugins/catalog_service.hpp"
 #include "../settings/custom_theme.hpp"
 #include "../shell/state.hpp"
 #include "maicord/app/net/file_persistence.hpp"
@@ -50,7 +49,7 @@ struct Session {
     PackageLink link;
     Candidate* candidate;
     u32 size;
-    bool effect_trial, theme_offered, theme_previewing, open_when_done;
+    bool effect_trial, theme_offered, theme_previewing;
     HANDLE thread;
     UpdateHttpsTransport* volatile https;
     volatile LONG finished, cancelled;
@@ -67,8 +66,6 @@ struct Pending {
 struct State {
     Session session;
     Pending pending;
-    PackageDeepLink deep;
-    bool deep_ready;
     volatile LONG changed;
     HANDLE notify;
 };
@@ -82,10 +79,7 @@ void bump() noexcept {
 void set_failed(PackageError error) noexcept {
     g.session.phase = PackagePhase::failed;
     g.session.error = error;
-    const bool open = g.session.open_when_done;
-    g.session.open_when_done = false;
     bump();
-    if (open) application_store_open(PackageLinkKind::effect);
 }
 
 inline bool text_is(const char* a, const char* b) noexcept {
@@ -168,6 +162,16 @@ inline bool effect_installed(const char* slug) noexcept {
     return false;
 }
 
+// An item with this slug is already installed: an effect of the library, or the theme's file.
+inline bool package_slug_installed(PackageLinkKind kind, const char* slug) noexcept {
+    if (kind == PackageLinkKind::effect) return effect_installed(slug);
+    wchar_t root[kPackageRootUnits], path[512];
+    u32 units = 0;
+    const Utf8View view{slug, c_string_length(slug)};
+    return package_slug_valid(view) && data_path(root, kPackageRootUnits, L"", false).ok() &&
+           package_file_path(root, kind, view, nullptr, {path, 512}, &units) && file_path_kind(path, nullptr);
+}
+
 inline void fill_card(const PackageInfo& info) noexcept {
     auto& s = g.session;
     auto& card = s.card;
@@ -180,9 +184,7 @@ inline void fill_card(const PackageInfo& info) noexcept {
     const char* url = s.link.url + 8;
     for (u32 n = 0; n < sizeof(card.host) - 1 && url[n] && url[n] != '/' && url[n] != '?'; ++n)
         card.host[n] = url[n];
-    const auto state = application_catalog_item_state(static_cast<CatalogKind>(info.kind),
-                                                      {info.slug, c_string_length(info.slug)});
-    card.replaces = state.installed && state.unreviewed;
+    card.replaces = package_slug_installed(info.kind, info.slug);
     auto* candidate = s.candidate;
     if (info.kind == PackageLinkKind::effect) {
         card.effect = &candidate->workspace.package;
@@ -215,8 +217,6 @@ void finish_load(Sniff kind) noexcept {
     }
     s.phase = PackagePhase::ready;
     s.error = PackageError::none;
-    if (s.open_when_done) application_store_open(info.kind);
-    s.open_when_done = false;
     bump();
 }
 
@@ -306,7 +306,7 @@ void finish_fetch() noexcept {
     finish_load(sniff(s.candidate->file, s.size));
 }
 
-bool begin_url(const PackageLink& link, bool open_when_done) noexcept {
+bool begin_url(const PackageLink& link) noexcept {
     UpdateLocation location{};
     if (link.type != PackageLinkType::url || !package_link_location(link, &location)) {
         log_write(LogLevel::info, "packages", "link_refused");
@@ -320,7 +320,6 @@ bool begin_url(const PackageLink& link, bool open_when_done) noexcept {
     s.fetched = {};
     s.finished = 0;
     s.cancelled = 0;
-    s.open_when_done = open_when_done;
     s.phase = PackagePhase::working;
     s.card = {};
     s.thread = g.notify ? thread_start(fetch_main, nullptr, 256 * 1024, nullptr)
@@ -331,14 +330,6 @@ bool begin_url(const PackageLink& link, bool open_when_done) noexcept {
     }
     bump();
     return true;
-}
-
-// A catalog link: the store page opens on that item (taken once through application_packages_take_deep_link).
-void open_catalog_item(const PackageLink& link) noexcept {
-    g.deep = {link.kind, {}};
-    copy_bytes(g.deep.slug, link.slug, link.slug_bytes + 1);
-    g.deep_ready = true;
-    application_store_open(link.kind);
 }
 
 }
@@ -365,11 +356,7 @@ bool application_packages_begin_link(Utf8View text) noexcept {
         log_write(LogLevel::info, "packages", "link_refused");
         return false;
     }
-    if (link.type == PackageLinkType::catalog) {
-        open_catalog_item(link);
-        return true;
-    }
-    return begin_url(link, false);
+    return begin_url(link);
 }
 
 bool application_packages_begin_file(ConstSlice<wchar_t> path) noexcept {
@@ -451,9 +438,6 @@ PackageError application_packages_commit() noexcept {
         if (trial == EffectTrialState::rejected) return PackageError::refused_shader;
         if (trial == EffectTrialState::refused) return PackageError::too_heavy;
     }
-    // A reviewed catalog item owns its slug; an unreviewed file never replaces it.
-    const auto state = application_catalog_item_state(static_cast<CatalogKind>(s.card.kind), {s.card.slug, c_string_length(s.card.slug)});
-    if ((state.installed && !state.unreviewed) || state.item != kCatalogNone) return PackageError::conflict;
     if (effect && !s.card.replaces && application_effects_count() >= kEffectLibraryCapacity)
         return PackageError::capacity;
     wchar_t root[kPackageRootUnits], path[512];
@@ -463,15 +447,8 @@ PackageError application_packages_commit() noexcept {
     if (!data_root(root) || !package_sha256({s.candidate->file, s.size}, hash) ||
         !package_file_path(root, s.card.kind, slug, hash, {path, 512}, &units))
         return PackageError::storage;
-    const bool existed = file_path_kind(path, nullptr);
     if (!package_install(root, s.card.kind, slug, {s.candidate->file, s.size}, hash))
         return PackageError::storage;
-    const char* version = effect ? s.candidate->workspace.package.version : "";
-    if (!application_catalog_record_unreviewed(static_cast<CatalogKind>(s.card.kind), slug, hash,
-                                               {version, c_string_length(version)})) {
-        if (!existed) file_remove(path);
-        return PackageError::storage;
-    }
     if (effect) package_prune(root, slug, hash);
     end_session();
     application_packages_library_changed();
@@ -480,13 +457,6 @@ PackageError application_packages_commit() noexcept {
 
 void application_packages_cancel() noexcept {
     if (g.session.phase != PackagePhase::idle) end_session();
-}
-
-bool application_packages_take_deep_link(PackageDeepLink* link) noexcept {
-    if (!g.deep_ready) return false;
-    *link = g.deep;
-    g.deep_ready = false;
-    return true;
 }
 
 bool application_packages_open_link(ConstSlice<wchar_t> text) noexcept {
@@ -509,11 +479,7 @@ void application_packages_tick(u64 now_ms) noexcept {
     }
     const PackageLink link = g.pending.link;
     g.pending.active = false;
-    if (link.type == PackageLinkType::catalog) {
-        open_catalog_item(link);
-        return;
-    }
-    if (!begin_url(link, true)) log_write(LogLevel::info, "packages", "link_not_started");
+    if (!begin_url(link)) log_write(LogLevel::info, "packages", "link_not_started");
 }
 
 HANDLE application_packages_notification() noexcept {
@@ -608,8 +574,7 @@ void application_packages_deactivate(PackageLinkKind kind, const Utf8View& slug)
 }
 
 bool application_packages_remove(PackageLinkKind kind, Utf8View slug) noexcept {
-    if (!package_slug_valid(slug) || kind == PackageLinkKind::plugin) return false;
-    const auto state = application_catalog_item_state(static_cast<CatalogKind>(kind), slug);
+    if (!package_slug_valid(slug)) return false;
     bool removed = false;
     if (kind == PackageLinkKind::effect) {
         removed = application_effects_remove(slug.data, slug.bytes);
@@ -620,8 +585,6 @@ bool application_packages_remove(PackageLinkKind kind, Utf8View slug) noexcept {
         removed = data_root(root) && package_uninstall(root, kind, slug);
         application_custom_theme_rescan();
     }
-    if (removed && state.installed && state.unreviewed)
-        application_catalog_forget(static_cast<CatalogKind>(kind), slug);
     return removed;
 }
 

@@ -1,6 +1,5 @@
 #include "maicord/ui/chat/messages/action_bar.hpp"
 #include "maicord/core/memory.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/model/chat/message_store.hpp"
 #include "maicord/model/chat/reaction_preferences.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
@@ -74,25 +73,6 @@ void push(MessageActionBar* bar, MessageActionBarAction action, MessageActionBar
     bar->items[bar->item_count++] = MessageActionBarItem{{}, {}, 0, action, kind};
 }
 
-u32 plugin_count(u64 message_id) noexcept {
-    UiPluginSlotNode nodes[kMessageActionBarPluginItems];
-    return ui_plugin_slot_toolbar(kUiPluginSlotMessageHover, message_id, {nodes, kMessageActionBarPluginItems});
-}
-// Plugin buttons sit just before More (Delete when expanded).
-inline void push_plugins(MessageActionBar* bar, u64 message_id) noexcept {
-    const u32 count = plugin_count(message_id);
-    for (u32 index = 0; index < count && bar->item_count < kMessageActionBarCapacity - 1; ++index)
-        bar->items[bar->item_count++] = MessageActionBarItem{
-            {}, {}, index, static_cast<MessageActionBarAction>(static_cast<u32>(MessageActionBarAction::plugin_0) + index),
-            MessageActionBarItemKind::plugin};
-}
-bool plugins_current(const MessageActionBar& bar, bool failed) noexcept {
-    u32 present = 0;
-    for (u32 index = 0; index < bar.item_count; ++index)
-        present += bar.items[index].kind == MessageActionBarItemKind::plugin ? 1u : 0u;
-    return present == (failed ? 0u : plugin_count(bar.message_id));
-}
-
 // Expanded utilities lead; quick reactions appear only when collapsed.
 bool build_items(MessageActionBar* bar, const MessageRecord& message, const ReactionPreferenceStore* preferences,
                  u16 capabilities) noexcept {
@@ -135,7 +115,6 @@ bool build_items(MessageActionBar* bar, const MessageRecord& message, const Reac
     push(bar, Action::add_reaction, Kind::add_reaction);
     push(bar, own ? Action::edit : Action::reply, own ? Kind::edit : Kind::reply);
     if (capabilities & message_action_bar_forward) push(bar, Action::forward, Kind::forward);
-    push_plugins(bar, message.id);
     if (expanded && (capabilities & message_action_bar_delete))
         push(bar, Action::delete_message, Kind::delete_message);
     else push(bar, Action::more, Kind::more);
@@ -186,7 +165,7 @@ MessageActionBarResult message_action_bar_open(MessageActionBar* bar, const Mess
     const bool failed = message.delivery == MessageDeliveryState::failed;
     const bool divider = ui_rect_has_area(message_scene_unread_divider_rectangle(scene, *row));
     if (bar->active && bar->message_id == message.id && bar->preference_revision == preference_revision &&
-        bar->capabilities == capabilities && pin_state_current(*bar, message) && plugins_current(*bar, failed) &&
+        bar->capabilities == capabilities && pin_state_current(*bar, message) &&
         bar->item_count &&
         (bar->items[0].kind == MessageActionBarItemKind::retry) == failed &&
         bar->owner.manager == &scene.widgets && ui_widget_handle_equal(bar->owner.handle, row->widget)) {

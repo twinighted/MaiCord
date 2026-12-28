@@ -3,8 +3,8 @@
 #include "maicord/app/chat/composer/command_autocomplete.hpp"
 #include "../../shell/state.hpp"
 #include "composer.hpp"
+#include "builtin_commands.hpp"
 #include "maicord/protocol/messages/application_commands.hpp"
-#include "plugin_commands.hpp"
 #include "../../account/account_presentation.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "../../shell/touch_layout.hpp"

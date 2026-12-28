@@ -86,9 +86,9 @@ bool ensure() noexcept {
     if (!g_card) {
         g_card = static_cast<State*>(commit_pages(sizeof(State)));
         if (!g_card) return false;
-        g_card->scope = g_app.plugin_account_scope_serial;
+        g_card->scope = application_account_scope();
     }
-    if (g_card->scope != g_app.plugin_account_scope_serial) {
+    if (g_card->scope != application_account_scope()) {
         // Another account: no popout, lookup or pack of the previous one survives.
         application_expression_card_close();
         free_bank(&g_card->packs);
@@ -96,7 +96,7 @@ bool ensure() noexcept {
         const auto scene = g_card->scene;
         clear_bytes(g_card, static_cast<u32>(sizeof(State)));
         g_card->scene = scene;
-        g_card->scope = g_app.plugin_account_scope_serial;
+        g_card->scope = application_account_scope();
     }
     return true;
 }
@@ -534,7 +534,7 @@ void application_expression_card_synchronize(u64 now_ms) noexcept {
     if (!open_now()) return;
     auto& c = *g_card;
     const auto* record = available() ? application_message_record(c.source.message_id) : nullptr;
-    if (c.scope != g_app.plugin_account_scope_serial || !record || record->revision != c.source.message_revision ||
+    if (c.scope != application_account_scope() || !record || record->revision != c.source.message_revision ||
         record->channel_id != g_app.account_ui->active_channel_id) {
         application_expression_card_close();
         return;
@@ -590,7 +590,7 @@ bool application_expression_card_response(const RestClientResponse& response, Ut
     const u64 object = c.submitted_object;
     c.submitted_id = 0;
     c.submitted_lookup = Lookup::none;
-    if (c.scope != g_app.plugin_account_scope_serial || !available()) return true;
+    if (c.scope != application_account_scope() || !available()) return true;
     // 429: wait out Retry-After, as the picker does; a local refusal waits its own floor.
     const bool limited = response.transport_ok() && response.rate_limited && response.status_code == 429 &&
                          response.retry_at_ms;

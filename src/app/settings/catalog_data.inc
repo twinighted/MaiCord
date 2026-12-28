@@ -112,10 +112,6 @@ constexpr UiSettingsSchemaNode appearance[]{
     node(utf8_literal("appearance.customize"), K::action, utf8_literal("Customize theme"),
          utf8_literal("Edit the colors, gradient and background effect of the theme you're using."),
          utf8_literal("editor colors accent"), SettingBinding::customize_theme, {}, none, utf8_literal("Customize")),
-    node(utf8_literal("appearance.browse_effects"), K::action, utf8_literal("Browse effects"),
-         utf8_literal("Find and install background effects from the catalog."),
-         utf8_literal("effect background shader animation store catalog"), SettingBinding::browse_effects, {}, none,
-         utf8_literal("Browse")),
     node(utf8_literal("appearance.background"), K::category, utf8_literal("Background"), {}, {}),
     node(utf8_literal("appearance.background_effect"), K::choice, utf8_literal("Background effect"),
          utf8_literal("Animated effect drawn behind gradient themes."),
@@ -765,13 +761,6 @@ constexpr UiSettingsSchemaNode activity_nodes[]{
                       "only works in non-Community enabled servers."),
          utf8_literal("join game party voice channel"), SettingBinding::join_voice),
 };
-// Themes is the store's page: its rows only surface in settings search, where Import leads to the page.
-static constexpr UiSettingsSchemaNode theme_nodes[]{
-    node(utf8_literal("themes.import"), K::action, utf8_literal("Import theme"),
-         utf8_literal("Add a theme file to Themes and apply it."),
-         utf8_literal("custom theme file import json imported installed folder"), SettingBinding::import_theme, {},
-         none, utf8_literal("Import theme…")),
-};
 static constexpr UiSettingsSchemaSection sections[]{{utf8_literal("ACCOUNT")},
                                              {utf8_literal("EXPERIENCE")},
                                              {utf8_literal("GAMES & APPS")},
@@ -786,8 +775,6 @@ constexpr UiSettingsSchemaPanel panels[]{
     {utf8_literal("accessibility"), utf8_literal("Accessibility"), utf8_literal("motion a11y density animation"),
      UiIcon::accessibility, 1, {accessibility, sizeof(accessibility) / sizeof(accessibility[0])},
      utf8_literal("Motion, density and how content is displayed.")},
-    {utf8_literal("plugins"), utf8_literal("Plugins"), utf8_literal("plugin addon extension store catalog install"),
-     UiIcon::puzzle, 3, {}},
     {utf8_literal("advanced"), utf8_literal("Developer"), utf8_literal("developer advanced"), UiIcon::code, 4,
      {advanced, sizeof(advanced) / sizeof(advanced[0])}, utf8_literal("Tools for building and diagnosing MaiCord.")},
     {utf8_literal("updates"), utf8_literal("Updates"), utf8_literal("update version upgrade release"), UiIcon::download, 3,
@@ -832,10 +819,5 @@ constexpr UiSettingsSchemaPanel panels[]{
      utf8_literal("activity status games playing sharing joining"), UiIcon::activity, 2,
      {activity_nodes, sizeof(activity_nodes) / sizeof(activity_nodes[0])},
      utf8_literal("Who can see what you are playing and doing.")},
-    {utf8_literal("themes"), utf8_literal("Themes"), utf8_literal("theme skin colours store catalog install"), UiIcon::palette, 3,
-     {theme_nodes, sizeof(theme_nodes) / sizeof(theme_nodes[0])},
-     utf8_literal("Colours, type and motion for MaiCord's interface.")},
-    {utf8_literal("effects"), utf8_literal("Effects"), utf8_literal("effect background shader animation store catalog install"),
-     UiIcon::sparkles, 3, {}, utf8_literal("Animated backgrounds drawn by your GPU.")},
 };
 static_assert(sizeof(panels) / sizeof(panels[0]) == kSettingsCatalogPanelCount);

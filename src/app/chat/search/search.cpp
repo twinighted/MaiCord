@@ -369,7 +369,7 @@ namespace {
 bool accepted_current(const ApplicationSearch& s) noexcept {
     const auto* b = s.bank;
     return b && b->initialized && b->publication && s.panel && context_current(s) &&
-           b->action_epoch == s.action_epoch && b->account_scope == g_app.plugin_account_scope_serial &&
+           b->action_epoch == s.action_epoch && b->account_scope == application_account_scope() &&
            b->profile_id == g_app.account.status.profile_id &&
            b->self_id == g_app.account_ui->chat_state.self_user_id &&
            b->account_instance == g_app.account.instance && b->account_ui == g_app.account_ui &&

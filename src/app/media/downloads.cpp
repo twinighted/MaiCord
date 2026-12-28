@@ -9,7 +9,7 @@
 #include "image_viewer.hpp"
 #include "../shell/tabs.hpp"
 #include "../settings/settings.hpp"
-#include "../plugins/plugins.hpp"
+
 #include "../settings/theme_editor.hpp"
 #include "../shell/toast.hpp"
 #include "maicord/protocol/media/attachment_download.hpp"
@@ -33,7 +33,7 @@ namespace downloads_detail {
 bool account_current(const ApplicationDownloads& q) noexcept {
     return g_app.account_ui && g_app.account.instance && !g_app.account.stop_failed &&
            q.account_ui == g_app.account_ui && q.account_instance == g_app.account.instance &&
-           q.scope == g_app.plugin_account_scope_serial && q.profile == g_app.account.status.profile_id &&
+           q.scope == application_account_scope() && q.profile == g_app.account.status.profile_id &&
            q.self == g_app.account_ui->chat_state.self_user_id;
 }
 
@@ -42,7 +42,7 @@ namespace {
 
 bool account_ready() noexcept {
     return g_app.account_ui && g_app.account.instance && !g_app.account.stop_failed &&
-           !g_app.login.visible && g_app.plugin_account_scope_serial && g_app.account.status.profile_id &&
+           !g_app.login.visible && application_account_scope() && g_app.account.status.profile_id &&
            g_app.account_ui->chat_state.self_user_id;
 }
 
@@ -127,7 +127,7 @@ const MessageRecord* active_message(u64 message_id, MessageHandle* handle) noexc
     return message;
 }
 void bind_message(DownloadSource* source, const MessageRecord& message) noexcept {
-    source->scope = g_app.plugin_account_scope_serial;
+    source->scope = application_account_scope();
     source->profile = g_app.account.status.profile_id;
     source->self = g_app.account_ui->chat_state.self_user_id;
     source->channel = message.channel_id;
@@ -290,7 +290,7 @@ bool capture_embed(u64 message_id, u32 embed_index, bool snapshot, DownloadSourc
 namespace downloads_detail {
 
 bool source_current(const DownloadSource& s) noexcept {
-    if (!account_ready() || s.scope != g_app.plugin_account_scope_serial ||
+    if (!account_ready() || s.scope != application_account_scope() ||
         s.profile != g_app.account.status.profile_id ||
         s.self != g_app.account_ui->chat_state.self_user_id)
         return false;
@@ -351,10 +351,9 @@ bool source_media_allowed(const DownloadSource& source, bool activation) noexcep
         source.snapshot);
     // Only a user activation may reveal or request age confirmation. Pending
     // admission rechecks policy without creating either side effect.
-    return activation ? !application_media_activation_consumed(*scene, owner, source.message, key, spoiler,
-                                                               explicit_media)
-                      : message_scene_media_obscure(*scene, owner, source.message, key, spoiler,
-                                                    explicit_media) == MessageMediaObscure::none;
+    return activation ? !application_media_activation_consumed(*scene, owner, key, spoiler, explicit_media)
+                      : message_scene_media_obscure(*scene, owner, key, spoiler, explicit_media) ==
+                            MessageMediaObscure::none;
 }
 void changed(ApplicationDownloads& q) noexcept {
     ++q.revision;
@@ -388,7 +387,7 @@ ApplicationDownloads* ensure_owner() noexcept {
     if (!q) return nullptr;
     q->account_ui = g_app.account_ui;
     q->account_instance = g_app.account.instance;
-    q->scope = g_app.plugin_account_scope_serial;
+    q->scope = application_account_scope();
     q->profile = g_app.account.status.profile_id;
     q->self = g_app.account_ui->chat_state.self_user_id;
     q->active_job = q->picker_job = kNoDownload;
@@ -967,10 +966,10 @@ ReceivedAttachmentKind source_kind(MediaAttachmentFormat format, bool animated,
 }
 // Opens the message menu with the rows of `facts` for `source`. The caller has set q's other menu fields.
 bool open_menu(ApplicationDownloads* q, const DownloadSource& source, const ReceivedAttachmentMenuFacts& facts,
-               const UiRect& anchor, const ApplicationPluginMenuExtra* plugin = nullptr) noexcept {
+               const UiRect& anchor) noexcept {
     q->menu_valid = false;
     const u32 count = received_attachment_menu(facts, {q->menu_items, kReceivedAttachmentMenuItems});
-    if (!count || !open_message_media_context_popup(source.message, anchor, {q->menu_items, count}, plugin))
+    if (!count || !open_message_media_context_popup(source.message, anchor, {q->menu_items, count}))
         return false;
     q->menu = source;
     q->menu_kind = facts.kind;
@@ -1000,17 +999,10 @@ bool open_context(const DownloadSource& source, const UiRect& anchor) noexcept {
         kind, {source.url, source.url_bytes}, kind == ReceivedAttachmentKind::image, true, tab_available(source)};
     const bool image = attachment && (kind == ReceivedAttachmentKind::image ||
                                       kind == ReceivedAttachmentKind::animated_image);
-    const Utf8View content_type = format == MediaAttachmentFormat::png    ? utf8_literal("image/png")
-                                  : format == MediaAttachmentFormat::jpeg ? utf8_literal("image/jpeg")
-                                  : format == MediaAttachmentFormat::webp ? utf8_literal("image/webp")
-                                  : format == MediaAttachmentFormat::gif  ? utf8_literal("image/gif")
-                                                                          : Utf8View{};
-    const ApplicationPluginMenuExtra plugin{PluginMenuKind::image, index, 0, false, {source.url, source.url_bytes},
-                                            {source.filename, source.filename_bytes}, source.attachment, content_type,
-                                            image ? static_cast<u32>(rich->attachments[index].width) : 0u,
-                                            image ? static_cast<u32>(rich->attachments[index].height) : 0u};
+    (void)image;
+    (void)index;
     q->menu_format = format;
-    return open_menu(q, source, facts, anchor, image ? &plugin : nullptr);
+    return open_menu(q, source, facts, anchor);
 }
 // A message sticker under the pointer (or the focused sticker widget) and
 // the image URL the official client's link rows name. Lottie stickers paint

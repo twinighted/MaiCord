@@ -11,7 +11,6 @@
 #include "maicord/ui/chat/messages/component_media.hpp"
 #include "maicord/ui/chat/messages/system_text.hpp"
 #include "maicord/ui/chat/messages/text_presentation.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/chat/messages/unread_divider.hpp"
 #include "maicord/ui/chat/messages/typing_indicator.hpp"
 #include "maicord/model/guild/invite_card_cache.hpp"
@@ -105,29 +104,6 @@ bool push_embed_card(PaintStream* paint, const UiRect& card, const Theme& theme,
     const float radius = kMessageTouchDisplay ? theme.scale.radius_xl : theme.scale.radius_sm;
     return push_card(paint, card, theme, radius, UiBackgroundTier::low) &&
            paint_stream_push_edge_strip(paint, card, kMessageEmbedAccentWidth, accent, radius);
-}
-
-// A plugin card is painted as an embed, where the text pass put it (the notice container's top plus the offset it
-// recorded) and as tall and wide as it measured; the card's tone is the accent, else an embed's default accent.
-bool append_plugin_card(const MessageScene& scene, const MessageSceneRowWidget& row, const MessageRecord& record,
-                        const Theme& theme, const UiRect& row_clip, PaintStream* paint) noexcept {
-    const float height = row.rich_item_layout.plugin_card_height;
-    if (!(height > 0.0f)) return true;
-    const auto* decoration = message_scene_plugin_decoration(scene, record.id, record.revision);
-    if (!decoration || !decoration->has_card || decoration->visibility != ui_plugin_render_normal)
-        return true;
-    const UiLayoutNode* notice = message_scene_layout_node(scene, row.notice);
-    if (!notice) return false;
-    const UiRect region = notice->content_rectangle;
-    const float top = region.top + row.rich_item_layout.plugin_card_top;
-    const float width = row.rich_item_layout.plugin_card_width;
-    const UiRect card{region.left, top,
-                      minimum(region.right, region.left + (width > 0.0f ? width : kMessageEmbedMaximumWidth)),
-                      top + height};
-    if (!ui_rect_intersects(card, row_clip)) return true;
-    const u8 tone = decoration->card.tone;
-    return push_embed_card(paint, card, theme,
-                           tone ? ui_icon_role_color(theme, ui_plugin_slot_role(tone)) : theme.interactive);
 }
 
 // Invite card chrome and the server icon (fetched by URL like profile art).
@@ -386,14 +362,8 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                                       : message_rich_store_find(*rich_store, record->id))
             : nullptr;
     if (rich && rich->message_revision != record->revision) rich = nullptr;
-    // A plugin-collapsed row has no rich widgets (see the scene's row_rich).
-    if (rich && !row.forwarded_snapshot &&
-        message_scene_plugin_visibility(scene, *record) != ui_plugin_render_normal)
-        rich = nullptr;
     if (!row.forwarded_snapshot && record && row.invite_item_count &&
         !append_invite_cards(scene, row, *record, theme, row_clip, paint, media))
-        return false;
-    if (!row.forwarded_snapshot && record && !append_plugin_card(scene, row, *record, theme, row_clip, paint))
         return false;
     // A rich record comes from the message record, so the rest of the row has both. The caller marks the commands
     // of a forwarded snapshot as snapshot commands.
@@ -524,7 +494,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             const u64 reveal_key = message_media_reveal_key(rich->message_id, MessageMediaSource::attachment, index,
                                                             row.forwarded_snapshot);
             const MessageMediaObscure obscure = message_scene_media_obscure(
-                scene, media_policy, rich->message_id, reveal_key,
+                scene, media_policy, reveal_key,
                 message_rich_attachment_spoiler(*rich_store, attachment),
                 message_rich_attachment_explicit(attachment));
             if (message_media_obscure_notice(obscure)) {
@@ -620,7 +590,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                 const u32 member = gallery.members[tile];
                 const UiRect cell = message_rich_embed_gallery_tile(block, gallery.count, tile);
                 const auto obscure = message_scene_media_obscure(
-                    scene, media_policy, record->id,
+                    scene, media_policy,
                     message_media_reveal_key(record->id, MessageMediaSource::embed, member,
                                              row.forwarded_snapshot),
                     false, message_rich_embed_explicit(rich->embeds[member]));
@@ -646,7 +616,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             const u64 reveal_key =
                 message_media_reveal_key(record->id, MessageMediaSource::embed, index, row.forwarded_snapshot);
             const MessageMediaObscure obscure = message_scene_media_obscure(
-                scene, media_policy, record->id, reveal_key, false, message_rich_embed_explicit(embed));
+                scene, media_policy, reveal_key, false, message_rich_embed_explicit(embed));
             if (message_media_obscure_notice(obscure)) {
                 if (!push_blocked(paint, preview, theme)) return false;
                 continue;
@@ -716,7 +686,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         // An unrevealed spoiler container shows only its own card.
         const u32 spoiler = message_component_spoiler_container(*rich, index);
         if (spoiler != kMessageComponentNone && spoiler != index &&
-            message_scene_media_obscure(scene, media_policy, 0,
+            message_scene_media_obscure(scene, media_policy,
                                         message_media_reveal_key(record->id, MessageMediaSource::component, spoiler,
                                                                  row.forwarded_snapshot),
                                         true, false) != MessageMediaObscure::none)
@@ -827,7 +797,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             MessageComponentMedia resolved{};
             if (message_component_media_resolve(*rich_store, component, &resolved)) {
                 const MessageMediaObscure obscure = message_scene_media_obscure(
-                    scene, media_policy, 0,
+                    scene, media_policy,
                     message_media_reveal_key(record->id, MessageMediaSource::component, index,
                                              row.forwarded_snapshot),
                     message_rich_component_spoiler(component), false);

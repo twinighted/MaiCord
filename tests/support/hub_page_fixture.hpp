@@ -122,7 +122,7 @@ inline const ContentPageOwner* load(const Hub& hub) noexcept {
     }
     auto& p = *owner;
     p.guild_id = hub.guild;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.phase = Phase::loaded;
     p.hydrate_failed = false;

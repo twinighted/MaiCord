@@ -40,9 +40,9 @@ bool saved(SelfCustomStatus* output) noexcept {
            self_status_settings_read_custom(group, output);
 }
 void scope() noexcept {
-    if (request.account_scope == g_app.plugin_account_scope_serial) return;
+    if (request.account_scope == application_account_scope()) return;
     reset_value(&request);
-    request.account_scope = g_app.plugin_account_scope_serial;
+    request.account_scope = application_account_scope();
 }
 u64 local_ms_of_day() noexcept {
     CalendarTime now{};
@@ -399,7 +399,7 @@ bool application_custom_status_open() noexcept {
     }
     auto& f = *form;
     f.lifetime = ++lifetime_serial;
-    f.account_scope = g_app.plugin_account_scope_serial;
+    f.account_scope = application_account_scope();
     f.invalid = false;
 #if defined(MAICORD_TOUCH_SHELL)
     f.changed = false;
@@ -471,7 +471,7 @@ void application_custom_status_release() noexcept {
 bool application_custom_status_synchronize() noexcept {
     if (!application_custom_status_active()) return true;
     auto& f = *form;
-    if (!g_app.account_ui || g_app.login.visible || f.account_scope != g_app.plugin_account_scope_serial) {
+    if (!g_app.account_ui || g_app.login.visible || f.account_scope != application_account_scope()) {
         application_custom_status_close(false);
         return true;
     }

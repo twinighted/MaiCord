@@ -193,9 +193,8 @@ void mark_indexes_stale(Commands& c) noexcept {
 // Entry for a command picked by id outside the picker (a profile chip or a
 // command mention): the id, its app when known, and the full name must match.
 bool find_entry(u64 application_id, u64 command_id, Utf8View name, Entry* output) noexcept {
-    // The plugin index last, built only when the channel's and user's indexes lack the command.
-    for (u32 slot = 0; slot < 3; ++slot) {
-        const CommandIndex* source = slot < 2 ? &commands->index[slot] : plugin_commands_index();
+    for (u32 slot = 0; slot < 2; ++slot) {
+        const CommandIndex* source = &commands->index[slot];
         for (u32 n = 0; source && n < source->command_count; ++n) {
             const auto& command = source->commands[n];
             if (command.id == command_id && (!application_id || command.application_id == application_id) &&
@@ -277,10 +276,6 @@ void select_typed(Utf8View input) noexcept {
     for (u32 n = 0; builtins && n < builtins->command_count; ++n)
         if (builtin_command_available(builtins->commands[n], c.channel))
             consider(builtins->commands[n], *builtins);
-    // A plugin's commands need no permission of the channel and no guild.
-    const CommandIndex* plugins = plugin_commands_index();
-    for (u32 n = 0; plugins && n < plugins->command_count; ++n)
-        if (c.guild || plugins->commands[n].dm_permission) consider(plugins->commands[n], *plugins);
     if (matches != 1) return;
     c.selected = found;
     c.offset = 0;

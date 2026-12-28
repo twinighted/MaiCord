@@ -30,7 +30,7 @@ void changed() noexcept {
 }
 bool actor_current(const PreviewEntry& entry) noexcept {
     return g_app.account_ui && g_app.account.instance == entry.instance &&
-           g_app.plugin_account_scope_serial == entry.account_scope &&
+           application_account_scope() == entry.account_scope &&
            g_app.account.status.profile_id == entry.profile &&
            g_app.account_ui->chat_state.self_user_id == entry.self;
 }
@@ -157,7 +157,7 @@ bool application_forum_preview_request(u64 now, u64 unix_now) noexcept {
             if (!key.id)
                 entry->request.key = {row.id, next_generation, MediaAssetKind::local_draft_preview, 0};
             entry->instance = g_app.account.instance;
-            entry->account_scope = g_app.plugin_account_scope_serial;
+            entry->account_scope = application_account_scope();
             entry->profile = g_app.account.status.profile_id;
             entry->self = g_app.account_ui->chat_state.self_user_id;
             entry->request.owner_scope = post.ticket.serial;

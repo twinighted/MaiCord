@@ -33,7 +33,6 @@
 #include "../chat/private_channel.hpp"
 #include "../shell/state.hpp"
 #include "login/ui.hpp"
-#include "../plugins/catalog_service.hpp"
 #include "../chat/read_state.hpp"
 #include "../chat/scoped_read.hpp"
 #include "../chat/scoped_read_menu.hpp"
@@ -178,7 +177,7 @@ struct BrowserGatewayDrain {
 BrowserGatewayDrain* navigation_gateway_drain;
 bool navigation_gateway_scope_current(const BrowserGatewayDrain& drain) noexcept {
     return g_app.account_ui == drain.navigation_ui && g_app.account.instance == drain.navigation_instance &&
-           g_app.plugin_account_scope_serial == drain.navigation_scope &&
+           application_account_scope() == drain.navigation_scope &&
            g_app.account.status.profile_id == drain.navigation_profile &&
            (!g_app.account_ui || g_app.account_ui->chat_state.self_user_id == drain.navigation_self);
 }
@@ -222,7 +221,7 @@ void finish_browser_gateway_receipt(BrowserGatewayDrain& drain) noexcept {
     // Adopt it only after the state store has committed that same actor.
     if (drain.poll_ready_self && !drain.navigation_self && g_app.account_ui == drain.navigation_ui &&
         g_app.account.instance == drain.navigation_instance &&
-        g_app.plugin_account_scope_serial == drain.navigation_scope &&
+        application_account_scope() == drain.navigation_scope &&
         g_app.account.status.profile_id == drain.navigation_profile && g_app.account_ui &&
         g_app.account_ui->chat_state.self_user_id == drain.poll_ready_self)
         drain.navigation_self = drain.poll_ready_self;
@@ -528,7 +527,7 @@ bool drain_account_events() noexcept {
         browser_drain.source = source;
         browser_drain.navigation_ui = g_app.account_ui;
         browser_drain.navigation_instance = host.instance;
-        browser_drain.navigation_scope = g_app.plugin_account_scope_serial;
+        browser_drain.navigation_scope = application_account_scope();
         browser_drain.navigation_profile = host.status.profile_id;
         browser_drain.navigation_self = g_app.account_ui->chat_state.self_user_id;
         auto* previous_navigation_drain = navigation_gateway_drain;
@@ -750,7 +749,6 @@ bool application_pump_account() noexcept {
         g_app.login.visible = false;
         g_app.login.status = LoginStatus::idle;
         if (!application_synchronize_login_view()) return false;
-        application_catalog_restore();
         application_request_frame();
     }
     return true;

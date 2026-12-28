@@ -198,9 +198,6 @@ u64 message_text_presentation_projection_signature(const MessageTextPresentation
         return mix(mix(value, pair(tone.red, tone.green)), pair(tone.blue, tone.alpha));
     };
     hash = mix(hash, presentation.command_count);
-    // Author headers paint plugin name decorations and badges read at paint
-    // time; a decoration change must refresh the retained text.
-    hash = mix(hash, g_ui_plugin_render_revision);
     for (u32 index = 0; index < presentation.command_count; ++index) {
         const MessageTextCommand& command = presentation.commands[index];
         hash = mix(hash, command.measurement_identity);
@@ -501,13 +498,6 @@ Utf8View message_text_presentation_command_source(const MessageStore& store,
     const MessageRecord* record = found.ok() ? message_store_resolve(store, found.handle) : nullptr;
     if (!record || record->revision != command.message_revision) return {};
     if (command.source_id == 0) return message_store_content(store, found.handle);
-    // Plugin replacement markdown maps to the cached replacement, never the
-    // stored message; generated plugin text is its own source.
-    if (command.source_id == kUiPluginRenderContentSource) {
-        const auto* decoration = ui_plugin_render(record->id, record->revision);
-        return decoration && decoration->replace_content ? decoration->content : Utf8View{};
-    }
-    if (ui_plugin_render_source(command.source_id)) return message_text_command_text(command);
     if (!rich_store || !(command.source_id & kRichTextSource)) return {};
     const MessageRichRecord* rich = command.source_id & kForwardedTextSource
                                         ? message_rich_store_snapshot(*rich_store, command.message_id)

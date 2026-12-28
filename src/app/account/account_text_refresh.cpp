@@ -10,7 +10,6 @@
 #include "../chat/messages/pinned_messages.hpp"
 #include "../chat/threads/browser.hpp"
 #include "../chat/threads/starter.hpp"
-#include "../plugins/surface_host.hpp"
 #include "../settings/settings.hpp"
 #include "../shell/state.hpp"
 #include "../shell/content_page.hpp"
@@ -87,7 +86,7 @@ bool account_text_sources_stale(const AccountUiRuntime& ui) noexcept {
            (ui.rendered_typing_revision != ui.typing_store.revision) |
            (ui.rendered_permission_mutations != ui.chat_state.permission_mutations) |
            (ui.rendered_composer_revision != g_app.message_composer.revision) |
-           (ui.rendered_channel_id != ui.active_channel_id) || application_plugin_surfaces_stale();
+           (ui.rendered_channel_id != ui.active_channel_id);
 }
 bool account_polls_expired(const AccountUiRuntime& ui, u64 now_ms) noexcept {
     const auto& polls = ui.message_poll_store;
@@ -152,8 +151,6 @@ bool refresh_shell_text(bool force) noexcept {
     const u32 private_revision =
         ui.chat_state.private_channels ? ui.chat_state.private_channels->revision : 0;
     const bool retry_pending = ui.text_rebuild_retry_at_ms && application_account_text_retry_eligible();
-    // Plugin decorators run here, bounded, before text reads their verdicts.
-    application_plugin_surfaces_prepare();
     const bool stale = force || retry_pending || account_text_sources_stale(ui);
     if (!stale) return true;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -221,7 +218,6 @@ bool refresh_shell_text(bool force) noexcept {
     ui.rendered_typing_revision = ui.typing_store.revision;
     ui.rendered_permission_mutations = ui.chat_state.permission_mutations;
     ui.rendered_composer_revision = g_app.message_composer.revision;
-    application_plugin_surfaces_rendered();
     ui.rendered_channel_id = ui.active_channel_id;
     if (retry_pending) application_request_frame();
     return true;

@@ -381,7 +381,7 @@ bool open_cipher(XChaChaKey* cipher, u32* native_error, bool create) noexcept {
 
 } // namespace
 
-// The callers (plugin secrets, the startup shell key and the _block callers) give a filled plaintext and arrays of
+// The callers (the startup shell key and the _block callers) give a filled plaintext and arrays of
 // their own.
 SecureBufferResult secure_buffer_protect_user_bound(const SecureBuffer& plaintext, ConstSlice<u8> entropy,
                                                     Slice<u8> protected_output) noexcept {

@@ -13,7 +13,6 @@ Examples of what to report:
 - Bypassing the update signature check or installing an unsigned update
 - Remote content (messages, embeds, images, videos) that crashes MaiCord or
   runs code
-- Plugins gaining permissions the user didn't approve
 
 ## Supported versions
 
@@ -22,7 +21,5 @@ get fixes automatically.
 
 ## Out of scope
 
-- Plugins you installed yourself: plugins are native code with full access to
-  your computer, by design.
 - Discord's own servers and services: report those to
   [Discord](https://discord.com/security).

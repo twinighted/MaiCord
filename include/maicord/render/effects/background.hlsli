@@ -1,4 +1,4 @@
-// maicord/sdk/background.hlsli -- MaiCord background effect interface 3 (ps_5_0, vs_5_0).
+// maicord/render/effects/background.hlsli -- MaiCord background effect interface 3 (ps_5_0, vs_5_0).
 //
 // An effect is one function:
 //

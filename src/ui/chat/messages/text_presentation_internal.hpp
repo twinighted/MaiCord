@@ -195,8 +195,7 @@ bool finish_flow(MessageTextPresentation* presentation, const UiTextFlowLayout& 
 float rich_item_total(const MessageRichItemLayout& layout, u32 begin, u32 count) noexcept;
 bool compact_content(MessageTextPresentation* presentation, BuildContext* context, Utf8View name,
                      Utf8View source, Utf8View* text, ConstSlice<TextStyleSpan>* styles,
-                     ConstSlice<MessageMarkdownSemantic>* semantics,
-                     const UiPluginRenderDecoration* decoration, u64 avatar_user, u32 dot_rgb) noexcept;
+                     ConstSlice<MessageMarkdownSemantic>* semantics, u64 avatar_user, u32 dot_rgb) noexcept;
 bool append_compact_timestamp(MessageTextPresentation* presentation, const MessageScene& scene,
                               const MessageSceneRowWidget& row, const UiRect& clip, const Theme& theme,
                               const MessageRecord& record, u64 now_unix_seconds) noexcept;
@@ -253,8 +252,7 @@ bool append_obscure_label(MessageTextPresentation* presentation, MessageMediaObs
 u32 failed_component_host(const MessageScene& scene, const MessageRecord& record) noexcept;
 bool append_annotations(MessageTextPresentation* presentation, const MessageScene& scene,
                         const MessageSceneRowWidget& row, const MessageRecord& record, const Theme& theme,
-                        const UiRect& row_clip, u16 measurement_index, bool forwarded, float offset,
-                        const UiPluginRenderDecoration* decoration) noexcept;
+                        const UiRect& row_clip, u16 measurement_index, bool forwarded, float offset) noexcept;
 bool append_invite_cards(MessageTextPresentation* presentation, const MessageScene& scene,
                          const MessageSceneRowWidget& row, const MessageRecord& record, const ChatStateStore& state,
                          const Theme& theme, const UiRect& row_clip, u16 measurement_index,
@@ -266,9 +264,6 @@ __declspec(noinline) bool append_checkpoint_card(MessageTextPresentation* presen
                                                  const UiRect& clip, const MessageRecord& record,
                                                  u16 measurement_index, MessageRichItemLayout* items,
                                                  float text_width) noexcept;
-bool append_plugin_collapsed(MessageTextPresentation* presentation, const UiPluginRenderDecoration& decoration,
-                             Utf8View* text, ConstSlice<TextStyleSpan>* styles,
-                             ConstSlice<MessageMarkdownSemantic>* semantics) noexcept;
 bool append_intro(MessageTextPresentation* presentation, const MessageScene& scene, const Theme& theme) noexcept;
 bool append_rich_media_text(BuildContext& context, const MessageScene& scene,
                             const MessageSceneRowWidget& row, const Theme& theme,

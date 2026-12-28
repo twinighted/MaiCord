@@ -28,8 +28,8 @@ It puts the program in a zip on the run page: `MaiCord.exe`, the `fonts` folder 
    Run `MaiCord.exe`.
 
 Notes:
-- This build is version 0.9.2 with the Spotify fix. It does not update itself, and the official plugin catalog is off
-  (this fork has no release tags and no repository variables). This is fine for normal use.
+- This build is version 0.9.2 with the Spotify fix. It does not update itself (this fork has no release tags and no
+  repository variables). This is fine for normal use.
 - Windows may show a blue warning (**SmartScreen**), because the program has no code signature.
   Click **More info**, then **Run anyway**.
 
@@ -41,16 +41,7 @@ GitHub builds and signs it when you push a tag named `v0.9.2`.
 ### One-time setup
 
 1. Turn on workflows (Way 1, step 1).
-2. Add two values that are already in `rules/client.txt` on `master`.
-   Open https://github.com/twinighted/MaiCord/settings/variables/actions.
-   Click **New repository variable** for each row:
-
-   | Name | Value |
-   | --- | --- |
-   | `MAICORD_PLUGIN_CATALOG_PUBLIC_KEY` | `04997fc924ff9cf99c686663f870d003a5898559a319abffa57dd9816b62b94ed487c2cc013bd3ed30c2486a6fd4c5e38a2a30245079ec249b208cef276edc874a` |
-   | `MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY` | `0482c655b56792ca3193d742aa145e6f25093f771c0dc003ecaa763217ed25b2ecf22b1308d44e7b4dfe6b2fdd4e6831f589bfb9adda811e47c4e30b5c3a5885da` |
-
-3. Make your own signing key on your Windows PC. This step needs Python 3.10 or newer only (no Visual Studio, no Git).
+2. Make your own signing key on your Windows PC. This step needs Python 3.10 or newer only (no Visual Studio, no Git).
 
    - Install Python from https://www.python.org/downloads/.
      On the first page, tick **Add python.exe to PATH**.

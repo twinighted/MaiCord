@@ -140,7 +140,7 @@ u64 default_parent() noexcept {
 }
 bool actor_current(const BrowserScope& scope) noexcept {
     return g_app.account_ui && !g_app.login.visible && scope.ui == g_app.account_ui &&
-        scope.instance == g_app.account.instance && scope.account_scope == g_app.plugin_account_scope_serial &&
+        scope.instance == g_app.account.instance && scope.account_scope == application_account_scope() &&
         scope.profile == g_app.account.status.profile_id && scope.self == g_app.account_ui->chat_state.self_user_id;
 }
 bool parent_readable(const ChannelRecord* parent) noexcept {
@@ -627,7 +627,7 @@ bool apply_page(ApplicationThreadBrowser& value, BrowserBank& bank, const Browse
 }
 
 bool application_thread_browser_available(u64 parent_id) noexcept {
-    if (!g_app.account_ui || g_app.login.visible || application_friends_active() || !g_app.plugin_account_scope_serial ||
+    if (!g_app.account_ui || g_app.login.visible || application_friends_active() || !application_account_scope() ||
         !g_app.account.status.profile_id || !g_app.account_ui->chat_state.self_user_id) return false;
     const u64 id = parent_id ? parent_id : default_parent();
     const auto* parent = application_channel_record(id);
@@ -647,7 +647,7 @@ bool application_thread_browser_open(u64 parent_id) noexcept {
     if (!ensure_owner()) return false;
     auto& value = *browser_owner;
     const auto* parent = application_channel_record(id);
-    BrowserScope next{g_app.plugin_account_scope_serial, g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id,
+    BrowserScope next{application_account_scope(), g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id,
         parent->guild_id, id, g_app.account_ui->active_channel_id, g_app.account.instance, g_app.account_ui, parent->generation};
     if (!actor_current(value.scope)) value.actor_floor = 0;
     value.scope = next;
@@ -1156,7 +1156,7 @@ bool application_thread_browser_window_event(const WindowEvent& event) noexcept 
         if (!ensure_owner()) return true;
         auto& value = *browser_owner;
         const auto* parent = application_channel_record(default_parent());
-        value.pressed_scope = {g_app.plugin_account_scope_serial, g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id,
+        value.pressed_scope = {application_account_scope(), g_app.account.status.profile_id, g_app.account_ui->chat_state.self_user_id,
             parent->guild_id, parent->id, g_app.account_ui->active_channel_id, g_app.account.instance, g_app.account_ui, parent->generation};
         value.pressed = {UiThreadBrowserAction::none, ~u64{0}, 0,
             g_app.shell_scene.semantics[static_cast<u32>(UiSemantic::threads_toggle)]};

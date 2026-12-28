@@ -82,10 +82,10 @@ u64 visible_expiry{};
 PollControllerActor actor() noexcept {
     if (application_account_logout_blocked() || application_account_logout_host_owned() ||
         !g_app.account_ui || g_app.login.visible || !g_app.account.instance ||
-        !g_app.plugin_account_scope_serial || !g_app.account.status.profile_id ||
+        !application_account_scope() || !g_app.account.status.profile_id ||
         !g_app.account_ui->chat_state.self_user_id)
         return {};
-    return {g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+    return {application_account_scope(), g_app.account.status.profile_id,
             g_app.account_ui->chat_state.self_user_id, reinterpret_cast<usize>(g_app.account.instance)};
 }
 inline bool actor_current(const ApplicationPollSource& s) noexcept {

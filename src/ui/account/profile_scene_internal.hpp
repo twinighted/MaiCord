@@ -3,7 +3,7 @@
 #include "maicord/ui/account/profile_scene.hpp"
 #include "maicord/model/user/profile_connection.hpp"
 #include "maicord/ui/account/activity_card.hpp"
-#include "maicord/ui/plugins/slots.hpp"
+#include "maicord/ui/widgets/badge.hpp"
 
 namespace maicord::profile_scene_detail {
 
@@ -13,7 +13,7 @@ constexpr u32 capacity = 448;
 constexpr u32 kWidgets = capacity + 1;
 // Connected accounts a card lists (the profile model keeps as many).
 constexpr u32 kConnectionMaximum = 16;
-// Chips a card holds: the bot tag, the server tag and the plugin chips.
+// Chips a card holds: the bot tag and the server tag.
 constexpr u32 kBadges = 12;
 // Text variants as size codes (1rem = the body size).
 constexpr u32 kXs = kTextStyleSizeCodeXs, kSm = kTextStyleSizeCodeSm, kMd = kTextStyleSizeCodeMd,
@@ -143,7 +143,6 @@ bool voice_card_shown(const ProfileScene& s) noexcept;
 float status_bubble(ProfileScene* s, UiWidgetHandle owner, float left, float top, float max_width) noexcept;
 bool roles_shown(const ProfileScene& s) noexcept;
 float roles(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, bool clamp) noexcept;
-float plugin_section(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept;
 float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, bool large) noexcept;
 float button(ProfileScene* s, UiWidgetHandle owner, float left, float top, const Utf8View& label, UiIcon glyph,
              ProfileAction action, bool primary, float width = 0) noexcept;

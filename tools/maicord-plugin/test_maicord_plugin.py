@@ -1,54 +1,34 @@
-"""Self-test of maicord-plugin: every subcommand against real files, a real compile and the repository's SDK.
+"""Self-test of maicord-plugin: the background effect tool against real files and the repository's samples.
 
     python -B tools/maicord-plugin/test_maicord_plugin.py
 
 Everything is written to a temporary directory that is removed afterwards; the real %LOCALAPPDATA%\\MaiCord is
-never touched (the dev folders come from MAICORD_PLUGIN_DEV and MAICORD_EFFECT_DEV). Builds need the pinned LLVM
-toolchain (or MAICORD_LLVM_BIN, or clang and lld-link on PATH) and are skipped, loudly, without one.
+never touched (the dev folder comes from MAICORD_EFFECT_DEV). The compile tests need Windows (the effect compilers
+are fxc.exe and d3dcompiler_47.dll) and are skipped, loudly, on other systems.
 """
 
 import contextlib
-import hashlib
 import io
 import json
 import os
 import re
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
-import time
 import unittest
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
-# A plugin built without .api_level declares the SDK header's MC_API_LEVEL.
-API_LEVEL = int(re.search(r"#define MC_API_LEVEL (\d+)u",
-                          (REPOSITORY / "include/maicord/sdk/maicord_plugin.h").read_text(encoding="utf-8")).group(1))
 
+import effect_tool as core  # noqa: E402
 import maicord_plugin as cli  # noqa: E402
 import mcfx_tool  # noqa: E402
-import plugin_tool as core  # noqa: E402
 
-try:
-    TOOLCHAIN = core.find_toolchain(fetch=False)
-except core.ToolError as error:
-    TOOLCHAIN = None
-    print(f"NOTE: no LLVM toolchain ({error}); the build tests are skipped", file=sys.stderr)
-# The DLL tests are the Windows host's: the tool builds for the system it runs on unless told otherwise.
-needs_toolchain = unittest.skipUnless(TOOLCHAIN and os.name == "nt", "no clang and lld-link on Windows")
-try:
-    LINUX_TOOLCHAIN = core.find_linux_toolchain()
-except core.ToolError as error:
-    LINUX_TOOLCHAIN = None
-    print(f"NOTE: no clang and ld.lld ({error}); the Linux target's build tests are skipped", file=sys.stderr)
-needs_linux_toolchain = unittest.skipUnless(LINUX_TOOLCHAIN, "no clang and ld.lld")
-needs_windows = unittest.skipUnless(os.name == "nt", "the effect compiler is d3dcompiler_47.dll")
+needs_windows = unittest.skipUnless(os.name == "nt", "the effect compilers are fxc.exe and d3dcompiler_47.dll")
 
 
 def run(*arguments):
@@ -59,410 +39,21 @@ def run(*arguments):
     return code, out.getvalue(), err.getvalue()
 
 
+@needs_windows
 class Case(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="maicord-plugin-test-"))
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.plugin_dev = self.root / "dev-plugins"
         self.effect_dev = self.root / "dev-effects"
-        patch = {"MAICORD_PLUGIN_DEV": str(self.plugin_dev), "MAICORD_EFFECT_DEV": str(self.effect_dev)}
-        old = {key: os.environ.get(key) for key in patch}
-        os.environ.update(patch)
+        old = os.environ.get("MAICORD_EFFECT_DEV")
+        os.environ["MAICORD_EFFECT_DEV"] = str(self.effect_dev)
 
         def restore():
-            for key, value in old.items():
-                os.environ.pop(key, None) if value is None else os.environ.__setitem__(key, value)
+            os.environ.pop("MAICORD_EFFECT_DEV", None) if old is None else os.environ.__setitem__("MAICORD_EFFECT_DEV", old)
 
         self.addCleanup(restore)
 
-    def new(self, name="hello", **options):
-        directory = self.root / name
-        arguments = ["new", name, "--dir", directory]
-        for key, value in options.items():
-            arguments += [f"--{key}", value]
-        code, out, err = run(*arguments)
-        self.assertEqual(code, 0, err)
-        return directory
 
-    def built(self, name="hello"):
-        directory = self.new(name)
-        code, out, err = run("build", "--dir", directory)
-        self.assertEqual(code, 0, out + err)
-        return directory, directory / "build" / f"{name}.dll"
-
-
-# ---- new ------------------------------------------------------------------------------------------------------
-class NewTests(Case):
-    def test_skeleton(self):
-        directory = self.new("hello")
-        self.assertEqual(sorted(p.name for p in directory.iterdir()), [".clangd", ".gitignore", "README.md", "plugin.cpp"])
-
-    def test_owner_is_random_and_nonzero(self):
-        owners = set()
-        for index in range(4):
-            text = (self.new(f"plug{index}") / "plugin.cpp").read_text(encoding="utf-8")
-            match = re.search(r"\.owner = 0x([0-9A-F]{4}(?:'[0-9A-F]{4}){3})", text)
-            self.assertIsNotNone(match)
-            value = int(match.group(1).replace("'", ""), 16)
-            self.assertTrue(0 < value < 1 << 64)
-            owners.add(value)
-        self.assertEqual(len(owners), 4)
-
-    def test_names(self):
-        directory = self.new("My Plugin")
-        self.assertTrue(directory.is_dir())
-        self.assertIn('.name = "My Plugin"', (directory / "plugin.cpp").read_text(encoding="utf-8"))
-        self.assertEqual(core.slugify("My Plugin!"), "my-plugin")
-        self.assertEqual(core.display_name("read-all"), "Read All")
-        self.assertEqual(core.display_name("Read All"), "Read All")
-        for bad in ("", '"quote"', "back\\slash", "x" * 65):
-            with self.assertRaises(core.ToolError):
-                core.display_name(bad)
-        with self.assertRaises(core.ToolError):
-            core.slugify("!!!")
-
-    def test_command_name_is_a_valid_identifier(self):
-        self.assertIn("MC_COMMAND(read_all,", (self.new("read-all") / "plugin.cpp").read_text(encoding="utf-8"))
-        self.assertIn("MC_COMMAND(_2fast,", (self.new("2fast") / "plugin.cpp").read_text(encoding="utf-8"))
-
-    def test_refuses_a_used_folder(self):
-        directory = self.new("hello")
-        code, out, err = run("new", "hello", "--dir", directory)
-        self.assertEqual(code, 1)
-        self.assertIn("not empty", err)
-        (self.root / "empty").mkdir()
-        self.assertEqual(run("new", "hello", "--dir", self.root / "empty")[0], 0)
-
-    def test_sdk_is_found_or_reported(self):
-        include = core.sdk_include()
-        self.assertTrue((include / "maicord" / "sdk" / "plugin.hpp").is_file())
-        self.assertEqual(core.sdk_include(str(include)), include)
-        self.assertEqual(core.sdk_include(str(include.parent)), include, "a folder that holds include\\ works too")
-        with self.assertRaises(core.ToolError):
-            core.sdk_include(str(self.root))  # a named folder without the SDK is an error, not a silent fallback
-
-
-# ---- build ----------------------------------------------------------------------------------------------------
-class ToolchainTests(Case):
-    def test_fetch_checks_the_hash_and_unpacks(self):
-        bundle = self.root / "pin.zip"
-        with zipfile.ZipFile(bundle, "w") as archive:
-            archive.writestr("bin/clang.exe", b"a")
-            archive.writestr("bin/lld-link.exe", b"b")
-        digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
-        pin = {"repository": "x/y", "tag": "t", "asset": "a.zip", "sha256": digest}
-        root = self.root / "tool"
-        self.assertEqual(core.fetch_toolchain(pin, root, bundle.as_uri()), root / "bin")
-        self.assertTrue((root / "bin" / "lld-link.exe").is_file())
-        self.assertFalse(Path(str(root) + ".download").exists())
-        other = self.root / "other"
-        with self.assertRaises(core.ToolError) as caught:
-            core.fetch_toolchain(dict(pin, sha256="0" * 64), other, bundle.as_uri())
-        self.assertIn("not the pinned", str(caught.exception))
-        self.assertFalse(other.exists(), "a download that fails its hash unpacks nothing")
-
-
-@needs_toolchain
-class BuildTests(Case):
-    def test_build_makes_a_checked_dll(self):
-        directory, dll = self.built("hello")
-        self.assertTrue(dll.is_file() and 1000 < dll.stat().st_size < 64 * 1024)
-        self.assertEqual(sorted(p.name for p in dll.parent.iterdir()), ["hello.dll"], "no objects or import libraries stay")
-        report = core.inspect_dll(dll)
-        self.assertTrue(report.ok, report.errors)
-        info = report.info
-        self.assertEqual((info["name"], info["version"], info["api_level"]), ("Hello", "0.1.0", API_LEVEL))
-        source = (directory / "plugin.cpp").read_text(encoding="utf-8")
-        owner = int(re.search(r"\.owner = (0x[0-9A-F']+)", source).group(1).replace("'", ""), 16)
-        self.assertEqual(info["owner_id"], owner)
-        self.assertEqual(info["permissions"], ["message_send"])
-        self.assertEqual((info["settings"], info["commands"], info["network"]), (2, 1, []))
-        self.assertTrue(info["hooks"] >= 1 and info["state_bytes"] == 4)
-
-    def test_build_is_reproducible(self):
-        directory, dll = self.built("hello")
-        first = hashlib.sha256(dll.read_bytes()).hexdigest()
-        self.assertEqual(run("build", "--dir", directory)[0], 0)
-        self.assertEqual(hashlib.sha256(dll.read_bytes()).hexdigest(), first, "the same source is the same file (/Brepro)")
-
-    def test_build_reports_compile_errors(self):
-        directory = self.new("broken")
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8").replace("MC_HOOKS(pre_send);", "MC_HOOKS(missing_function);"),
-                          encoding="utf-8")
-        code, out, err = run("build", "--dir", directory)
-        self.assertEqual(code, 1)
-        self.assertIn("the compile failed", err)
-        self.assertIn("missing_function", err)
-        self.assertFalse((directory / "build" / "broken.dll").exists())
-
-    def test_a_failed_build_removes_the_old_dll(self):
-        directory, dll = self.built("hello")
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8") + "\nint broken(\n", encoding="utf-8")
-        self.assertEqual(run("build", "--dir", directory)[0], 1)
-        self.assertFalse(dll.exists(), "a stale DLL must not look like the build of the broken source")
-
-    def test_the_samples_build_and_pass(self):
-        """The catalog's sources compile with this tool (and so with the catalog's CI flags)."""
-        for sample in ("clear-urls", "translate", "silent-toggle"):
-            directory = self.root / sample
-            directory.mkdir()
-            shutil.copyfile(REPOSITORY / "samples" / "plugins" / sample / "plugin.cpp", directory / "plugin.cpp")
-            code, out, err = run("build", "--dir", directory)
-            self.assertEqual(code, 0, out + err)
-        translate = core.inspect_dll(self.root / "translate" / "build" / "translate.dll").info
-        self.assertEqual(translate["network"], ["translate.googleapis.com", "api-free.deepl.com", "api.deepl.com"])
-        self.assertIn("network", translate["permissions"])
-
-    def test_the_shim_runs_from_a_clean_shell(self):
-        """new, build and dev as a user types them, through maicord-plugin.cmd in a fresh working folder."""
-        shim = HERE / "maicord-plugin.cmd"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        results = []
-        for arguments, cwd in ((["new", "hello"], self.root), (["build"], self.root / "hello"), (["dev"], self.root / "hello")):
-            done = subprocess.run([str(shim), *arguments], cwd=cwd, env=env, capture_output=True, text=True)
-            results.append(done)
-            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertTrue((self.plugin_dev / "hello.dll").is_file())
-        self.assertIn("copied", results[2].stdout)
-        self.assertEqual((self.plugin_dev / "hello.dll").read_bytes(), (self.root / "hello" / "build" / "hello.dll").read_bytes())
-
-
-# ---- dev ------------------------------------------------------------------------------------------------------
-@needs_toolchain
-class DevTests(Case):
-    def test_dev_builds_and_copies(self):
-        directory = self.new("hello")
-        code, out, err = run("dev", "--dir", directory)
-        self.assertEqual(code, 0, out + err)
-        self.assertIn("copied", out)
-        self.assertEqual(sorted(p.name for p in self.plugin_dev.iterdir()), ["hello.dll"])
-        code, out, err = run("dev", "--dir", directory)
-        self.assertEqual(code, 0)
-        self.assertIn("unchanged", out)
-
-    def test_dev_copies_a_changed_build_atomically(self):
-        directory, dll = self.built("hello")
-        run("dev", "--dir", directory)
-        first = (self.plugin_dev / "hello.dll").read_bytes()
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8").replace('"0.1.0"', '"0.2.0"'), encoding="utf-8")
-        os.utime(source, (time.time() + 5, time.time() + 5))
-        code, out, err = run("dev", "--dir", directory)
-        self.assertEqual(code, 0, out + err)
-        self.assertIn("copied", out)
-        second = (self.plugin_dev / "hello.dll").read_bytes()
-        self.assertNotEqual(first, second)
-        self.assertEqual(core.inspect_dll(self.plugin_dev / "hello.dll").info["version"], "0.2.0")
-        self.assertEqual(sorted(p.name for p in self.plugin_dev.iterdir()), ["hello.dll"], "no .part file stays behind")
-
-    def test_dev_rebuilds_only_a_stale_dll(self):
-        directory, dll = self.built("hello")
-        stamp = dll.stat().st_mtime_ns
-        run("dev", "--dir", directory)
-        self.assertEqual(dll.stat().st_mtime_ns, stamp, "an up-to-date DLL is copied, not rebuilt")
-        project = core.open_project(str(directory))
-        self.assertFalse(core.is_stale(project))
-        os.utime(directory / "plugin.cpp", (time.time() + 5, time.time() + 5))
-        self.assertTrue(core.is_stale(project))
-
-    def test_dev_refuses_a_dll_that_fails_the_checks(self):
-        directory = self.new("hello")
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-        original = core.inspect_dll
-
-        def failing(path):
-            report = core.Inspection()
-            report.errors.append("forced")
-            return report
-
-        core.inspect_dll = failing
-        self.addCleanup(setattr, core, "inspect_dll", original)
-        code, out, err = run("dev", "--dir", directory)
-        self.assertEqual(code, 1)
-        self.assertIn("forced", err)
-        self.assertFalse(self.plugin_dev.exists())
-
-
-# ---- check ----------------------------------------------------------------------------------------------------
-@needs_toolchain
-class CheckTests(Case):
-    def setUp(self):
-        super().setUp()
-        self.directory, self.dll = self.built("hello")
-        self.good = self.dll.read_bytes()
-        self.image = core._Image(self.good)
-
-    def mutated(self, offset, data):
-        bad = bytearray(self.good)
-        bad[offset:offset + len(data)] = data
-        path = self.root / "bad.dll"
-        path.write_bytes(bytes(bad))
-        return core.inspect_dll(path)
-
-    def descriptor_offset(self):
-        export_rva, _ = self.image.directory(0)
-        functions = struct.unpack_from("<I", self.image.read(export_rva + 28, 4))[0]
-        return self.image.offset(struct.unpack("<I", self.image.read(functions, 4))[0])
-
-    def test_check_passes_a_good_dll(self):
-        code, out, err = run("check", "--dir", self.directory)
-        self.assertEqual(code, 0, out + err)
-        self.assertIn("pass", out)
-        self.assertIn("Hello 0.1.0", out)
-        self.assertEqual(run("check", self.dll)[0], 0)
-
-    def test_check_names_a_missing_file(self):
-        code, out, err = run("check", self.root / "nothing.dll")
-        self.assertEqual(code, 1)
-        self.assertIn("error: cannot read", out)
-
-    def test_pe_problems(self):
-        entry = self.image.opt + 16
-        self.assertIn("entry point", " ".join(self.mutated(entry, struct.pack("<I", 0x1000)).errors))
-        tls = self.image.opt + 112 + 9 * 8
-        self.assertIn("TLS", " ".join(self.mutated(tls, struct.pack("<II", 0x1000, 24)).errors))
-        self.assertIn("x64", " ".join(self.mutated(self.image.nt + 4, struct.pack("<H", 0x14C)).errors))
-        self.assertIn("not a DLL", " ".join(self.mutated(self.image.nt + 22, struct.pack("<H", 0x0002)).errors))
-        self.assertIn("not a PE", " ".join(self.mutated(0, b"XX").errors))
-        self.assertFalse(core.inspect_dll(self.write_prefix(100)).ok)
-        self.assertFalse(core.inspect_dll(self.write_prefix(1500)).ok)
-
-    def write_prefix(self, length):
-        path = self.root / "short.dll"
-        path.write_bytes(self.good[:length])
-        return path
-
-    def test_export_problems(self):
-        export_rva, _ = self.image.directory(0)
-        names_rva = struct.unpack("<I", self.image.read(export_rva + 32, 4))[0]
-        name_rva = struct.unpack("<I", self.image.read(names_rva, 4))[0]
-        report = self.mutated(self.image.offset(name_rva), b"maicord_plugin_v5")
-        self.assertIn("not maicord_plugin_v6", " ".join(report.errors))
-        count = export_rva + 20
-        self.assertIn("exactly one", " ".join(self.mutated(self.image.offset(count), struct.pack("<I", 2)).errors))
-
-    def test_writable_and_executable_section(self):
-        table = self.image.opt + struct.unpack_from("<H", self.good, self.image.nt + 20)[0]
-        for index, (name, *_rest) in enumerate(self.image.sections):
-            flags_at = table + 40 * index + 36
-            flags = struct.unpack_from("<I", self.good, flags_at)[0]
-            if flags & 0x20000000:
-                report = self.mutated(flags_at, struct.pack("<I", flags | 0x80000000))
-                self.assertIn("writable and executable", " ".join(report.errors))
-                return
-        self.fail("no executable section")
-
-    def test_descriptor_problems(self):
-        at = self.descriptor_offset()
-        self.assertIn("ABI 5", " ".join(self.mutated(at + 4, struct.pack("<I", 5)).errors))
-        self.assertIn("owner", " ".join(self.mutated(at + 16, struct.pack("<Q", 0)).errors))
-        self.assertIn("api level", " ".join(self.mutated(at + 8, struct.pack("<I", 0)).errors))
-        self.assertIn("permission", " ".join(self.mutated(at + 104, struct.pack("<Q", 1 << 20)).errors))
-        self.assertIn("flags", " ".join(self.mutated(at + 12, struct.pack("<I", 1)).errors))
-        self.assertIn("name", " ".join(self.mutated(at + 24 + 8, struct.pack("<I", 0)).errors))
-        self.assertIn("maximum", " ".join(self.mutated(at + 156, struct.pack("<I", 99)).errors))
-        hooks_pointer = struct.unpack_from("<Q", self.good, at + 160)[0]
-        hook_at = self.image.offset(hooks_pointer - self.image.base)
-        self.assertIn("hook", " ".join(self.mutated(hook_at, struct.pack("<I", 99)).errors))
-        self.assertIn("hook", " ".join(self.mutated(hook_at + 16, struct.pack("<Q", self.image.base + 8)).errors),
-                      "a hook function outside the code is refused")
-
-    def test_a_clean_dll_has_no_warnings(self):
-        self.assertEqual(core.inspect_dll(self.dll).warnings, [])
-
-    def test_hosts_grammar(self):
-        for good in ("api.example.com", "*.example.com", "a-b.example.co"):
-            self.assertTrue(core._host_valid(good), good)
-        for bad in ("localhost", "Example.com", "*.com.", "1.2.3.4", "exa mple.com", "-a.example.com", "*example.com"):
-            self.assertFalse(core._host_valid(bad), bad)
-
-
-# ---- pack -----------------------------------------------------------------------------------------------------
-@needs_toolchain
-class PackTests(Case):
-    def pack(self, directory, *options):
-        return run("pack", "--dir", directory, *options)
-
-    def test_pack_writes_the_catalog_layout(self):
-        directory, dll = self.built("hello")
-        code, out, err = self.pack(directory, "--author", "Ada", "--github", "ada", "--license", "MPL-2.0", "--category", "chat")
-        self.assertEqual(code, 0, out + err)
-        folder = directory / "dist" / "hello"
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["catalog.json", "details.md", "plugin.cpp"])
-        self.assertEqual((folder / "plugin.cpp").read_bytes(), (directory / "plugin.cpp").read_bytes())
-        catalog = json.loads((folder / "catalog.json").read_text(encoding="utf-8"))
-        info = core.inspect_dll(dll).info
-        self.assertEqual(catalog, {"name": "Hello", "summary": "Says hello and signs your messages.",
-                                   "authors": [{"name": "Ada", "github": "ada"}], "license": "MPL-2.0",
-                                   "categories": ["chat"], "owner_id": f"0x{info['owner_id']:016X}"})
-        self.assertTrue((folder / "details.md").read_text().strip())
-        # The catalog repo's members: nothing outside them.
-        self.assertLessEqual(set(catalog), {"name", "summary", "authors", "license", "categories", "homepage",
-                                            "derived_from", "owner_id", "changelog"})
-
-    def test_pack_uses_the_descriptors_author_and_details_file(self):
-        directory = self.new("hello")
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8").replace('.summary = "Says hello and signs your messages.");',
-                                                                         '.summary = "Says hello and signs your messages.", .author = "Grace");'),
-                          encoding="utf-8")
-        (directory / "DETAILS.md").write_text("Hello details.\n", encoding="utf-8")
-        self.assertEqual(run("build", "--dir", directory)[0], 0)
-        code, out, err = self.pack(directory, "--license", "MIT")
-        self.assertEqual(code, 0, out + err)
-        catalog = json.loads((directory / "dist" / "hello" / "catalog.json").read_text(encoding="utf-8"))
-        self.assertEqual(catalog["authors"], [{"name": "Grace"}])
-        self.assertEqual((directory / "dist" / "hello" / "details.md").read_text(), "Hello details.\n")
-        # Packing does not make the DLL look stale: dist/ is not a source.
-        self.assertFalse(core.is_stale(core.open_project(str(directory))))
-
-    def test_pack_needs_what_the_catalog_needs(self):
-        directory, dll = self.built("hello")
-        code, out, err = self.pack(directory, "--license", "MPL-2.0")
-        self.assertEqual(code, 1)
-        self.assertIn("--author", err)
-        code, out, err = self.pack(directory, "--author", "Ada")
-        self.assertEqual(code, 1)
-        self.assertIn("--license", err)
-        code, out, err = self.pack(directory, "--author", "Ada", "--license", "MPL-2.0", "--category", "nonsense")
-        self.assertEqual(code, 1)
-        self.assertIn("--category", err)
-        self.assertFalse((directory / "dist").exists(), "a refused pack writes nothing")
-
-    def test_pack_refuses_an_existing_folder_without_force(self):
-        directory, dll = self.built("hello")
-        options = ("--author", "Ada", "--license", "MPL-2.0")
-        self.assertEqual(self.pack(directory, *options)[0], 0)
-        code, out, err = self.pack(directory, *options)
-        self.assertEqual(code, 1)
-        self.assertIn("--force", err)
-        self.assertEqual(self.pack(directory, *options, "--force")[0], 0)
-
-    def test_pack_needs_a_current_build(self):
-        directory = self.new("hello")
-        code, out, err = self.pack(directory, "--author", "Ada", "--license", "MPL-2.0")
-        self.assertEqual(code, 1)
-        self.assertIn("build first", err)
-
-    def test_pack_refuses_what_the_catalog_refuses(self):
-        directory = self.new("hello")
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8").replace(
-            '.summary = "Says hello and signs your messages.");',
-            '.summary = "Says hello and signs your messages.", .permissions = MC_PERM_AUTOMATED_ACTIONS);'), encoding="utf-8")
-        self.assertEqual(run("build", "--dir", directory)[0], 0)
-        code, out, err = self.pack(directory, "--author", "Ada", "--license", "MPL-2.0")
-        self.assertEqual(code, 1)
-        self.assertIn("automated_actions", err)
-        self.assertIn("act_messages", core.inspect_dll(directory / "build" / "hello.dll").info["permissions"],
-                      "the SDK bakes the implied permission into the descriptor")
-
-
-# ---- effect ---------------------------------------------------------------------------------------------------
-@needs_windows
 class EffectTests(Case):
     def effect(self, name="soft-rain"):
         directory = self.root / name
@@ -527,7 +118,7 @@ class EffectTests(Case):
         self.assertEqual((manifest["resolution"], manifest["fps"]), (75, 30))
 
     def test_the_sidecar_holds_every_knob_value(self):
-        """Knobs past the first twelve values (here a colour on row 4) reach the sidecar, as the catalog checks 32."""
+        """Knobs past the first twelve values (here a colour on row 4) reach the sidecar."""
         directory = self.effect()
         source = directory / "soft-rain.hlsl"
         knobs = "".join(f'// @knob k{i} float 0..20 = {i + 1} "K{i}"\n' for i in range(14))
@@ -773,191 +364,24 @@ class EffectTests(Case):
         self.assertEqual(sorted(self.sections(package)), [1, 2, 5])
 
 
-# ---- the Linux target -------------------------------------------------------------------------------------------
-def descriptor_file_offset(data: bytes) -> int:
-    """The file offset of the descriptor in a good shared object: where the one exported symbol points."""
-    image = core._ElfImage(data)
-    vaddr, offset, size = image.dynamic
-    tags = dict(struct.unpack_from("<QQ", data, offset + at) for at in range(0, size, 16))
-    count = core._elf_symbol_count(image, tags)
-    symbols = image.backed(tags[core._DT_SYMTAB], count * 24)
-    for index in range(1, count):
-        _, info, other, section, value, _ = struct.unpack_from("<IBBHQQ", data, symbols + 24 * index)
-        if info >> 4 and other & 3 not in (1, 2):
-            return image.backed(value, 232)
-    raise AssertionError("no export")
+class ParsingTests(unittest.TestCase):
+    """The parts of the tool that need no shader compiler run everywhere."""
+
+    sections = staticmethod(EffectTests.sections)
 
 
-@needs_linux_toolchain
-class LinuxTargetTests(Case):
-    """A shared object from the same plugin.cpp: built, checked, copied into the dev folder and packed."""
-
-    def built_linux(self, name="hello"):
-        directory = self.new(name)
-        code, out, err = run("build", "--dir", directory, "--target", "linux")
-        return code, out + err, directory, directory / "build" / f"{name}.so"
-
-    def test_build_makes_a_checked_shared_object(self):
-        code, text, directory, so = self.built_linux()
-        self.assertEqual(code, 0, text)
-        self.assertEqual(so.read_bytes()[:4], b"\x7fELF")
-        self.assertTrue(1000 < so.stat().st_size < 64 * 1024)
-        self.assertEqual(sorted(p.name for p in so.parent.iterdir()), ["hello.so"], "no object stays")
-        report = core.inspect_dll(so)
-        self.assertTrue(report.ok, report.errors)
-        self.assertEqual((report.format, report.warnings), ("ELF", []))
-        info = report.info
-        self.assertEqual((info["name"], info["version"], info["api_level"]), ("Hello", "0.1.0", API_LEVEL))
-        self.assertEqual((info["permissions"], info["settings"], info["commands"], info["state_bytes"]),
-                         (["message_send"], 2, 1, 4))
-        self.assertIn("The ELF headers and the descriptor pass.", run("check", so)[1])
-        self.assertIn("Hello 0.1.0", run("check", "--dir", directory, "--target", "linux")[1])
-
-    def test_build_is_reproducible(self):
-        code, text, directory, so = self.built_linux()
-        first = hashlib.sha256(so.read_bytes()).hexdigest()
-        self.assertEqual(run("build", "--dir", directory, "--target", "linux")[0], 0)
-        self.assertEqual(hashlib.sha256(so.read_bytes()).hexdigest(), first, "the same source is the same file")
-
-    def test_the_samples_build_and_pass(self):
-        for sample in ("clear-urls", "translate", "silent-toggle", "show-me-your-name", "reverse-image-search"):
-            directory = self.root / sample
-            directory.mkdir()
-            shutil.copyfile(REPOSITORY / "samples" / "plugins" / sample / "plugin.cpp", directory / "plugin.cpp")
-            code, out, err = run("build", "--dir", directory, "--target", "linux")
-            self.assertEqual(code, 0, out + err)
-        translate = core.inspect_dll(self.root / "translate" / "build" / "translate.so").info
-        self.assertEqual(translate["network"], ["translate.googleapis.com", "api-free.deepl.com", "api.deepl.com"])
-
-    def test_a_compile_error_is_reported_and_the_old_object_removed(self):
-        code, text, directory, so = self.built_linux()
-        source = directory / "plugin.cpp"
-        source.write_text(source.read_text(encoding="utf-8").replace("MC_HOOKS(pre_send);", "MC_HOOKS(missing_function);"),
-                          encoding="utf-8")
-        code, out, err = run("build", "--dir", directory, "--target", "linux")
-        self.assertEqual(code, 1)
-        self.assertIn("the compile failed", err)
-        self.assertFalse(so.exists(), "a stale object must not look like the build of the broken source")
-
-    def test_dev_copies_the_shared_object(self):
-        directory = self.new("hello")
-        code, out, err = run("dev", "--dir", directory, "--target", "linux")
-        self.assertEqual(code, 0, out + err)
-        self.assertIn("copied", out)
-        self.assertEqual(sorted(p.name for p in self.plugin_dev.iterdir()), ["hello.so"])
-        self.assertIn("unchanged", run("dev", "--dir", directory, "--target", "linux")[1])
-        project = core.open_project(str(directory))
-        self.assertFalse(core.is_stale(project, "linux"))
-
-    def test_pack_needs_a_current_shared_object(self):
-        directory = self.new("hello")
-        code, out, err = run("pack", "--dir", directory, "--target", "linux", "--author", "Ada", "--license", "MPL-2.0")
-        self.assertEqual(code, 1)
-        self.assertIn("build first", err)
-        self.assertIn("shared object", err)
-        self.assertEqual(run("build", "--dir", directory, "--target", "linux")[0], 0)
-        code, out, err = run("pack", "--dir", directory, "--target", "linux", "--author", "Ada", "--license", "MPL-2.0")
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual(sorted(p.name for p in (directory / "dist" / "hello").iterdir()),
-                         ["catalog.json", "details.md", "plugin.cpp"])
-        self.assertIn("Linux shared object", out)
+# The parsing, lint and container checks of EffectTests, over a plain TestCase, so they run without Windows.
+def _pure(name):
+    return getattr(EffectTests, name)
 
 
-@needs_linux_toolchain
-class LinuxCheckTests(Case):
-    """Each way the loader refuses a shared object, on a copy of a good one (or on one built to break the rule)."""
+ParsingTests.test_graph_errors = _pure("test_graph_errors")
+ParsingTests.test_header_errors = _pure("test_header_errors")
+ParsingTests.test_percent_knobs = _pure("test_percent_knobs")
+ParsingTests.test_knob_slots = _pure("test_knob_slots")
+ParsingTests.test_lint = _pure("test_lint")
+ParsingTests.test_container_limits = _pure("test_container_limits")
 
-    def setUp(self):
-        super().setUp()
-        self.directory = self.new("hello")
-        code, out, err = run("build", "--dir", self.directory, "--target", "linux")
-        self.assertEqual(code, 0, out + err)
-        self.so = self.directory / "build" / "hello.so"
-        self.good = self.so.read_bytes()
-        self.table = struct.unpack_from("<Q", self.good, 32)[0]
-        self.count = struct.unpack_from("<H", self.good, 56)[0]
-
-    def header(self, kind, flags_mask=None):
-        """The offset of the first program header of the type (and with a flag, when given)."""
-        for index in range(self.count):
-            at = self.table + 56 * index
-            type_, flags = struct.unpack_from("<II", self.good, at)
-            if type_ == kind and (flags_mask is None or flags & flags_mask):
-                return at
-        self.fail(f"no program header of type {kind:#x}")
-
-    def mutated(self, offset, data):
-        bad = bytearray(self.good)
-        bad[offset:offset + len(data)] = data
-        path = self.root / "bad.so"
-        path.write_bytes(bytes(bad))
-        return " ".join(core.inspect_dll(path).errors)
-
-    def built_with(self, name, change):
-        """A shared object built from the skeleton as change edits it, without the build command's checks."""
-        directory = self.new(name)
-        source = directory / "plugin.cpp"
-        source.write_text(change(source.read_text(encoding="utf-8")), encoding="utf-8")
-        project = core.open_project(str(directory))
-        return core.build_project(project, LINUX_TOOLCHAIN, core.sdk_include(), False, "linux")
-
-    def test_a_good_object_has_no_findings(self):
-        self.assertEqual(core.inspect_dll(self.so).errors, [])
-
-    def test_header_problems(self):
-        self.assertIn("x86-64", self.mutated(18, struct.pack("<H", 3)))
-        self.assertIn("not a shared object", self.mutated(16, struct.pack("<H", 2)))
-        self.assertIn("64-bit", self.mutated(4, bytes([1])))
-        self.assertIn("not a PE", self.mutated(1, b"X"))  # the magic is gone: read as a PE, and refused as one
-        self.assertIn("entry point", self.mutated(24, struct.pack("<Q", 0x1000)))
-        for length in (30, 100, 1500):
-            path = self.root / "short.so"
-            path.write_bytes(self.good[:length])
-            self.assertFalse(core.inspect_dll(path).ok, length)
-
-    def test_segment_problems(self):
-        code = self.header(1, 1)
-        flags = struct.unpack_from("<I", self.good, code + 4)[0]
-        self.assertIn("writable and executable", self.mutated(code + 4, struct.pack("<I", flags | 2)))
-        stack = self.header(0x6474E551)
-        flags = struct.unpack_from("<I", self.good, stack + 4)[0]
-        self.assertIn("stack is executable", self.mutated(stack + 4, struct.pack("<I", flags | 1)))
-        self.assertIn("interpreter", self.mutated(stack, struct.pack("<I", 3)))
-        self.assertIn("thread-local", self.mutated(stack, struct.pack("<I", 7)))
-        self.assertIn("lack", self.mutated(stack, struct.pack("<I", 0x6474E552)))
-
-    def test_dynamic_problems(self):
-        dynamic = self.header(2)
-        offset, size = struct.unpack_from("<Q", self.good, dynamic + 8)[0], struct.unpack_from("<Q", self.good, dynamic + 32)[0]
-        entries = {struct.unpack_from("<Q", self.good, offset + at)[0]: offset + at for at in range(0, size, 16)}
-        victim = entries[core._DT_STRSZ]  # an entry the checks read before it is used; rewritten as each unwanted tag
-        for tag, text in ((1, "needs another library"), (12, "initializer"), (13, "initializer"), (25, "initializer"),
-                          (26, "initializer"), (32, "initializer"), (22, "text relocations"), (17, "REL or RELR"),
-                          (36, "REL or RELR"), (0x7FFFFFFF, "needs another library")):
-            self.assertIn(text, self.mutated(victim, struct.pack("<QQ", tag, 0)), f"DT {tag:#x}")
-
-    def test_imports_and_initializers(self):
-        imports = self.built_with("imports", lambda s: s.replace(
-            "using namespace mc;", 'using namespace mc;\nextern "C" __attribute__((visibility("default"))) int getpid();', 1
-        ).replace("++ctx.state<State>().greeted;", "ctx.state<State>().greeted = static_cast<u32>(getpid());"))
-        self.assertIn("imports something", " ".join(core.inspect_dll(imports).errors))
-        initialized = self.built_with("initialized", lambda s: s.replace(
-            "using namespace mc;",
-            "using namespace mc;\nstatic volatile int sink;\n__attribute__((constructor)) static void init() { sink = 1; }", 1))
-        self.assertIn("initializer", " ".join(core.inspect_dll(initialized).errors))
-
-    def test_descriptor_problems_are_read_through_the_relocations(self):
-        at = descriptor_file_offset(self.good)
-        self.assertEqual(struct.unpack_from("<I", self.good, at + 4)[0], 6)
-        self.assertIn("ABI 5", self.mutated(at + 4, struct.pack("<I", 5)))
-        self.assertIn("owner", self.mutated(at + 16, struct.pack("<Q", 0)))
-        self.assertIn("api level", self.mutated(at + 8, struct.pack("<I", 0)))
-        self.assertIn("name", self.mutated(at + 24 + 8, struct.pack("<I", 0)))
-
-    def test_a_file_that_is_neither_is_refused(self):
-        path = self.root / "text.so"
-        path.write_bytes(b"#!/bin/sh\n" * 20)
-        self.assertIn("not a PE", " ".join(core.inspect_dll(path).errors))
 
 if __name__ == "__main__":
-    unittest.main(verbosity=1)
+    unittest.main()

@@ -42,10 +42,10 @@ ReactionOwner* owner{};
 bool refreshing{};
 MessageReactionActor actor() noexcept {
     if (!g_app.account_ui || !g_app.account.instance || g_app.account.stop_failed ||
-        !g_app.account.status.running || g_app.login.visible || !g_app.plugin_account_scope_serial ||
+        !g_app.account.status.running || g_app.login.visible || !application_account_scope() ||
         !g_app.account.status.profile_id || !g_app.account_ui->chat_state.self_user_id)
         return {};
-    return {g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+    return {application_account_scope(), g_app.account.status.profile_id,
             g_app.account_ui->chat_state.self_user_id, reinterpret_cast<usize>(g_app.account.instance)};
 }
 bool same_actor(MessageReactionActor a, MessageReactionActor b) noexcept {

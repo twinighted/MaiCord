@@ -22,7 +22,6 @@
 #include "maicord/core/log.hpp"
 #include "maicord/core/time.hpp"
 #include "../account/account_ui_runtime.hpp"
-#include "../plugins/pipeline_host.hpp"
 
 namespace maicord::app_detail {
 namespace {
@@ -41,7 +40,7 @@ struct PrivateChannelOwner {
 PrivateChannelOwner g_private{};
 
 bool scope_current() noexcept {
-    const u64 account = g_app.plugin_account_scope_serial, profile = g_app.account.status.profile_id;
+    const u64 account = application_account_scope(), profile = g_app.account.status.profile_id;
     const u64 self = g_app.account_ui ? g_app.account_ui->chat_state.self_user_id : 0;
     if (g_private.account != account || g_private.profile != profile || g_private.self != self) {
         const u64 serial = g_private.form_serial;
@@ -69,7 +68,6 @@ bool leave_save(TextFormOwnerKey key, Utf8View) noexcept {
     if (!form_valid(key) ||
         !private_channel_begin_leave(&g_private.controller, state(), key.item, g_private.form_silent))
         return false;
-    application_plugins_own_removal(PluginOwnRemoval::channel, key.item);
     return true;
 }
 TextFormOwnerKey next_form_key(u64 channel_id) noexcept {

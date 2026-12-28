@@ -84,7 +84,7 @@ bool open_modal(Mode mode, u64 guild_id, Utf8View title, u64 focus) noexcept {
     p.lifetime = ++lifetime_serial;
     p.mode = mode;
     p.menu = Menu::none;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.guild_id = guild_id;
     p.guild_generation = g->generation;
@@ -99,7 +99,7 @@ bool open_modal(Mode mode, u64 guild_id, Utf8View title, u64 focus) noexcept {
     return false;
 }
 bool scope_current() noexcept {
-    if (!owner || !application_account_available() || owner->account_scope != g_app.plugin_account_scope_serial ||
+    if (!owner || !application_account_available() || owner->account_scope != application_account_scope() ||
         owner->profile_id != g_app.account.status.profile_id)
         return false;
     const auto* g = guild(owner->guild_id);

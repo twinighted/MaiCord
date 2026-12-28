@@ -106,7 +106,7 @@ bool find(UiWidgetHandle owner, float x, float y, GifStar* out) noexcept {
                 const auto* node = message_scene_layout_node(scene, widget);
                 if (!node || !message_rich_attachment_gif_favorite(store, attachment) ||
                     message_scene_media_obscure(
-                        scene, message_media_owner(*message, outer_rich), rich->message_id,
+                        scene, message_media_owner(*message, outer_rich),
                         message_media_reveal_key(rich->message_id, MessageMediaSource::attachment, i,
                                                  content_scope != 0),
                         message_rich_attachment_spoiler(store, attachment),
@@ -135,7 +135,7 @@ bool find(UiWidgetHandle owner, float x, float y, GifStar* out) noexcept {
                     !message_rich_embed_media_select(store, embed, &selected) || !selected.media ||
                     !message_rich_embed_gif_favorite(store, embed, selected) ||
                     message_scene_media_obscure(
-                        scene, message_media_owner(*message, outer_rich), message->id,
+                        scene, message_media_owner(*message, outer_rich),
                         message_media_reveal_key(message->id, MessageMediaSource::embed, i,
                                                  content_scope != 0),
                         false, message_rich_embed_explicit(embed)) != MessageMediaObscure::none)

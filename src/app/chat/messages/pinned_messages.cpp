@@ -60,7 +60,7 @@ const ChannelRecord* selected_channel() noexcept {
 }
 PinnedMessageScope scope_of(const ChannelRecord* channel) noexcept {
     return channel
-        ? PinnedMessageScope{g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+        ? PinnedMessageScope{application_account_scope(), g_app.account.status.profile_id,
                              g_app.account_ui->chat_state.self_user_id, channel->id, channel->generation}
         : PinnedMessageScope{};
 }
@@ -70,7 +70,7 @@ bool available_in(const ChannelRecord* channel) noexcept {
     return channel && !g_app.login.visible && !application_friends_active() &&
         channel_is_message_capable(channel->type) && !(channel->flags & kChannelObfuscatedFlag) &&
         channel->permissions_resolved && (channel->actions & required) == required &&
-        g_app.plugin_account_scope_serial && g_app.account.status.profile_id &&
+        application_account_scope() && g_app.account.status.profile_id &&
         g_app.account_ui->chat_state.self_user_id &&
         g_app.account_ui->chat_state.selected_channel_id == channel->id &&
         g_app.account_ui->chat_state.selected_guild_id == channel->guild_id;

@@ -1,4 +1,3 @@
-#include "plugins/plugins.hpp"
 #include "chat/composer/text_form.hpp"
 #include "chat/channel_topic.hpp"
 #include "settings/custom_theme.hpp"
@@ -14,8 +13,6 @@
 #include "maicord/ui/settings/scene.hpp"
 #include "effects/effects.hpp"
 #include "packages/packages.hpp"
-#include "plugins/catalog_service.hpp"
-#include "plugins/settings_dialog.hpp"
 #include "maicord/media/image/png.hpp"
 
 #include "maicord/render/d3d11/renderer.hpp"
@@ -278,7 +275,7 @@ bool focus_message_composer_control(MessageComposerControl control) noexcept {
 }
 void reset_message_composer_caret_timing(bool) noexcept {
 }
-// Popup glue the plugin menus and surfaces (app/plugins/menus.cpp, surfaces.cpp) are linked against.
+// Popup glue the shell input and menus are linked against.
 bool refresh_popup_text() noexcept { return true; }
 void set_popup_owner(PopupOwnerKind owner) noexcept { g_app.popup_owner_kind = owner; }
 bool application_open_content_url(const Utf8View& url) noexcept { return url.bytes != 0; }
@@ -313,41 +310,7 @@ void end_scrollbar_drag() noexcept {
 }
 void application_sync_attachment_drop_target() noexcept {
 }
-// The store, the plugin catalog and packages are not linked: no index, no operation, no package.
-const CatalogView& application_catalog_view() noexcept {
-    static const CatalogView view{1, nullptr, nullptr, CatalogStatus::none, CatalogError::none, false};
-    return view;
-}
-Utf8View application_catalog_error_text(CatalogError) noexcept { return utf8_literal("Not configured."); }
-const CatalogIndex* application_catalog_hold_index() noexcept { return nullptr; }
-void application_catalog_release_index() noexcept {
-}
-CatalogItemState application_catalog_item_state(CatalogKind, const Utf8View&) noexcept {
-    return {nullptr, kCatalogNone, kCatalogNone};
-}
-void application_catalog_browse() noexcept {
-}
-bool application_catalog_check_now() noexcept { return false; }
-bool application_catalog_install(CatalogKind, const Utf8View&) noexcept { return false; }
-bool application_catalog_update(CatalogKind, const Utf8View&) noexcept { return false; }
-u32 application_catalog_update_all() noexcept { return 0; }
-bool application_catalog_rollback(CatalogKind, const Utf8View&) noexcept { return false; }
-bool application_catalog_remove(CatalogKind, const Utf8View&, bool) noexcept { return false; }
-bool application_catalog_set_enabled(CatalogKind, const Utf8View&, bool) noexcept { return false; }
-bool application_catalog_set_auto_update(CatalogKind, const Utf8View&, bool) noexcept { return false; }
-bool application_catalog_set_auto_update_all(bool) noexcept { return false; }
-bool application_catalog_skip_update(CatalogKind, const Utf8View&) noexcept { return false; }
-bool application_catalog_sideload(ConstSlice<wchar_t>) noexcept { return false; }
-bool application_catalog_dev_reload() noexcept { return false; }
-Utf8View application_catalog_dev_folder(u32) noexcept { return {}; }
-const CatalogConsent* application_catalog_consent() noexcept { return nullptr; }
-bool application_catalog_consent_answer(bool, bool) noexcept { return false; }
-bool application_catalog_asset_request(CatalogAssetKind, const CatalogBlob&) noexcept { return false; }
-bool application_catalog_asset_take(const u8 (&)[32], CatalogAsset*) noexcept { return false; }
-void application_catalog_asset_release(CatalogAsset*) noexcept {
-}
-PluginRuntime* application_catalog_runtime() noexcept { return nullptr; }
-bool application_plugin_settings_open(PluginBinding*) noexcept { return false; }
+// The packages are not linked: no operation, no package.
 bool application_packages_begin_link(Utf8View) noexcept { return false; }
 bool application_packages_begin_file(ConstSlice<wchar_t>) noexcept { return false; }
 PackageStatus application_packages_status() noexcept { return {}; }
@@ -358,7 +321,6 @@ EffectCost application_packages_preview_cost() noexcept { return {}; }
 PackageError application_packages_commit() noexcept { return PackageError::busy; }
 void application_packages_cancel() noexcept {
 }
-bool application_packages_take_deep_link(PackageDeepLink*) noexcept { return false; }
 bool application_packages_protocol_asked() noexcept { return true; }
 bool application_packages_protocol_answer(bool) noexcept { return false; }
 void application_packages_drop_enable(bool) noexcept {

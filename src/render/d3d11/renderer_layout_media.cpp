@@ -491,15 +491,8 @@ bool build_timeline_media(D3D11Renderer* renderer, LayoutScratch* scratch, u32 s
                 MessageAuthorLayout header;
                 if (!message_author_layout(*message_scene, command, *renderer->chat_state, *renderer->user_store,
                                            renderer->message_measure_cache, theme, &header) ||
-                    (!header.badge.label.bytes && !header.plugin.badge.label.bytes && !header.decoration_count))
+                    !header.badge.label.bytes)
                     continue;
-                if (!ui_plugin_slot_badge_paint(header.plugin, message_scene->widgets, theme, &renderer->paint_stream))
-                    return layout_step_failed(__LINE__);
-                for (u32 d = 0; d < header.decoration_count; ++d)
-                    if (!ui_plugin_slot_badge_paint(header.decorations[d], message_scene->widgets, theme,
-                                                    &renderer->paint_stream))
-                        return layout_step_failed(__LINE__);
-                if (!header.badge.label.bytes) continue;
                 if (!ui_badge_paint(header.badge, message_scene->widgets, theme, &renderer->paint_stream))
                     return layout_step_failed(__LINE__);
                 if (header.badge.leading && header.appearance &&

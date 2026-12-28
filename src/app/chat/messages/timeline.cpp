@@ -41,15 +41,10 @@ MessageTimelineError drop_row(MessageTimeline* timeline, UiScrollAnchor* anchor,
     return MessageTimelineError::none;
 }
 
-// A deleted resident message a plugin keeps stays in the timeline as a tombstone; the row repaints in place.
+// A resident message already kept as a tombstone (delivery retained) stays in the timeline; the row repaints in place.
 bool retain_resident(MessageTimeline* timeline, const MessageRecord& record, MessageTimelineInvalidation* invalidation,
                      u32 order_index) noexcept {
-    if (!timeline->retains) return false;
-    const bool again = record.delivery == MessageDeliveryState::retained;
-    if (!again && (!g_message_retain_query || record.delivery != MessageDeliveryState::authoritative ||
-                   !g_message_retain_query(record.id) ||
-                   !message_timeline_set_delivery(timeline, record.id, MessageDeliveryState::retained, invalidation)))
-        return false;
+    if (record.delivery != MessageDeliveryState::retained) return false;
     *invalidation = MessageTimelineInvalidation{order_index, 1, false, false};
     ++timeline->applied;
     return true;
@@ -255,7 +250,6 @@ bool message_timeline_reset(MessageTimeline* timeline) noexcept {
     const u64 viewport_units = timeline->viewport_units;
     const bool follow_bottom = timeline->follow_bottom;
     const u32 reset_generation = timeline->reset_generation + 1u;
-    const bool retains = timeline->retains;
     if (!(text_arena ? message_store_initialize_growing(store, Slice<MessageRecord>{store->records, record_capacity},
                                                         Slice<u32>{store->order, record_capacity}, text_arena)
                      : message_store_initialize(store, Slice<MessageRecord>{store->records, record_capacity},
@@ -270,7 +264,6 @@ bool message_timeline_reset(MessageTimeline* timeline) noexcept {
                                      follow_bottom))
         return false;
     timeline->reset_generation = reset_generation;
-    timeline->retains = retains;
     return !rich_store || message_timeline_bind_rich_store(timeline, rich_store);
 }
 
@@ -346,12 +339,10 @@ bool message_timeline_set_item_height(MessageTimeline* timeline, u32 index, u32 
 }
 
 static MessageTimelineApplyResult insert_resident(MessageTimeline* timeline, const MessageInput& input,
-                                                  ConstSlice<GatewayMessageAttachment> attachments,
-                                                  bool retained) noexcept {
+                                                  ConstSlice<GatewayMessageAttachment> attachments) noexcept {
     const MessageTimelineError validation = validate_timeline(timeline);
     if (validation != MessageTimelineError::none ||
-        (retained ? input.delivery != MessageDeliveryState::retained
-                  : input.delivery == MessageDeliveryState::authoritative || input.delivery == MessageDeliveryState::retained) ||
+        (input.delivery == MessageDeliveryState::authoritative || input.delivery == MessageDeliveryState::retained) ||
         (attachments.count &&
          (!timeline->rich_store || !message_rich_store_validate_attachments(attachments))))
         return reject_input(validation);
@@ -412,19 +403,7 @@ static MessageTimelineApplyResult insert_resident(MessageTimeline* timeline, con
 MessageTimelineApplyResult message_timeline_insert_local(
     MessageTimeline* timeline, const MessageInput& input,
     const ConstSlice<GatewayMessageAttachment>& attachments) noexcept {
-    return insert_resident(timeline, input, attachments, false);
-}
-
-MessageTimelineApplyResult message_timeline_insert_retained(MessageTimeline* timeline,
-                                                            const MessageInput& input) noexcept {
-    if (validate_timeline(timeline) != MessageTimelineError::none)
-        return insert_resident(timeline, input, {}, true);
-    const MessageRecord* first = message_timeline_authoritative_edge(*timeline->store, false);
-    const MessageRecord* last = message_timeline_authoritative_edge(*timeline->store, true);
-    const bool inside = first && last && input.id > first->id &&
-                        (input.id < last->id || (timeline->follow_bottom && !timeline->newer_refetch_required));
-    if (!inside || message_store_find(*timeline->store, input.id).ok()) return {};
-    return insert_resident(timeline, input, {}, true);
+    return insert_resident(timeline, input, attachments);
 }
 
 MessageTimelineApplyResult message_timeline_remove_local(MessageTimeline* timeline,

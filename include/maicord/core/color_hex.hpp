@@ -28,7 +28,7 @@ constexpr bool color_hex_parse(const Utf8View& text, bool alpha, u32* rgba) noex
 }
 
 // color_hex_parse for opaque inputs that store plain 0xRRGGBB (role, profile,
-// plugin and gradient colours). Rejected text leaves *rgb24 unchanged.
+// theme and gradient colours). Rejected text leaves *rgb24 unchanged.
 constexpr bool color_hex_parse_rgb24(const Utf8View& text, u32* rgb24) noexcept {
     u32 rgba = 0;
     if (!rgb24 || !color_hex_parse(text, false, &rgba)) return false;

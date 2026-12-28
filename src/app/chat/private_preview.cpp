@@ -40,7 +40,7 @@ void release_asked() noexcept {
 }
 
 bool scope_current() noexcept {
-    const u64 scope = g_app.plugin_account_scope_serial, profile = g_app.account.status.profile_id;
+    const u64 scope = application_account_scope(), profile = g_app.account.status.profile_id;
     if (g_preview.scope != scope || g_preview.profile != profile) {
         application_private_preview_release();
         g_preview.scope = scope;

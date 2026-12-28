@@ -86,27 +86,6 @@ struct Detectables {
 } g_detectables;
 constexpr u64 kDetectableRetryMs = 60 * 60 * 1000;
 #endif
-#if !defined(__ANDROID__)
-// Plugin rich presence outlives account scopes; the plugin clears its own. Android loads no plugin
-// (src/app/plugins/android/absent.cpp).
-struct PluginActivity {
-    u64 owner_id, sequence, application_id, start_ms, end_ms;
-    char name[kGatewayLocalGameNameBytes];
-    char details[kGatewayLocalActivityTextBytes];
-    char state[kGatewayLocalActivityTextBytes];
-    u8 name_bytes, details_bytes, state_bytes, type;
-};
-constexpr u32 kPluginActivities = 8;
-PluginActivity g_plugin_activities[kPluginActivities];
-u64 g_plugin_activity_sequence;
-
-const PluginActivity* plugin_activity() noexcept {
-    const PluginActivity* newest = nullptr;
-    for (const auto& activity : g_plugin_activities)
-        if (activity.owner_id && (!newest || activity.sequence > newest->sequence)) newest = &activity;
-    return newest;
-}
-#endif
 
 void reset() noexcept {
 #if defined(__ANDROID__)
@@ -116,9 +95,9 @@ void reset() noexcept {
 #endif
 }
 void scope() noexcept {
-    if (g.account_scope == g_app.plugin_account_scope_serial) return;
+    if (g.account_scope == application_account_scope()) return;
     reset();
-    g.account_scope = g_app.plugin_account_scope_serial;
+    g.account_scope = application_account_scope();
 }
 inline bool module() noexcept { return g_app.account.instance != nullptr; }
 #if !defined(__ANDROID__)
@@ -377,19 +356,7 @@ void application_activity_tick(u64 now_ms) noexcept {
     local.idle = g.idle.idle;
     local.idle_since_ms = g.idle.idle ? g.idle.since_unix_ms : 0;
 #if !defined(__ANDROID__)
-    if (const auto* plugin = plugin_activity()) {
-        local.game = true;
-        local.game_type = plugin->type;
-        local.game_application_id = plugin->application_id;
-        local.game_started_ms = plugin->start_ms;
-        local.game_ends_ms = plugin->end_ms;
-        copy_bytes(local.game_name, plugin->name, plugin->name_bytes);
-        local.game_name_bytes = plugin->name_bytes;
-        copy_bytes(local.game_details, plugin->details, plugin->details_bytes);
-        local.game_details_bytes = plugin->details_bytes;
-        copy_bytes(local.game_state, plugin->state, plugin->state_bytes);
-        local.game_state_bytes = plugin->state_bytes;
-    } else if (g.game) {
+    if (g.game) {
         local.game = true;
         local.game_application_id = g.game_application_id;
         local.game_started_ms = g.game_started_ms;
@@ -452,36 +419,6 @@ void application_activity_clear() noexcept {
     reset();
 }
 bool application_activity_streamer_tool_running() noexcept { return g.streamer_tool; }
-#if !defined(__ANDROID__)
-bool application_activity_set_plugin(u64 owner_id, const ApplicationPluginActivity* activity) noexcept {
-    if (!owner_id) return false;
-    PluginActivity* slot = nullptr;
-    for (auto& candidate : g_plugin_activities)
-        if (candidate.owner_id == owner_id) slot = &candidate;
-    if (!activity) {
-        if (slot) reset_value(slot);
-    } else {
-        if (!activity->name.bytes || (activity->type != 0 && activity->type != 2 && activity->type != 3 &&
-                                      activity->type != 5))
-            return false;
-        for (auto& candidate : g_plugin_activities)
-            if (!slot && !candidate.owner_id) slot = &candidate;
-        if (!slot) return false;
-        reset_value(slot);
-        slot->owner_id = owner_id;
-        slot->sequence = ++g_plugin_activity_sequence;
-        slot->type = activity->type;
-        slot->application_id = activity->application_id;
-        slot->start_ms = activity->start_ms;
-        slot->end_ms = activity->end_ms >= activity->start_ms ? activity->end_ms : 0;
-        slot->name_bytes = static_cast<u8>(utf8_copy_truncated(slot->name, activity->name));
-        slot->details_bytes = static_cast<u8>(utf8_copy_truncated(slot->details, activity->details));
-        slot->state_bytes = static_cast<u8>(utf8_copy_truncated(slot->state, activity->state));
-    }
-    application_activity_tick(clock_monotonic_milliseconds());
-    return true;
-}
-#endif
 
 bool application_activity_settings_project(SettingBinding binding, UiSettingsControl* control) noexcept {
     scope();

@@ -17,14 +17,12 @@
 #include "../chat/application_private_conversation.hpp"
 #include "../chat/private_channel.hpp"
 #include "maicord/ui/chat/private_channel_rows.hpp"
-#include "../plugins/surface_host.hpp"
 #include "user_actions.hpp"
 #include "profile_editor.hpp"
 #include "../media/picker.hpp"
 #include "../chat/composer/composer.hpp"
 #include "../chat/application_link_trust.hpp"
 #include "../chat/composer/text_edit_keys.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/platform/window/clipboard.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/core/scratch_pages.hpp"
@@ -420,22 +418,6 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
             return open_edit_menu(*p, part_rectangle(*p, target));
         application_profile_close();
         return application_profile_editor_open(ProfileEditorTab::main) || true;
-    case ProfileAction::plugin_slot: {
-        if (!part || part->media != ProfileMediaKind::plugin_slot) return false;
-        UiPluginSlotNode nodes[8]{};
-        const u64 user = p->data.user_id;
-        const u32 count = ui_plugin_slots(kUiPluginSlotProfileSection, 0, 0, user, {nodes, 8});
-        if (part->target >= count) return true;
-        const auto& node = nodes[part->target];
-        if (node.kind == ui_plugin_node_link) {
-            if (node.value.bytes) application_open_content_url(node.value);
-            return true;
-        }
-        if (node.action_id)
-            application_plugin_surfaces_activate(node.owner_id, {kUiPluginSlotProfileSection, 0, 0, user, 0},
-                                                 node.action_id);
-        return true;
-    }
     case ProfileAction::open_friend:
     case ProfileAction::open_server: {
         if (!part) return false;
@@ -754,16 +736,12 @@ void application_profile_layout(UiRect viewport) noexcept {
         anchor.left += dx;
         anchor.right += dx;
     }
-    static u64 plugin_revision;
-    const bool plugins = ui_plugin_slot_surface_active(kUiPluginSlotProfileSection) &&
-                         plugin_revision != g_plugin_surface_revision;
-    plugin_revision = g_plugin_surface_revision;
     const bool related = sync_relation(s, p->data.user_id);
     const bool streamer = application_streamer_hide_personal() != s.hide_personal;
     s.hide_personal = application_streamer_hide_personal();
     const auto* call = application_voice_call();
     const u64 connected = call ? call->channel_id : 0;
-    const bool moved = !ui_rect_equal(s.anchor, anchor) || related || streamer || plugins ||
+    const bool moved = !ui_rect_equal(s.anchor, anchor) || related || streamer ||
                        s.connected_channel != connected ||
                        s.media_dpi != static_cast<u16>(g_app.renderer.dpi);
     s.connected_channel = connected;

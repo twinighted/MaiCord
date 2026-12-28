@@ -12,7 +12,6 @@
 #include "messages/interaction.hpp"
 #include "messages/navigation.hpp"
 #include "../shell/scrolling.hpp"
-#include "../plugins/plugins.hpp"
 #include "scoped_read.hpp"
 #include "../notifications/controls.hpp"
 #include "../shell/state.hpp"
@@ -107,7 +106,7 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
     const UiScopedReadMenuState scoped{popup_action_mark_scope_read, popup_action_retry_scope_read,
                                        view.available, view.running, view.can_retry};
     constexpr u32 native_capacity = 16 + kNotificationMenuItemCount;
-    PopupItem items[native_capacity + kApplicationPluginMenuRows]{};
+    PopupItem items[native_capacity]{};
     const auto& state = g_app.account_ui->chat_state;
     u32 builtins = 0;
     if (kind == ReadScopeKind::guild) {
@@ -157,10 +156,7 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
         builtins += guild_context_create_channel_items(state, 0, id, popup_action_create_text_channel,
                                                        popup_action_create_voice_channel, {items + builtins, 2});
     }
-    const u32 added = application_plugins_menu_items(
-        kind == ReadScopeKind::guild ? ApplicationPluginMenuSurface::guild : ApplicationPluginMenuSurface::channel, id,
-        {items + builtins, kApplicationPluginMenuRows});
-    if (!builtins && !added) return dismiss_popup();
+    if (!builtins) return dismiss_popup();
     const auto& metrics = ui_theme_metrics(application_theme().styles);
     const float menu_width = 6 * metrics.menu_row_height + 2 * metrics.menu_padding;
     const bool status = refresh && menu.status;
@@ -168,14 +164,8 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
                                    status && view.error};
     g_app.popup_scene.content_update = refresh;
     auto opened = popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, id,
-                                   {items, builtins + added}, anchor, application_viewport_dips(),
+                                   {items, builtins}, anchor, application_viewport_dips(),
                                    menu_width, false, 0, 0, view.publication_revision, &feedback);
-    if (!opened.ok() && added) {
-        application_plugins_menu_dismissed();
-        opened = popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, id, {items, builtins},
-                                  anchor, application_viewport_dips(), menu_width, false, 0, 0,
-                                  view.publication_revision, &feedback);
-    }
     g_app.popup_scene.content_update = false;
     if (!opened.ok()) return false;
     set_popup_owner(kind == ReadScopeKind::guild ? PopupOwnerKind::guild : PopupOwnerKind::channel);
@@ -186,7 +176,6 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
         shell_navigation_scene_focus_channel(&g_app.shell_navigation_scene, id);
         g_app.context_focus = &g_app.shell_navigation_scene.widgets;
     }
-    if (!application_plugins_menu_bind()) return false;
     next.kind = kind;
     next.id = id;
     next.navigation = &g_app.account_ui->navigation_view;

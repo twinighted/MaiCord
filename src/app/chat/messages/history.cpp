@@ -270,8 +270,8 @@ static bool admit_details_lane(const RequestLane& lane, u64 now) noexcept {
 
 static void admit_details_request(u64 now) noexcept {
     auto& turn = details_request_turn;
-    if (turn.account_scope != g_app.plugin_account_scope_serial)
-        turn = {g_app.plugin_account_scope_serial, 0};
+    if (turn.account_scope != application_account_scope())
+        turn = {application_account_scope(), 0};
     constexpr u8 lanes = sizeof(kDetailsLanes) / sizeof(kDetailsLanes[0]);
     for (u8 tried = 0; tried < lanes; ++tried) {
         const u8 index = static_cast<u8>((turn.next + tried) % lanes);
@@ -287,9 +287,9 @@ void application_message_history_reset_reaction_turn() noexcept { reset_value(&r
 inline static bool reaction_primary_yield() noexcept {
     auto& turn = reaction_primary_turn;
     const u64 self = g_app.account_ui ? g_app.account_ui->chat_state.self_user_id : 0;
-    if (turn.account_scope != g_app.plugin_account_scope_serial ||
+    if (turn.account_scope != application_account_scope() ||
         turn.profile_id != g_app.account.status.profile_id || turn.self_user_id != self)
-        turn = {g_app.plugin_account_scope_serial, g_app.account.status.profile_id, self, false};
+        turn = {application_account_scope(), g_app.account.status.profile_id, self, false};
     return turn.yield;
 }
 static bool admit_message_reaction(u64 now_ms) noexcept {
@@ -298,7 +298,7 @@ static bool admit_message_reaction(u64 now_ms) noexcept {
     if (!application_message_reaction_submit(request_id, now_ms)) return false;
     g_app.message_history_request_owner = MessageHistoryRequestOwner::message_reaction;
     g_app.primary_request_id = request_id;
-    reaction_primary_turn = {g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+    reaction_primary_turn = {application_account_scope(), g_app.account.status.profile_id,
                              g_app.account_ui->chat_state.self_user_id, true};
     return true;
 }

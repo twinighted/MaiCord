@@ -1,6 +1,5 @@
 #include "text_presentation_internal.hpp"
 #include "maicord/ui/theme/style_projection.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/voice/audio_presentation.hpp"
 #include "maicord/ui/chat/polls/presentation.hpp"
 #include "maicord/ui/text/timestamp_format.hpp"
@@ -218,165 +217,10 @@ bool append_alt_badge(MessageTextPresentation* presentation, Utf8View descriptio
     return append_marked(presentation, label, TextStyleSpan{0, label.bytes, text_style_bold, text_size_sm}, &semantic,
                          owner, box, visible, theme.tokens.text.on_accent, &record, measurement, kLookMiddle);
 }
-// Message annotations below the content: a plugin card (an embed), the
-// failed-interaction notice and the ephemeral footer (an eye, "Only you can
-// see this \u2022 Dismiss message"). They extend the notice item, after any
-// truncation notice. Plugin decoration accessories (labels, buttons, links)
-// follow as one wrapping row.
+// Message annotations below the content: the failed-interaction notice and
+// the ephemeral footer (an eye, "Only you can see this \u2022 Dismiss
+// message"). They extend the notice item, after any truncation notice.
 constexpr float kAnnotationLineHeight = 20.0f;
-bool append_plugin_accessories(MessageTextPresentation* presentation, const UiPluginRenderDecoration& decoration,
-                               const UiRect& region, const UiRect& row_clip, const UiWidgetReference& owner,
-                               const Theme& theme, const MessageRecord& record, u16 measurement_index,
-                               float* top) noexcept {
-    // Every command measures against the full line width, so its identity (and
-    // measured width) does not depend on where the previous node ended.
-    const float line_width = maximum(1.0f, ui_rect_width(region));
-    const UiRect clip = ui_rect_intersection(row_clip, {region.left, row_clip.top, region.right, row_clip.bottom});
-    float x = region.left;
-    bool placed = false;
-    for (u32 index = 0; index < decoration.accessory_count && index < kUiPluginRenderAccessories; ++index) {
-        const UiPluginRenderNode& node = decoration.accessories[index];
-        const Utf8View text = node.text.bytes ? node.text : node.tooltip;
-        if (!text.bytes) continue;
-        const bool button = node.kind == kUiPluginRenderButton;
-        const bool link = node.kind == kUiPluginRenderLink;
-        const MessageMarkdownSemantic semantic{index + 1u, 0, text.bytes,
-                                               scoped_source_offset(kUiPluginRenderGeneratedSource, 0), 0,
-                                               MessageMarkdownSemanticKind::link, 0};
-        const Color color = button ? ui_icon_role_color(theme, ui_plugin_slot_role(node.tone ? node.tone : 1))
-                            : link ? theme.tokens.text.link
-                                   : ui_background_muted_text_color(theme);
-        const u32 before = presentation->command_count;
-        if (!ui_rect_has_area(clip) ||
-            !append_marked(presentation, text,
-                           {0, text.bytes, button ? text_style_bold : link ? text_style_link : text_style_subtext},
-                           button || link ? &semantic : nullptr, owner,
-                           {x, *top, x + line_width, *top + kAnnotationLineHeight}, clip, color, &record,
-                           measurement_index,
-                           {.kind = MessageTextMeasurementKind::notice,
-                            .themed = link,
-                            .vertical = UiTextAlignment::center,
-                            .wrapping = TextWrapping::no_wrap,
-                            .slot = static_cast<u8>(8u + index),
-                            .overflow = TextOverflow::ellipsis,
-                            .source_id = kUiPluginRenderGeneratedSource}))
-            return !ui_rect_has_area(clip);
-        auto& command = presentation->commands[before];
-        const float width = maximum(command.measured_width, 0.0f);
-        if (placed && x > region.left && x + width > region.right) {
-            x = region.left;
-            *top += kAnnotationLineHeight;
-            command.rectangle = {x, *top, x + line_width, *top + kAnnotationLineHeight};
-        }
-        x += width + 12.0f;
-        placed = true;
-    }
-    if (placed) *top += kAnnotationLineHeight;
-    return true;
-}
-
-// A plugin card is an embed (rich_layout.hpp's embed geometry; presentation.cpp paints the same chrome): the title
-// is its title (a link when the card has one), the text its description and the caption its footer, which the
-// buttons follow as link-style actions, " \u2022 " apart. Every part measures against the embed's widest text column,
-// so no measurement depends on the card's own width; the card then narrows to its widest line as an embed does.
-// *top moves past the card and the embed item gap; *height and *width receive the card's own extent.
-bool append_plugin_card(MessageTextPresentation* presentation, const UiPluginRenderCard& card, const UiRect& region,
-                        const UiRect& row_clip, const UiWidgetReference& owner, const Theme& theme,
-                        const MessageRecord& record, u16 measurement_index, float* top, float* height,
-                        float* width) noexcept {
-    constexpr float insets = kMessageEmbedContentInset + kMessageEmbedEndInset;
-    const float widest = minimum(ui_rect_width(region), kMessageEmbedMaximumWidth);
-    const float column = maximum(1.0f, widest - insets);
-    const float left = region.left + kMessageEmbedContentInset;
-    const UiRect clip =
-        ui_rect_intersection(row_clip, {region.left, row_clip.top, region.left + widest, row_clip.bottom});
-    const Color muted = ui_background_muted_text_color(theme);
-    const float begin = *top;
-    float y = begin + kMessageEmbedTopInset, natural = 0.0f;
-    bool measured = true;
-    // One part at (x, y), as wide as the text column; null when the row has no room for text.
-    const auto append = [&](Utf8View text, u32 style, u8 size, u64 target, float x, const Color& color, u8 slot,
-                            bool wrap, MessageTextCommand** placed) noexcept {
-        *placed = nullptr;
-        if (!text.bytes || !ui_rect_has_area(clip)) return true;
-        const MessageMarkdownSemantic semantic{target, 0, text.bytes,
-                                               scoped_source_offset(kUiPluginRenderGeneratedSource, 0), 0,
-                                               MessageMarkdownSemanticKind::link, 0};
-        const u32 before = presentation->command_count;
-        if (!append_marked(presentation, text, {0, text.bytes, style, size}, target ? &semantic : nullptr, owner,
-                           line_rectangle(x, y, column), clip, color, &record, measurement_index,
-                           {.kind = MessageTextMeasurementKind::notice,
-                            .themed = (style & text_style_link) != 0,
-                            .wrapping = wrap ? TextWrapping::wrap : TextWrapping::no_wrap,
-                            .slot = slot,
-                            .overflow = wrap ? TextOverflow::clip : TextOverflow::ellipsis,
-                            .source_id = kUiPluginRenderGeneratedSource}))
-            return false;
-        *placed = &presentation->commands[before];
-        measured = measured && (*placed)->measured_height > 0.0f;
-        return true;
-    };
-    // A block below the embed's margin: its measured height (one line until measured) and its width.
-    const auto block = [&](const MessageTextCommand* placed) noexcept {
-        y += maximum(placed ? placed->measured_height : 0.0f, kMessageEmbedLineMinimum);
-        natural = maximum(natural, (placed ? placed->measured_width : 0.0f) + insets);
-    };
-    MessageTextCommand* command = nullptr;
-    if (card.title.bytes) {
-        const bool link = card.link.bytes != 0;
-        y += kMessageEmbedBlockGap;
-        if (!append(card.title, link ? text_style_bold | text_style_link : text_style_bold, text_size_md,
-                    link ? kUiPluginRenderCardLinkTarget : 0, left, link ? theme.tokens.text.link : theme.text_primary,
-                    16, true, &command))
-            return false;
-        block(command);
-    }
-    if (card.text.bytes) {
-        y += kMessageEmbedBlockGap;
-        if (!append(card.text, text_style_none, text_size_sm, 0, left, theme.text_primary, 17, true, &command))
-            return false;
-        block(command);
-    }
-    // The footer row: the caption, then each button after a separator, wrapping before a part that would cross the
-    // column's end (each part's width is the previous pass's measurement).
-    const u32 buttons = minimum(card.button_count, kUiPluginRenderCardButtons);
-    if (card.caption.bytes || buttons) {
-        y += kMessageEmbedBlockGap;
-        float x = left, line = 0.0f;
-        const auto part = [&](Utf8View text, u32 style, u64 target, const Color& color, u8 slot) noexcept {
-            if (!append(text, style, text_size_xs, target, x, color, slot, false, &command)) return false;
-            const float part_width = command ? command->measured_width : 0.0f;
-            if (command && x > left && x + part_width > left + column) {
-                y += maximum(line, kMessageEmbedLineMinimum);
-                x = left;
-                line = 0.0f;
-                command->rectangle = line_rectangle(x, y, column);
-            }
-            x += part_width;
-            line = maximum(line, command ? command->measured_height : 0.0f);
-            natural = maximum(natural, x - region.left + kMessageEmbedEndInset);
-            return true;
-        };
-        if (!part(card.caption, text_style_subtext, 0, muted, 18)) return false;
-        for (u32 i = 0; i < buttons; ++i) {
-            const UiPluginRenderCardButton& button = card.buttons[i];
-            const u8 slot = static_cast<u8>(19 + 2 * i);
-            const Color color =
-                button.tone ? ui_icon_role_color(theme, ui_plugin_slot_role(button.tone)) : theme.tokens.text.link;
-            if ((x > left && !part(utf8_literal(" \xE2\x80\xA2 "), text_style_subtext, 0, muted, slot)) ||
-                !part(button.label, text_style_subtext | text_style_link, kUiPluginRenderCardTarget + i, color,
-                      static_cast<u8>(slot + 1)))
-                return false;
-        }
-        y += maximum(line, kMessageEmbedLineMinimum);
-    }
-    y += kMessageEmbedBottomInset;
-    *height = y - begin;
-    // Unmeasured text keeps the widest card until the pass that measures it, as an embed does.
-    *width = measured ? minimum(widest, maximum(kMessageEmbedMinimumWidth, natural)) : widest;
-    *top = y + kMessageEmbedItemGap;
-    return true;
-}
 } // namespace
 // The row or section showing this message's failed component error, or
 // kMessageComponentNone when the failure has no control of its own.
@@ -392,23 +236,17 @@ u32 failed_component_host(const MessageScene& scene, const MessageRecord& record
 
 bool append_annotations(MessageTextPresentation* presentation, const MessageScene& scene,
                         const MessageSceneRowWidget& row, const MessageRecord& record, const Theme& theme,
-                        const UiRect& row_clip, u16 measurement_index, bool forwarded, float offset,
-                        const UiPluginRenderDecoration* decoration) noexcept {
+                        const UiRect& row_clip, u16 measurement_index, bool forwarded, float offset) noexcept {
     // The notice item is measured again from what this pass shows. Nothing shown leaves only the truncation notice
     // (offset): an annotation that went away (a card hidden, an ephemeral message no longer) takes its space along,
     // instead of the row keeping the height its previous pass measured.
     auto& measured = presentation->measurements[measurement_index];
-    measured.items->plugin_card_top = 0.0f;
-    measured.items->plugin_card_height = 0.0f;
-    measured.items->plugin_card_width = 0.0f;
     if (forwarded) return true;
     // A failure on a control shows under its action row instead.
     const bool failed = scene.interaction.failed && scene.interaction.message_id == record.id &&
                         failed_component_host(scene, record) == kMessageComponentNone;
     const bool ephemeral = (record.flags & kMessageFlagEphemeral) != 0;
-    const bool accessories = decoration && decoration->accessory_count;
-    const bool card = decoration && decoration->has_card;
-    if (!failed && !ephemeral && !accessories && !card) {
+    if (!failed && !ephemeral) {
         measured.items->heights[kMessageRichNoticeItemOffset] = offset;
         measured.rich_layout.notice = offset;
         return true;
@@ -418,13 +256,6 @@ bool append_annotations(MessageTextPresentation* presentation, const MessageScen
     const UiRect region = notice->content_rectangle;
     float top = region.top + offset;
     const UiWidgetReference owner{&scene.widgets, row.notice};
-    if (card) {
-        auto& items = *measured.items;
-        items.plugin_card_top = offset;
-        if (!append_plugin_card(presentation, decoration->card, region, row_clip, owner, theme, record,
-                                measurement_index, &top, &items.plugin_card_height, &items.plugin_card_width))
-            return false;
-    }
     if (failed) {
         const UiRect line{region.left, top, maximum(region.left + 1.0f, region.right), top + kAnnotationLineHeight};
         if (ui_rect_has_area(ui_rect_intersection(line, row_clip)) &&
@@ -464,9 +295,6 @@ bool append_annotations(MessageTextPresentation* presentation, const MessageScen
         }
         top += kAnnotationLineHeight;
     }
-    if (accessories && !append_plugin_accessories(presentation, *decoration, region, row_clip, owner, theme, record,
-                                                  measurement_index, &top))
-        return false;
     measured.items->heights[kMessageRichNoticeItemOffset] = top - region.top;
     measured.rich_layout.notice = measured.items->heights[kMessageRichNoticeItemOffset];
     return true;
@@ -706,51 +534,6 @@ __declspec(noinline) bool append_checkpoint_card(MessageTextPresentation* presen
     return true;
 }
 
-// Collapsed plugin rows: "<label> · Show" after any compact name prefix. The
-// Show link carries a plugin semantic the host routes to a session reveal.
-bool append_plugin_collapsed(MessageTextPresentation* presentation, const UiPluginRenderDecoration& decoration,
-                             Utf8View* text, ConstSlice<TextStyleSpan>* styles,
-                             ConstSlice<MessageMarkdownSemantic>* semantics) noexcept {
-    const Utf8View label = ui_plugin_render_collapsed_label(decoration);
-    const auto separator = utf8_literal(" \xC2\xB7 ");
-    const auto show = utf8_literal("Show");
-    const u32 lead = text->bytes ? 1u : 0u;
-    const u32 bytes = lead + label.bytes + separator.bytes + show.bytes;
-    if (presentation->utf8_count > presentation->utf8.count ||
-        bytes > presentation->utf8.count - presentation->utf8_count ||
-        2u > presentation->styles.count - presentation->style_count ||
-        presentation->semantic_count >= presentation->semantics.count)
-        return fail(presentation, MessageTextPresentationError::capacity);
-    // A compact name prefix was retained just before: extend it in place.
-    const u32 text_begin = text->bytes ? static_cast<u32>(text->data - presentation->utf8.data) : presentation->utf8_count;
-    const u32 style_begin = styles->count ? static_cast<u32>(styles->data - presentation->styles.data) : presentation->style_count;
-    const u32 semantic_begin =
-        semantics->count ? static_cast<u32>(semantics->data - presentation->semantics.data) : presentation->semantic_count;
-    if (text_begin + text->bytes != presentation->utf8_count || style_begin + styles->count != presentation->style_count ||
-        semantic_begin + semantics->count != presentation->semantic_count)
-        return fail(presentation, MessageTextPresentationError::model);
-    char* out = presentation->utf8.data + presentation->utf8_count;
-    const u32 base = presentation->utf8_count - text_begin;
-    u32 at = 0;
-    if (lead) out[at++] = ' ';
-    copy_bytes(out + at, label.data, label.bytes);
-    copy_bytes(out + at + label.bytes, separator.data, separator.bytes);
-    copy_bytes(out + at + label.bytes + separator.bytes, show.data, show.bytes);
-    const u32 label_offset = base + at;
-    const u32 show_offset = label_offset + label.bytes + separator.bytes;
-    presentation->utf8_count += bytes;
-    presentation->styles[presentation->style_count++] = {label_offset, label.bytes + separator.bytes, text_style_italic};
-    presentation->styles[presentation->style_count++] = {show_offset, show.bytes, text_style_link};
-    presentation->semantics[presentation->semantic_count++] = {
-        kUiPluginRenderShowTarget, show_offset, show.bytes, scoped_source_offset(kUiPluginRenderGeneratedSource, 0),
-        0, MessageMarkdownSemanticKind::link, 0};
-    *text = {presentation->utf8.data + text_begin, presentation->utf8_count - text_begin};
-    *styles = {presentation->styles.data + style_begin, presentation->style_count - style_begin};
-    *semantics = {presentation->semantics.data + semantic_begin, presentation->semantic_count - semantic_begin};
-    return true;
-}
-
-// Channel-beginning header text: bold 2rem title, optional DM username, and
 // the description with its bold name runs (scene-owned text and spans).
 bool append_intro(MessageTextPresentation* presentation, const MessageScene& scene, const Theme& theme) noexcept {
     const MessageSceneIntroGeometry geometry = message_scene_intro_geometry(scene);
@@ -859,7 +642,7 @@ bool append_rich_media_text(BuildContext& context, const MessageScene& scene,
                 const u64 reveal_key = message_media_reveal_key(rich->message_id, MessageMediaSource::attachment,
                                                                 index, row.forwarded_snapshot);
                 const MessageMediaObscure obscure = message_scene_media_obscure(
-                    scene, media_policy, rich->message_id, reveal_key,
+                    scene, media_policy, reveal_key,
                     message_rich_attachment_spoiler(*rich_store, attachment),
                     message_rich_attachment_explicit(attachment));
                 const UiRect media{item_left, item_layout->rectangle.top, item_left + preview.width,
@@ -1053,7 +836,7 @@ bool append_rich_media_text(BuildContext& context, const MessageScene& scene,
                     const u32 member = gallery.count ? gallery.members[tile] : index;
                     const u64 reveal_key =
                         message_media_reveal_key(record->id, MessageMediaSource::embed, member, row.forwarded_snapshot);
-                    const auto obscure = message_scene_media_obscure(scene, media_policy, record->id, reveal_key,
+                    const auto obscure = message_scene_media_obscure(scene, media_policy, reveal_key,
                                                                      false,
                                                                      message_rich_embed_explicit(rich->embeds[member]));
                     const UiRect cell = gallery.count

@@ -58,7 +58,7 @@ bool member_of(u64 guild_id) noexcept {
     return guild_id && g_app.account_ui && chat_state_store_find_guild(g_app.account_ui->chat_state, guild_id);
 }
 bool scope_current() noexcept {
-    return g_app.account_ui && g_app.account.instance && g_invite.scope == g_app.plugin_account_scope_serial;
+    return g_app.account_ui && g_app.account.instance && g_invite.scope == application_account_scope();
 }
 void add_count(TextBank& status, u32 value) noexcept {
     char digits[16];
@@ -200,7 +200,7 @@ bool application_guild_invite_open(const Utf8View& code) noexcept {
         !guild_invite_code_valid(code.data, code.bytes) || g_app.text_form)
         return false;
     reset_value(&g_invite);
-    g_invite.scope = g_app.plugin_account_scope_serial;
+    g_invite.scope = application_account_scope();
     g_invite.code_bytes = static_cast<u8>(code.bytes);
     copy_bytes(g_invite.code, code.data, code.bytes);
     publish(InviteState::resolve_queued);

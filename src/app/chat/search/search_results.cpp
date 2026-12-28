@@ -505,7 +505,7 @@ bool context_current(const ApplicationSearch& s) noexcept {
     MessageSearchScope kind{};
     u64 id = 0;
     return g_app.account_ui && s.account_scope && s.profile_id &&
-           s.account_scope == g_app.plugin_account_scope_serial &&
+           s.account_scope == application_account_scope() &&
            s.profile_id == g_app.account.status.profile_id &&
            s.account_id == g_app.account_ui->chat_state.self_user_id && selected_scope(&kind, &id) &&
            kind == s.scope && id == s.scope_id;

@@ -3,7 +3,6 @@
 #include "../support/model_store_fixtures.hpp"
 #include "maicord/media/core/asset_key.hpp"
 #include "maicord/model/guild/member_store.hpp"
-#include "maicord/app/plugins/catalog_index.hpp"
 
 namespace maicord {
 struct UiRect;
@@ -97,14 +96,6 @@ const app_detail::ContentPageOwner* showcase_hub_page(const ShowcaseWorld& world
 ShowcasePicture showcase_hub_picture(u32 slot) noexcept;
 // Channels & Roles on its Browse Channels tab (channels_roles.cpp's page), or null.
 const app_detail::ContentPageOwner* showcase_channels_page(const ShowcaseWorld& world) noexcept;
-
-// --- The store pages (showcase_probe_store.cpp) -------------------------------------------------------------------
-
-// Settings shows the Plugins, Themes or Effects page with the catalog's listings and their pictures, bound to the
-// renderer as the store host binds it. False when the page cannot be laid out or a picture is missing.
-bool showcase_store_page(D3D11Renderer& r, UiSettingsScene* settings, UiPageRegistry* registry, CatalogKind kind,
-                         const UiRect& viewport) noexcept;
-void showcase_store_close(D3D11Renderer& r) noexcept;
 
 } // namespace showcase_probe_detail
 

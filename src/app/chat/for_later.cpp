@@ -109,7 +109,7 @@ void release_bookmarks() noexcept {
 
 // The store of the current account, created on first use; null without an account.
 Store* store() noexcept {
-    const u64 scope = g_app.plugin_account_scope_serial, profile = g_app.account.status.profile_id;
+    const u64 scope = application_account_scope(), profile = g_app.account.status.profile_id;
     if (g_store && (g_store->scope != scope || g_store->profile != profile))
         application_for_later_release();
     if (!scope || !profile || !g_app.account_ui || !g_app.account.instance) return nullptr;

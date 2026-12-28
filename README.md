@@ -14,8 +14,7 @@ about 6 MB.
 [![License](https://img.shields.io/badge/license-MPL--2.0-brightgreen)](LICENSE)
 [![CI](https://github.com/maj113/MaiCord/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/maj113/MaiCord/actions/workflows/ci.yml)
 
-**[Download](https://maicord.com/#download)** · [Website](https://maicord.com/) ·
-[Themes, effects and plugins](https://maicord.com/plugins/) · [Changelog](https://maicord.com/#changelog)
+**[Download](https://maicord.com/#download)** · [Website](https://maicord.com/) · [Changelog](https://maicord.com/#changelog)
 
 <br>
 
@@ -36,8 +35,8 @@ MaiCord is an unofficial Discord desktop and mobile client written in freestandi
 RTTI). It shapes and rasterizes its own text and draws its own interface with Direct3D 11 on Windows and OpenGL ES on
 Linux (Wayland) and Android. It redraws only what changes, so an idle window uses no measurable CPU time.
 
-It has text chat, voice and video with Discord's end-to-end encryption, Go Live screen sharing, and themes, GPU
-background effects and native plugins from a reviewed catalog or your own files.
+It has text chat, voice and video with Discord's end-to-end encryption, Go Live screen sharing, themes and GPU
+background effects.
 
 ## Status
 
@@ -52,9 +51,9 @@ The latest release is **[0.9.1](https://github.com/maj113/MaiCord/releases/tag/v
 - **Update channels.** *Stable* gets the tagged releases. *Preview* gets a build of every change to `master` that
   passes CI. Choose the channel in *Settings > Updates*. Both channels are signed, and the client checks every
   update against a key built into it before it installs the update.
-- **Android** follows the layout of Discord's mobile app. Not on Android yet: plugins, security keys, push-to-talk and
-  custom keybinds, title bar tabs, Registered Games, Streamer Mode and spoken notifications. Expect faults from some
-  phones' GPU drivers.
+- **Android** follows the layout of Discord's mobile app. Not on Android yet: security keys, push-to-talk and custom
+  keybinds, title bar tabs, Registered Games, Streamer Mode and spoken notifications. Expect faults from some phones'
+  GPU drivers.
 - **Open work** is in the [issues](https://github.com/maj113/MaiCord/issues): missing Discord features have the
   [parity](https://github.com/maj113/MaiCord/issues?q=is%3Aopen+label%3Aparity) label (for example the decorations
   toggle, middle-click autoscroll and text file previews), and requests such as
@@ -120,18 +119,9 @@ of all.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src=".github/assets/screens/themes-store.webp" alt="Settings, Themes: catalog themes such as Deep Ocean, Fjord, High Contrast, Neon Grid, Obsidian and Rose Dusk with previews, swatches and Install buttons" width="100%"><br>
       <b>Themes.</b> Colours, type, spacing and motion; themes can follow the time of day.
-    </td>
-    <td width="50%" valign="top">
-      <img src=".github/assets/screens/effects.webp" alt="Settings, Effects: animated backgrounds such as ASCII rain, Aurora, Film grain, Plasma, Silk Waves and Soft bokeh with previews and Install buttons" width="100%"><br>
+      <br><br>
       <b>Background effects.</b> Animated GPU backgrounds behind the whole window.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src=".github/assets/screens/plugins.webp" alt="Settings, Plugins: catalog plugins with descriptions, an access level for each, filter chips and Install buttons" width="100%"><br>
-      <b>Plugins.</b> Native plugins from a signed, reviewed catalog; permissions you approve.
     </td>
     <td width="50%" valign="top">
       <b>Tabs.</b> Pin channels and DMs in the title bar, and open pictures, videos and audio as pages of their own that keep playing in the background.
@@ -255,12 +245,10 @@ of all.
 
 </details>
 
-## Themes, effects and plugins
+## Themes and background effects
 
-Browse and install them in **Settings > Themes**, **Settings > Effects** and **Settings > Plugins**, from a
-`maicord://` link, or from a file. The catalog is also on the web:
-[themes](https://maicord.com/themes/) · [effects](https://maicord.com/effects/) · [plugins](https://maicord.com/plugins/),
-with entries from the [MaiCord-plugins](https://github.com/maj113/MaiCord-plugins) repository.
+Pick them in **Settings > Appearance**, import a theme file, drop a theme or `.mcfx` effect onto the window, or open a
+`maicord://` link.
 
 <table>
   <tr>
@@ -279,18 +267,13 @@ with entries from the [MaiCord-plugins](https://github.com/maj113/MaiCord-plugin
   animated background, and change with the time of day.
 - **Background effects** are `.mcfx` packages of shaders and textures: data, not code. MaiCord validates them and caps
   the GPU time an effect may use. One file serves every system.
-- **Plugins** run on Windows and Linux. They are native code (a DLL on Windows, a shared object on Linux) with a stable
-  C ABI and a header-only C++ SDK. Catalog plugins are built by CI from reviewed source and listed in a signed index;
-  you approve each plugin's permissions and network hosts before any of its code runs, and they install, update, roll
-  back and toggle without a restart. Plugins are native code, so only install ones you trust.
-- Anything not from the catalog is marked *not reviewed*, shown with a live preview first, and never updates on its own.
+- A theme or effect that you import or install from a file is marked *not reviewed*, shown with a live preview first,
+  and never updates on its own.
 
-**Make your own:** the [plugin SDK](include/maicord/sdk/README.md), [sample plugins](samples/plugins) and
-[sample effects](samples/effects), the [`maicord-plugin`](tools/maicord-plugin) tool (create, build, check and pack;
-Developer Mode hot-reloads as you rebuild), and the guides at [maicord.com/plugins/develop](https://maicord.com/plugins/develop/)
-and [maicord.com/effects/develop](https://maicord.com/effects/develop/). The theme format is described in
-[assets/themes/README.md](assets/themes/README.md) and the effect format in
-[samples/effects/README.md](samples/effects/README.md#the-mcfx-package).
+**Make your own:** [sample effects](samples/effects), the [`maicord-plugin`](tools/maicord-plugin) tool (create, build
+and preview; Developer Mode hot-reloads as you rebuild), and the guide at
+[samples/effects/README.md](samples/effects/README.md). The theme format is described in
+[assets/themes/README.md](assets/themes/README.md).
 
 ## Install
 
@@ -459,8 +442,7 @@ Your sign-ins stay on your device. On Windows they are in `%LOCALAPPDATA%\MaiCor
 Protection for your Windows account. On Linux they are in `~/.local/share/maicord`, encrypted with a key held by your
 desktop's Secret Service keyring (or a private `0600` key file when there is none). On Android they are in the app's
 private storage, encrypted with a key that the Android Keystore holds and never exports. MaiCord sends the token only to
-Discord. Plugins get no function that exposes tokens, credentials or cookies, but they are native code, so only install
-ones you trust. The code is all here to read, and updates are checked against a signature before they install.
+Discord. The code is all here to read, and updates are checked against a signature before they install.
 
 </details>
 
@@ -479,10 +461,9 @@ time when idle. See the [measured numbers](#status).
 - Sending camera video on Windows and Linux (Android calls send your camera; on every system you can share your
   screen, join voice and watch streams and cameras)
 - macOS, iOS, and X11 on Linux (it needs a Wayland session)
-- On Android: plugins, security keys, push-to-talk and custom keybinds, title bar tabs, Registered Games, Streamer Mode
-  and spoken notifications
+- On Android: security keys, push-to-talk and custom keybinds, title bar tabs, Registered Games, Streamer Mode and
+  spoken notifications
 - A Windows installer (the zip is portable)
-- More plugin APIs: on-demand Discord fetches and the voice panel
 - Other Discord features, tracked in [issues](https://github.com/maj113/MaiCord/issues?q=is%3Aopen+label%3Aparity)
 
 </details>
@@ -494,7 +475,8 @@ Bug reports, ideas and pull requests are welcome; please read [CONTRIBUTING.md](
 ## License
 
 MaiCord is licensed under the [Mozilla Public License 2.0](LICENSE). Changes to MaiCord's own files must be shared under
-the MPL when you distribute them; plugins and themes that only use the public SDK and theme format can use any license.
+the MPL when you distribute them; themes and background effects that use only the documented formats can use any
+license.
 
 <details>
 <summary>Bundled third-party components</summary>

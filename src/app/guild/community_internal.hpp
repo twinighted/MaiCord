@@ -168,7 +168,7 @@ inline void guild_content_page_drawn(GuildContentPage& p) noexcept {
 inline bool guild_content_page_stale(const GuildContentPage& p) noexcept {
     const auto* g = guild(p.guild_id);
     if (!g || g->unavailable || !application_account_available() ||
-        p.account_scope != g_app.plugin_account_scope_serial || p.profile_id != g_app.account.status.profile_id ||
+        p.account_scope != application_account_scope() || p.profile_id != g_app.account.status.profile_id ||
         state().home_selected || state().selected_guild_id != p.guild_id) {
         application_content_page_close();
         return false;

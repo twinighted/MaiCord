@@ -21,7 +21,7 @@ const ChannelRecord* parent(const ApplicationForumPostTicket& ticket) noexcept {
 bool source(const ApplicationForumAttachments& owner) noexcept {
     const auto* p = parent(owner.ticket);
     return !owner.closing && application_forum_post_current(owner.ticket) && g_app.account_ui == owner.ui &&
-        g_app.account.instance == owner.instance && g_app.plugin_account_scope_serial == owner.scope &&
+        g_app.account.instance == owner.instance && application_account_scope() == owner.scope &&
         g_app.account.status.profile_id == owner.profile && g_app.account_ui->chat_state.self_user_id == owner.self &&
         p && p->occupied && p->generation == owner.parent_generation && p->type == owner.parent_type && p->guild_id == owner.guild;
 }
@@ -104,7 +104,7 @@ bool application_forum_attachments_begin(const ApplicationForumPostTicket& ticke
     if (!message_attachment_drafts_initialize(&owner->drafts)) { pages_release(owner); return false; }
     const auto* p = parent(ticket);
     owner->ticket = ticket; owner->instance = g_app.account.instance; owner->ui = g_app.account_ui;
-    owner->scope = g_app.plugin_account_scope_serial; owner->profile = g_app.account.status.profile_id;
+    owner->scope = application_account_scope(); owner->profile = g_app.account.status.profile_id;
     owner->self = g_app.account_ui->chat_state.self_user_id; owner->guild = p->guild_id;
     owner->parent_generation = p->generation; owner->parent_type = p->type;
     owner->revision = 1; forum_attachments = owner; return true;

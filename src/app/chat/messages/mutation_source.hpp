@@ -15,7 +15,7 @@ inline MessageMutationSource message_mutation_source_capture(MessageHandle handl
                                                              const MessageRecord& record) noexcept {
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, record.channel_id);
     return {handle,
-            g_app.plugin_account_scope_serial,
+            application_account_scope(),
             g_app.account.status.profile_id,
             g_app.account_ui->chat_state.self_user_id,
             g_app.account.instance,
@@ -26,7 +26,7 @@ inline MessageMutationSource message_mutation_source_capture(MessageHandle handl
 inline const MessageRecord* message_mutation_source_record(const MessageMutationSource& source,
                                                            u64 channel_id, u64 message_id) noexcept {
     if (!g_app.account_ui || !source.instance || source.instance != g_app.account.instance ||
-        source.scope != g_app.plugin_account_scope_serial || source.profile != g_app.account.status.profile_id ||
+        source.scope != application_account_scope() || source.profile != g_app.account.status.profile_id ||
         source.self != g_app.account_ui->chat_state.self_user_id)
         return nullptr;
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, channel_id);

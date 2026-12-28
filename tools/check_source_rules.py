@@ -49,7 +49,7 @@ def inputs():
     paths = [pathlib.Path(module.__file__) for module in (
         check_cbuffer_layout, check_jni_natives, check_processor_entry, check_shader_twins, generate_theme_example)]
     paths += [pathlib.Path(__file__), ROOT / "rules" / "generated.txt",
-              ROOT / "include" / "maicord" / "sdk" / "background.hlsli",
+              ROOT / "include" / "maicord" / "render" / "effects" / "background.hlsli",
               generate_theme_example.OUTPUT, shaders, shaders / "gles"]
     paths += sorted(shaders.glob("*.hlsl")) + sorted((shaders / "gles").glob("*.glsl"))
     paths += [theme / name for name in ("theme.hpp", "presets.hpp", "tokens.inc", "styles.hpp")]

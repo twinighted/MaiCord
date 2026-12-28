@@ -69,7 +69,7 @@ bool connected() noexcept {
            g_app.account.status.required_action == AccountRequirement::none;
 }
 bool scope_current() noexcept {
-    return owner && application_account_available() && owner->account_scope == g_app.plugin_account_scope_serial &&
+    return owner && application_account_available() && owner->account_scope == application_account_scope() &&
            owner->profile_id == g_app.account.status.profile_id;
 }
 bool busy() noexcept { return owner && (owner->queued || owner->request_id); }
@@ -392,7 +392,7 @@ bool application_report_open(const ApplicationReportTarget& target) noexcept {
     auto& p = *owner;
     report_menu_release(&p.menu);
     p.target = target;
-    p.account_scope = g_app.plugin_account_scope_serial;
+    p.account_scope = application_account_scope();
     p.profile_id = g_app.account.status.profile_id;
     p.phase = Phase::loading;
     p.path_count = 0;

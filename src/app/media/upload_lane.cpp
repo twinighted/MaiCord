@@ -13,7 +13,7 @@ bool same(const ApplicationUploadLease& lease) noexcept {
         lease.profile == upload_lane.profile && lease.self == upload_lane.self;
 }
 inline bool actor(const ApplicationUploadLease& lease) noexcept {
-    return g_app.account_ui && lease.scope == g_app.plugin_account_scope_serial &&
+    return g_app.account_ui && lease.scope == application_account_scope() &&
         lease.profile == g_app.account.status.profile_id && lease.self == g_app.account_ui->chat_state.self_user_id;
 }
 }
@@ -22,7 +22,7 @@ bool application_upload_lane_acquire(ApplicationUploadOwner owner, ApplicationUp
     if (owner == ApplicationUploadOwner::none || upload_lane.id || !g_app.account.instance ||
         !g_app.account_ui || !g_app.account.status.running || g_app.account.stop_failed)
         return false;
-    upload_lane = {++upload_serial, g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+    upload_lane = {++upload_serial, application_account_scope(), g_app.account.status.profile_id,
         g_app.account_ui->chat_state.self_user_id, g_app.account.instance, owner};
     *output = upload_lane;
     upload_started = false;

@@ -33,7 +33,7 @@ concurrency:
 # Hosted Windows runners have 4 vCPUs. The client build (front-end work plus the LTO link) and the temporary test build
 # (non-LTO copies of the same libraries plus the test executables) are independent, so two jobs run side by side:
 #   client  MaiCord.exe, PE audits and the artifact, and nothing else: the tests job waits for that artifact;
-#   tests   the whole suite, and the self-tests of the Python tools (release, plugin index, maicord-plugin). The tests
+#   tests   the whole suite, and the self-tests of the Python tools (release, and maicord-plugin's effect tool). The tests
 #           that exercise the shipping client itself (update staging and the exit swap) use the client job's artifact,
 #           which arrives while the tests build (build.cmd -SkipClient -ClientWaitSeconds), instead of building the
 #           client a second time.
@@ -82,8 +82,6 @@ jobs:
         env:
           MAICORD_UPDATE_VERSION: ${{ steps.identity.outputs.version }}
           MAICORD_UPDATE_COMMIT: ${{ steps.identity.outputs.commit }}
-          MAICORD_PLUGIN_CATALOG_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_PUBLIC_KEY }}
-          MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY }}
           # A packed stream missing from tools/deflate_cache.txt fails the build instead of shipping a zlib fallback.
           MAICORD_REQUIRE_DEFLATE_CACHE: "1"
         run: tools\build.cmd
@@ -127,14 +125,13 @@ jobs:
 
       - uses: ./.github/actions/setup-toolchain
 
-      # The Python tools' self-tests: the release tooling, the plugin index reference tool against the vectors
-      # tests/app/plugins/catalog_index.cpp uses, and maicord-plugin (new, build, dev, check, pack and the effect commands
+      # The Python tools' self-tests: the release tooling, and maicord-plugin's effect tool (new, build and preview
       # against the pinned toolchain the setup action fetched).
       - name: Tool self-tests
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($test in 'tools/release/test_release_tools.py', 'tools/release/test_plugin_index_tools.py', 'tools/maicord-plugin/test_maicord_plugin.py') {
+          foreach ($test in 'tools/release/test_release_tools.py', 'tools/maicord-plugin/test_maicord_plugin.py') {
             python -B $test
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -183,7 +180,7 @@ jobs:
   # build) and tested with Mesa's llvmpipe for the GPU cases; the shaders are GLSL the build packs with python, so no shader
   # compiler is fetched or built. As on Windows, the work runs side by side on 4-vCPU runners:
   #   linux-client  the shipping MaiCord (no test hooks; glibc and musl forms audited) and its artifact, the core test
-  #                 shard against it (--version, the UI text, the plugin SDK compile cases, the desktop entry), the
+  #                 shard against it (--version, the UI text, the desktop entry), the
   #                 packaging checks, the client and AT-SPI integration runs, and on master the preview tarball and AppImage;
   #   linux-tests   suite: the app shard but for the cases the portable part takes;
   #                 portable: the cases tools/linux_portable_tests.txt names (packed for the distros job) and the
@@ -447,8 +444,6 @@ jobs:
         env:
           MAICORD_UPDATE_VERSION: ${{ steps.identity.outputs.version }}
           MAICORD_UPDATE_COMMIT: ${{ steps.identity.outputs.commit }}
-          MAICORD_PLUGIN_CATALOG_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_PUBLIC_KEY }}
-          MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY: ${{ vars.MAICORD_PLUGIN_CATALOG_NEXT_PUBLIC_KEY }}
           # The Android updater runs only in an APK signed with this certificate: the preview job signs the master build
           # with it (the build identity of rules/client.txt).
           MAICORD_UPDATE_ANDROID_CERTIFICATE: ${{ vars.MAICORD_ANDROID_CERTIFICATE_SHA256 }}

@@ -309,7 +309,7 @@ bool activate(ApplicationSearch& s, UiSearchTarget target) noexcept {
                 attachment_media ? MessageMediaSource::attachment : MessageMediaSource::embed,
                 target.rich_index, target.snapshot);
             if (application_media_activation_consumed(*media_scene,
-                    message_media_owner(*outer.message, outer.rich), ticket.message_id, key, spoiler, explicit_media))
+                    message_media_owner(*outer.message, outer.rich), key, spoiler, explicit_media))
                 return true;
         }
         if (target.save) {

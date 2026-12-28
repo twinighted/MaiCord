@@ -60,7 +60,6 @@
 #include "../chat/read_state.hpp"
 #include "../chat/messages/mutation_notice.hpp"
 #include "../chat/messages/navigation.hpp"
-#include "../plugins/surface_host.hpp"
 #include "../chat/application_link_trust.hpp"
 #include "toast.hpp"
 
@@ -101,7 +100,7 @@ bool received_attachment_source(const ReceivedAttachmentOpenIdentity& id, Utf8Vi
         if (attachment.id == id.attachment_id &&
             message_rich_attachment_format(store, attachment) == MediaAttachmentFormat::unknown) {
             if (message_scene_media_obscure(
-                    g_app.message_scene, message_media_owner(*message, outer), message->id,
+                    g_app.message_scene, message_media_owner(*message, outer),
                     message_media_reveal_key(message->id, MessageMediaSource::attachment, i,
                                              id.source_channel_id != 0),
                     message_rich_attachment_spoiler(store, attachment),
@@ -720,7 +719,7 @@ static bool begin_received_attachment_open(const MessageRecord& record, u64 atta
         if (attachment.id == attachment_id &&
             message_rich_attachment_format(rich_store, attachment) == MediaAttachmentFormat::unknown &&
             application_media_activation_consumed(
-                g_app.message_scene, message_media_owner(record, outer_rich), record.id,
+                g_app.message_scene, message_media_owner(record, outer_rich),
                 message_media_reveal_key(record.id, MessageMediaSource::attachment, i,
                                          snapshot_origin_channel != 0),
                 message_rich_attachment_spoiler(rich_store, attachment),
@@ -972,7 +971,6 @@ bool application_message_media_reveal_at(float x, float y) noexcept {
         };
         u64 key = 0;
         bool spoiler = false, explicit_media = false;
-        u64 plugin_message_id = record->id;
         for (u32 i = 0; !key && i < rich->attachment_count && i < row->attachment_item_count; ++i)
             if (same(MessageSceneRichItemKind::attachment, i)) {
                 key = message_media_reveal_key(record->id, MessageMediaSource::attachment, i, scope != 0);
@@ -1012,17 +1010,16 @@ bool application_message_media_reveal_at(float x, float y) noexcept {
                 const u32 container = message_component_spoiler_container(*rich, i);
                 if (container != kMessageComponentNone && container != i &&
                     message_scene_media_obscure(
-                        scene, message_scene_media_policy(scene, message_media_owner(*record, outer_rich)), 0,
+                        scene, message_scene_media_policy(scene, message_media_owner(*record, outer_rich)),
                         message_media_reveal_key(record->id, MessageMediaSource::component, container, scope != 0),
                         true, false) != MessageMediaObscure::none)
                     target = container;
                 key = message_media_reveal_key(record->id, MessageMediaSource::component, target, scope != 0);
-                plugin_message_id = 0;
                 spoiler = message_rich_component_spoiler(rich->components[target]);
             }
         if (key)
-            return application_media_activation_consumed(scene, message_media_owner(*record, outer_rich),
-                                                         plugin_message_id, key, spoiler, explicit_media);
+            return application_media_activation_consumed(scene, message_media_owner(*record, outer_rich), key,
+                                                         spoiler, explicit_media);
     }
     return false;
 }
@@ -1032,15 +1029,7 @@ bool handle_content_click(const WindowEvent& event) noexcept {
     const POINT point{static_cast<short>(event.pointer.x), static_cast<short>(event.pointer.y)};
     const float x = client_dip_x(event), y = client_dip_y(event);
     HeaderHit header{x, y};
-    if (const auto& renderer = g_app.renderer; author_text_ready()) {
-        const auto slot = message_author_plugin_hit_test(g_app.message_scene, *renderer.message_text,
-                                                         *renderer.chat_state, *renderer.user_store,
-                                                         renderer.message_measure_cache, application_theme(), x, y);
-        if (slot.action_id) {
-            application_plugin_surfaces_activate(slot.owner_id,
-                {kUiPluginSlotMessageAccessory, slot.channel_id, slot.message_id, 0, 0}, slot.action_id);
-            return true;
-        }
+    if (author_text_ready()) {
         const auto tag = guild_tag_hit(header);
         if (tag.guild_id) return application_guild_card_open(tag.guild_id, tag.chip) || true;
         if (const u64 chip_message = command_chip_hit(header))
@@ -1050,7 +1039,6 @@ bool handle_content_click(const WindowEvent& event) noexcept {
     if (profile.user_id) return application_profile_open(profile.user_id, profile.anchor);
     const MessageTextHit hit = renderer_content_hit_test(g_app.renderer, point.x, point.y);
     if (!hit.valid) return false;
-    if (application_plugin_surfaces_text_click(hit)) return true;
     // Generated rows carry their actions in semantic targets: system rows
     // (referenced message, pinned messages, created thread) and the ephemeral
     // "Dismiss message" link, which targets its own message.
@@ -1113,13 +1101,7 @@ bool application_message_content_cursor(float x, float y, UiCursor* cursor) noex
         return false;
     const UiPoint point{x, y};
     if (application_video_cursor(point, cursor) || application_poll_cursor(point, cursor)) return true;
-    if (const auto& renderer = g_app.renderer;
-        (renderer.message_text && renderer.chat_state && renderer.user_store &&
-         message_author_plugin_hit_test(scene, *renderer.message_text, *renderer.chat_state,
-                                        *renderer.user_store, renderer.message_measure_cache,
-                                        application_theme(), x, y)
-             .action_id) ||
-        application_downloads_save_target(x, y) || application_gif_favorite_star_target(x, y) ||
+    if (application_downloads_save_target(x, y) || application_gif_favorite_star_target(x, y) ||
         application_image_viewer_open_at(x, y, true) ||
         message_scene_reply_hit_test(scene, x, y).message_id) {
         *cursor = UiCursor::hand;

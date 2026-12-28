@@ -37,8 +37,7 @@ seams (see CONTRIBUTING.md, "Per-system seams"): `os/process.hpp`, `os/text.hpp`
 `core/module.hpp`, `core/resource.hpp`, `core/virtual_memory.hpp`, `platform/desktop/shell_open.hpp`, and a `Window` wherever a window is
 passed, never an `HWND`. A Windows-only part keeps `#if defined(_WIN32)` in its file with the Linux alternative beside it:
 `notifications/desktop.cpp`, `platform/desktop/taskbar_attention.cpp`, `platform/desktop/linux/notifications.cpp`,
-`platform/desktop/linux/integration.cpp`, `fido2.cpp`/`webauthn_ceremony.cpp`, the plugin loader (`../plugins/README.md`) and game
-detection. Application and UI fixtures that need no Win32 window run on Linux from `rules/linux_tests.txt` over
+`platform/desktop/linux/integration.cpp`, `fido2.cpp`/`webauthn_ceremony.cpp` and game detection. Application and UI fixtures that need no Win32 window run on Linux from `rules/linux_tests.txt` over
 `maicord_window_null`, with the Win32 calls they make shimmed for tests only in `tests/support/linux_test_app.hpp`; a fixture that calls
 other Windows API directly stays Windows-only (in `rules/tests.txt` alone).
 
@@ -80,5 +79,5 @@ runs the same over the producer's own file.
 
 ## What is unreachable on purpose
 
-The Linux client links some code that no path from `_start` reaches: the PE plugin loader, the Windows notification page, the
-voice processing switch (`settings_binding_unavailable`) and test-only entry points.
+The Linux client links some code that no path from `_start` reaches: the Windows notification page, the voice processing
+switch (`settings_binding_unavailable`) and test-only entry points.

@@ -251,20 +251,9 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
             return false;
     }
 
-    // Plugin decoration verdict cached for this revision (no plugin code runs); borrowed from the one-entry
-    // memo, which only this message's own lookups touch while the row is built.
-    const auto* decoration = forwarded ? nullptr : message_scene_row_decoration(scene, *record);
-    const bool collapsed = decoration && decoration->visibility == ui_plugin_render_collapsed;
-    const bool replaced = decoration && !collapsed && decoration->replace_content &&
-                          record->content_availability == MessageContentAvailability::available;
     Utf8View content{};
     Color content_color = theme.text_primary;
-    if (collapsed) {
-        content_color = ui_background_muted_text_color(theme);
-    } else if (replaced) {
-        // Display-only markdown; the stored message text is untouched.
-        content = decoration->content;
-    } else if (record->content_availability == MessageContentAvailability::available) {
+    if (record->content_availability == MessageContentAvailability::available) {
         content = message_store_content(*store, row.message);
     } else if (record->content_availability == MessageContentAvailability::restricted) {
         content = utf8_literal("Message content is unavailable");
@@ -298,8 +287,6 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
                                                      : message_rich_store_find(*rich_store, record->id))
                                         : nullptr;
     if (rich && rich->message_revision != record->revision) rich = nullptr;
-    if (collapsed)
-        rich = nullptr; // the scene built no rich widgets for this row
     const MessageMediaPolicyResult media_policy =
         rich ? message_scene_media_policy(
                    scene,
@@ -318,7 +305,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
                             kInvalidMessageTextMeasurement, kLookMiddleClipped))
             return false;
     }
-    if (rich && !replaced && record->content_availability == MessageContentAvailability::available &&
+    if (rich && record->content_availability == MessageContentAvailability::available &&
         message_rich_embed_suppresses_content(*rich_store, *rich, content)) {
         reset_value<Utf8View>(&content);
         row_measurement.content_present = false;
@@ -499,18 +486,14 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
     context.rich = rich;
     context.forwarded = forwarded;
     context.skip = skip;
-    context.source_id = forwarded  ? kRichTextSource | kForwardedTextSource | kRichTextBody
-                        : replaced  ? kUiPluginRenderContentSource
-                        : collapsed ? kUiPluginRenderGeneratedSource
-                                    : 0;
+    context.source_id = forwarded ? kRichTextSource | kForwardedTextSource | kRichTextBody : 0;
     const bool parse = (forwarded || record->content_availability == MessageContentAvailability::available) &&
                        content.bytes != 0;
-    const bool system_row = !forwarded && !replaced && !collapsed && message_type_is_system(record->type) &&
+    const bool system_row = !forwarded && message_type_is_system(record->type) &&
                             record->content_availability == MessageContentAvailability::available;
-    const bool thinking =
-        !forwarded && !collapsed && (record->flags & kMessageFlagLoading) != 0 && content.bytes == 0;
+    const bool thinking = !forwarded && (record->flags & kMessageFlagLoading) != 0 && content.bytes == 0;
     // A local command message shows its status text as is ("Sending command...", the refusal), after a status icon.
-    const bool command_status = !forwarded && !replaced && !collapsed && !thinking && content.bytes != 0 &&
+    const bool command_status = !forwarded && !thinking && content.bytes != 0 &&
                                 (record->type == 20 || record->type == 23) &&
                                 record->delivery != MessageDeliveryState::authoritative;
     if (system_row) {
@@ -559,18 +542,13 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
         row_measurement.content_present = true;
     } else if (compact_name.bytes) {
         if (!compact_content(presentation, &context, compact_name, parse ? content : Utf8View{}, &display_content,
-                             &styles, &semantics, decoration, compact_avatar, compact_dot))
+                             &styles, &semantics, compact_avatar, compact_dot))
             return false;
     } else if (parse && !parse_content(presentation, &context, content, &display_content, &styles, &semantics)) {
         return false;
     }
-    if (collapsed) {
-        if (!append_plugin_collapsed(presentation, *decoration, &display_content, &styles, &semantics))
-            return false;
-        row_measurement.content_present = true;
-    }
     // The edit label follows a message's text; one without text keeps it on a line below its accessories.
-    const bool edited = !forwarded && !collapsed && !thinking && !command_status && !system_row &&
+    const bool edited = !forwarded && !thinking && !command_status && !system_row &&
                         record->edited_timestamp_ms >= 1'000u &&
                         record->content_availability == MessageContentAvailability::available &&
                         record->delivery == MessageDeliveryState::authoritative;
@@ -596,7 +574,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
         return false;
     if (!rich) {
         return append_annotations(presentation, scene, row, *record, theme, row_clip, measurement_index, forwarded,
-                                  0.0f, collapsed ? nullptr : decoration);
+                                  0.0f);
     }
     if (!append_rich_media_text(context, scene, row, theme, row_clip, measurement_index, text_width,
                                 media_policy))
@@ -633,7 +611,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
             const MessageMediaObscure concealed =
                 spoiler == kMessageComponentNone
                     ? MessageMediaObscure::none
-                    : message_scene_media_obscure(scene, media_policy, 0,
+                    : message_scene_media_obscure(scene, media_policy,
                                                   message_media_reveal_key(record->id, MessageMediaSource::component,
                                                                            spoiler, row.forwarded_snapshot),
                                                   true, false);
@@ -657,7 +635,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
                     return false;
                 if (!hidden && (kind == MessageComponentKind::thumbnail || kind == MessageComponentKind::gallery_item)) {
                     const MessageMediaObscure obscure = message_scene_media_obscure(
-                        scene, media_policy, 0,
+                        scene, media_policy,
                         message_media_reveal_key(record->id, MessageMediaSource::component, index,
                                                  row.forwarded_snapshot),
                         message_rich_component_spoiler(component), false);
@@ -967,8 +945,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
     return append_annotations(presentation, scene, row, *record, theme, row_clip, measurement_index, forwarded,
                               rich->truncations != 0
                                   ? row_measurement.items->heights[kMessageRichNoticeItemOffset]
-                                  : 0.0f,
-                              collapsed ? nullptr : decoration);
+                                  : 0.0f);
 }
 } // namespace text_presentation_detail
 } // namespace maicord

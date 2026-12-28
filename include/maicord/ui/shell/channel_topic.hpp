@@ -36,7 +36,7 @@ ShellChannelTopicGeometry shell_channel_topic_geometry(const UiRect& line, float
 inline constexpr u16 kShellMeasureTitleName = 20;
 // The desktop header's topic for the frame: the shown channel's (`visual_selected_channel_id`, else the navigation's
 // selection) when it is a server channel with a topic and the title line leaves it room. `line` is the title's line
-// (short of a plugin's header badge) and `name_width` the name's measured width. Text, paint and input all ask here.
+// and `name_width` the name's measured width. Text, paint and input all ask here.
 struct ShellHeaderTopic {
     const UiChannelTopicText* topic;
     UiRect line;

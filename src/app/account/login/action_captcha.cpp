@@ -21,7 +21,7 @@ ActionCaptcha g_captcha{};
 bool available() noexcept { return g_app.account.instance && g_app.account_ui; }
 bool current(ApplicationActionCaptchaKind kind, u64 subject) noexcept {
     return g_captcha.kind == kind && g_captcha.subject == subject && kind != ApplicationActionCaptchaKind::none &&
-           g_captcha.scope == g_app.plugin_account_scope_serial;
+           g_captcha.scope == application_account_scope();
 }
 CaptchaBridgeStatus call(AccountActionCaptchaOperation operation, u64 request_id = 0, bool details = false,
                          SecureBuffer* url = nullptr) noexcept {
@@ -59,7 +59,7 @@ bool application_action_captcha_capture(ApplicationActionCaptchaKind kind, u64 s
         reset();
         return false;
     }
-    g_captcha.scope = g_app.plugin_account_scope_serial;
+    g_captcha.scope = application_account_scope();
     g_captcha.subject = subject;
     g_captcha.kind = kind;
     g_captcha.status_code = response.status_code;
@@ -104,7 +104,7 @@ bool application_action_captcha_verify(ApplicationActionCaptchaKind kind, u64 su
 
 bool application_action_captcha_poll() noexcept {
     if (g_captcha.phase != ApplicationActionCaptchaPhase::waiting) return false;
-    if (g_captcha.scope != g_app.plugin_account_scope_serial || !available()) {
+    if (g_captcha.scope != application_account_scope() || !available()) {
         reset();
         return true;
     }

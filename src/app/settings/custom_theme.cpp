@@ -3,7 +3,7 @@
 #include "settings.hpp"
 #include "theme_editor.hpp"
 #include "../account/application_account_logout.hpp"
-#include "../plugins/dev_watch.hpp"
+#include "dev_watch.hpp"
 #include "maicord/platform/desktop/file_picker.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/core/name_list.hpp"
@@ -122,12 +122,12 @@ bool interaction_current(const CustomThemeOwner& o) noexcept {
            !application_account_logout_blocked() && application_settings_active() &&
            (o.offered || application_settings_appearance_selected()) &&
            application_settings_lifetime() == o.settings_lifetime &&
-           o.account_scope == g_app.plugin_account_scope_serial &&
+           o.account_scope && o.account_scope == g_app.account.status.profile_id &&
            o.profile == g_app.account.status.profile_id;
 }
 bool capture_interaction(CustomThemeOwner& o) noexcept {
     o.settings_lifetime = application_settings_lifetime();
-    o.account_scope = g_app.plugin_account_scope_serial;
+    o.account_scope = g_app.account.status.profile_id;
     o.profile = g_app.account.status.profile_id;
     return interaction_current(o);
 }

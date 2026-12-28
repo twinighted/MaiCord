@@ -7,7 +7,7 @@
 // @knob swirl  float 0..2     = 0.6  "Swirl"
 // @uses blue_noise
 // @blend normal
-#include <maicord/sdk/background.hlsli>
+#include <maicord/render/effects/background.hlsli>
 
 #define knob_speed (mc_knobs[0].x)
 #define knob_scale (mc_knobs[0].y)

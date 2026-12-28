@@ -43,8 +43,7 @@ bool preview_media_allowed(const Application& application, const MessageRecord& 
     }
     const auto owner = message_media_owner(message, message_rich_store_find(store, message.id));
     return !message_media_obscure_notice(message_scene_media_obscure(
-        *scene, owner, message.id, message_media_reveal_key(message.id, source, index, snapshot), spoiler,
-        explicit_media));
+        *scene, owner, message_media_reveal_key(message.id, source, index, snapshot), spoiler, explicit_media));
 }
 
 }

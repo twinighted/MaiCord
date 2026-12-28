@@ -756,21 +756,15 @@ bool append_message_text_command(D3D11Renderer* renderer, const MessageTextPrese
         message_author_layout(*scene, command, *renderer->chat_state, *users, cache, theme, &header,
                               presentation->guild_members)) {
         if (!append_chat(header.name, force_new_batch)) return false;
-        const UiTextCommand* decorations[]{&header.name_prefix, &header.name_suffix, &header.mark};
-        for (const auto* decoration : decorations)
-            if (decoration->text.bytes && !append_chat(*decoration, false)) return false;
-        // The role dot and the chips (APP tag, plugin badges) sit in fixed boxes: they keep the interface's size.
+        // The role dot and the APP tag chip sit in fixed boxes: they keep the interface's size.
         if (header.role_dot.text.bytes &&
             !append_content_text_command(renderer, header.role_dot, theme, atlas_invalidated, false, batch_clip))
             return false;
-        const UiBadgeWidget* badges[2 + kUiPluginRenderBadges]{&header.badge, &header.plugin.badge};
-        for (u32 d = 0; d < header.decoration_count; ++d) badges[2 + d] = &header.decorations[d].badge;
-        for (const auto* badge : badges) {
-            if (!badge || !badge->label.bytes) continue;
+        if (header.badge.label.bytes) {
             UiTextCommand badge_command{};
             UiTextCommandStream stream{};
             if (!ui_text_command_stream_initialize(&stream, {&badge_command, 1}) ||
-                !ui_badge_text(*badge, scene->widgets, theme, &stream) ||
+                !ui_badge_text(header.badge, scene->widgets, theme, &stream) ||
                 !append_content_text_command(renderer, badge_command, theme, atlas_invalidated, false, batch_clip))
                 return false;
         }

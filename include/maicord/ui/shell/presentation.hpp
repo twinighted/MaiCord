@@ -155,8 +155,8 @@ bool shell_presentation_build_chrome(
 bool shell_presentation_build_member_status_overlay(
     const MemberListScene* member_scene, const Theme& theme,
     PaintStream* stream) noexcept;
-// Server rail mention badges (with their rail-coloured cutout ring) and
-// plugin corner badges, likewise composited after the server icons' media.
+// Server rail mention badges (with their rail-coloured cutout ring), likewise composited after the server icons'
+// media.
 bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const GuildRailScene* guild_scene,
                                                  const Theme& theme, PaintStream* stream) noexcept;
 // The account's own status (navigation->self_presence) at the account panel avatar's corner, likewise after the

@@ -40,7 +40,11 @@
 #include "maicord/app/gateway/client_dispatch.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #if defined(__ANDROID__) || defined(MAICORD_NOTIFICATIONS_ANDROID)
-#include "maicord/app/plugins/pipeline.hpp"
+#include "../chat/composer/composer.hpp"
+#include "../chat/messages/history.hpp"
+#include "../chat/read_state.hpp"
+#include "../chat/threads/actions.hpp"
+#include "maicord/app/chat/composer/message_composer_controller.hpp"
 #include "../account/application_account_switch.hpp"
 #include "maicord/media/core/asset.hpp"
 #include "maicord/model/chat/asset_hash.hpp"
@@ -847,14 +851,35 @@ void application_notifications_ack(Application* a,u64 channel) noexcept { acknow
 bool application_notifications_answer(Application* a,DesktopNotificationActivation target,bool reply,Utf8View text) noexcept {
     // A notification of an account that is no longer the active one has nothing to answer for.
     if(!a->notifications || !target.channel_id || target.profile_id!=a->account.status.profile_id) return false;
-    // The same paths as a plugin's send and mark read: they check the account, the channel and the right to send.
-    const mc_status status=reply?plugin_host_send(0,{target.channel_id,0,text,0}):
-        plugin_host_mark_read(0,MC_READ_CHANNEL,target.channel_id);
+    const bool ready=a->account_ui && a->account.instance && !a->login.visible &&
+        a->account.status.required_action==AccountRequirement::none;
+    bool ok=false;
+    if(ready) {
+        auto& ui=*a->account_ui;
+        if(reply) {
+            char storage[kMessageComposerMaximumBytes + 16];
+            MessageComposer composer{};
+            ok=chat_state_store_find_channel(ui.chat_state,target.channel_id) &&
+               application_thread_actions_channel_sendable(target.channel_id) &&
+               message_composer_initialize(&composer,{storage,sizeof(storage)}) &&
+               message_composer_restore(&composer,target.channel_id,text,text.bytes,text.bytes);
+            if(ok) {
+                const auto queued=message_composer_controller_queue_text(
+                    &ui.message_composer_controller,&composer,ui.chat_state.self_user_id,
+                    clock_unix_milliseconds(),clock_monotonic_milliseconds(),0,false,false,false);
+                ok=queued.ok();
+                if(ok) pump_message_history();
+            }
+        } else {
+            ok=chat_state_store_find_channel(ui.chat_state,target.channel_id) &&
+               application_read_state_mark(target.channel_id,true);
+        }
+    }
     LogEvent("answer").field("reply",static_cast<u64>(reply)).field("channel_id",target.channel_id)
-        .field("status",static_cast<u64>(static_cast<u32>(status))).write(LogLevel::info,"notifications");
+        .field("status",static_cast<u64>(ok ? 0u : 1u)).write(LogLevel::info,"notifications");
     // The conversation's notification goes either way: Android shows its reply field busy until it changes.
     acknowledge(a,target.channel_id,false);
-    return status==MC_OK;
+    return ok;
 }
 #endif
 bool application_notifications_can_pop(Application* a) noexcept {

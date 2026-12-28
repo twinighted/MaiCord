@@ -39,7 +39,7 @@ static_assert(sizeof(MessageNavigation) <= 512);
 bool timeline_current(const ApplicationMessageNavigationSource& source) noexcept {
     if (!g_app.account_ui || source.account_ui != g_app.account_ui || source.account_instance != g_app.account.instance ||
         !g_app.account.instance || !g_app.account.status.running || g_app.account.stop_failed || g_app.login.visible ||
-        source.account_scope != g_app.plugin_account_scope_serial || source.profile_id != g_app.account.status.profile_id ||
+        source.account_scope != application_account_scope() || source.profile_id != g_app.account.status.profile_id ||
         source.self_user_id != g_app.account_ui->chat_state.self_user_id ||
         source.channel_epoch != g_app.load_trace.channel_epoch ||
         source.channel_id != g_app.account_ui->active_channel_id ||
@@ -67,7 +67,7 @@ bool current() noexcept {
     const bool actor = navigation.phase != MessageNavigationPhase::idle && g_app.account_ui &&
         g_app.account.instance && g_app.account.instance == navigation.account_instance && navigation.account_ui == g_app.account_ui &&
         g_app.account.status.running && !g_app.account.stop_failed && !g_app.login.visible &&
-        navigation.account_scope == g_app.plugin_account_scope_serial &&
+        navigation.account_scope == application_account_scope() &&
         navigation.profile == g_app.account.status.profile_id &&
         navigation.self == g_app.account_ui->chat_state.self_user_id;
     if (!actor || deleted(navigation.target_channel) || deleted(navigation.parent)) return false;
@@ -243,7 +243,7 @@ bool begin_navigation(const ApplicationSearchNavigationSource& source, const Mes
     navigation.target_channel = target.channel_id;
     navigation.target_guild = target.guild_id;
     navigation.target_message = target.message_id;
-    navigation.account_scope = g_app.plugin_account_scope_serial;
+    navigation.account_scope = application_account_scope();
     navigation.profile = g_app.account.status.profile_id;
     navigation.self = g_app.account_ui->chat_state.self_user_id;
     navigation.phase = MessageNavigationPhase::channel;
@@ -282,7 +282,7 @@ bool application_message_navigation_source(u64 channel, u64 message, MessageHand
     const auto* row = chat_state_store_find_channel(g_app.account_ui->chat_state, channel);
     if (!row) return false;
     ApplicationMessageNavigationSource source{channel, message, handle, revision,
-        g_app.plugin_account_scope_serial, g_app.account.status.profile_id,
+        application_account_scope(), g_app.account.status.profile_id,
         g_app.account_ui->chat_state.self_user_id, g_app.account.instance, g_app.account_ui,
         g_app.load_trace.channel_epoch, row->generation};
     if (!source.account_scope || !source.profile_id || !source.self_user_id || !timeline_current(source)) return false;
@@ -306,7 +306,7 @@ void application_search_navigation_synchronize() noexcept {
             return;
         }
         if (navigation.admitted && g_app.account_ui && g_app.account.instance == navigation.account_instance &&
-            g_app.plugin_account_scope_serial == navigation.account_scope &&
+            application_account_scope() == navigation.account_scope &&
             g_app.account.status.profile_id == navigation.profile &&
             g_app.account_ui->chat_state.self_user_id == navigation.self &&
             g_app.account_ui->active_channel_id == navigation.target_channel) {
@@ -360,7 +360,7 @@ void application_message_navigation_gateway_reset() noexcept { retire(); }
 void application_message_navigation_gateway_deleted(u64 guild, u64 channel) noexcept {
     if (!channel || !application_message_navigation_active() || !g_app.account_ui ||
         g_app.account.instance != navigation.account_instance || g_app.account_ui != navigation.account_ui ||
-        g_app.plugin_account_scope_serial != navigation.account_scope ||
+        application_account_scope() != navigation.account_scope ||
         g_app.account.status.profile_id != navigation.profile || g_app.account_ui->chat_state.self_user_id != navigation.self) return;
     const bool source = !navigation.admitted && channel == navigation.source.channel_id && guild == navigation.source.guild_id;
     if (guild != navigation.target_guild && !source) return;
@@ -377,7 +377,7 @@ void application_message_navigation_gateway_deleted(u64 guild, u64 channel) noex
 void application_message_navigation_message_deleted(u64 channel, u64 message) noexcept {
     if (!message || !channel || !application_message_navigation_active() || !g_app.account_ui ||
         g_app.account_ui != navigation.account_ui || g_app.account.instance != navigation.account_instance ||
-        g_app.plugin_account_scope_serial != navigation.account_scope ||
+        application_account_scope() != navigation.account_scope ||
         g_app.account.status.profile_id != navigation.profile ||
         g_app.account_ui->chat_state.self_user_id != navigation.self) return;
     const bool source = !navigation.admitted && channel == navigation.source.channel_id &&

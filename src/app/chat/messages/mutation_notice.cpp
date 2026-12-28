@@ -14,13 +14,13 @@ bool equal(const ApplicationMessageMutationScope& a, const ApplicationMessageMut
 }
 ApplicationMessageMutationScope scope(u64 channel_id, u64 message_id, bool any_channel = false) noexcept {
     if (!g_app.account_ui || !g_app.account.instance || g_app.account.stop_failed || g_app.login.visible ||
-        !g_app.plugin_account_scope_serial || !g_app.account.status.profile_id || !channel_id ||
+        !application_account_scope() || !g_app.account.status.profile_id || !channel_id ||
         !message_id || (!any_channel && g_app.account_ui->active_channel_id != channel_id) ||
         !g_app.account_ui->chat_state.self_user_id)
         return {};
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, channel_id);
     return channel
-               ? ApplicationMessageMutationScope{g_app.plugin_account_scope_serial,
+               ? ApplicationMessageMutationScope{application_account_scope(),
                                                  g_app.account.status.profile_id,
                                                  g_app.account_ui->chat_state.self_user_id,
                                                  channel_id,

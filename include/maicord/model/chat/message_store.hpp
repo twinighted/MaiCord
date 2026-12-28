@@ -13,7 +13,7 @@ enum class MessageDeliveryState : u8 {
     authoritative,
     pending,
     failed,
-    // Confirmed on the server and since deleted; a plugin keeps it on screen as a tombstone.
+    // Confirmed on the server and since deleted; the local client keeps it on screen as a tombstone.
     // Counts as non-authoritative everywhere, so no action applies to it.
     retained,
 };

@@ -10,12 +10,10 @@ namespace maicord::app_detail {
 // Revealing and opening are separate gestures, including keyboard activation.
 __declspec(noinline) inline bool application_media_activation_consumed(MessageScene& scene,
                                                                        const MessageMediaOwner& owner,
-                                                                       u64 plugin_message_id, u64 key,
-                                                                       bool spoiler,
+                                                                       u64 key, bool spoiler,
                                                                        bool explicit_media) noexcept {
     const auto policy = message_scene_media_policy(scene, owner);
-    const auto obscure =
-        message_scene_media_obscure(scene, policy, plugin_message_id, key, spoiler, explicit_media);
+    const auto obscure = message_scene_media_obscure(scene, policy, key, spoiler, explicit_media);
     if (obscure == MessageMediaObscure::none) return false;
     if (message_media_obscure_notice(obscure)) return true;
     if (obscure == MessageMediaObscure::explicit_content && explicit_media &&

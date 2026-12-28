@@ -1,7 +1,6 @@
 #include "maicord/ui/theme/surface_elevation.hpp"
 #include "maicord/ui/widgets/icon.hpp"
 #include "maicord/ui/text/presentation.hpp"
-#include "maicord/ui/plugins/slots.hpp"
 #include "maicord/ui/chat/messages/action_bar.hpp"
 
 namespace maicord {
@@ -11,12 +10,12 @@ bool paint_shared_icon(PaintStream* paint, const UiRect& cell, const Color& colo
     const float x = (cell.left + cell.right) * .5f, y = (cell.top + cell.bottom) * .5f;
     return ui_icon_paint(paint, icon, {x - 10, y - 10, x + 10, y + 10}, color);
 }
-// Indexed by MessageActionBarItemKind; quick reactions paint text and plugins their slot icon.
+// Indexed by MessageActionBarItemKind; quick reactions paint text and the rest their icon.
 constexpr UiIcon kKindIcons[] = {UiIcon::count,   UiIcon::add_reaction, UiIcon::reply,    UiIcon::ellipsis,
                                  UiIcon::forwarded, UiIcon::edit,         UiIcon::link,     UiIcon::eye_off,
                                  UiIcon::pin,     UiIcon::unpin,        UiIcon::trash,    UiIcon::identifier,
                                  UiIcon::retry};
-static_assert(sizeof(kKindIcons) / sizeof(kKindIcons[0]) == static_cast<u32>(MessageActionBarItemKind::plugin));
+static_assert(sizeof(kKindIcons) / sizeof(kKindIcons[0]) == static_cast<u32>(MessageActionBarItemKind::retry) + 1);
 
 } // namespace
 
@@ -28,8 +27,6 @@ bool message_action_bar_presentation_build(const MessageActionBar& bar, const Th
     // message, its owner and at most kMessageActionBarCapacity items (message_action_bar_open).
     const UiRect visible = message_action_bar_visible_rectangle(bar);
     if (!ui_rect_has_area(visible) || !paint_stream_push_clip(paint, visible)) return false;
-    UiPluginSlotNode plugins[kMessageActionBarPluginItems];
-    const u32 plugin_count = ui_plugin_slot_toolbar(kUiPluginSlotMessageHover, bar.message_id, {plugins, kMessageActionBarPluginItems});
     bool success = ui_surface_paint_plate(paint, bar.rectangle, theme, UiElevation::popover, theme.scale.radius_sm);
     for (u32 index = 0; success && index < bar.item_count; ++index) {
         const MessageActionBarItem& item = bar.items[index];
@@ -38,16 +35,7 @@ bool message_action_bar_presentation_build(const MessageActionBar& bar, const Th
             success = paint_stream_push_rounded_border(paint, item.rectangle, hover, hover, 4.0f, 0.0f);
         }
         if (!success) break;
-        if (item.kind == MessageActionBarItemKind::plugin) {
-            // A slot change since the bar opened leaves the cell blank until it reconfigures.
-            if (item.catalog_index < plugin_count)
-                success = paint_shared_icon(
-                    paint, item.rectangle,
-                    (plugins[item.catalog_index].state & kUiPluginSlotDisabled)
-                        ? ui_background_muted_text_color(theme)
-                        : ui_plugin_slot_ink(theme, plugins[item.catalog_index].tone, theme.text_primary),
-                    ui_plugin_slot_icon(plugins[item.catalog_index]));
-        } else if (item.kind != MessageActionBarItemKind::quick_reaction) {
+        if (item.kind != MessageActionBarItemKind::quick_reaction) {
             success = paint_shared_icon(paint, item.rectangle,
                                         item.kind == MessageActionBarItemKind::delete_message ? theme.notification
                                                                                               : theme.text_primary,

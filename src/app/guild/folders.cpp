@@ -48,9 +48,9 @@ ApplicationGuildFolders* owner() noexcept {
             commit_pages(sizeof(ApplicationGuildFolders)));
         if (!g_folders) return nullptr;
         g_folders->ui = g_app.account_ui;
-        g_folders->account_serial = g_app.plugin_account_scope_serial;
+        g_folders->account_serial = application_account_scope();
     }
-    if (g_folders->ui != g_app.account_ui || g_folders->account_serial != g_app.plugin_account_scope_serial) {
+    if (g_folders->ui != g_app.account_ui || g_folders->account_serial != application_account_scope()) {
         // Decommit and recommit instead of clearing: the owner reads as zero
         // again without making its untouched pages resident.
         if (!pages_decommit(g_folders, sizeof(ApplicationGuildFolders))) {
@@ -67,7 +67,7 @@ ApplicationGuildFolders* owner() noexcept {
             return nullptr;
         }
         g_folders->ui = g_app.account_ui;
-        g_folders->account_serial = g_app.plugin_account_scope_serial;
+        g_folders->account_serial = application_account_scope();
     }
     return g_folders;
 }
@@ -282,7 +282,7 @@ void application_guild_folders_saved(bool saved) noexcept {
 u32 application_guild_folders_capture(Slice<u8> group, Slice<u64> expanded, u32* expanded_count) noexcept {
     *expanded_count = 0;
     if (!g_folders || g_folders->ui != g_app.account_ui ||
-        g_folders->account_serial != g_app.plugin_account_scope_serial)
+        g_folders->account_serial != application_account_scope())
         return 0;
     const u32 count = minimum(g_folders->expanded_count, expanded.count);
     copy_bytes(expanded.data, g_folders->expanded, count * static_cast<u32>(sizeof(u64)));

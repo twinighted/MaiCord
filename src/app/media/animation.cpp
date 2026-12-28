@@ -22,7 +22,7 @@ void application_media_poster_uploaded(Application& application, const AccountMe
         return;
     const auto instance = application.account.instance;
     const u64 profile = application.account.status.profile_id;
-    const u64 account_scope = application.plugin_account_scope_serial;
+    const u64 account_scope = application_account_scope();
     AccountMediaLocalPreviewRequest request{};
     request.key = frame.key;
     request.owner_scope = frame.source_catalog_scope;
@@ -32,7 +32,7 @@ void application_media_poster_uploaded(Application& application, const AccountMe
         instance, AccountLocalPreviewOperation::uploaded, &request, 0, 0);
     if (result.ok() && result.state == AccountMediaRequestState::pending && application.account.instance == instance &&
         application.account.status.running && application.account.status.profile_id == profile &&
-        application.plugin_account_scope_serial == account_scope)
+        application_account_scope() == account_scope)
         application.local_poster_presentation = {instance, profile, account_scope, true};
 }
 
@@ -41,7 +41,7 @@ void application_media_posters_presented(Application& application, bool succeede
     if (!pending.pending) return;
     if (application.account.instance != pending.instance || !application.account.status.running ||
         application.account.status.profile_id != pending.profile ||
-        application.plugin_account_scope_serial != pending.account_scope) {
+        application_account_scope() != pending.account_scope) {
         reset_value(&pending);
         return;
     }
@@ -51,7 +51,7 @@ void application_media_posters_presented(Application& application, bool succeede
     if (!result.ok() || result.state != AccountMediaRequestState::pending ||
         application.account.instance != pending.instance || !application.account.status.running ||
         application.account.status.profile_id != pending.profile ||
-        application.plugin_account_scope_serial != pending.account_scope)
+        application_account_scope() != pending.account_scope)
         reset_value(&pending);
 }
 
