@@ -1327,11 +1327,9 @@ constexpr u32 kInteractionTextSourceOffsets[]{
     offsetof(D3D11Renderer, interaction_text_download_revision),
     offsetof(D3D11Renderer, interaction_text_shortcuts_revision),
     offsetof(D3D11Renderer, interaction_text_call_revision),
-    offsetof(D3D11Renderer, interaction_text_stream_card_revision),
     offsetof(D3D11Renderer, interaction_text_guild_card_revision),
     offsetof(D3D11Renderer, interaction_text_media_picker_revision),
     offsetof(D3D11Renderer, interaction_text_expression_card_revision),
-    offsetof(D3D11Renderer, interaction_text_go_live_revision),
     offsetof(D3D11Renderer, interaction_text_friends_revision),
     offsetof(D3D11Renderer, interaction_text_friends_requests_revision),
     offsetof(D3D11Renderer, interaction_text_profile_revision),
@@ -1347,12 +1345,12 @@ constexpr u32 kInteractionTextSourceOffsets[]{
 #endif
 };
 constexpr u32 kInteractionTextSourceCount = sizeof(kInteractionTextSourceOffsets) / sizeof(u32);
-// Sources 0 to 25 apply on every page; 26 to 33 are friends, friends requests, profile, image viewer,
-// action bar, popup, reaction viewer and form; 34 is the names card and 35 the media page; 36 the in-app notification
+// Sources 0 to 22 apply on every page; 23 to 30 are friends, friends requests, profile, image viewer,
+// action bar, popup, reaction viewer and form; 31 is the names card and 32 the media page; 33 the in-app notification
 // (touch).
-constexpr u32 kInteractionTextProfileSource = 28, kInteractionTextActionBarSource = 30,
-              kInteractionTextPopupSource = 31, kInteractionTextFormSource = 33;
-constexpr u64 kInteractionTextStaticSources = (1ull << 26) - 1,
+constexpr u32 kInteractionTextProfileSource = 25, kInteractionTextActionBarSource = 27,
+              kInteractionTextPopupSource = 28, kInteractionTextFormSource = 30;
+constexpr u64 kInteractionTextStaticSources = (1ull << 23) - 1,
               kInteractionTextAllSources = (1ull << kInteractionTextSourceCount) - 1;
 // Sources 5 to 9 are 64-bit fields; the rest are 32-bit.
 constexpr u32 kInteractionTextWideSources = 0x3E0u;
@@ -1374,15 +1372,13 @@ constexpr ActiveBit kActiveBits[]{
     {d3d11_surface_media_picker, 1u << 12},
     {d3d11_surface_theme_editor, 1u << 13},
     {d3d11_surface_pinned_messages, 1u << 14},
-    {d3d11_surface_quick_switcher | d3d11_surface_message_forward | d3d11_surface_download |
-         d3d11_surface_go_live,
+    {d3d11_surface_quick_switcher | d3d11_surface_message_forward | d3d11_surface_download,
      1u << 15},
     {d3d11_surface_audio, 1u << 17},
     {d3d11_surface_poll, 1u << 18},
     {d3d11_surface_poll_voters, 1u << 19},
     {d3d11_surface_unread_banner, 1u << 20},
     {d3d11_surface_call, 1u << 21},
-    {d3d11_surface_stream_card, 1u << 22},
     {d3d11_surface_guild_card, 1u << 23},
     {d3d11_surface_toast, 1u << 24},
 #if defined(MAICORD_TOUCH_SHELL)
@@ -1438,23 +1434,21 @@ constexpr SurfaceRevision kSurfaceRevisions[]{
     {d3d11_surface_quick_switcher, offsetof(D3D11Renderer, quick_switcher_scene),
      offsetof(UiQuickSwitcherScene, revision), 15},
     {d3d11_surface_message_forward, offsetof(D3D11Renderer, message_forward_scene),
-     offsetof(UiMessageForwardScene, revision), 17},
-    {d3d11_surface_download, offsetof(D3D11Renderer, download_scene), offsetof(UiDownloadScene, revision), 18},
-    {d3d11_surface_shortcuts, offsetof(D3D11Renderer, shortcuts_scene), offsetof(UiShortcutsScene, revision), 19},
-    {d3d11_surface_call, offsetof(D3D11Renderer, call_scene), offsetof(UiCallScene, revision), 20},
-    {d3d11_surface_stream_card, offsetof(D3D11Renderer, stream_card_scene),
-     offsetof(UiStreamCardScene, revision), 21},
-    {d3d11_surface_guild_card, offsetof(D3D11Renderer, guild_card_scene), offsetof(UiGuildCardScene, revision), 22},
+     offsetof(UiMessageForwardScene, revision), 16},
+    {d3d11_surface_download, offsetof(D3D11Renderer, download_scene), offsetof(UiDownloadScene, revision), 17},
+    {d3d11_surface_shortcuts, offsetof(D3D11Renderer, shortcuts_scene), offsetof(UiShortcutsScene, revision), 18},
+    {d3d11_surface_call, offsetof(D3D11Renderer, call_scene), offsetof(UiCallScene, revision), 19},
+    {d3d11_surface_guild_card, offsetof(D3D11Renderer, guild_card_scene), offsetof(UiGuildCardScene, revision), 20},
     {d3d11_surface_media_picker, offsetof(D3D11Renderer, media_picker_scene),
-     offsetof(UiMediaPickerScene, revision), 23},
+     offsetof(UiMediaPickerScene, revision), 21},
     {d3d11_surface_expression_card, offsetof(D3D11Renderer, expression_card_scene),
-     offsetof(UiExpressionCardScene, revision), 24},
+     offsetof(UiExpressionCardScene, revision), 22},
     {d3d11_surface_names_card, offsetof(D3D11Renderer, names_card_scene), offsetof(UiNamesCardScene, revision),
-     34},
-    {d3d11_surface_media_page, offsetof(D3D11Renderer, media_page), offsetof(UiImageViewer, revision), 35},
+     31},
+    {d3d11_surface_media_page, offsetof(D3D11Renderer, media_page), offsetof(UiImageViewer, revision), 32},
 #if defined(MAICORD_TOUCH_SHELL)
     {d3d11_surface_in_app_notice, offsetof(D3D11Renderer, in_app_notice_scene),
-     offsetof(UiInAppNoticeScene, revision), 36},
+     offsetof(UiInAppNoticeScene, revision), 33},
 #endif
 };
 static_assert(sizeof(UiTooltipScene::revision) == 4 && sizeof(UiUnreadBannerScene::revision) == 4 &&
@@ -1462,7 +1456,7 @@ static_assert(sizeof(UiTooltipScene::revision) == 4 && sizeof(UiUnreadBannerScen
               sizeof(UiPinnedMessagesScene::revision) == 4 && sizeof(UiQuickSwitcherScene::revision) == 4 &&
               sizeof(UiMessageForwardScene::revision) == 4 &&
               sizeof(UiDownloadScene::revision) == 4 && sizeof(UiShortcutsScene::revision) == 4 &&
-              sizeof(UiCallScene::revision) == 4 && sizeof(UiStreamCardScene::revision) == 4 &&
+              sizeof(UiCallScene::revision) == 4 &&
               sizeof(UiGuildCardScene::revision) == 4 && sizeof(UiMediaPickerScene::revision) == 4 &&
               sizeof(UiExpressionCardScene::revision) == 4 &&
               sizeof(UiNamesCardScene::revision) == 4 && sizeof(UiImageViewer::revision) == 4);
@@ -1503,18 +1497,18 @@ u64 interaction_text_source_values(const D3D11Renderer& renderer, u32 shown, u64
         return kInteractionTextStaticSources | 1ull << kInteractionTextProfileSource |
                1ull << kInteractionTextPopupSource | 1ull << kInteractionTextFormSource
 #if defined(MAICORD_TOUCH_SHELL)
-               | 1ull << 36
+               | 1ull << 33
 #endif
             ;
     }
-    values[26] = renderer.friends_scene ? renderer.friends_scene->revision : 0;
-    values[27] = renderer.friends_requests_scene ? renderer.friends_requests_scene->revision : 0;
+    values[23] = renderer.friends_scene ? renderer.friends_scene->revision : 0;
+    values[24] = renderer.friends_requests_scene ? renderer.friends_requests_scene->revision : 0;
     values[kInteractionTextProfileSource] = renderer.profile_scene ? renderer.profile_scene->revision : 0;
-    values[29] = renderer.image_viewer ? renderer.image_viewer->revision : 0;
+    values[26] = renderer.image_viewer ? renderer.image_viewer->revision : 0;
     values[kInteractionTextActionBarSource] =
         renderer.message_action_bar ? renderer.message_action_bar->revision : 0;
     values[kInteractionTextPopupSource] = renderer.popup_scene ? renderer.popup_scene->revision : 0;
-    values[32] = renderer.reaction_viewer ? renderer.reaction_viewer->revision : 0;
+    values[29] = renderer.reaction_viewer ? renderer.reaction_viewer->revision : 0;
     return kInteractionTextAllSources;
 }
 // Stores every applying source's revision, each bit flipped by `flip`: 0 commits the state, all ones (invalidate)

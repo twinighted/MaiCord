@@ -8,8 +8,6 @@
 #include "maicord/app/voice/dave/route.hpp"
 #include "maicord/app/voice/dave/session.hpp"
 #include "maicord/app/voice/log.hpp"
-#include "maicord/protocol/voice/rtcp_feedback.hpp"
-#include "maicord/protocol/voice/video_signaling.hpp"
 
 namespace maicord {
 inline constexpr u32 kVoiceDaveOutbox = 16;
@@ -28,7 +26,8 @@ inline constexpr u8 kVoiceResumeAttempts = 3;
 // 4014 and 4022 also end the socket of a voice server move. As in Phoenix, the call waits this long for the main
 // Gateway's next VOICE_SERVER_UPDATE before it fails (a kick or an ended call gets none).
 inline constexpr u64 kVoiceServerMoveWaitMs = 5'000;
-inline constexpr u32 kVoiceSinkWantsMaximum = 32;
+// Lowercase 8-4-4-4-12 UUID text generated per join (Select Protocol).
+inline constexpr u32 kVoiceRtcConnectionIdLength = 36;
 enum class VoiceConnectionError : u8 {
     none,
     endpoint,
@@ -92,7 +91,7 @@ struct VoiceConnection {
     // Diagnostics only (voice log): last logged phases and per-packet limiters.
     VoiceSocketPhase logged_socket_phase;
     VoiceUdpPhase logged_udp_phase;
-    bool logged_description, stream_context;
+    bool logged_description;
     u64 logged_rejected_packets;
     VoiceLogLimiter unannounced_log, decrypt_log, rejected_log;
     VoiceConnectionError error;
@@ -106,28 +105,7 @@ struct VoiceConnection {
     // Per-join RTC connection id (Select Protocol), kept across reconnects of
     // the same credential generation.
     u64 rtc_connection_generation;
-    char rtc_connection_id[kVoiceRtcConnectionIdBytes];
-    // voice_video_codec_bit set the owner's decoders handle; Select Protocol
-    // offers them (voice_video_decode_offers) and records the offer in media.
-    // On Linux the offer puts hardware codecs first, so its order is not the
-    // bit order: media.video_codecs keeps it, and the payload types of both
-    // directions come from that list (codec i is payload type 101 + 2i).
-    u32 video_decodable;
-    // voice_video_codec_bit set the local encoder sends (Go Live sender
-    // connections): Select Protocol then offers voice_video_offers.
-    u32 video_encodable;
-    // Desired media sink wants (op 15), sent after Session Description and
-    // whenever they change. The default asks for every stream at full quality.
-    VoiceSinkWant sink_wants[kVoiceSinkWantsMaximum];
-    u32 sink_want_count;
-    u8 sink_any_quality;
-    bool sink_wants_configured; // The owner set wants; otherwise {"any":100}.
-    bool sink_wants_sent;       // Current wants were accepted for this session.
-    // Transport-wide sequence numbers of every authenticated RTP packet
-    // (announced or not), reset per media attachment; the video sink sends
-    // the feedback. rtp_extension_ids: header extension IDs seen (logged).
-    RtcpTransportFeedbackState transport_feedback;
-    u16 rtp_extension_ids;
+    char rtc_connection_id[kVoiceRtcConnectionIdLength];
 };
 // The voice Gateway socket as the call shows it. A resume keeps the session, its UDP transport and keys, so the call
 // stays connected while one is pending or under way, as in the official client, until the server refuses it.
@@ -152,9 +130,6 @@ struct VoiceProtocolCommand {
     u64 ready_revision;
     u32 mode;
     GatewayCommandWriteResult write;
-    u32 video_offer; // voice_video_codec_bit set of the offered video codecs.
-    u8 video_codecs[8]; // VoiceVideoCodec of offer i (payload type 101 + 2i).
-    u8 video_codec_count;
 };
 // Worker-owned two-phase command: zero revision means discovery/selection is
 // not ready. A nonzero revision has the writer result (including size queries).
@@ -179,28 +154,12 @@ VoiceUdpMediaSend voice_connection_media_send(VoiceConnection* connection, u64 r
                                               ConstSlice<u8> plaintext) noexcept;
 // Speaking (op 5) for the local audio SSRC announced by Ready.
 VoiceSocketSend voice_connection_speaking(VoiceConnection* connection, u32 flags, u64 now_ms) noexcept;
-// Video (op 12) for the local send stream (Ready's video SSRCs): stream.ssrc
-// zero clears video. Busy when the socket has output in flight.
-VoiceSocketSend voice_connection_video(VoiceConnection* connection, const VoiceVideoSendStream& stream,
-                                       u64 now_ms) noexcept;
-// The payload type Select Protocol gave codec (0 when it was not offered).
-u8 voice_connection_video_payload_type(const VoiceConnection& connection, VoiceVideoCodec codec) noexcept;
-// Replace the desired media sink wants; drive sends op 15 once the session is
-// described and the socket is idle. Unchanged wants are not resent. Invalid
-// input (quality above 100, zero/duplicate SSRC, too many entries) changes nothing.
-void voice_connection_set_sink_wants(VoiceConnection* connection, u8 any_quality,
-                                     ConstSlice<VoiceSinkWant> wants) noexcept;
 // DAVE decrypt hooks (senders seal with dave_session_encrypt*). Decrypt takes the transport-opened payload
 // of a currently mapped RTP packet (its source user selects the sender keys); only a successful result may
 // be decoded. Unmarked frames pass only within the session's passthrough window.
 DaveMediaResult voice_connection_dave_decrypt(VoiceConnection* connection,
                                               const VoiceReceivedPacket& packet, ConstSlice<u8> frame,
                                               Slice<u8> output, u64 now_ms) noexcept;
-// Video: one assembled frame (Annex B after RTP depacketization) from media
-// SSRC ssrc, which must still map to user_id's camera/screen source. Audio and
-// video of a sender share its DAVE epoch, ratchet and replay window.
-DaveMediaResult voice_connection_dave_decrypt_frame(VoiceConnection* connection, u64 user_id, u32 ssrc,
-                                                    ConstSlice<u8> frame, Slice<u8> output, u64 now_ms) noexcept;
 bool voice_connection_event(VoiceConnection* connection, const VoiceSessionEvent& event) noexcept;
 // DAVE signaling steps run from the socket callback: they update the call's
 // session and queue replies (key package, commit/welcome, ready, invalid

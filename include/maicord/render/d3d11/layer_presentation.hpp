@@ -97,7 +97,7 @@ bool renderer_set_sheet_ghost(D3D11Renderer*, float shift, float scrim) noexcept
 // Drops the copy (out of sight) and its texture.
 void renderer_release_sheet_ghost(D3D11Renderer*) noexcept;
 // The popout a touch screen shows as a bottom sheet (MAICORD_TOUCH_SHELL), front-most first: a server tag, emoji,
-// names or stream card (the popup layer), else the profile popout (the profile layer). Its layer and its card's
+// names or guild card (the popup layer), else the profile popout (the profile layer). Its layer and its card's
 // laid-out rectangle; false without one.
 bool renderer_sheet_popout(const D3D11Renderer&, RendererLayerSurface* surface, UiRect* card) noexcept;
 // A text field's selection handles and edit toolbar (ui/text/touch_selection.hpp; MAICORD_TOUCH_SHELL): `count` paint

@@ -30,7 +30,7 @@ struct GpuVideoFrame {
 
 static_assert(sizeof(GpuVideoFrame) == 48);
 
-// Live streams and movies reach 4K (3840x2160, 4096x2160); the hardware
+// Movies reach 4K (3840x2160, 4096x2160); the hardware
 // decoder refuses a size it does not decode. Crop arithmetic stays checked
 // before subtraction or GPU dispatch.
 inline constexpr u64 kGpuVideoVisiblePixels = u64{4096} * 2304;

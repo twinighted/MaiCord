@@ -163,7 +163,7 @@ void test_voice_gateway(void (*check)(bool, const char*) noexcept) noexcept {
         check(!voice_gateway_decode_binary({server_binary, i}, &binary) && binary.sequence == 0x1234,
               "truncated binary header does not alter the prior event");
 
-    VoiceGatewayIdentify identify{{10, 20, utf8_literal("session"), utf8_literal("token")}, 30, 1, false};
+    VoiceGatewayIdentify identify{{10, 20, utf8_literal("session"), utf8_literal("token")}, 30, 1};
     wire_case(
         check, [&](Slice<u8> output) noexcept { return voice_gateway_write_identify(identify, output); },
         utf8_literal(
@@ -179,34 +179,24 @@ void test_voice_gateway(void (*check)(bool, const char*) noexcept) noexcept {
     wire_case(
         check, [&](Slice<u8> output) noexcept { return voice_gateway_write_heartbeat(123, 65535, output); },
         utf8_literal(R"({"op":3,"d":{"t":123,"seq_ack":65535}})"));
+    {
+        const u8 id[36] = {'0', 'f', '1', 'e', '2', 'd', '3', 'c', '-', '4', 'b', '5', 'a', '-', '4', '9', '7', '8', '-',
+                           '8', '6', '9', '5', '-', 'a', '4', 'b', '3', 'c', '2', 'd', '1', 'e', '0', 'f', '0'};
+        const Utf8View address = utf8_literal("198.51.100.47");
+        const VoiceSelectProtocolMedia selection{{address, 4660, voice_transport_aes256_gcm_rtpsize},
+                                                 {reinterpret_cast<const char*>(id), 36}};
+        wire_case(
+            check, [&](Slice<u8> output) noexcept { return voice_gateway_write_select_protocol_media(selection, output); },
+            utf8_literal(
+                R"({"op":1,"d":{"protocol":"udp","data":{"address":"198.51.100.47","port":4660,"mode":"aead_aes256_gcm_rtpsize"},"address":"198.51.100.47","port":4660,"mode":"aead_aes256_gcm_rtpsize","codecs":[{"name":"opus","type":"audio","priority":1000,"payload_type":120}],"rtc_connection_id":"0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0","experiments":[]}})"));
+    }
     identify.session.session_id = utf8_literal("s\"\\\n-é");
     identify.session.token = utf8_literal("t\r\t");
-    identify.video = true;
     identify.user_id = ~u64{0};
-    const VoiceIdentifyStream camera[]{{VoiceStreamType::video, 100, 100}, {VoiceStreamType::video, 50, 50}};
-    identify.streams = {camera, 2};
     wire_case(
         check, [&](Slice<u8> output) noexcept { return voice_gateway_write_identify(identify, output); },
         utf8_literal(
-            R"({"op":0,"d":{"server_id":"10","channel_id":"20","session_id":"s\"\\\n-é","token":"t\r\t","user_id":"18446744073709551615","max_dave_protocol_version":1,"video":true,"streams":[{"type":"video","rid":"100","quality":100},{"type":"video","rid":"50","quality":50}]}})"));
-    const VoiceIdentifyStream screen[]{{VoiceStreamType::screen, 100, 100}};
-    identify.streams = {screen, 1};
-    identify.session.session_id = utf8_literal("s");
-    identify.session.token = utf8_literal("t");
-    wire_case(
-        check, [&](Slice<u8> output) noexcept { return voice_gateway_write_identify(identify, output); },
-        utf8_literal(
-            R"({"op":0,"d":{"server_id":"10","channel_id":"20","session_id":"s","token":"t","user_id":"18446744073709551615","max_dave_protocol_version":1,"video":true,"streams":[{"type":"screen","rid":"100","quality":100}]}})"));
-    const VoiceIdentifyStream invalid_streams[]{{VoiceStreamType::video, 0, 100},
-                                                {VoiceStreamType::video, 100, 101},
-                                                {static_cast<VoiceStreamType>(2), 100, 100}};
-    for (const auto& stream : invalid_streams) {
-        u8 rejected[8]{0xAB};
-        identify.streams = {&stream, 1};
-        check(!voice_gateway_write_identify(identify, {rejected, sizeof(rejected)}).ok() && rejected[0] == 0xAB,
-              "Identify rejects a stream without rid, above quality 100 or of an unknown type");
-    }
-    identify.streams = {};
+            R"({"op":0,"d":{"server_id":"10","channel_id":"20","session_id":"s\"\\\n-é","token":"t\r\t","user_id":"18446744073709551615","max_dave_protocol_version":1,"video":false,"streams":[]}})"));
     identify.session.session_id = utf8_literal("s\"\\\n-é");
     u8 output[256];
     memset(output, 0xAA, sizeof(output));

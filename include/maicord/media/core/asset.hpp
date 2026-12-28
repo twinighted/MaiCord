@@ -99,7 +99,6 @@ constexpr bool media_asset_key_valid(const MediaAssetKey& key) noexcept {
         return key.variant != 0 && (key.flags & ~media_asset_flag_animated) == 0;
     case MediaAssetKind::custom_emoji:
         return key.variant == 0 && (key.flags & ~media_asset_flag_animated) == 0;
-    case MediaAssetKind::call_video: return key.variant != 0 && key.flags == media_asset_flag_none;
     case MediaAssetKind::sticker: {
         const bool animated = key.variant >= 2 && key.variant <= 4;
         return key.variant >= 1 && key.variant <= 4 &&
@@ -174,10 +173,6 @@ constexpr MediaAssetKey media_asset_regional_flag(u16 sequence) noexcept {
     return MediaAssetKey{sequence, 0, MediaAssetKind::regional_flag, media_asset_flag_none};
 }
 
-// Presented into the preview atlas by the call view; a new SSRC is a new picture.
-constexpr MediaAssetKey media_asset_call_video(u64 user_id, u32 ssrc) noexcept {
-    return MediaAssetKey{user_id, ssrc, MediaAssetKind::call_video, media_asset_flag_none};
-}
 
 // Application-assigned opaque item lifetime and source generation. Provider
 // strings and URLs never become cache identities through a hash or coercion.

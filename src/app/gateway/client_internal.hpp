@@ -4,7 +4,6 @@
 #include "maicord/app/gateway/client_voice.hpp"
 #include "maicord/app/account/client_session_metadata.hpp"
 #include "maicord/app/voice/receive.hpp"
-#include "maicord/app/gateway/stream_session.hpp"
 #include "maicord/app/voice/send.hpp"
 
 #include "maicord/core/byte_queue.hpp"
@@ -89,7 +88,6 @@ enum class SendPurpose : u8 {
     voice_state,
     self_status,
     guild_members,
-    stream,
     channel_info,
 };
 
@@ -177,21 +175,9 @@ struct GatewayClientRuntime {
     NetworkSignal voice_signal;
     GatewayVoiceStateUpdate desired_voice;
     GatewayClientVoiceSnapshot voice_snapshot;
-    GatewayClientVoiceVideoSnapshot voice_video_snapshot; // Under voice_lock.
-    // A new value for each publication of the four snapshots, never zero. The worker writes it under voice_lock. A
-    // reader that sees its last value again has current copies.
+    // A new value for each publication of the voice snapshot, never zero. The worker writes it under voice_lock. A
+    // reader that sees its last value again has a current copy.
     volatile LONG voice_revision;
-    // UI-requested stopped video users (under voice_lock), applied by the worker.
-    u64 video_unwanted[kVoiceVideoUnwantedUsers];
-    u32 video_unwanted_count;
-    bool video_unwanted_dirty;
-    // Watched stream video want (tagged voice_video_wanted IDs), under voice_lock.
-    u64 stream_unwanted_owner;
-    bool stream_wants_dirty;
-    GatewayVideoFrames video_frames; // Under voice_lock; installed by the worker.
-    bool video_frames_dirty;
-    // Set under voice_lock with each of the three dirty flags above. The worker reads it without the lock.
-    volatile LONG video_wants_pending;
     // The user volumes that the UI thread wants, under voice_lock. The UI thread never takes the playback lock: the
     // worker copies this table into the playback (apply_user_audio). users_pending is set under voice_lock with each
     // change, and the worker reads it without the lock.
@@ -199,20 +185,6 @@ struct GatewayClientRuntime {
     u32 desired_user_count;
     volatile LONG users_pending;
     bool voice_request_pending;
-    // Go Live watch. UI requests are under voice_lock; the session is worker-owned.
-    GatewayStreamSession stream;
-    GatewayStreamKey desired_stream;
-    GatewayClientStreamSnapshot stream_snapshot; // Under voice_lock.
-    u32 desired_stream_volume;
-    bool stream_request_pending, stream_volume_pending;
-#if defined(MAICORD_CAMERA_SEND)
-    // The call's camera stream (camera_send.hpp), worker-owned; its producers are set under voice_lock until the worker
-    // installs them.
-    CameraSend camera_send;
-    const CameraProducer* camera_backend;
-    void* camera_backend_context;
-    bool camera_backend_dirty;
-#endif
     struct GatewayUserRuntime* user;
     GatewayClient* owner;
     GatewayOutboundQueue outbound;
@@ -461,11 +433,6 @@ bool gateway_hand_over_token(GatewayClient* client, GatewayClientRuntime* runtim
 void publish_failure(GatewayClient* client, GatewayClientError error, u32 native_error) noexcept;
 void publish_voice_snapshot(GatewayClientRuntime* runtime) noexcept;
 void reset_voice(GatewayClientRuntime* runtime) noexcept;
-void apply_video_wants(GatewayClient* client, GatewayClientRuntime* runtime) noexcept;
-#if defined(MAICORD_CAMERA_SEND)
-// The camera's producers and Select Protocol's encode offer, before each voice drive.
-void apply_camera(GatewayClient* client, GatewayClientRuntime* runtime) noexcept;
-#endif
 // Worker: copies a changed user volume table into the playback.
 void apply_user_audio(GatewayClientRuntime* runtime) noexcept;
 

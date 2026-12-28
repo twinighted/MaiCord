@@ -113,7 +113,7 @@ program MaiCord src/app/shell/*.cpp src/app/linux/ entry platform_window shutdow
     maicord_desktop_system maicord_dbus maicord_atspi maicord_model maicord_protocol maicord_voice_encoder
     maicord_notification_pcm maicord_media_core maicord_media_codec maicord_compression maicord_crypto maicord_net
     maicord_core maicord_app_packages maicord_app_net maicord_desktop_system maicord_net
-    maicord_capture maicord_video_encode maicord_ui maicord_model maicord_protocol
+    maicord_ui maicord_model maicord_protocol
     maicord_edit_history maicord_crypto maicord_theme maicord_media_core maicord_vector_geometry maicord_font_system
     maicord_font maicord_unicode maicord_dbus maicord_video_vaapi maicord_gpu_gles maicord_video_software
     maicord_media_codec maicord_compression maicord_core

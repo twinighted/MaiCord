@@ -167,10 +167,7 @@ MediaAtlasGpuResult renderer_present_video_frame(D3D11Renderer* renderer,
     MediaAssetKey key, const GpuVideoFrame& frame, u32 maximum_extent) noexcept {
     if (!renderer->graphics.device || !renderer->graphics.context1 ||
         !renderer->media_atlas || !media_asset_key_valid(key)) return kRejectedMediaRequest;
-    // Call video lives in the large preview atlas, reduced to its tile.
-    const bool call = key.kind == MediaAssetKind::call_video;
-    if (call && !renderer->preview_media_atlas) return kRejectedMediaRequest;
-    const bool preview = call || uses_preview_atlas(renderer, key);
+    const bool preview = uses_preview_atlas(renderer, key);
     MediaAtlas* atlas = preview ? renderer->preview_media_atlas : renderer->media_atlas;
     const MediaAtlasGpuResult ready =
         preview ? ensure_preview_media_gpu(renderer, *atlas) : ensure_primary_media_gpu(renderer);
@@ -180,7 +177,7 @@ MediaAtlasGpuResult renderer_present_video_frame(D3D11Renderer* renderer,
     const u32 extent = key.kind == MediaAssetKind::local_draft_preview ||
                                key.kind == MediaAssetKind::catalog_preview
                            ? kGpuVideoPosterExtent
-                       : call || maximum_extent ? maximum_extent
+                       : maximum_extent ? maximum_extent
                        : key.kind == MediaAssetKind::embed || key.kind == MediaAssetKind::attachment
                            ? media_resolution_tier_extent(media_asset_resolution_tier(key)) : 0;
     if (gpu_video_frame_visible_valid(frame.width, frame.height)) {

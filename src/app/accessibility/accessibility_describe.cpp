@@ -483,7 +483,7 @@ void mount_members(void*, UiAccessTree* tree, u32 node) noexcept {
         add_scene(tree, node, g_app.member_list_scene.widgets, describe_member, surface_members);
 }
 
-// The voice card above the account panel: Show call, the screen share button and Disconnect.
+// The voice card above the account panel: Show call and Disconnect.
 void mount_voice_card(void*, UiAccessTree* tree, u32 node) noexcept {
     VoiceCardControl controls[3];
     const u32 count = application_voice_card_controls(controls, 3);

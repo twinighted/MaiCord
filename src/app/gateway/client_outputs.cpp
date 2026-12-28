@@ -302,50 +302,6 @@ OutboundDrive drive_voice_output(GatewayClientRuntime* runtime, u64 now_ms) noex
     return result;
 }
 
-// Stream watch commands: the watched stream's (STREAM_WATCH / STREAM_DELETE / STREAM_PING).
-// UI requests apply here, after the voice request, so a join and a watch posted together see the joined channel.
-OutboundDrive drive_stream_output(GatewayClient*, GatewayClientRuntime* runtime, u64 now_ms) noexcept {
-    auto* control = &runtime->stream.control;
-    bool requested = false, volume = false;
-    GatewayStreamKey desired{};
-    // As drive_voice_output: the UI thread sets the two flags under voice_lock and then wakes the worker.
-    if (static_cast<const volatile bool&>(runtime->stream_request_pending) ||
-        static_cast<const volatile bool&>(runtime->stream_volume_pending)) {
-        AcquireSRWLockExclusive(&runtime->voice_lock);
-        requested = runtime->stream_request_pending;
-        desired = runtime->desired_stream;
-        runtime->stream_request_pending = false;
-        volume = runtime->stream_volume_pending;
-        if (volume) gateway_stream_session_set_volume(&runtime->stream, runtime->desired_stream_volume);
-        runtime->stream_volume_pending = false;
-        ReleaseSRWLockExclusive(&runtime->voice_lock);
-    }
-    if (volume && !requested) publish_voice_snapshot(runtime);
-    if (requested) {
-        if (desired.type == GatewayStreamType::none)
-            gateway_stream_stop(control, GatewayStreamEnd::stopped);
-        else {
-            if (!control->setup.user_id)
-                gateway_stream_bind(control, runtime->self_user_id,
-                                    {runtime->resume.session_id, runtime->resume.session_id_bytes});
-            gateway_stream_watch(control, desired, now_ms);
-        }
-        publish_voice_snapshot(runtime);
-    }
-    GatewayStreamCommand command;
-    if (!gateway_stream_next(*control, &command)) return OutboundDrive::idle;
-    if (!acquire_send(runtime, now_ms)) return OutboundDrive::rate_limited;
-    const auto written =
-        gateway_stream_write(command, {runtime->gateway_payload, static_cast<u32>(sizeof(runtime->gateway_payload))});
-    if (!written.ok()) {
-        gateway_stream_submitted(control, command);
-        return OutboundDrive::idle;
-    }
-    const auto result = send_control_command(runtime, written, SendPurpose::stream);
-    if (result == OutboundDrive::sending) gateway_stream_submitted(control, command);
-    return result;
-}
-
 // A queued command, decided and sent under the subscription lock.
 template <typename Send>
 OutboundDrive drive_locked(GatewayClientRuntime* runtime, Send send) noexcept {
@@ -452,8 +408,6 @@ OutboundDrive drive_application_output(GatewayClient* client, GatewayClientRunti
         return lifecycle;
     const auto voice = drive_voice_output(runtime, now_ms);
     if (voice != OutboundDrive::idle) return voice;
-    const auto stream = drive_stream_output(client, runtime, now_ms);
-    if (stream != OutboundDrive::idle) return stream;
     const auto presence = drive_self_status(runtime, now_ms);
     if (presence != OutboundDrive::idle) return presence;
     // Finite targeted batches precede last-write-wins viewport subscriptions;
@@ -505,7 +459,7 @@ OutboundDrive send_ready_output(GatewayClientRuntime* runtime, GatewayLifecycleA
     if (action == GatewayLifecycleAction::send_idle_voice_state) {
         AcquireSRWLockShared(&runtime->voice_lock);
         const GatewayVoiceStateUpdate idle{0, 0, runtime->desired_voice.self_mute, runtime->desired_voice.self_deaf,
-                                           false, false};
+                                           false};
         ReleaseSRWLockShared(&runtime->voice_lock);
         return send_control_command(
             runtime,

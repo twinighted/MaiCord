@@ -8,7 +8,6 @@
 #include "../accessibility/accessibility.hpp"
 #include "../voice/call.hpp"
 #include "../media/video.hpp"
-#include "../voice/stream.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../guild/banner.hpp"
@@ -110,7 +109,7 @@ void synchronize_loading_spinners(u64 now_ms) noexcept {
     const auto phase = [](auto* scene) noexcept -> u8* { return scene ? &scene->spinner_phase : nullptr; };
     const u32 surfaces =
         d3d11_renderer_shown<d3d11_surface_pinned_messages | d3d11_surface_thread_browser |
-                             d3d11_surface_call | d3d11_surface_stream_card | d3d11_surface_guild_card |
+                             d3d11_surface_call | d3d11_surface_guild_card |
                              d3d11_surface_settings_page | d3d11_surface_media_picker>(renderer);
     u8* const phases[]{
         phase((surfaces & d3d11_surface_pinned_messages) &&
@@ -121,10 +120,6 @@ void synchronize_loading_spinners(u64 now_ms) noexcept {
                       ui_thread_browser_scene_spinner_visible(*renderer.thread_browser_scene)
                   ? renderer.thread_browser_scene
                   : nullptr),
-        phase((surfaces & d3d11_surface_call) && ui_call_scene_spinner_visible(*renderer.call_scene)
-                  ? const_cast<UiCallScene*>(renderer.call_scene)
-                  : nullptr),
-        phase((surfaces & d3d11_surface_stream_card) ? application_stream_card_spinner_scene() : nullptr),
         phase((surfaces & d3d11_surface_guild_card) ? application_guild_card_spinner_scene() : nullptr),
         phase((surfaces & d3d11_surface_settings_page) &&
                       ui_settings_scene_spinner_visible(*renderer.settings_scene)

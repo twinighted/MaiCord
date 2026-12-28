@@ -8,7 +8,7 @@ static bool same_channel(const GatewayVoiceStateUpdate& a, const GatewayVoiceSta
 static bool same(const GatewayVoiceStateUpdate& a, const GatewayVoiceStateUpdate& b) noexcept {
     return same_channel(a, b) &&
            (!a.channel_id ||
-            (a.self_mute == b.self_mute && a.self_deaf == b.self_deaf && a.self_video == b.self_video));
+            (a.self_mute == b.self_mute && a.self_deaf == b.self_deaf));
 }
 static bool local_session(const GatewayVoiceControl& voice, const GatewayVoiceState& state) noexcept {
     return state.user_id == voice.setup.user_id &&
@@ -23,7 +23,7 @@ void gateway_voice_request(GatewayVoiceControl* voice, const GatewayVoiceStateUp
     voice->error = GatewayVoiceError::none;
     // Same-channel requests (mute, or a re-request after a server move) carry
     // the channel kind for the connection's DAVE policy.
-    if (desired.channel_id && desired.channel_id == voice->setup.channel_id && !voice->setup.stream)
+    if (desired.channel_id && desired.channel_id == voice->setup.channel_id)
         voice->setup.stage = desired.stage;
 }
 

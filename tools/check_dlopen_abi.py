@@ -8,14 +8,13 @@ openssl      src/platform/crypto/openssl/openssl.hpp           libssl-dev (OpenS
 pulse        include/maicord/platform/audio/pulse/abi.hpp      libpulse-dev
 speechd      include/maicord/platform/audio/speechd/abi.hpp    libspeechd-dev
 fido2        include/maicord/platform/desktop/fido2/abi.hpp    libfido2-dev
-pipewire     include/maicord/platform/capture/pipewire/abi.hpp libpipewire-0.3-dev, libspa-0.2-dev
 
 MaiCord never links these libraries: it declares the functions it resolves with dlsym, and the constants and struct
 layouts it uses, itself. Nothing at build time proves those declarations match the library, so this script does:
 
   * every constant whose comment names a library macro or enumerator (`// SSL_ERROR_SSL`, `// PA_STREAM_READY`) is
     compiled against the real headers in a _Static_assert, so a value that differs fails;
-  * the sizeof and offsetof numbers pinned by the static_asserts of pulse's and pipewire's abi.hpp are compiled against
+  * the sizeof and offsetof numbers pinned by the static_asserts of pulse's abi.hpp are compiled against
     the library's structs;
   * every function of the X-macro tables is found in the preprocessed headers, and its argument count and the kind
     (pointer, integer of a size, double, void) of its return type and every argument must be the declared one. Opaque
@@ -73,23 +72,6 @@ LIBRARIES = {
         "headers": ("fido.h",),
         "scalars": {"i32": 4, "u8": 1, "signed int": 4, "signed": 4, "bool": 1, "_Bool": 1, "uint8_t": 1},
         "enums": r"fido_\w+_t",
-    },
-    "pipewire": {
-        "path": "capture/pipewire/abi.hpp", "table": "MAICORD_PIPEWIRE_FUNCTIONS", "macros": "(?:SPA|PW)_",
-        "headers": ("pipewire/pipewire.h", "spa/param/video/format-utils.h", "spa/param/audio/format-utils.h",
-                    "spa/param/buffers.h", "spa/buffer/meta.h"),
-        "scalars": {"i32": 4, "i64": 8, "u8": 1, "int32_t": 4, "int64_t": 8, "uint8_t": 1},
-        "enums": r"(pw|spa)_\w+",
-        "includes": ("/usr/include", "/usr/include/pipewire-0.3", "/usr/include/spa-0.2"),
-        "structs": {
-            "Hook": "struct spa_hook", "Pod": "struct spa_pod", "Chunk": "struct spa_chunk", "Data": "struct spa_data",
-            "Meta": "struct spa_meta", "SpaBuffer": "struct spa_buffer", "MetaHeader": "struct spa_meta_header",
-            "Buffer": "struct pw_buffer", "StreamEvents": "struct pw_stream_events", "Dict": "struct spa_dict",
-            "DictItem": "struct spa_dict_item", "Interface": "struct spa_interface",
-            "RegistryEvents": "struct pw_registry_events", "CoreMethods": "struct pw_core_methods",
-            "RegistryMethods": "struct pw_registry_methods", "NodeInfo": "struct pw_node_info",
-            "NodeEvents": "struct pw_node_events", "NodeMethods": "struct pw_node_methods",
-        },
     },
 }
 

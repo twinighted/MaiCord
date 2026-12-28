@@ -35,8 +35,7 @@ MaiCord is an unofficial Discord desktop and mobile client written in freestandi
 RTTI). It shapes and rasterizes its own text and draws its own interface with Direct3D 11 on Windows and OpenGL ES on
 Linux (Wayland) and Android. It redraws only what changes, so an idle window uses no measurable CPU time.
 
-It has text chat, voice and video with Discord's end-to-end encryption, Go Live screen sharing, themes and GPU
-background effects.
+It has text chat, voice with Discord's end-to-end encryption, themes and GPU background effects.
 
 ## Status
 
@@ -123,7 +122,7 @@ of all.
     <td width="50%" valign="top">
       <b>Tabs.</b> Pin channels and DMs in the title bar, and open pictures, videos and audio as pages of their own that keep playing in the background.
       <br><br>
-      <b>Voice.</b> End-to-end encrypted voice (DAVE), push-to-talk, soundboard, Go Live screen sharing, and watching streams and cameras.
+      <b>Voice.</b> End-to-end encrypted voice (DAVE), push-to-talk, soundboard and stage channels.
       <br><br>
       <b>Accounts.</b> Two-factor and QR sign-in, up to five saved accounts, and account settings as in Discord.
       <br><br>
@@ -174,17 +173,12 @@ of all.
   for a moment when the connection comes back, and *Disconnected* with the countdown to the next try, or *Connection
   failed* once the retries stop. A short drop shows nothing, and screen readers hear each change
 
-**Voice and video**
+**Voice**
 - Voice channels with Discord's end-to-end encryption (DAVE)
 - Push-to-talk, per-user volume, soundboard and stage channels; voice channel user limits, and Disconnect in the voice
   member menu with Move Members
-- Sounds when you join or leave a voice channel, and a different one when the connection drops (Settings > Voice &
-  Video > Sounds: on or off, and their volume)
-- Watch Go Live streams and cameras, decoded on the GPU
-- Go Live: share a screen or window (with its sound), encoded on the GPU and end-to-end encrypted, at Discord's
-  resolutions and frame rates up to your Nitro's or the server's boost tier, or at any of them with "Unlock all
-  qualities" (off by default); stream mode and quality settings, your own tile with its viewers. On Linux the
-  desktop's share dialog picks the source (PipeWire and xdg-desktop-portal)
+- Sounds when you join or leave a voice channel, and a different one when the connection drops (Settings > Voice >
+  Sounds: on or off, and their volume)
 
 **Servers**
 - Server settings: profile with banner upload, Server Tag, roles and permissions, members, bans, audit log, emoji,
@@ -234,7 +228,7 @@ of all.
   computer in; several accounts
 - Servers, DMs, threads, forums, search, notifications, For Later, Server and Channel Settings, themes and background
   effects
-- Voice and video calls with your camera, screen sharing, picture-in-picture, Bluetooth and headset buttons
+- Voice calls, picture-in-picture, Bluetooth and headset buttons
 - Shares from other apps, Discord links, TalkBack and the system font size
 - Notifications while the app is closed come from the optional *Stay connected* background service, because Discord
   gives third-party clients no push channel
@@ -366,7 +360,7 @@ To update, download the new APK from the latest release and install it. Keep Dis
 - A GPU driver with OpenGL ES 3.1 over EGL and image copies (Mesa, or NVIDIA)
 - OpenSSL 3 or 4, libwayland, libxkbcommon and EGL/GLES; used when present: PulseAudio or PipeWire's Pulse server
   (sound), fontconfig, Enchant (spellcheck), libfido2 (security keys), VA-API, OpenH264 and dav1d (video),
-  PipeWire (screen sharing), speech-dispatcher, and the desktop portals and a Secret Service (notifications, file
+  speech-dispatcher, and the desktop portals and a Secret Service (notifications, file
   dialogs, saved sign-ins)
 
 </details>
@@ -450,8 +444,7 @@ time when idle. See the [measured numbers](#status).
 <details>
 <summary><b>Which features are missing?</b></summary>
 
-- Sending camera video on Windows and Linux (Android calls send your camera; on every system you can share your
-  screen, join voice and watch streams and cameras)
+- Screen sharing, stream and camera video in calls
 - macOS, iOS, and X11 on Linux (it needs a Wayland session)
 - On Android: security keys, push-to-talk and custom keybinds, title bar tabs, Registered Games, Streamer Mode and
   spoken notifications

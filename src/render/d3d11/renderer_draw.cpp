@@ -1558,7 +1558,7 @@ bool d3d11_renderer_draw_stream(D3D11Renderer* renderer, const Theme& theme, boo
                     d3d11_surface_quick_switcher |
                     d3d11_surface_message_forward | d3d11_surface_download |
                     d3d11_surface_shortcuts | d3d11_surface_media_picker |
-                    d3d11_surface_call | d3d11_surface_stream_card | d3d11_surface_names_card |
+                    d3d11_surface_call | d3d11_surface_names_card |
                     d3d11_surface_guild_card | d3d11_surface_expression_card | d3d11_surface_media_page)) ||
           d3d11_renderer_zoom_lens_visible(*renderer) ||
           d3d11_renderer_active(renderer->message_action_bar) ||
@@ -1739,7 +1739,7 @@ bool d3d11_renderer_draw_stream(D3D11Renderer* renderer, const Theme& theme, boo
     const u32 editor_text_end =
         maximum(editor_text_first, minimum(renderer->theme_editor_text_end_batch, form_text));
     // The popup menu (then the reaction viewer) draws after the popup layer's other surfaces, their media and text
-    // included: a menu opened over the Go Live dialog covers its thumbnails, over a popout its pictures.
+    // included: a menu opened over a message modal covers its pictures, over a popout its pictures.
     const u32 menu_scene_paint =
         maximum(menu_paint, minimum(renderer->popup_menu_paint_first_batch, editor_paint_first));
     const u32 menu_scene_media =

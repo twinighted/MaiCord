@@ -9,21 +9,16 @@ enum VoiceTransportModes : u32 {
 struct VoiceReady {
     JsonString ip;
     u32 ssrc, recognized_modes;
-    // The highest-quality stream the server assigned for our Identify streams
-    // (zero without one): local video send SSRC and its RTX SSRC (ssrc + 1
-    // when the server omits it).
-    u32 video_ssrc, video_rtx_ssrc;
     u16 port;
 };
 struct VoiceSessionDescription {
-    JsonString video_codec;
-    u32 recognized_mode, keyframe_interval_ms;
+    u32 recognized_mode;
     u16 dave_protocol_version;
-    bool udp, has_video_codec, has_keyframe_interval;
+    bool udp;
 };
 // Outputs publish only after the entire object validates. Strings borrow the
-// input. Ready validates its modes, streams and experiments arrays without
-// retaining them; stream semantics belong to the video negotiation layer.
+// input. Ready validates its modes and experiments arrays without retaining
+// them; other fields are forward-compatible and ignored.
 GatewayEventDecodeResult voice_decode_ready(JsonValue data, Slice<u32> scratch, u32 maximum_depth,
                                             VoiceReady* output) noexcept;
 // The optional key destination must have exactly 32 bytes and not alias input.

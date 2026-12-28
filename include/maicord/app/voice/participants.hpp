@@ -12,7 +12,6 @@ struct VoiceSsrcBinding {
     u32 ssrc, primary_ssrc;
     VoiceSourceKind kind;
     bool active;
-    u8 quality; // Video/screen simulcast quality (100 for audio and legacy video).
 };
 // Worker-only owned sorted arrays. Lookups return values, not pointers that a
 // later membership update could invalidate. No packet-driven allocation/state.

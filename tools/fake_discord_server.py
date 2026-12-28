@@ -9,9 +9,8 @@ any e-mail and password (POST /api/v9/auth/login answers with a token), opens th
 ETF, one zstd frame per message) and gets one account, one guild with one text channel and a few messages.
 The guild also has a voice channel and a stage; joining either answers the voice state and server updates, and the voice
 server (us-qa.discord.media: the voice gateway v9 and a UDP port its Ready names) accepts the stage's transport-only session
-(no DAVE, which the voice channel demands) and echoes the client's Opus packets back as another participant. Go Live (ops
-18-22) has its own stream server (us-qa-stream.discord.media: voice gateway v9 with DAVE, and its own UDP port) relaying a
-stream to its viewers. Both UDP ports are ephemeral (the client takes them from Ready), so several fakes run at once.
+(no DAVE, which the voice channel demands) and echoes the client's Opus packets back as another participant. The UDP port
+is ephemeral (the client takes it from Ready), so several fakes run at once.
 With --port 0 the TCP port is ephemeral too: the server binds it and prints it in its ready line.
 On Windows a client built with tools\build.cmd -TestHooks needs no hosts file: MAICORD_TEST_SERVER=127.0.0.1:PORT answers
 every name lookup with this server (--port PORT) and MAICORD_TEST_CA_FILE=CERT.pem is the only certificate trust (CERT must
@@ -594,9 +593,8 @@ def voice_state(dispatch, request) -> None:
     channel = request.get("channel_id")
     state = {"guild_id": GID, "channel_id": channel, "user_id": UID, "session_id": "qa-session-1", "deaf": False,
              "mute": False, "self_deaf": bool(request.get("self_deaf")), "self_mute": bool(request.get("self_mute")),
-             "self_video": False, "self_stream": False, "suppress": False, "request_to_speak_timestamp": None}
+             "suppress": False, "request_to_speak_timestamp": None}
     log_line(f"voice join {channel}")
-    GO_LIVE["voice_state"] = state
     dispatch(0, state, "VOICE_STATE_UPDATE")
     if channel:
         dispatch(0, dict(state, user_id=OTHER, session_id="qa-session-2", self_mute=False, self_deaf=False), "VOICE_STATE_UPDATE")
@@ -628,9 +626,9 @@ def voice_gateway(connection, stream) -> None:
         op, data = message.get("op"), message.get("d") or {}
         log_line(f"voice ws op {op}")
         if op == 0:
-            log_line(f"voice identify dave {data.get('max_dave_protocol_version')} video {data.get('video')}")
+            log_line(f"voice identify dave {data.get('max_dave_protocol_version')}")
             send(2, {"ssrc": VOICE_SSRC, "ip": "127.0.0.1", "port": VOICE_UDP_PORT, "modes": ["aead_aes256_gcm_rtpsize"],
-                     "experiments": [], "streams": []})
+                     "experiments": []})
         elif op == 3:
             send(6, {"t": data.get("t")}, False)
         elif op == 1:
@@ -670,335 +668,6 @@ def voice_udp(sock) -> None:
         VOICE["counter"] += 1
         sock.sendto(header + AESGCM(key).encrypt(nonce + b"\0" * 8, payload, header) + nonce, peer)
         VOICE["sent"] += 1
-
-
-# ---- Go Live ----------------------------------------------------------------------------------------------------
-# The main Gateway's stream commands (18 STREAM_CREATE, 19 STREAM_DELETE, 20 STREAM_WATCH, 22 STREAM_SET_PAUSED) answer
-# with the dispatches Discord sends, and the stream server (STREAM_HOST, the voice gateway v9 and UDP STREAM_UDP_PORT)
-# carries a stream between its sender and viewers: Ready assigns each Identify stream a video and RTX SSRC, Video (op
-# 12) and Speaking (op 5) are relayed, and the media is forwarded as an SFU forwards it (every connection of a server
-# gets the same transport key, so datagrams pass unchanged from the sender to the viewers and the viewers' RTCP back).
-# DAVE runs as the voice server runs it: the server is the MLS external sender (P-256, below), proposes each joiner's
-# key package to the group, relays the winning commit (op 29) and welcome (op 30), and executes the transition (op
-# 22) once everyone in it is ready (op 23). Standard library only. Log lines (--log): "stream create|delete|watch|
-# paused ...", "go live identify user U video V", "go live codec C", "go live video ssrc S active A", "go live dave
-# epoch N members M", "go live rtp video|audio packets N", "go live rtcp packets N". MAICORD_FAKE_STREAM_CODEC
-# (H264, H265 or AV1) picks the codec when the sender offers it; two seconds after the account's own stream starts, the
-# other user joins it as a viewer.
-STREAM_HOST, STREAM_UDP_PORT, STREAM_SERVER_ID = "us-qa-stream.discord.media", 0, 500000000000000001  # port: main
-GO_LIVE = {"voice_state": None, "servers": {}, "lock": threading.RLock(), "paused": {}}
-
-# NIST P-256 and ECDSA with SHA-256 (k is random).
-_P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
-_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
-_G = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
-      0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
-
-
-def _p256_add(a, b):
-    if a is None:
-        return b
-    if b is None:
-        return a
-    if a[0] == b[0] and (a[1] + b[1]) % _P == 0:
-        return None
-    if a == b:
-        slope = 3 * (a[0] * a[0] - 1) * pow(2 * a[1], -1, _P) % _P
-    else:
-        slope = (b[1] - a[1]) * pow(b[0] - a[0], -1, _P) % _P
-    x = (slope * slope - a[0] - b[0]) % _P
-    return x, (slope * (a[0] - x) - a[1]) % _P
-
-
-def _p256_multiply(k, point):
-    result = None
-    while k:
-        if k & 1:
-            result = _p256_add(result, point)
-        point = _p256_add(point, point)
-        k >>= 1
-    return result
-
-
-def _der_integer(value):
-    raw = value.to_bytes(32, "big").lstrip(b"\0") or b"\0"
-    if raw[0] & 0x80:
-        raw = b"\0" + raw
-    return b"\x02" + bytes([len(raw)]) + raw
-
-
-def _ecdsa_sign(secret, data):
-    digest = int.from_bytes(hashlib.sha256(data).digest(), "big")
-    while True:
-        k = int.from_bytes(os.urandom(32), "big") % (_N - 1) + 1
-        r = _p256_multiply(k, _G)[0] % _N
-        s = pow(k, -1, _N) * (digest + r * secret) % _N
-        if r and s:
-            body = _der_integer(r) + _der_integer(s)
-            return b"\x30" + bytes([len(body)]) + body
-
-
-def _mls_varint(value):
-    if value < 64:
-        return bytes([value])
-    if value < 16384:
-        return struct.pack(">H", 0x4000 | value)
-    return struct.pack(">I", 0x80000000 | value)
-
-
-def _mls_vector(data):
-    return _mls_varint(len(data)) + data
-
-
-def _mls_vector_end(data, at):
-    width = 1 << (data[at] >> 6)
-    return at + width + int.from_bytes(bytes([data[at] & 0x3f]) + data[at + 1:at + width], "big")
-
-
-def _is_welcome(data, at):
-    """Whether data[at:] is exactly one Welcome as DAVE sends it after the commit (no MLSMessage framing): cipher
-    suite 2, secrets<V>, encrypted_group_info<V>."""
-    try:
-        if data[at:at + 2] != b"\x00\x02":
-            return False
-        return _mls_vector_end(data, _mls_vector_end(data, at + 2)) == len(data)
-    except IndexError:
-        return False
-
-
-class StreamConnection:
-    def __init__(self, connection):
-        self.connection, self.sequence, self.send_lock = connection, 0, threading.Lock()
-        self.user_id = self.ssrc = 0
-        self.addr = self.video = self.speaking = None
-
-    def send(self, op, data, numbered=True):
-        with self.send_lock:
-            message = {"op": op, "d": data}
-            if numbered:
-                self.sequence += 1
-                message["seq"] = self.sequence
-            try:
-                ws_send(self.connection, json.dumps(message).encode(), 1)
-            except OSError:
-                pass
-
-    def send_binary(self, op, payload):
-        with self.send_lock:
-            self.sequence += 1
-            try:
-                ws_send(self.connection, struct.pack(">HB", self.sequence, op) + payload, 2)
-            except OSError:
-                pass
-
-
-class StreamServer:
-    def __init__(self):
-        self.key, self.connections, self.group, self.joining = os.urandom(32), [], [], []
-        self.secret = int.from_bytes(os.urandom(32), "big") % (_N - 1) + 1
-        public = _p256_multiply(self.secret, _G)
-        self.public = b"\x04" + public[0].to_bytes(32, "big") + public[1].to_bytes(32, "big")
-        self.group_id, self.epoch, self.transition, self.pending, self.codec = 0, 0, 0, None, None
-        self.next_ssrc = 7000
-
-    def external_sender(self):
-        return _mls_vector(self.public) + b"\x00\x01" + _mls_vector(b"stream")
-
-    def add_proposal(self, key_package):
-        """An external-sender PublicMessage proposing Add(key_package), signed over FramedContentTBS."""
-        content = (b"\x00\x01\x00\x01" + _mls_vector(self.group_id.to_bytes(8, "big")) + struct.pack(">Q", self.epoch) +
-                   b"\x02\x00\x00\x00\x00" + _mls_varint(0) + b"\x02\x00\x01" + key_package)
-        signed = _mls_vector(b"MLS 1.0 FramedContentTBS") + _mls_vector(content)
-        return content + _mls_vector(_ecdsa_sign(self.secret, signed))
-
-    def others(self, connection):
-        return [c for c in self.connections if c is not connection and c.user_id]
-
-
-def stream_command(dispatch, op, data) -> None:
-    """The main Gateway's ops 18-22 for the account's own stream and the ones it watches."""
-    state = GO_LIVE["voice_state"]
-    if op == 18:
-        guild, channel = data.get("guild_id"), data.get("channel_id")
-        key = f"guild:{guild}:{channel}:{UID}" if data.get("type") == "guild" else f"call:{channel}:{UID}"
-    else:
-        key = data.get("stream_key") or ""
-    action = {18: "create", 19: "delete", 20: "watch"}.get(op, f"paused {str(bool(data.get('paused'))).lower()}")
-    log_line(f"stream {action} {key}")
-    created = {"stream_key": key, "rtc_server_id": STREAM_SERVER_ID, "region": "us-qa", "viewer_ids": [],
-               "paused": False}
-    server = {"token": "qa-stream-token", "stream_key": key, "guild_id": GID if key.startswith("guild:") else None,
-              "endpoint": STREAM_HOST}
-    if op == 18:
-        GO_LIVE["paused"][key] = False
-        if state:
-            dispatch(0, dict(state, self_stream=True), "VOICE_STATE_UPDATE")
-        dispatch(0, created, "STREAM_CREATE")
-        dispatch(0, server, "STREAM_SERVER_UPDATE")
-        def viewer():
-            if key in GO_LIVE["paused"]:
-                dispatch(0, {"stream_key": key, "region": "us-qa", "viewer_ids": [OTHER],
-                             "paused": GO_LIVE["paused"][key]}, "STREAM_UPDATE")
-        timer = threading.Timer(2.0, viewer)
-        timer.daemon = True
-        timer.start()
-    elif op == 19:
-        GO_LIVE["paused"].pop(key, None)
-        dispatch(0, {"stream_key": key, "reason": "user_requested", "unavailable": False}, "STREAM_DELETE")
-        if state and key.endswith(f":{UID}"):
-            dispatch(0, dict(state, self_stream=False), "VOICE_STATE_UPDATE")
-    elif op == 20:
-        dispatch(0, dict(created, viewer_ids=[UID]), "STREAM_CREATE")
-        dispatch(0, server, "STREAM_SERVER_UPDATE")
-    elif op == 22 and key in GO_LIVE["paused"]:
-        GO_LIVE["paused"][key] = bool(data.get("paused"))
-        dispatch(0, {"stream_key": key, "region": "us-qa", "viewer_ids": [], "paused": GO_LIVE["paused"][key]},
-                 "STREAM_UPDATE")
-
-
-def _stream_codec(codecs):
-    offered = [c.get("name") for c in codecs if c.get("type") == "video" and c.get("encode", True)]
-    wanted = os.environ.get("MAICORD_FAKE_STREAM_CODEC", "")
-    return wanted if wanted in offered else (offered[0] if offered else None)
-
-
-def _stream_message(server, me, op, data) -> None:
-    if op == 0:
-        server.group_id = int(data.get("channel_id") or 0)
-        me.user_id = int(data.get("user_id") or 0)
-        me.ssrc = server.next_ssrc
-        streams = []
-        for wanted in data.get("streams") or []:
-            ssrc = server.next_ssrc + 1 + 2 * len(streams)
-            streams.append({"type": "video", "ssrc": ssrc, "rtx_ssrc": ssrc + 1, "rid": wanted.get("rid", "100"),
-                            "quality": wanted.get("quality", 100), "active": False})
-        server.next_ssrc += 16
-        log_line(f"go live identify user {me.user_id} video {str(bool(data.get('video'))).lower()} "
-                 f"dave {data.get('max_dave_protocol_version')}")
-        me.send(2, {"ssrc": me.ssrc, "ip": "127.0.0.1", "port": STREAM_UDP_PORT, "modes": ["aead_aes256_gcm_rtpsize"],
-                    "experiments": [], "streams": streams})
-        for other in server.others(me):
-            other.send(11, {"user_ids": [str(me.user_id)]})
-    elif op == 1:
-        codec = _stream_codec(data.get("codecs") or [])
-        if codec and server.codec is None:
-            server.codec = codec
-            log_line(f"go live codec {codec}")
-        me.send(4, {"mode": (data.get("data") or {}).get("mode"), "secret_key": list(server.key),
-                    "audio_codec": "opus", "video_codec": server.codec or "H264", "media_session_id": "qa-media",
-                    "dave_protocol_version": 1})
-        me.send_binary(25, server.external_sender())
-        others = server.others(me)
-        if others:
-            me.send(11, {"user_ids": [str(o.user_id) for o in others]})
-        for other in others:
-            if other.speaking:
-                me.send(5, other.speaking)
-            if other.video:
-                me.send(12, other.video)
-    elif op == 3:
-        me.send(6, {"t": data.get("t")}, False)
-    elif op == 5:
-        me.speaking = {"speaking": data.get("speaking", 0), "ssrc": data.get("ssrc", me.ssrc),
-                       "user_id": str(me.user_id)}
-        for other in server.others(me):
-            other.send(5, me.speaking)
-    elif op == 12:
-        me.video = dict(data, user_id=str(me.user_id))
-        active = any(s.get("active") for s in data.get("streams") or [])
-        log_line(f"go live video ssrc {data.get('video_ssrc')} active {str(active).lower()}")
-        for other in server.others(me):
-            other.send(12, me.video)
-    elif op == 23 and server.pending and data.get("transition_id") == server.pending["id"]:
-        server.pending["ready"].add(me)
-        if server.pending["ready"] >= set(server.pending["members"]):
-            for member in server.pending["members"]:
-                member.send(22, {"transition_id": server.pending["id"]})
-            server.group, server.joining = list(server.pending["members"]), []
-            server.epoch += 1
-            server.pending = None
-            log_line(f"go live dave epoch {server.epoch} members {len(server.group)}")
-    elif op == 31:
-        log_line(f"go live dave invalid commit welcome from user {me.user_id}")
-
-
-def _stream_binary(server, me, op, payload) -> None:
-    if op == 26:  # A key package: the first member's group is its own; later ones are proposed to the group.
-        if not server.group:
-            server.group = [me]
-        elif me not in server.group and me not in server.joining and not server.pending:
-            server.joining.append(me)
-            proposal = server.add_proposal(payload)
-            for member in server.group:
-                member.send_binary(27, b"\x00" + _mls_vector(proposal))
-    elif op == 28 and server.pending is None and server.joining:  # The first commit wins.
-        split = next((at for at in range(len(payload)) if _is_welcome(payload, at)), len(payload))
-        log_line(f"go live dave commit {split} bytes, welcome {len(payload) - split} bytes")
-        server.transition = server.transition % 65535 + 1
-        server.pending = {"id": server.transition, "members": server.group + server.joining, "ready": set()}
-        for member in server.group:
-            member.send_binary(29, struct.pack(">H", server.transition) + payload[:split])
-        for joiner in server.joining:
-            joiner.send_binary(30, struct.pack(">H", server.transition) + payload[split:])
-
-
-def stream_gateway(connection, stream) -> None:
-    with GO_LIVE["lock"]:
-        server = GO_LIVE["servers"].setdefault(STREAM_SERVER_ID, StreamServer())
-        me = StreamConnection(connection)
-        server.connections.append(me)
-    me.send(8, {"v": 9, "heartbeat_interval": 13750}, False)
-    try:
-        while True:
-            received = ws_receive(stream)
-            if received is None or received[0] == 8:
-                return
-            with GO_LIVE["lock"]:
-                if received[0] == 2 and received[1]:
-                    _stream_binary(server, me, received[1][0], received[1][1:])
-                elif received[0] == 1:
-                    try:
-                        message = json.loads(received[1])
-                    except ValueError:
-                        continue
-                    _stream_message(server, me, message.get("op"), message.get("d") or {})
-    finally:
-        with GO_LIVE["lock"]:
-            server.connections.remove(me)
-            for other in server.others(me):
-                other.send(13, {"user_id": str(me.user_id)})
-            if me in server.group:
-                server.group.remove(me)
-            if not server.connections:
-                del GO_LIVE["servers"][STREAM_SERVER_ID]
-
-
-def stream_udp(sock) -> None:
-    counts = {"rtp video": 0, "rtp audio": 0, "rtcp": 0}
-    while True:
-        packet, peer = sock.recvfrom(4096)
-        with GO_LIVE["lock"]:
-            server = GO_LIVE["servers"].get(STREAM_SERVER_ID)
-            if server is None:
-                continue
-            if len(packet) == 74 and packet[:2] == b"\x00\x01":
-                ssrc = int.from_bytes(packet[4:8], "big")
-                for connection in server.connections:
-                    if connection.ssrc == ssrc:
-                        connection.addr = peer
-                sock.sendto(b"\x00\x02\x00\x46" + packet[4:8] + b"127.0.0.1".ljust(64, b"\0") +
-                            struct.pack(">H", peer[1]), peer)
-                continue
-            source = next((c for c in server.connections if c.addr == peer), None)
-            if source is None or len(packet) < 12 or packet[0] >> 6 != 2:
-                continue
-            kind = "rtcp" if 192 <= packet[1] <= 223 else "rtp audio" if packet[1] & 0x7f == 120 else "rtp video"
-            counts[kind] += 1
-            if counts[kind] in (1, 10, 100, 1000) or counts[kind] % 5000 == 0:
-                log_line(f"go live {kind} packets {counts[kind]}")
-            for other in server.others(source):
-                if other.addr:
-                    sock.sendto(packet, other.addr)
 
 
 # ---- Server Settings: apps, webhooks, command permissions and AutoMod rules ----------------------------------------
@@ -1921,8 +1590,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                           f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode())
         self.wfile.flush()
-        if host == STREAM_HOST:
-            return stream_gateway(self.connection, self.rfile)
         if host.endswith(".discord.media"):
             return voice_gateway(self.connection, self.rfile)
         if host != "gateway.discord.gg":
@@ -1973,8 +1640,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 voice_state(dispatch, message.get("d") or {})
             elif op == 8 and SERVER_HUB:  # request guild members by id: the hub's players
                 hub_members(dispatch, message.get("d") or {})
-            elif op in (18, 19, 20, 22):  # Go Live: create, delete, watch, pause
-                stream_command(dispatch, op, message.get("d") or {})
             elif op == 2:
                 dispatch(0, ready_payload(), "READY")
                 dispatch(0, {"merged_members": [[]], "merged_presences": {"guilds": [[]], "friends": []}, "lazy_private_channels": [],
@@ -1992,15 +1657,11 @@ def main():
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(Handler.options.cert, Handler.options.key)
     server.socket = context.wrap_socket(server.socket, server_side=True)
-    global VOICE_UDP_PORT, STREAM_UDP_PORT
+    global VOICE_UDP_PORT
     voice_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     voice_socket.bind(("127.0.0.1", 0))
     VOICE_UDP_PORT = voice_socket.getsockname()[1]
     threading.Thread(target=voice_udp, args=(voice_socket,), daemon=True).start()
-    stream_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    stream_socket.bind(("127.0.0.1", 0))
-    STREAM_UDP_PORT = stream_socket.getsockname()[1]
-    threading.Thread(target=stream_udp, args=(stream_socket,), daemon=True).start()
     print(f"ready {server.server_address[1]}", flush=True)
     try:
         server.serve_forever()

@@ -58,7 +58,7 @@ void test_voice_states() noexcept {
           "stage account: declining an invite stays suppressed");
     check(submitted(request(StageOperation::move_self_to_audience), M::patch, P::guild, 10,
                     utf8_literal("/api/v9/guilds/10/voice-states/@me"),
-                    utf8_literal(R"({"suppress":true,"channel_id":"20","self_video":false,"self_stream":false})")),
+                    utf8_literal(R"({"suppress":true,"channel_id":"20"})")),
           "stage account: moving yourself to the audience also stops video and streams");
     check(submitted(request(StageOperation::invite_to_speak, 30), M::patch, P::guild, 10,
                     utf8_literal("/api/v9/guilds/10/voice-states/30"),

@@ -12,7 +12,6 @@
 #include "maicord/ui/chat/private_channel_rows.hpp"
 #include "maicord/ui/shell/popup_presentation.hpp"
 #include "maicord/ui/chat/search/avatar_media.hpp"
-#include "../voice/stream.hpp"
 #include "maicord/ui/chat/pinned_messages_avatar_media.hpp"
 #include "maicord/ui/chat/threads/forum_channel_media.hpp"
 #include "maicord/ui/voice/channel_rows.hpp"
@@ -479,7 +478,6 @@ bool ApplicationMediaPump::media_key_is_current(const MediaAssetKey& key) noexce
          key.kind == MediaAssetKind::sticker || (surfaces() & d3d11_surface_content_page)) &&
         settings_avatar_is_current(key))
         return true;
-    if (key.kind == MediaAssetKind::embed && application_stream_preview_key_current(key)) return true;
     if (key.kind == MediaAssetKind::profile_image &&
         (application_guild_card_key_current(key) || application_guild_settings_preview_key_current(key)))
         return true;
@@ -908,40 +906,8 @@ bool ApplicationMediaPump::request_friends_avatars(bool* stop) noexcept {
     return visited.ok;
 }
 
-bool ApplicationMediaPump::request_stream_previews(bool* stop) noexcept {
+bool ApplicationMediaPump::request_overlay_media(bool* stop) noexcept {
     *stop = false;
-    StreamPreviewMedia previews[4];
-    const u32 count = application_stream_preview_media(previews, 4);
-    for (u32 i = 0; i < count && !*stop; ++i) {
-        const auto key = previews[i].key;
-        if (media_atlas_find(application.renderer.media_atlas, key).ok() ||
-            (application.renderer.preview_media_atlas &&
-             media_atlas_find(application.renderer.preview_media_atlas, key).ok()))
-            continue;
-        if (visibility_only || asset_backed_off(key)) continue;
-        const AccountMediaAttachmentRequest request{previews[i].url,
-                                                    key,
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    0,
-                                                    cdn_image_type(media_asset_embed_format(key)),
-                                                    {0, 0},
-                                                    application.renderer.graphics.device};
-        const auto requested = account_module_media_attachment_request(application.account.instance,
-                                                                                &request, now_ms, now_seconds);
-        if (requested.state == AccountMediaRequestState::ready) {
-            const FrameTake taken = take_ready_frame(*this, key, false, true);
-            if (taken == FrameTake::failed) return false;
-            if (taken == FrameTake::deferred) {
-                *stop = true;
-                return true;
-            }
-            note_frame_uploaded(*this);
-            *stop = message_media_controller_upload_budget_reached(&application.message_media, uploads);
-        }
-        message_media_controller_observe_retry(&application.message_media, requested.retry_at_ms);
-    }
     GuildCardMedia cards[kGuildCardMediaCapacity];
     const u32 card_count = application_guild_card_media(cards);
     // Their URLs (at most 384 bytes) fit the request as they are.

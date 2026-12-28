@@ -110,14 +110,6 @@ struct AccountFake {
     decltype(&account_module_guild_settings) guild_settings;
     decltype(&account_module_mentions) mentions;
     decltype(&account_module_guild_assets) guild_assets;
-    decltype(&account_module_voice_video_snapshot) voice_video_snapshot;
-    decltype(&account_module_voice_video_wanted) voice_video_wanted;
-    decltype(&account_module_voice_video_device) voice_video_device;
-    decltype(&account_module_voice_video_frame) voice_video_frame;
-    decltype(&account_module_stream_watch) stream_watch;
-    decltype(&account_module_stream_snapshot) stream_snapshot;
-    decltype(&account_module_stream_volume) stream_volume;
-    decltype(&account_module_stream_preview) stream_preview;
     decltype(&account_module_stage) stage;
     decltype(&account_module_message_interaction) message_interaction;
     decltype(&account_module_user_social) user_social;
@@ -132,17 +124,10 @@ struct AccountFake {
     decltype(&account_module_channel_info) channel_info;
     decltype(&account_module_collection_title) collection_title;
     decltype(&account_module_client_focus) client_focus;
-    decltype(&account_module_voice_video_notification) voice_video_notification;
     decltype(&account_module_media_vp8_cpu) media_vp8_cpu;
     decltype(&account_module_media_release_videos) media_release_videos;
     decltype(&account_module_guild_automation) guild_automation;
     decltype(&account_module_credential_replace) credential_replace;
-#if defined(MAICORD_CAMERA_SEND)
-    decltype(&account_module_camera) camera;
-    decltype(&account_module_camera_state) camera_state;
-    decltype(&account_module_camera_preview) camera_preview;
-    decltype(&account_module_camera_zoom) camera_zoom;
-#endif
 };
 inline AccountFake g_account_fake;
 

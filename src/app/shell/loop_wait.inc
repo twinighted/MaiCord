@@ -30,10 +30,7 @@
     push_handle(application_custom_theme_watch_notification());
     const u32 quit_handle_index = wait_handle_count;
     push_handle(application_platform_quit_signal());
-    const u32 video_handle_index = wait_handle_count;
-    const bool quit_handle = video_handle_index != quit_handle_index;
-    if (!wait_blocked) push_handle(application_call_video_notification());
-    const bool video_handle = wait_handle_count != video_handle_index;
+    const bool quit_handle = wait_handle_count != quit_handle_index;
     u32 frame_handle_index = 0xFFFFFFFFu;
     const u64 wait_now_ms = clock_monotonic_milliseconds();
     const u64 wait_now_us = application_now_us();

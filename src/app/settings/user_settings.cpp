@@ -41,12 +41,11 @@ constexpr UserSettingsField kLegacyExplicit{6, 19, 0, K::uint32};
 // are shown inverted, as in the official client.
 constexpr UserSettingsField kNsfwGuilds{6, 20, 0, K::boolean}, kHideRequestNotes{8, 33, 0, K::boolean},
     kDropsOptedOut{8, 18, 0, K::boolean}, kQuests3pOptedOut{8, 30, 0, K::boolean},
-    kNotifyOnline{7, 25, 0, K::boolean}, kNotifyGoLive{7, 26, 0, K::boolean},
+    kNotifyOnline{7, 25, 0, K::boolean},
     kActivityServers{8, 29, 0, K::enumeration}, kJoinFriends{8, 1, 0, K::boolean}, kJoinVoice{8, 2, 0, K::boolean};
 // The Notifications page's "Notify me when..." rows, Mobile Notification Delay (afk_timeout, seconds) and Chat Box's
 // game suggestions.
-constexpr UserSettingsField kStreamNotifications{5, 7, 0, K::boolean},
-    kAfkTimeout{5, 6, 0, K::uint32}, kFriendOnline{7, 12, 0, K::boolean}, kProfileUpdateNotices{7, 16, 0, K::boolean},
+constexpr UserSettingsField kAfkTimeout{5, 6, 0, K::uint32}, kFriendOnline{7, 12, 0, K::boolean}, kProfileUpdateNotices{7, 16, 0, K::boolean},
     kAnniversaries{7, 14, 0, K::boolean}, kReactionNotifications{7, 7, 0, K::enumeration},
     kGameMentions{6, 39, 0, K::boolean};
 // Show image descriptions, the /tts command, sticker suggestions, compact avatars and UI Density.
@@ -228,10 +227,8 @@ bool synced_toggle(SettingBinding binding, SyncedToggle* toggle) noexcept {
     case SettingBinding::sponsored_activity: *toggle = {kDropsOptedOut, false, true}; return true;
     case SettingBinding::sponsored_third_party: *toggle = {kQuests3pOptedOut, false, true}; return true;
     case SettingBinding::share_online: *toggle = {kNotifyOnline, true, false}; return true;
-    case SettingBinding::share_streaming: *toggle = {kNotifyGoLive, true, false}; return true;
     case SettingBinding::join_friends: *toggle = {kJoinFriends, true, false}; return true;
     case SettingBinding::join_voice: *toggle = {kJoinVoice, true, false}; return true;
-    case SettingBinding::notify_go_live: *toggle = {kStreamNotifications, true, false}; return true;
     case SettingBinding::notify_friend_online: *toggle = {kFriendOnline, true, false}; return true;
     case SettingBinding::notify_profile_updates: *toggle = {kProfileUpdateNotices, true, false}; return true;
     case SettingBinding::notify_anniversaries: *toggle = {kAnniversaries, true, false}; return true;

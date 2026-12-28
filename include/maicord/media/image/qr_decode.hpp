@@ -4,7 +4,7 @@
 
 namespace maicord {
 
-// Reads one QR Model 2 symbol (ISO/IEC 18004) of versions 1 to 10, at any error-correction level, from a camera's luma
+// Reads one QR Model 2 symbol (ISO/IEC 18004) of versions 1 to 10, at any error-correction level, from an image's luma
 // plane: its numeric, alphanumeric and byte segments in order (ECI designators, structured append and FNC1 headers are
 // skipped; a Kanji segment fails the symbol). Dark modules on a light ground only. One call per frame, in the caller's
 // QrDecoder: nothing is allocated.
@@ -12,7 +12,7 @@ inline constexpr u32 kQrDecodeMaximumWidth = 1280;
 inline constexpr u32 kQrDecodeMaximumBlocks = 160 * 90;
 inline constexpr u32 kQrDecoderBytes = 27 * 1024;
 
-// The two luma picture sizes the camera gives Scan QR Code (platform/capture/camera_capture.hpp).
+// The two luma picture sizes Scan QR Code uses.
 enum class QrFrameSize : u8 {
     hd,  // 1280 x 720
     vga, // 640 x 480

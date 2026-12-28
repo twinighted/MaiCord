@@ -3,7 +3,6 @@
 #include "maicord/core/memory.hpp"
 #include "../../support/test_output.hpp"
 #include "maicord/protocol/voice/media_events.hpp"
-#include "maicord/protocol/voice/rtcp_sender.hpp"
 
 namespace maicord {
 namespace {
@@ -69,7 +68,7 @@ void framing(Check check) noexcept {
         check(!media_packet_plaintext({packet, bytes}, &layout) && layout.ssrc == 123,
               "media framing rejects malformed RTP/RTCP without publishing metadata");
     }
-    // The stream server's transport-wide feedback to a Go Live sender, as libwebrtc writes it: the P bit, and 1 to 3
+    // A padded RTCP transport-feedback packet, as libwebrtc writes it: the P bit, and 1 to 3
     // padding bytes that end the last delta on a word.
     const char* feedback[]{"afcd000500000001000000c89c400001000010072001" "04" "01",
                            "afcd000600000001000000c89c400002000010074002" "00040004" "0002",
@@ -223,36 +222,6 @@ void authenticated_malformed(Check check) noexcept {
     voice_packet_release(&crypto);
 }
 
-void server_feedback(Check check) noexcept {
-    u8 secret[32]{}, plain[32], packet[64]{}, opened[64];
-    const u32 bytes = test_unhex("afcd000500000001000000c89c400001000010072001" "04" "01", plain);
-    VoicePacketCrypto crypto{};
-    check(voice_packet_initialize(&crypto, 1, voice_transport_aes256_gcm_rtpsize, {secret, 32}).ok(),
-          "server feedback fixture initialization");
-    if (!crypto.generation) return;
-    const auto sealed = voice_packet_seal(crypto, 1, {plain, bytes}, {packet, sizeof(packet)});
-    const auto result = voice_packet_open(crypto, 1, {packet, sealed.bytes}, {opened, sizeof(opened)});
-    struct Seen {
-        u32 count;
-        u16 sequence;
-        bool received;
-    } seen{};
-    RtcpFeedbackVisitor visitor{};
-    visitor.context = &seen;
-    visitor.transport = +[](void* context, const RtcpTransportFeedback& feedback) noexcept {
-        auto& s = *static_cast<Seen*>(context);
-        s.count += feedback.ticks.count;
-        if (feedback.ticks.count) {
-            s.sequence = feedback.base;
-            s.received = feedback.ticks[0] != kRtcpTransportLost;
-        }
-    };
-    if (result.ok()) rtcp_read_feedback({opened, result.bytes}, visitor);
-    check(result.ok() && result.bytes == bytes && result.layout.kind == MediaPacketKind::rtcp && seen.count == 1 &&
-              seen.sequence == 40000 && seen.received,
-          "the stream server's padded transport-wide feedback opens and reaches the sender's feedback reader");
-    voice_packet_release(&crypto);
-}
 } // namespace
 
 void test_voice_packet_crypto(Check check) noexcept {
@@ -262,6 +231,5 @@ void test_voice_packet_crypto(Check check) noexcept {
     vectors(check, voice_transport_xchacha20_poly1305_rtpsize);
     lifecycle(check, voice_transport_xchacha20_poly1305_rtpsize);
     authenticated_malformed(check);
-    server_feedback(check);
 }
 } // namespace maicord

@@ -62,8 +62,8 @@ bool voice_udp_media_begin(VoiceUdpMedia* media, VoiceUdpDiscovery* discovery, V
     media->context = context;
     media->receive_slots = receive_slots;
     media->slot_bytes = receive_buffer.count / receive_slots;
-    // Several posted reads plus a larger kernel buffer absorb video keyframe
-    // bursts (hundreds of packets) while the worker is busy. Best effort.
+    // Several posted reads plus a larger kernel buffer absorb media bursts
+    // (hundreds of packets) while the worker is busy. Best effort.
     if (receive_slots > 1)
         network_datagram_set_receive_buffer(&discovery->socket, kVoiceUdpMediaKernelReceiveBytes);
     for (u32 slot = 0; slot != receive_slots; ++slot)

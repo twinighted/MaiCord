@@ -26,7 +26,7 @@ describes the build and test runs. [`perf/`](perf/README.md) and [`release/`](re
 | `linux_portable_tests.py`, `linux_portable_tests.txt` | The portable test set that CI runs in distribution containers |
 | `maicord-plugin/` | The background effect tool ([guide](../samples/effects/README.md)) |
 | `glsl_translate.py`, `fetch_linux_shader_toolchain.py`, `linux_shader_toolchain.json`, `shadertool/` | HLSL to GLSL for the Linux section of a background effect (`maicord-plugin effect build --glsl`) |
-| `fake_discord_server.py`, `fake_discord_world.py`, `run_fake_server_client.ps1`, `test_go_live_loopback.py` | A fake Discord ([below](#the-fake-discord-server)), its Windows runner and the Go Live loopback test's driver |
+| `fake_discord_server.py`, `fake_discord_world.py`, `run_fake_server_client.ps1` | A fake Discord ([below](#the-fake-discord-server)) and its Windows runner |
 | `test_*.sh`, `client_flow.py`, `sway_test.sh`, `qa_common.sh`, `dbus_test_bus.sh`, `wayland_pointer.py` | The Linux integration runs ([below](#linux-integration-runs)) |
 | `analysis/` | The CodeQL gate of `.github/workflows/analysis.yml` |
 
@@ -72,8 +72,7 @@ CI set: `test_wayland_window.sh`, `test_gpu_surface.sh`, `test_client_wayland.sh
 
 The other scripts drive opt-in tests or run by hand:
 
-- `test_capture_pipewire.sh`, `test_pulse_stall.sh` and `test_dbus_real.sh` run against a private PipeWire, a PulseAudio
-  that stalls, and the real portal and keyring.
+- `test_pulse_stall.sh` and `test_dbus_real.sh` run against a PulseAudio that stalls and the real portal and keyring.
 - `test_discord_wayland.sh` runs the client signed in against the fake Discord, in a private user, network and mount
   namespace. The scripts built on it are opt-in test cases (`MAICORD_FAKE_DISCORD_INTEGRATION=1`).
 - `client_flow.py` drives the client with clicks, typing (`wtype`), scroll and screenshots. Its `shot:` step re-applies the
@@ -97,7 +96,6 @@ verification code `424242`. The server answers only what the client reads: an un
 | `MAICORD_FAKE_SERVER_HUB=1` or `empty` | A published Server Hub and a Boost Goal (header of `fake_discord_server.py`); `empty` answers the hub with 404 |
 | `MAICORD_FAKE_NITRO=1`, `MAICORD_FAKE_ROLE=1` | The account has Nitro; the guild has the "QA Role" |
 | `MAICORD_FAKE_QUIET=1` | The guild has "quiet", a text channel without a topic (the voice and stage rows move down a row) |
-| `MAICORD_FAKE_STREAM_CODEC` | The Go Live codec |
 
 On Linux `test_discord_wayland.sh` points the client at the server with a private hosts file and `SSL_CERT_FILE`. On Windows
 a client built with `build.cmd -TestHooks` takes two switches instead (`include/maicord/platform/net/test_server.hpp`):

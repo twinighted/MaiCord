@@ -1,38 +1,29 @@
 # Video decode on Linux and Android
 
-The live stream decoder behind `gpu_stream_decoder.hpp` is shared: `gpu_stream_decoder.cpp` (queue, decode thread, hold
-rules) and the codec backends (`h264_gpu_stream_decoder.cpp`, `hevc_gpu_stream_decoder.cpp`, `av1_gpu_stream.cpp`) build
-on both systems over `gpu_stream_decoder_backend.hpp`, and submit through DXVA (`gpu_stream_dxva.cpp`) on Windows and
-`vaapi/va_stream.cpp` here. So is the HEVC movie decoder (`hevc_gpu_decoder.cpp`). `linux/` holds the choice of tier
-(`stream.hpp`) and the H.264 movie decoder (`h264_file_decoder.cpp`; both run under the shared `mp4_decoder.cpp`); the
-other DXVA files are Windows-only. Backends never call GL: they publish planes (`include/maicord/gpu/video_planes.hpp`,
-`src/gpu/gles/video_planes.cpp`) that the renderer realizes as GL textures.
+The video decoders of `src/platform/decode` serve attachment movies on Linux and Android. `gpu_stream_decoder.cpp`
+(queue, decode thread, hold rules) and the codec backends (`h264_gpu_stream_decoder.cpp`,
+`hevc_gpu_stream_decoder.cpp`, `av1_gpu_stream.cpp`) build on `gpu_stream_decoder_backend.hpp`, with VA-API and
+software backends on Linux (`vaapi/va_stream.cpp`, `linux/stream.hpp`, `linux/software_stream.cpp`) and AMediaCodec on
+Android (`android/stream.cpp`). The HEVC movie decoder (`hevc_gpu_decoder.cpp`) uses the same VA-API submit helpers
+(`vaapi/va_file.cpp`). `linux/` holds the choice of tier (`stream.hpp`) and the H.264 movie decoder
+(`h264_file_decoder.cpp`; both run under the shared `mp4_decoder.cpp`). Backends never call GL: they publish planes
+(`include/maicord/gpu/video_planes.hpp`, `src/gpu/gles/video_planes.cpp`) that the renderer realizes as GL textures.
 
 ## Tiers
 
-A stream starts on the hardware tier (`vaapi/`) and falls to the software tier (`software/`: `libdav1d.so.7`/`.6` for
+A decoder starts on the hardware tier (`vaapi/`) and falls to the software tier (`software/`: `libdav1d.so.7`/`.6` for
 AV1, `libopenh264.so.7`/`.6`/`.8` for H.264, 8-bit 4:2:0, CPU planes uploaded as textures) when the probe lists no
 hardware codec or the hardware gives up (the profile, AV1 film grain, three failed pictures in a row). Every soname is some
 supported distribution's: dav1d `.6` is Debian 12 and Alpine 3.18, `.7` Ubuntu 24.04 and the rest (Ubuntu 22.04's `.5`, dav1d
 0.9, has another layout and is not opened); OpenH264 `.6` is Ubuntu 22.04, `.7` Debian 12, Ubuntu 24.04 and Alpine, `.8` Fedora,
-openSUSE and Arch. No software HEVC; the live software tier refuses B slices (OpenH264 returns pictures in decode order).
-`video_capability.hpp` turns the probes into what Discord is offered. Movies play on both tiers in presentation order
+openSUSE and Arch. No software HEVC; the software tier refuses B slices (OpenH264 returns pictures in decode order).
+Movies play on both tiers in presentation order
 (libopenh264 is the reorderer); HEVC movies need a VA-API driver.
-
-A live stream that no tier decodes (the hardware gave up and no software tier exists, as for HEVC) keeps `unsupported` in
-its published stats. A verdict that the software tier takes over is never published. The call decoders
-(`app/voice/video_stream_decoders.cpp`) then log `video_decode_unsupported` and report the stream as undecodable, as
-they do for a stream that receives packets for 5 s without a picture (`video_stalled`, `app/voice/video_sink.cpp`). The
-call view shows "This video can't be played on this computer" in place of the spinner. After an H.265 decoder gives up,
-the call decoders stop offering H.265, so the next connection asks senders for another codec. A new renderer device
-probes again.
 
 A movie that no tier can decode because the computer has no decoder for its codec (no VA-API profile and no
 libopenh264 for H.264, no VA-API HEVC profile for HEVC) fails with `kVideoDecoderMissing` (`h264_gpu_decoder.hpp`; on
 Windows, a GPU without the DXVA profile). The client does not try that movie again in the session, and its media box
-shows "Install OpenH264 to play this video" or "No decoder for this video format". A stream that a decoder
-refuses or that is damaged keeps the old result: a retry after 60 s, or none for a stream the parser refuses.
-
+shows "Install OpenH264 to play this video" or "No decoder for this video format".
 ## VA-API (`vaapi/`)
 
 `libva.so.2` and `libva-drm.so.2` are `dlopen`ed (libva 2.14, Ubuntu 22.04, is the floor). `MAICORD_VAAPI=off` disables

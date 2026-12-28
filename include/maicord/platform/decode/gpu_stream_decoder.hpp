@@ -5,11 +5,11 @@
 
 namespace maicord {
 
-// Live (RTP camera/screen share) DXVA decoder, one per remote video stream.
+// Video stream decoder used by the Linux VA-API/software movie path and Android movie decode.
 // Input is one depacketized Annex B access unit (AV1: temporal unit of OBUs,
 // the last without obu_size) per push; parameter sets may
 // change mid-stream and a keyframe with new geometry or a larger DPB recreates
-// the DXVA decoder. Loss (reference gaps, damaged or missing slices, GPU
+// the decoder. Loss (reference gaps, damaged or missing slices, GPU
 // rejection) freezes on the last good picture and asks for a keyframe. No CPU
 // decode fallback; attachments keep their own decoders.
 //
@@ -43,7 +43,7 @@ inline constexpr u32 kGpuStreamKeyframeIntervalMs = 500;
 inline constexpr u32 kGpuStreamQueueFrames = 8;
 inline constexpr u32 kGpuStreamMaximumFrameBytes = 16u * 1024u * 1024u;
 // A stream that receives no input for this long (its tile is hidden, the
-// call view closed or minimized) releases its DXVA decoder and surfaces. The
+// call view closed or minimized) releases its decoder and surfaces. The
 // next picture asks for a keyframe, which recreates them.
 inline constexpr u32 kGpuStreamIdleReleaseMs = 5'000;
 
@@ -65,10 +65,10 @@ struct GpuStreamDecoderStats {
 struct GpuStreamDecoder;
 
 // gpu_stream_codec_bit set of the codecs the device decodes in hardware with
-// the DXVA bitstream format used here (short slices; AV1 tiles) and
+// the bitstream format used here (short slices; AV1 tiles) and
 // shader-readable NV12 output (what create can use).
 u32 gpu_stream_decoder_codecs(GpuDevice* device) noexcept;
-// Creates the queue and thread only; DXVA objects are created at the first
+// Creates the queue and thread only; decoder objects are created at the first
 // decodable keyframe and recreated when a keyframe changes geometry or DPB needs.
 GpuStreamDecoder* gpu_stream_decoder_create(const GpuStreamDecoderOptions& options) noexcept;
 // Copies the frame; never waits for the GPU. False when the frame was dropped.

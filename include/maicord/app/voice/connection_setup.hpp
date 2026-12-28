@@ -26,10 +26,6 @@ struct VoiceConnectionSetup {
     u32 flags, present_flags;
     VoiceSetupPhase phase;
     bool has_state;
-    // Go Live: a stream connection identifies with the stream's media server
-    // (rtc_server_id) instead of the guild/call, and requests a screen stream.
-    u64 server_id;
-    bool stream;
     // Stage channel: DAVE stays optional (protocol version 0 is accepted at
     // Session Description); every other call requires DAVE.
     bool stage;
@@ -49,21 +45,11 @@ void voice_setup_leave(VoiceConnectionSetup* setup) noexcept;
 void voice_setup_release(VoiceConnectionSetup* setup) noexcept;
 VoiceSetupResult voice_setup_state(VoiceConnectionSetup* setup, const GatewayVoiceState& event) noexcept;
 VoiceSetupResult voice_setup_server(VoiceConnectionSetup* setup, const GatewayVoiceServer& event) noexcept;
-// Go Live watch: the stream's voice server credentials arrive as STREAM_CREATE
-// (rtc_server_id, rtc_channel_id) and STREAM_SERVER_UPDATE (token, endpoint).
-// No voice state is involved; the bound login session identifies the viewer.
-// A zero channel uses rtc_server_id - 1, as the official client does. Begin
-// (or a changed media server) starts a new generation; repeated identical
-// calls are ignored. The server deadline is the usual 30 s rendezvous.
-bool voice_setup_stream_begin(VoiceConnectionSetup* setup, u64 server_id, u64 channel_id, u64 now_ms) noexcept;
-VoiceSetupResult voice_setup_stream_server(VoiceConnectionSetup* setup, JsonString token, JsonString endpoint,
-                                           bool unavailable) noexcept;
 bool voice_setup_current(const VoiceConnectionSetup& setup, u64 generation) noexcept;
 
 struct VoiceSetupCredentials {
     u64 generation, server_id, channel_id, user_id;
     Utf8View session, token, endpoint;
-    bool stream; // Go Live viewer connection (screen stream parameters).
     bool stage;  // Stage channel call (DAVE optional).
 };
 // Views expire on the next mutating call. Consume them on the owning worker;

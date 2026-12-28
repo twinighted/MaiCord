@@ -63,9 +63,8 @@ struct DaveSealResult {
 };
 // Seals one frame as ciphertext, 8-byte tag, ULEB128 nonce, the clear ranges,
 // supplemental size byte and 0xFAFA, with a sealer from
-// dave_frame_sealer_initialize. An Opus packet has no ranges: all of it is
-// encrypted. A non-empty video frame has its ranges from dave_frame_prepare:
-// the clear ranges stay in place and are the AAD, every other byte is
+// dave_frame_sealer_initialize. An Opus packet has no clear ranges: all of it
+// is encrypted. Clear ranges stay in place and are the AAD, every other byte is
 // encrypted where it stood, and the trailer lists the ranges after the nonce
 // (at most 255 supplemental bytes, else invalid_input). The output's first
 // clear bytes stage the AAD while the rest holds plaintext, only until the

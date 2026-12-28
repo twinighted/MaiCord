@@ -1,7 +1,6 @@
 #pragma once
 #include "maicord/app/gateway/client_event.hpp"
 #include "maicord/app/gateway/client_voice.hpp"
-#include "maicord/app/voice/video_frame_sink.hpp"
 #include "maicord/app/gateway/state_recovery.hpp"
 #include "maicord/app/voice/audio_settings.hpp"
 #include "maicord/app/account/account_profile.hpp"
@@ -14,8 +13,6 @@
 
 namespace maicord {
 
-struct GatewayStreamKey;
-struct GatewayClientStreamSnapshot;
 struct GatewayClient;
 struct GatewayClientSelfStatusSnapshot {
     u64 profile_id, self_user_id, revision;
@@ -135,8 +132,8 @@ bool gateway_client_request_voice_state(GatewayClient* client,
                                         const GatewayVoiceStateUpdate& state) noexcept;
 bool gateway_client_voice_snapshot(const GatewayClient* client,
                                    GatewayClientVoiceSnapshot* output) noexcept;
-// The publication count of the voice, video, stream and Go Live snapshots: it changes with each change of one of
-// them. Zero: nothing was published. No lock: a caller compares it with the value it read before its last copies.
+// The publication count of the voice snapshot: it changes with each change of it. Zero: nothing was published.
+// No lock: a caller compares it with the value it read before its last copy.
 u32 gateway_client_voice_revision(const GatewayClient* client) noexcept;
 // Local playback volume (0-200 %) and mute for one remote user; the worker
 // applies it to the mix after its next wake. Not sent to the server and not persisted here.
@@ -144,44 +141,10 @@ bool gateway_client_voice_user_audio(GatewayClient* client, u64 user_id, u32 gai
 // Microphone, output and input-mode settings; the worker applies the latest.
 bool gateway_client_voice_audio_configure(GatewayClient* client, const VoiceAudioSettings& settings) noexcept;
 bool gateway_client_voice_audio_status(GatewayClient* client, VoiceAudioStatus* output) noexcept;
-bool gateway_client_voice_video_snapshot(const GatewayClient* client,
-                                         GatewayClientVoiceVideoSnapshot* output) noexcept;
-// Stop (false) or resume (true) receiving one remote user's video: media sink
-// wants (op 15) quality 0 for that user's video SSRCs. Kept for the call.
-bool gateway_client_voice_video_wanted(GatewayClient* client, u64 user_id, bool wanted) noexcept;
-// Where assembled, DAVE-opened call video goes (the stream decoders). The
-// worker installs the sink on its next voice drive and hands bind_keyframes
-// the thread-safe keyframe requester of this client's video receive path;
-// gateway stop ends every stream and binds an empty requester before the
-// runtime is freed. The sink context must outlive the client's runtime.
-struct GatewayVideoFrames {
-    VideoFrameSink sink;
-    void* context;
-    void (*bind_keyframes)(void* context, VideoKeyframeRequester requester) noexcept;
-};
-void gateway_client_set_video_frames(GatewayClient* client, const GatewayVideoFrames& frames) noexcept;
-// True when the current runtime already holds frames whose context is `context`.
-bool gateway_client_has_video_frames(const GatewayClient* client, const void* context) noexcept;
 // Installs the soundboard mixer into this runtime's call playback (a new
 // session starts without one; null detaches). The mixer must outlive the
 // runtime. Returns true while call audio is live (media attached).
 bool gateway_client_attach_soundboard(GatewayClient* client, struct SoundboardMixer* mixer) noexcept;
-// Go Live watch (UI thread). Watching requires the local call in the key's
-// voice channel; one stream at a time (watching another key deletes the
-// previous one). A key with type none stops watching. The worker sends
-// STREAM_WATCH, opens the stream's own voice connection and ends it on
-// STREAM_DELETE, stop, or when the call leaves the channel.
-bool gateway_client_stream_watch(GatewayClient* client, const GatewayStreamKey& key) noexcept;
-bool gateway_client_stream_snapshot(const GatewayClient* client, GatewayClientStreamSnapshot* output) noexcept;
-// Stream audio bus volume (0-200 %, default 100), on top of the output volume.
-bool gateway_client_stream_volume(GatewayClient* client, u32 percent) noexcept;
-#if defined(MAICORD_CAMERA_SEND)
-struct CameraProducer;
-// The call's camera producers (app/voice/camera_send.hpp's table over its context) this runtime's camera stream sends
-// from; they must outlive it. A new session starts without them.
-bool gateway_client_set_camera(GatewayClient* client, const CameraProducer* producer, void* context) noexcept;
-bool gateway_client_has_camera(const GatewayClient* client) noexcept;
-#endif
 // UI-thread request; transport teardown and fresh identify run on the worker.
 GatewayStateRecoveryResult gateway_client_request_fresh_state(GatewayClient* client) noexcept;
 #if defined(MAICORD_ACCOUNT_IMAGE)

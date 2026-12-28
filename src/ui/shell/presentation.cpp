@@ -173,15 +173,6 @@ bool paint_voice_participants(PaintStream* stream, const ShellNavigationRowWidge
         if (ui_rect_has_area(user.muted) &&
             !ui_icon_paint(stream, UiIcon::mic_off, user.muted, theme.notification))
             return false;
-        // Camera on; clicking the row opens the call view focused on this user.
-        if (ui_rect_has_area(user.video) &&
-            !ui_icon_paint(stream, UiIcon::video, user.video, ui_icon_role_color(theme, UiIconRole::muted)))
-            return false;
-        // Go Live badge; its label is emitted with the row text. Hovering the
-        // row previews the stream, clicking the badge watches it.
-        if (const auto& live = user.live; ui_rect_has_area(live) &&
-            !paint_stream_push_rounded(stream, live, theme.tokens.accent.danger, theme.scale.radius_sm))
-            return false;
     }
     return true;
 }

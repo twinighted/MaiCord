@@ -165,7 +165,6 @@ enum class MessageHistoryRequestOwner : u8 {
     account_settings,
     private_channel,
     guild_notification_settings,
-    stream_preview,
     stage,
     message_components,
     invite_cards,
@@ -199,7 +198,6 @@ enum class PopupOwnerKind : u8 {
     settings_choice,
     account_menu,
     notification_settings,
-    stream,
     guild_folder, // Guild rail folder header (owner_id is the folder's own id).
     message_components, // An open message select menu (owner_id is the message).
     soundboard,         // The call bar's soundboard picker (owner_id is the channel).

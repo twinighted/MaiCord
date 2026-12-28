@@ -3,8 +3,6 @@
 //   capability   video_decode_* with mocked probe results (every combination of hardware and software the policy
 //                distinguishes): the advertised set, the software-only subset and the word gpu_stream_decoder_codecs
 //                returns
-//   offers       Select Protocol offers built from those words: hardware codecs first in Discord's order, software-only
-//                codecs after them, nothing offered that nothing decodes (the Linux rule; Windows always offers H.264)
 //   layout       the dma-buf layout of an exported NV12 or P010 surface (with the metadata plane of a compressing
 //                modifier), accepted and refused cases, and the EGL attribute list that imports a plane
 //   identity     what makes two exports one picture's memory (the dma-buf inode of each plane and the layout), and
@@ -21,7 +19,6 @@
 #include "maicord/gpu/video_planes.hpp"
 #include "maicord/os/thread.hpp"
 #include "maicord/platform/decode/video_capability.hpp"
-#include "maicord/protocol/voice/video_signaling.hpp"
 #include "maicord/sys/linux/abi.hpp"
 #include "maicord/sys/linux/calls.hpp"
 #include "maicord/sys/linux/process.hpp"
@@ -56,67 +53,6 @@ void capability() noexcept {
         all = all && (word & kVideoDecodeCodecMask) == c.advertised && gpu_stream_codecs_software_only(word) == c.software_only;
     }
     check(all, "capability: hardware wins, software only where a decoder exists, HEVC never in software");
-}
-
-// The decodable word of voice_video_decode_offers as video_stream_decoders.cpp builds it from a codecs word.
-u32 voice_word(u32 codecs_word) noexcept {
-    const u32 codecs = codecs_word & kVideoDecodeCodecMask, software = gpu_stream_codecs_software_only(codecs_word);
-    u32 bits = 0;
-    if (codecs & kH264) bits |= voice_video_codec_bit(VoiceVideoCodec::h264);
-    if (codecs & kH265) bits |= voice_video_codec_bit(VoiceVideoCodec::h265);
-    if (codecs & kAv1) bits |= voice_video_codec_bit(VoiceVideoCodec::av1);
-    if (software & kH264) bits |= voice_video_software_bit(VoiceVideoCodec::h264);
-    if (software & kAv1) bits |= voice_video_software_bit(VoiceVideoCodec::av1);
-    return bits;
-}
-
-bool offers_are(u32 hardware, u32 software, const VoiceVideoCodec* expected, u32 count) noexcept {
-    VoiceCodecOffer offers[kVoiceVideoMaximumCodecs];
-    const u32 written = voice_video_decode_offers(voice_word(video_decode_codecs_word({hardware, software})),
-                                                  {offers, kVoiceVideoMaximumCodecs});
-    if (written != count) return false;
-    for (u32 i = 0; i < count; ++i)
-        if (offers[i].codec != expected[i] || offers[i].encode || !offers[i].decode) return false;
-    return true;
-}
-
-void offers() noexcept {
-    using C = VoiceVideoCodec;
-    static constexpr C all[]{C::av1, C::h265, C::h264};
-    static constexpr C mixed[]{C::h265, C::av1, C::h264};
-    static constexpr C software_pair[]{C::av1, C::h264};
-    static constexpr C hardware_av1[]{C::av1, C::h264};
-    static constexpr C only_h264[]{C::h264};
-    static constexpr C hevc_first[]{C::h265, C::h264, C::av1};
-    check(offers_are(kH264 | kH265 | kAv1, kH264 | kAv1, all, 3),
-          "offers: all hardware codecs in Discord's order AV1, H265, H264");
-    check(offers_are(kH265, kH264 | kAv1, mixed, 3),
-          "offers: the hardware codec first, then the software-only ones in Discord's order");
-    check(offers_are(0, kH264 | kAv1, software_pair, 2), "offers: with no hardware, the software codecs");
-    check(offers_are(kAv1, kH264, hardware_av1, 2), "offers: hardware AV1 before software H.264");
-    check(offers_are(0, kH264, only_h264, 1), "offers: software H.264 alone keeps mixed rooms working");
-    check(offers_are(kH264 | kH265, kAv1, hevc_first, 3),
-          "offers: a software AV1 does not outrank hardware H265 and H264");
-    check(offers_are(0, 0, nullptr, 0), "offers: nothing is offered that nothing decodes");
-    // The wire: priorities follow the order of the offer, and only offered codecs appear.
-    VoiceCodecOffer list[kVoiceVideoMaximumCodecs];
-    const u32 count = voice_video_decode_offers(voice_word(video_decode_codecs_word({kH265, kH264})), {list, kVoiceVideoMaximumCodecs});
-    u8 output[1024];
-    const VoiceSelectProtocolMedia selection{{{"192.0.2.7", 9}, 4000, voice_transport_aes256_gcm_rtpsize},
-                                             {list, count},
-                                             {"0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0", 36}};
-    const auto written = voice_gateway_write_select_protocol_media(selection, {output, sizeof(output)});
-    const ConstSlice<u8> json{output, written.bytes};
-    const auto at = [&](const char* needle) noexcept {
-        u32 length = 0;
-        while (needle[length]) ++length;
-        for (u32 i = 0; i + length <= json.count; ++i)
-            if (bytes_equal(json.data + i, needle, length)) return static_cast<i32>(i);
-        return -1;
-    };
-    check(written.ok() && at("\"name\":\"H265\"") >= 0 && at("\"name\":\"H264\"") > at("\"name\":\"H265\"") &&
-              at("\"name\":\"AV1\"") < 0 && at("\"priority\":1000,\"payload_type\":101") > 0,
-          "offers: Select Protocol lists the codecs in offer order and none that was not offered");
 }
 
 void layout() noexcept {
@@ -379,7 +315,6 @@ MAICORD_TEST_ENTRY(maicord_video_capability_entry) {
         test_exit(g_failures, "maicord_vaapi_no_node");
     }
     capability();
-    offers();
     layout();
     profiles();
     planes();

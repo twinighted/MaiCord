@@ -360,7 +360,7 @@ bool adopt_offered_resume(GatewayClientRuntime* runtime) noexcept {
     runtime->resume_user_id = offered_self;
     ReleaseSRWLockExclusive(&runtime->resume_lock);
     runtime->resume_sequence = static_cast<LONG64>(offered.sequence);
-    // No READY names the user either: the session's own user is the one its voice, its stream and the dispatches that
+    // No READY names the user either: the session's own user is the one its voice and the dispatches that
     // name the user (mentions, own messages) need, and the next saved session keeps it.
     runtime->self_user_id = offered_self;
     GatewayLifecycle& lifecycle = runtime->session.lifecycle;
@@ -680,21 +680,10 @@ void publish_voice_snapshot(GatewayClientRuntime* runtime) noexcept {
             ++snapshot.speaking_count;
         }
     }
-    GatewayClientVoiceVideoSnapshot video{};
-    video.generation = setup.generation;
-    VoiceVideoUser users[kGatewayVoiceVideoUsers];
-    video.count = voice_video_users(runtime->voice_connection, runtime->self_user_id, {users, kGatewayVoiceVideoUsers});
-    for (u32 i = 0; i != video.count; ++i)
-        video.users[i] = {users[i].user_id, users[i].ssrc, users[i].kind, users[i].quality, {}};
-    const auto stream = gateway_stream_session_snapshot(runtime->stream, runtime->self_user_id);
-    // Only the worker writes the three snapshots: it compares them without the lock and takes it for a change.
-    if (snapshot == runtime->voice_snapshot && video == runtime->voice_video_snapshot &&
-        stream == runtime->stream_snapshot)
-        return;
+    // Only the worker writes the snapshot: it compares it without the lock and takes it for a change.
+    if (snapshot == runtime->voice_snapshot) return;
     AcquireSRWLockExclusive(&runtime->voice_lock);
     copy_value(&runtime->voice_snapshot, snapshot);
-    copy_value(&runtime->voice_video_snapshot, video);
-    copy_value(&runtime->stream_snapshot, stream);
     // The count is one for the process: a new runtime never repeats a value that a reader holds from an old one.
     static volatile LONG publications;
     write_release(&runtime->voice_revision, InterlockedIncrement(&publications));
@@ -708,86 +697,11 @@ void reset_voice(GatewayClientRuntime* runtime) noexcept {
     voice_receive_stop(&runtime->voice_receive);
     voice_send_stop(&runtime->voice_send);
     gateway_voice_release(&runtime->voice);
-    // The stream connection is bound to this Gateway session; nothing is sent.
-    gateway_stream_session_reset(&runtime->stream, GatewayStreamEnd::session);
-    voice_setup_release(&runtime->stream.control.setup);
     AcquireSRWLockExclusive(&runtime->voice_lock);
     runtime->voice_request_pending = false;
-    runtime->stream_request_pending = false;
     reset_value(&runtime->desired_voice);
-    runtime->video_unwanted_count = 0;
-    runtime->video_unwanted_dirty = false;
-    runtime->stream_unwanted_owner = 0;
-    runtime->stream_wants_dirty = false;
     ReleaseSRWLockExclusive(&runtime->voice_lock);
-    gateway_stream_session_want_video(&runtime->stream, 0, true);
     publish_voice_snapshot(runtime);
-}
-
-// Decoder threads request keyframes; the voice drive after this wake sends them.
-static void wake_voice_worker(void* context) noexcept {
-    auto* client = static_cast<GatewayClient*>(context);
-    auto* runtime = static_cast<GatewayClientRuntime*>(client->runtime);
-    if (runtime) // A pending signal fails the post's compare-exchange: the wake it stands for is still to come.
-        network_signal_post(&client->worker.loop, &runtime->voice_send_signal, 1);
-}
-// Decoder keyframe requests: tagged SSRCs belong to the watched stream.
-static void route_keyframe(void* context, u32 ssrc) noexcept {
-    auto* runtime = static_cast<GatewayClientRuntime*>(context);
-    gateway_stream_session_keyframe(&runtime->voice_receive.video, &runtime->stream, ssrc);
-}
-
-#if defined(MAICORD_CAMERA_SEND)
-void apply_camera(GatewayClient* client, GatewayClientRuntime* runtime) noexcept {
-    auto& camera = runtime->camera_send;
-    camera.wake = wake_voice_worker;
-    camera.wake_context = client;
-    // The UI thread sets the producers under voice_lock and then wakes the worker.
-    if (static_cast<const volatile bool&>(runtime->camera_backend_dirty)) {
-        AcquireSRWLockExclusive(&runtime->voice_lock);
-        camera.producer = runtime->camera_backend;
-        camera.producer_context = runtime->camera_backend_context;
-        runtime->camera_backend_dirty = false;
-        ReleaseSRWLockExclusive(&runtime->voice_lock);
-        if (camera.producer) camera.producer->bind(camera.producer_context, wake_voice_worker, client);
-    }
-    runtime->voice_receive.camera = &camera;
-    // Select Protocol offers what the camera can send, with encode true.
-    runtime->voice_connection.video_encodable = camera_send_offer(camera);
-}
-#endif
-
-void apply_video_wants(GatewayClient* client, GatewayClientRuntime* runtime) noexcept {
-    auto& video = runtime->voice_receive.video;
-    video.wake = wake_voice_worker;
-    video.wake_context = client;
-    runtime->stream.receive.video.wake = wake_voice_worker;
-    runtime->stream.receive.video.wake_context = client;
-    // The UI thread wakes the worker after it sets the flag, so a request that is not visible here has a later drive.
-    if (!read_acquire(&runtime->video_wants_pending)) return;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    write_release(&runtime->video_wants_pending, 0);
-    if (runtime->video_unwanted_dirty) {
-        copy_bytes(video.unwanted, runtime->video_unwanted, runtime->video_unwanted_count * static_cast<u32>(sizeof(u64)));
-        video.unwanted_count = runtime->video_unwanted_count;
-        runtime->video_unwanted_dirty = false;
-    }
-    if (runtime->stream_wants_dirty) {
-        gateway_stream_session_want_video(&runtime->stream, runtime->stream_unwanted_owner,
-                                          !runtime->stream_unwanted_owner);
-        runtime->stream_wants_dirty = false;
-    }
-    const bool frames_changed = runtime->video_frames_dirty;
-    const GatewayVideoFrames frames = runtime->video_frames;
-    runtime->video_frames_dirty = false;
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    if (frames_changed) {
-        if (video.frames.push_frame && video.frames.context != frames.sink.context)
-            voice_video_sink_stop(&video);
-        video.frames = frames.sink;
-        gateway_stream_session_set_target(&runtime->stream, frames.sink);
-        if (frames.bind_keyframes) frames.bind_keyframes(frames.context, {runtime, route_keyframe});
-    }
 }
 
 void apply_user_audio(GatewayClientRuntime* runtime) noexcept {
@@ -837,7 +751,7 @@ u32 next_worker_wait(const GatewayClient* client, const GatewayClientRuntime* ru
         const u64 deadline = earliest_deadline(
             earliest_deadline(earliest_deadline(main_deadline, voice_connection_deadline(runtime->voice_connection)),
                               voice_receive_deadline(runtime->voice_receive)),
-            earliest_deadline(gateway_stream_session_deadline(runtime->stream), transmit_check(runtime, now_ms)));
+            transmit_check(runtime, now_ms));
         return deadline ? wait_milliseconds_until(now_ms, deadline) : INFINITE;
     }
     u64 deadline = runtime->deadline_ms;
@@ -845,7 +759,6 @@ u32 next_worker_wait(const GatewayClient* client, const GatewayClientRuntime* ru
     deadline = earliest_deadline(deadline, runtime->self_status_deadline_ms);
     deadline = earliest_deadline(deadline, voice_connection_deadline(runtime->voice_connection));
     deadline = earliest_deadline(deadline, voice_receive_deadline(runtime->voice_receive));
-    deadline = earliest_deadline(deadline, gateway_stream_session_deadline(runtime->stream));
     deadline = earliest_deadline(deadline, transmit_check(runtime, now_ms));
     if (runtime->session.lifecycle.heartbeat_interval_ms != 0)
         deadline = earliest_deadline(deadline, runtime->session.lifecycle.next_heartbeat_ms);
@@ -859,11 +772,9 @@ u32 next_worker_wait(const GatewayClient* client, const GatewayClientRuntime* ru
         runtime->rate_deadline_ms == 0)
         return 0;
     GatewayVoiceStateUpdate voice_command;
-    GatewayStreamCommand stream_command;
     if (runtime->send_purpose == SendPurpose::none && !runtime->rate_deadline_ms &&
         runtime->session.lifecycle.phase == GatewayLifecyclePhase::ready &&
-        (gateway_voice_next(runtime->voice, &voice_command) ||
-         gateway_stream_next(runtime->stream.control, &stream_command)))
+        gateway_voice_next(runtime->voice, &voice_command))
         return 0;
     return deadline == 0 ? INFINITE : wait_milliseconds_until(now_ms, deadline);
 }

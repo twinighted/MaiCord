@@ -329,12 +329,6 @@ static PlaintextDrive process_session(GatewayClient* client, GatewayClientRuntim
                     settings_stores_dispatch(client, runtime, settings, event.envelope, now_ms);
                 }
             }
-            // STREAM_* carry the stream token: consumed here, never mailboxed.
-            if (gateway_stream_dispatch(&runtime->stream.control, event.envelope, index, 64, now_ms)) {
-                publish_voice_snapshot(runtime);
-                checkpoint_resume_sequence(runtime);
-                continue;
-            }
             if (gateway_voice_dispatch(&runtime->voice, event.envelope, 64, now_ms)) {
                 publish_voice_snapshot(runtime);
                 const bool batch = named == Named::voice_batch;
@@ -615,7 +609,6 @@ static NetworkWorkerStep handle_completion(GatewayClient* client, GatewayClientR
                                            const NetworkWorkerEvent& event) noexcept {
     const NetworkCompletion& completion = event.poll.completion;
     if (voice_completion(&runtime->voice_connection, runtime->voice.setup, loop, event) ||
-        voice_completion(&runtime->stream.connection, runtime->stream.control.setup, loop, event) ||
         (completion.kind == NetworkOperationKind::signal && completion.signal == &runtime->voice_send_signal))
         return {next_worker_wait(client, runtime, event.now_ms), runtime->stopping && shutdown_drained(runtime)};
     if (((completion.kind == NetworkOperationKind::connect ||
@@ -883,13 +876,8 @@ static NetworkWorkerStep gateway_worker_handler(void* opaque, NetworkLoop* loop,
     const bool voice = runtime->voice.requested || !voice_connection_drained(runtime->voice_connection) ||
                        runtime->voice_connection.command.data || runtime->voice_receive.media_revision || sending;
     if (voice) {
-        runtime->voice_connection.video_decodable = voice_video_sink_decodable(runtime->voice_receive.video);
-#if defined(MAICORD_CAMERA_SEND)
-        apply_camera(client, runtime);
-#endif
         voice_connection_drive(&runtime->voice_connection, runtime->voice.setup, loop, event.now_ms);
-        apply_video_wants(client, runtime);
-        voice_receive_drive(&runtime->voice_receive, &runtime->voice_connection, runtime->voice, event.now_ms, false);
+        voice_receive_drive(&runtime->voice_receive, &runtime->voice_connection, runtime->voice, event.now_ms);
         if (!runtime->stopping) {
             const auto& receive = runtime->voice_receive;
             voice_send_drive(&runtime->voice_send, &runtime->voice_connection, runtime->voice,
@@ -898,13 +886,9 @@ static NetworkWorkerStep gateway_worker_handler(void* opaque, NetworkLoop* loop,
             voice_receive_configure(&runtime->voice_receive, runtime->voice_send.applied);
         }
     }
-    const bool watching = gateway_stream_session_busy(runtime->stream);
-    if (watching)
-        gateway_stream_session_drive(&runtime->stream, runtime->voice, loop, runtime->voice_send.applied,
-                                     event.now_ms);
     // One snapshot for the drives of this event. A published `transmitting` always gets its end (the wake of
     // transmit_check comes here).
-    if (voice || watching || runtime->voice_snapshot.transmitting) publish_voice_snapshot(runtime);
+    if (voice || runtime->voice_snapshot.transmitting) publish_voice_snapshot(runtime);
     drive_client_activity(runtime, event.now_ms);
     notify_consumer(client, runtime);
     return {next_worker_wait(client, runtime, event.now_ms),

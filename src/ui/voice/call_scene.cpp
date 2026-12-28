@@ -11,18 +11,15 @@
 #include "maicord/core/memory.hpp"
 #include "maicord/core/utf.hpp"
 #include "maicord/model/voice/stage_policy.hpp"
-#include "maicord/media/core/asset.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "maicord/ui/widgets/icon.hpp"
 #endif
 
 namespace maicord {
 namespace {
-constexpr float kTileRadius = 8, kPillHeight = 24,
-                kPillInset = 8, kHoverButton = 28, kLiveWidth = 40, kLiveHeight = 20, kNameEm = 6.8f,
-                kFullscreenButton = 40, kIndicator = 16, kStopWidth = 136, kWatchWidth = 136, kWatchHeight = 36,
-                kViewerHeight = 20, kSpinner = 32;
-constexpr UiCallControl kBarOrder[]{UiCallControl::mute, UiCallControl::camera, UiCallControl::disconnect};
+constexpr float kTileRadius = 8, kPillHeight = 24, kPillInset = 8, kHoverButton = 28, kNameEm = 6.8f,
+                kFullscreenButton = 40, kIndicator = 16, kLiveWidth = 40;
+constexpr UiCallControl kBarOrder[]{UiCallControl::mute, UiCallControl::disconnect};
 constexpr UiMotionStyle kMorphStyle{kUiCallMorphMs, UiMotionCurve::spring};
 constexpr u64 kMorphOwner = 0xca11'5ce4'e000'0001ull;
 
@@ -44,103 +41,51 @@ bool initialize(UiCallScene& s) noexcept {
                                                       ui_layout_node_clip_children,
                                                   &s.owner);
 }
-inline bool stream_tile(const UiCallParticipant& p) noexcept { return p.stream != UiCallStream::none; }
-inline bool watched(const UiCallParticipant& p) noexcept {
-    return p.stream == UiCallStream::connecting || p.stream == UiCallStream::live ||
-           p.stream == UiCallStream::reconnecting;
-}
-inline bool video_ready(const UiCallParticipant& p) noexcept {
-    if (stream_tile(p) && p.stream != UiCallStream::live && p.stream != UiCallStream::reconnecting)
-        return false;
-    return p.video_ssrc && p.video_width && p.video_height;
-}
 inline UiRect tile_hover_button(const UiCallTile& tile) noexcept {
     const auto r = tile.display;
     if (ui_rect_width(r) < 120 || ui_rect_height(r) < 72) return {};
     return {r.right - kPillInset - kHoverButton, r.top + kPillInset, r.right - kPillInset,
             r.top + kPillInset + kHoverButton};
 }
-// Per-tile buttons. Fullscreen and the watched stream's bar (volume, stop)
-// appear on hover; "Watch stream" and an ended tile's close stay visible.
+// Per-tile buttons. Fullscreen appears on hover.
 struct TileControls {
-    UiRect fullscreen, watch, stop, volume, dismiss;
-    UiRect move;       // Stage moderators: move this speaker to the audience.
-    UiRect viewers;    // Your own stream: the viewer count, which lists who watches.
-    bool stop_compact; // Icon-only "Stop watching" on narrow tiles.
+    UiRect fullscreen;
+    UiRect move; // Stage moderators: move this speaker to the audience.
 };
-UiRect viewer_pill(const UiCallTile& tile, const UiCallParticipant& p) noexcept;
-TileControls tile_controls(const UiCallTile& tile, const UiCallParticipant& p, bool hovered) noexcept {
+TileControls tile_controls(const UiCallTile& tile, bool hovered) noexcept {
     TileControls c{};
-    const auto r = tile.display;
-    const float w = ui_rect_width(r), h = ui_rect_height(r);
-    if (p.stream == UiCallStream::ended) {
-        c.dismiss = tile_hover_button(tile);
-        return c;
-    }
-    if (p.stream == UiCallStream::available) {
-        if (w >= 100 && h >= 56) {
-            const float bw = minimum(kWatchWidth, w - 2 * kPillInset), bh = h >= 110 ? kWatchHeight : 28.f;
-            c.watch = centered((r.left + r.right) * .5f, (r.top + r.bottom) * .5f, bw, bh);
-        }
-        return c;
-    }
-    if (!hovered) return c;
-    c.fullscreen = tile_hover_button(tile);
-    if (!watched(p) || w < 120 || h < 72) return c;
-    c.stop_compact = w < 320;
-    const float stop = c.stop_compact ? kHoverButton : kStopWidth;
-    const float bottom = r.bottom - kPillInset;
-    c.stop = {r.right - kPillInset - stop, bottom - kHoverButton, r.right - kPillInset, bottom};
-    // Your own stream has no volume: viewers hear it, you do not.
-    if (w >= 180 && !p.self)
-        c.volume = {c.stop.left - 6 - kHoverButton, bottom - kHoverButton, c.stop.left - 6, bottom};
+    if (hovered) c.fullscreen = tile_hover_button(tile);
     return c;
 }
 // Stage moderators get "Move to audience" left of a hovered speaker's
 // fullscreen button.
 TileControls tile_controls(const UiCallScene& s, const UiCallTile& tile, const UiCallParticipant& p,
                            bool hovered) noexcept {
-    auto c = tile_controls(tile, p, hovered);
-    if (s.stage_active && (s.stage_actions & stage_action_move_others) && hovered && !p.self && !stream_tile(p) &&
+    auto c = tile_controls(tile, hovered);
+    if (s.stage_active && (s.stage_actions & stage_action_move_others) && hovered && !p.self &&
         ui_rect_has_area(c.fullscreen))
         c.move = {c.fullscreen.left - 6 - kHoverButton, c.fullscreen.top, c.fullscreen.left - 6, c.fullscreen.bottom};
-    if (p.self && stream_tile(p)) c.viewers = viewer_pill(tile, p);
     return c;
 }
 UiCallControl tile_control_at(const TileControls& c, float x, float y) noexcept {
     if (ui_rect_contains(c.move, x, y)) return UiCallControl::stage_move;
-    if (ui_rect_contains(c.viewers, x, y)) return UiCallControl::stream_viewers;
-    if (ui_rect_contains(c.watch, x, y)) return UiCallControl::stream_watch;
-    if (ui_rect_contains(c.dismiss, x, y)) return UiCallControl::stream_dismiss;
-    if (ui_rect_contains(c.stop, x, y)) return UiCallControl::stream_stop;
-    if (ui_rect_contains(c.volume, x, y)) return UiCallControl::stream_volume;
     if (ui_rect_contains(c.fullscreen, x, y)) return UiCallControl::tile_fullscreen;
     return UiCallControl::none;
 }
 inline u32 indicator_count(const UiCallParticipant& p) noexcept {
     return (p.muted ? 1u : 0u) + (p.deafened ? 1u : 0u);
 }
-// Name pill at the bottom-left, left of a stream's hover bar; empty on tiles
-// too small to label. Stream pills lead with a screen-share glyph.
-UiRect name_pill(const UiCallTile& tile, const UiCallParticipant& p, const TileControls& controls) noexcept {
+// Name pill at the bottom-left; empty on tiles too small to label.
+UiRect name_pill(const UiCallTile& tile, const UiCallParticipant& p) noexcept {
     const auto r = tile.display;
     if (ui_rect_width(r) < 72 || ui_rect_height(r) < kPillHeight + 2 * kPillInset) return {};
-    const float icons = stream_tile(p) ? kIndicator + 4 : static_cast<float>(indicator_count(p)) * (kIndicator + 4);
+    const float icons = static_cast<float>(indicator_count(p)) * (kIndicator + 4);
     const float text = static_cast<float>(codepoints(p.name)) * kNameEm;
-    float right = r.right - kPillInset;
-    if (ui_rect_has_area(controls.volume)) right = controls.volume.left - 6;
-    else if (ui_rect_has_area(controls.stop)) right = controls.stop.left - 6;
+    const float right = r.right - kPillInset;
     const float width = minimum(right - r.left - kPillInset, 20 + text + icons);
     if (width < 32) return {};
     return {r.left + kPillInset, r.bottom - kPillInset - kPillHeight, r.left + kPillInset + width,
             r.bottom - kPillInset};
-}
-UiRect live_badge(const UiCallTile& tile, const UiCallParticipant& p) noexcept {
-    const auto r = tile.display;
-    const bool shown = stream_tile(p) ? p.stream != UiCallStream::ended : p.live;
-    if (!shown || ui_rect_width(r) < 72 || ui_rect_height(r) < kLiveHeight + 2 * kPillInset) return {};
-    return {r.left + kPillInset, r.top + kPillInset, r.left + kPillInset + kLiveWidth,
-            r.top + kPillInset + kLiveHeight};
 }
 // Soundboard effect (emoji and sound name) centred along the tile's top edge.
 UiRect effect_pill(const UiCallTile& tile, const UiCallParticipant& p) noexcept {
@@ -152,66 +97,6 @@ UiRect effect_pill(const UiCallTile& tile, const UiCallParticipant& p) noexcept 
     if (width < 32) return {};
     const float middle = (r.left + r.right) * .5f;
     return {middle - width * .5f, r.top + kPillInset, middle + width * .5f, r.top + kPillInset + kPillHeight};
-}
-// Viewer count (eye + number) beside the watched stream's LIVE badge.
-UiRect viewer_pill(const UiCallTile& tile, const UiCallParticipant& p) noexcept {
-    const auto live = live_badge(tile, p);
-    if (!ui_rect_has_area(live) || !watched(p) || !p.viewers || ui_rect_width(tile.display) < 160)
-        return {};
-    const float width = 6 + 14 + 4 + static_cast<float>(decimal_digits(p.viewers)) * 7.5f + 8;
-    return {live.right + 4, live.top, live.right + 4 + width, live.top + kViewerHeight};
-}
-// A watched live stream without a picture that this computer cannot decode: a notice replaces the spinner.
-inline bool stream_failed(const UiCallParticipant& p) noexcept {
-    return p.stream == UiCallStream::live && !p.paused && p.video_failed && !video_ready(p);
-}
-// A spinner while a watched stream has no picture to show yet (or reconnects).
-inline bool stream_spinner(const UiCallParticipant& p) noexcept {
-    return p.stream == UiCallStream::connecting || p.stream == UiCallStream::reconnecting ||
-           (p.stream == UiCallStream::live && !p.paused && !video_ready(p) && !p.video_failed);
-}
-// Copy under the state glyph; empty when the state needs none.
-Utf8View stream_status(const UiCallParticipant& p) noexcept {
-    switch (p.stream) {
-    case UiCallStream::reconnecting: return utf8_literal("Reconnecting\xE2\x80\xA6");
-    case UiCallStream::live:
-        if (p.paused)
-            return p.self ? utf8_literal("The stream is paused. Go back to the app to resume.")
-                          : utf8_literal("Stream paused");
-        return stream_failed(p) ? ui_call_video_failed_text() : Utf8View{};
-    case UiCallStream::ended: return ui_call_stream_notice_text(p.notice);
-    default: return {};
-    }
-}
-// A dimming scrim over the stream's media: every state but plain live video.
-inline bool stream_scrim(const UiCallParticipant& p) noexcept {
-    return stream_tile(p) && !(p.stream == UiCallStream::live && !p.paused && video_ready(p));
-}
-UiRect state_glyph(const UiCallTile& tile, bool with_text) noexcept {
-    const auto r = tile.display;
-    const bool large = ui_rect_height(r) >= 120;
-    const float extent = large ? kSpinner : 24.f;
-    return centered((r.left + r.right) * .5f, (r.top + r.bottom) * .5f - (with_text && large ? 12.f : 0.f), extent,
-                    extent);
-}
-UiRect status_line(const UiCallTile& tile) noexcept {
-    const auto r = tile.display;
-    if (ui_rect_height(r) < 72) return {};
-    const float top = state_glyph(tile, true).bottom + 6;
-    return {r.left + 12, top, r.right - 12, top + 20};
-}
-// The glyph drawn with the state copy: pause for a paused stream, a muted screen-share-off for an ended one or one
-// this computer cannot decode. Spinners are drawn separately.
-inline bool status_glyph(const UiCallParticipant& p, UiIcon* icon) noexcept {
-    if (p.stream == UiCallStream::live && p.paused) {
-        *icon = UiIcon::pause;
-        return true;
-    }
-    if (p.stream == UiCallStream::ended || stream_failed(p)) {
-        *icon = UiIcon::screen_share_off;
-        return true;
-    }
-    return false;
 }
 UiRect avatar_rect(const UiCallTile& tile) noexcept {
     const auto r = tile.display;
@@ -359,10 +244,8 @@ void apply_morph(UiCallScene& s) noexcept {
 }
 // Controls drawn on a tile (hit with its user ID) rather than in the chrome.
 inline bool per_tile(UiCallControl control) noexcept {
-    return control == UiCallControl::tile_fullscreen || control == UiCallControl::stream_watch ||
-           control == UiCallControl::stream_stop || control == UiCallControl::stream_volume ||
-           control == UiCallControl::stream_dismiss || control == UiCallControl::stage_move ||
-           control == UiCallControl::stage_invite || control == UiCallControl::stream_viewers;
+    return control == UiCallControl::tile_fullscreen || control == UiCallControl::stage_move ||
+           control == UiCallControl::stage_invite;
 }
 // Stage buttons painted (with their labels) by call_stage, not the bar loop.
 inline bool stage_chrome(UiCallControl control) noexcept {
@@ -441,12 +324,12 @@ UiCallFocusLayout ui_call_focus_measure(UiRect area, u32 others, float gap) noex
     return layout;
 }
 
-UiRect ui_call_video_fit(const UiRect& tile, u32 width, u32 height, bool cover) noexcept {
-    if (!width || !height || !ui_rect_has_area(tile)) return {};
-    const float w = ui_rect_width(tile), h = ui_rect_height(tile);
+UiRect ui_call_video_fit(const UiRect& area, u32 width, u32 height, bool cover) noexcept {
+    if (!width || !height || !ui_rect_has_area(area)) return {};
+    const float w = ui_rect_width(area), h = ui_rect_height(area);
     const float sx = w / static_cast<float>(width), sy = h / static_cast<float>(height);
     const float scale = cover ? maximum(sx, sy) : minimum(sx, sy);
-    return centered((tile.left + tile.right) * .5f, (tile.top + tile.bottom) * .5f,
+    return centered((area.left + area.right) * .5f, (area.top + area.bottom) * .5f,
                     static_cast<float>(width) * scale, static_cast<float>(height) * scale);
 }
 
@@ -494,9 +377,6 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     s->chat_open = content.chat_available && content.chat_open;
     s->soundboard_available = content.soundboard_available;
     s->soundboard_open = content.soundboard_available && content.soundboard_open;
-#if defined(MAICORD_CAMERA_SEND)
-    s->camera = content.camera;
-#endif
     s->search_width = content.search_width;
     s->gap = content.gap; // A theme scale token, held to [0, 20] where the theme loads.
     s->viewport = viewport;
@@ -535,17 +415,6 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     s->floating_from = content.floating_from;
     s->bars_top = content.bars_top;
     s->bars_bottom = content.bars_bottom;
-    // The zoom's stops and their labels; the stop in use shows the factor when it is between stops.
-    s->zoom = content.zoom;
-    s->zoom_count = ui_call_zoom_stops(s->zoom.min, s->zoom.max, s->zoom_stops);
-    s->zoom.ratio = s->zoom_count ? clamp_value(s->zoom.ratio, s->zoom.min, s->zoom.max) : 1.f;
-    s->zoom_active = ui_call_zoom_active(s->zoom_stops, s->zoom_count, s->zoom.ratio);
-    for (u32 i = 0; i < s->zoom_count; ++i) {
-        const float stop = s->zoom_stops[i], away = s->zoom.ratio - stop;
-        const bool live = i == s->zoom_active && (away > kUiCallZoomNear || away < -kUiCallZoomNear);
-        s->zoom_label_bytes[i] =
-            static_cast<u8>(ui_call_zoom_label(live ? s->zoom.ratio : stop, live, s->zoom_labels[i]).bytes);
-    }
     if (s->picture_in_picture) {
         s->header = s->bar = {};
         s->stage = viewport;
@@ -615,14 +484,8 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     for (u32 i = 0; i < s->participant_count; ++i) {
         const auto& p = s->participants[i];
         hash = hash64_mix(hash, p.user_id);
-        hash = hash64_mix(hash, (u64{p.video_ssrc} << 32) | (u64{p.video_width} << 16) | p.video_height);
         hash = hash64_mix(hash, (u64{p.speaking} << 0) | (u64{p.muted} << 1) | (u64{p.deafened} << 2) |
-                                    (u64{p.live} << 3) | (u64{p.self} << 4) | (u64{p.paused} << 5) |
-                                    (u64{p.video_failed} << 6) |
-                                    (u64{static_cast<u8>(p.stream)} << 8) | (u64{static_cast<u8>(p.notice)} << 16) |
-                                    (u64{p.viewers} << 32));
-        hash = hash64_words(hash, &p.preview, sizeof(p.preview));
-        hash = hash64_mix(hash, p.has_avatar);
+                                    (u64{p.self} << 3) | (u64{p.has_avatar} << 4));
         hash = hash64_words(hash, s->names[i], p.name.bytes);
         hash = hash64_words(hash, s->effects[i], p.effect.bytes);
 #if defined(MAICORD_TOUCH_SHELL)
@@ -638,9 +501,6 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
                                 (u64{s->self_deaf} << 3) | (u64{s->server_mute} << 4) | (u64{s->server_deaf} << 5) |
                                 (u64{s->chat_available} << 6) | (u64{s->chat_open} << 7) |
                                 (u64{s->soundboard_available} << 8) | (u64{s->soundboard_open} << 9));
-#if defined(MAICORD_CAMERA_SEND)
-    hash = hash64_mix(hash, static_cast<u8>(s->camera));
-#endif
     hash = hash_rect(hash, s->search_field);
 #if defined(MAICORD_TOUCH_SHELL)
     hash = hash64_mix(hash, u64{static_cast<u8>(s->route_icon)} | u64{s->route} << 8 | u64{s->picture_in_picture} << 9 |
@@ -652,8 +512,6 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     const float motion[]{s->chrome_fade,   s->header_lift,   s->drawer_drop,   s->drawer_rise,
                          s->drawer_scroll, s->floating_grow, s->floating_shade};
     hash = hash64_words(hash, motion, sizeof(motion));
-    hash = hash64_mix(hash, u64{s->zoom_count} | u64{s->zoom_active} << 8);
-    hash = hash64_words(hash, &s->zoom, sizeof(s->zoom));
 #endif
     hash = call_stage::hash(*s, hash);
     if (!s->active || hash != s->content_hash) {
@@ -688,12 +546,6 @@ u64 ui_call_scene_next_wake(const UiCallScene& s, bool reduced_motion) noexcept 
 bool ui_call_scene_contains(const UiCallScene& s, float x, float y) noexcept {
     return s.active && ui_rect_contains(s.viewport, x, y) && !ui_rect_contains(s.search_field, x, y);
 }
-
-#if defined(MAICORD_TOUCH_SHELL)
-bool ui_call_scene_zoom_tile(const UiCallScene& s, float x, float y) noexcept {
-    return ui_call_scene_contains(s, x, y) && s.phone != UiCallPhone::off && call_phone::zoom_tile_contains(s, x, y);
-}
-#endif
 
 UiCallHit ui_call_scene_hit_test(const UiCallScene& s, float x, float y) noexcept {
     UiCallHit hit{};
@@ -776,7 +628,6 @@ bool ui_call_scene_scroll(UiCallScene* s, float x, float y, float delta) noexcep
 u32 ui_call_control_group(UiCallControl control) noexcept {
     switch (control) {
     case UiCallControl::mute: return 1;
-    case UiCallControl::camera:
     case UiCallControl::soundboard: return 2;
     case UiCallControl::stage_hand:
     case UiCallControl::stage_become:
@@ -823,10 +674,7 @@ Color ui_call_tile_tint(const Theme& theme, Color identity) noexcept {
 
 bool ui_call_control_enabled(const UiCallScene& s, UiCallControl control) noexcept {
     (void)s;
-#if defined(MAICORD_CAMERA_SEND)
-    if (control == UiCallControl::camera) return s.camera != UiCallCamera::unavailable;
-#endif
-    return control != UiCallControl::none && control != UiCallControl::camera && control < UiCallControl::count;
+    return control != UiCallControl::none && control < UiCallControl::count;
 }
 
 bool ui_call_control_active(const UiCallScene& s, UiCallControl control) noexcept {
@@ -836,9 +684,6 @@ bool ui_call_control_active(const UiCallScene& s, UiCallControl control) noexcep
     case UiCallControl::stage_hand: return s.stage_hand;
     case UiCallControl::chat: return s.chat_open;
     case UiCallControl::soundboard: return s.soundboard_open;
-#if defined(MAICORD_CAMERA_SEND)
-    case UiCallControl::camera: return s.camera == UiCallCamera::on;
-#endif
     default: return false;
     }
 }
@@ -851,24 +696,13 @@ Utf8View ui_call_control_label(const UiCallScene& s, UiCallControl control) noex
         return s.server_mute                ? utf8_literal("Server muted")
                : s.self_mute || s.self_deaf ? utf8_literal("Unmute")
                                             : utf8_literal("Mute");
-    case UiCallControl::camera:
-#if defined(MAICORD_CAMERA_SEND)
-        if (s.camera != UiCallCamera::unavailable)
-            return s.camera == UiCallCamera::on ? utf8_literal("Turn Off Camera") : utf8_literal("Turn On Camera");
-#endif
-        return utf8_literal("Camera isn't available yet");
     case UiCallControl::disconnect: return utf8_literal("Disconnect");
     case UiCallControl::fullscreen:
         return s.fullscreen ? utf8_literal("Exit full screen") : utf8_literal("Full screen");
     case UiCallControl::tile_fullscreen:
         return s.fullscreen && s.focus_user == s.hovered_user ? utf8_literal("Exit full screen")
                                                               : utf8_literal("Full screen");
-    case UiCallControl::stream_watch: return utf8_literal("Watch stream");
-    case UiCallControl::stream_stop: return utf8_literal("Stop watching");
-    case UiCallControl::stream_volume: return utf8_literal("Stream volume");
-    case UiCallControl::stream_dismiss: return utf8_literal("Close");
     case UiCallControl::soundboard: return utf8_literal("Soundboard");
-    case UiCallControl::stream_viewers: return utf8_literal("Viewers");
 #if defined(MAICORD_TOUCH_SHELL)
     case UiCallControl::route: return utf8_literal("Audio output");
     case UiCallControl::join: return s.stage_join ? utf8_literal("Join Stage") : utf8_literal("Join Voice");
@@ -877,35 +711,14 @@ Utf8View ui_call_control_label(const UiCallScene& s, UiCallControl control) noex
     case UiCallControl::drawer: return utf8_literal("More controls");
     case UiCallControl::drawer_chat:
     case UiCallControl::drawer_output:
-    case UiCallControl::drawer_videos:
-    case UiCallControl::drawer_camera:
     case UiCallControl::drawer_invite:
     case UiCallControl::drawer_noise:
     case UiCallControl::drawer_settings:
         return call_phone::row_label(static_cast<u32>(control) - static_cast<u32>(UiCallControl::drawer_chat));
     case UiCallControl::invite_nudge: return utf8_literal("Add people to the voice chat");
-    case UiCallControl::zoom: return utf8_literal("Camera zoom");
 #endif
     default: return call_stage::label(s, control);
     }
-}
-
-Utf8View ui_call_stream_notice_text(UiCallStreamNotice notice) noexcept {
-    switch (notice) {
-    case UiCallStreamNotice::ended: return utf8_literal("The stream has ended");
-    case UiCallStreamNotice::full: return utf8_literal("This stream is full");
-    case UiCallStreamNotice::not_allowed: return utf8_literal("You can't watch this stream");
-    case UiCallStreamNotice::limited: return utf8_literal("Streams are limited in this server right now");
-    case UiCallStreamNotice::timed_out: return utf8_literal("Couldn't connect to the stream");
-    case UiCallStreamNotice::failed: return utf8_literal("The stream connection failed");
-    case UiCallStreamNotice::interrupted: return utf8_literal("The stream was interrupted");
-    default: return {};
-    }
-}
-
-Utf8View ui_call_video_failed_text() noexcept {
-    return MAICORD_OS_TEXT3("This video can't be played on this computer", "This video can't be played on this computer",
-                            "This video can't be played on this device");
 }
 
 UiRect ui_call_scene_tile_control(const UiCallScene& s, u64 user_id, UiCallControl control) noexcept {
@@ -914,12 +727,7 @@ UiRect ui_call_scene_tile_control(const UiCallScene& s, u64 user_id, UiCallContr
     const auto c = tile_controls(s, *tile, *ui_call_tile_participant(s, *tile), s.hovered_user == user_id);
     switch (control) {
     case UiCallControl::tile_fullscreen: return c.fullscreen;
-    case UiCallControl::stream_watch: return c.watch;
-    case UiCallControl::stream_stop: return c.stop;
-    case UiCallControl::stream_volume: return c.volume;
-    case UiCallControl::stream_dismiss: return c.dismiss;
     case UiCallControl::stage_move: return c.move;
-    case UiCallControl::stream_viewers: return c.viewers;
     default: return {};
     }
 }
@@ -930,20 +738,7 @@ Utf8View ui_call_scene_tooltip(const UiCallScene& s, float x, float y, UiRect* a
         (stage_chrome(hit.control) && hit.control != UiCallControl::stage_topic))
         return {};
     UiRect area = s.controls[static_cast<u32>(hit.control)];
-    if (per_tile(hit.control)) {
-        // Labeled buttons need no tooltip; icon-only ones do.
-        const auto* tile = ui_call_scene_find_tile(s, hit.user_id);
-        const auto& p = *ui_call_tile_participant(s, *tile);
-        if (hit.control == UiCallControl::stream_watch ||
-            (hit.control == UiCallControl::stream_stop && !tile_controls(*tile, p, true).stop_compact))
-            return {};
-        area = ui_call_scene_tile_control(s, hit.user_id, hit.control);
-        if (hit.control == UiCallControl::stream_stop && p.self) {
-            *anchor = area;
-            *identity = static_cast<u32>(hit.control) * 16 + 1;
-            return utf8_literal("Stop Streaming");
-        }
-    }
+    if (per_tile(hit.control)) area = ui_call_scene_tile_control(s, hit.user_id, hit.control);
     *anchor = area;
     *identity = static_cast<u32>(hit.control) * 16 + (ui_call_control_active(s, hit.control) ? 1u : 0u) +
                 (s.server_mute ? 2u : 0u) + (s.server_deaf ? 4u : 0u) + (s.self_deaf ? 8u : 0u);
@@ -970,30 +765,13 @@ bool ui_call_scene_tile_media(const UiCallScene& s, u32 index, UiCallTileMedia* 
     const auto* p = ui_call_tile_participant(s, tile);
     const UiRect clip = visible_part(tile);
     if (!ui_rect_has_area(clip)) return false;
-    *output = {tile.user_id, 0, {}, clip, stream_tile(*p) ? UiRect{} : avatar_rect(tile), tile.display, kTileRadius,
-               {}, false};
-    if (video_ready(*p)) {
-        output->video_ssrc = p->video_ssrc;
-        // Shared screens are never cropped; cameras fill grid tiles.
-        output->video =
-            ui_call_video_fit(tile.display, p->video_width, p->video_height, !tile.focused && !stream_tile(*p));
-    } else if (stream_tile(*p) && p->stream != UiCallStream::ended && media_asset_key_valid(p->preview)) {
-        output->preview = p->preview;
-        output->dim = p->stream != UiCallStream::available;
-    }
+    (void)p;
+    *output = {tile.user_id, clip, avatar_rect(tile), tile.display, kTileRadius};
     return true;
 }
 
 bool ui_call_scene_stage_avatar(const UiCallScene& s, u32 index, UiCallTileMedia* output) noexcept {
     return call_stage::avatar(s, index, output);
-}
-
-bool ui_call_scene_spinner_visible(const UiCallScene& s) noexcept {
-    for (u32 i = 0; s.active && i < s.tile_count; ++i) {
-        const auto* p = ui_call_tile_participant(s, s.tiles[i]);
-        if (stream_spinner(*p) && ui_rect_has_area(visible_part(s.tiles[i]))) return true;
-    }
-    return false;
 }
 
 bool ui_call_scene_paint(const UiCallScene& s, const Theme& theme, PaintStream* paint) noexcept {
@@ -1009,46 +787,20 @@ bool ui_call_scene_paint(const UiCallScene& s, const Theme& theme, PaintStream* 
               {s.header.left + 16, middle - 10, s.header.left + 36, middle + 10},
               s.stage_live ? ui_icon_role_color(theme, UiIconRole::success) : theme.text_secondary)
         .rule_below(s.header);
-    Color black = theme.tokens.overlay.media;
-    black.alpha = 1;
     for (u32 i = 0; p && i < s.tile_count; ++i) {
         const auto& tile = s.tiles[i];
         const auto* who = ui_call_tile_participant(s, tile);
         if (!ui_rect_has_area(visible_part(tile))) continue;
         const auto r = tile.display;
         p.clip(tile.clip);
-        if (stream_tile(*who)) {
-            // Streams sit on the media plate; a screen glyph shows until a
-            // preview or picture covers it.
-            p.rounded(r, black, kTileRadius);
-            const bool glyph = !video_ready(*who) && !stream_spinner(*who) && who->stream != UiCallStream::ended &&
-                               !(who->stream == UiCallStream::live && who->paused) && !stream_failed(*who);
-            const float extent = ui_rect_height(r) >= 120 ? 40.f : 24.f;
-            Color ink = kDefaultTheme.text_secondary;
-            ink.alpha *= .6f;
-            if (p && glyph && who->stream != UiCallStream::available)
-                p.icon(UiIcon::screen_share, ui_rect_centered(r, extent), ink);
-            else if (p && glyph) {
-                // Above the watch button, so both read without a preview.
-                const auto watch = tile_controls(tile, *who, false).watch;
-                const float bottom = ui_rect_has_area(watch) ? watch.top - 8 : (r.top + r.bottom + extent) * .5f;
-                if (bottom - extent >= r.top + kPillInset + kLiveHeight)
-                    p.icon(UiIcon::screen_share,
-                           {(r.left + r.right - extent) * .5f, bottom - extent, (r.left + r.right + extent) * .5f, bottom},
-                           ink);
-            }
-        } else if (video_ready(*who)) p.rounded(r, black, kTileRadius);
-        else {
-            // Avatar tiles: the card plate tinted with the participant's identity
-            // colour. The host draws a custom avatar over the placeholder.
-            const Color fill = theme.surface;
-            const auto a = avatar_rect(tile);
-            const Color identity = ui_call_identity_color(theme, who->user_id);
-            p.use<ui_surface_paint>(r, theme, UiElevation::card, kTileRadius, &fill, &theme.tokens.border.subtle)
-                .rounded(r, ui_call_tile_tint(theme, identity), kTileRadius)
-                .rounded(a, who->has_avatar ? theme.avatar_placeholder : identity,
-                         ui_rect_width(a) * .5f);
-        }
+        // Avatar tiles: the card plate tinted with the participant's identity
+        // colour. The host draws a custom avatar over the placeholder.
+        const Color fill = theme.surface;
+        const auto a = avatar_rect(tile);
+        const Color identity = ui_call_identity_color(theme, who->user_id);
+        p.use<ui_surface_paint>(r, theme, UiElevation::card, kTileRadius, &fill, &theme.tokens.border.subtle)
+            .rounded(r, ui_call_tile_tint(theme, identity), kTileRadius)
+            .rounded(a, who->has_avatar ? theme.avatar_placeholder : identity, ui_rect_width(a) * .5f);
         p.unclip();
     }
     return p.use<call_stage::paint>(s, theme).end();
@@ -1078,47 +830,24 @@ bool ui_call_scene_paint_foreground(const UiCallScene& s, const Theme& theme, Pa
         const bool hovered = s.hovered_user == tile.user_id;
         const auto controls = tile_controls(s, tile, *who, hovered);
         const auto hot = [&](UiCallControl control) noexcept { return hovered && s.hovered == control; };
-        if (stream_scrim(*who) && who->stream != UiCallStream::ended)
-            p.rounded(r, theme.tokens.overlay.scrim_light, kTileRadius);
-        if (stream_spinner(*who))
-            p.spinner(state_glyph(tile, ui_rect_has_area(status_line(tile)) && stream_status(*who).bytes), light,
-                      s.spinner_phase);
-        UiIcon glyph{};
-        if (status_glyph(*who, &glyph)) {
-            Color ink = light;
-            if (who->stream == UiCallStream::ended) ink.alpha *= .6f;
-            p.icon(glyph, state_glyph(tile, ui_rect_has_area(status_line(tile))), ink);
-        }
         if (who->speaking) p.rounded_border(r, Color{}, success, kTileRadius, 2);
-        const auto pill = name_pill(tile, *who, controls);
+        const auto pill = name_pill(tile, *who);
         if (ui_rect_has_area(pill)) {
             p.rounded(pill, theme.tokens.overlay.scrim, theme.scale.radius_md);
             float x = pill.right - 6;
             const float y = (pill.top + pill.bottom) * .5f;
-            if (stream_tile(*who)) p.icon(UiIcon::screen_share, {x - kIndicator, y - 8, x, y + 8}, light);
-            if (!stream_tile(*who) && who->deafened) {
+            if (who->deafened) {
                 p.icon(UiIcon::headphones_off, {x - kIndicator, y - 8, x, y + 8}, danger);
                 x -= kIndicator + 4;
             }
-            if (!stream_tile(*who) && who->muted)
-                p.icon(UiIcon::mic_off, {x - kIndicator, y - 8, x, y + 8}, danger);
+            if (who->muted) p.icon(UiIcon::mic_off, {x - kIndicator, y - 8, x, y + 8}, danger);
         }
-        const auto live = live_badge(tile, *who);
-        if (ui_rect_has_area(live)) p.rounded(live, theme.tokens.accent.danger, theme.scale.radius_sm);
         const auto effect = effect_pill(tile, *who);
         if (ui_rect_has_area(effect))
             p.rounded(effect, theme.tokens.overlay.scrim_strong, theme.scale.radius_md);
-        const auto viewers = viewer_pill(tile, *who);
-        if (ui_rect_has_area(viewers)) {
-            const float y = (viewers.top + viewers.bottom) * .5f;
-            p.rounded(viewers, theme.tokens.overlay.scrim, theme.scale.radius_sm)
-                .icon(UiIcon::eye, {viewers.left + 6, y - 7, viewers.left + 20, y + 7}, light);
-        }
         const RoundButton round_buttons[]{
             {controls.fullscreen, UiCallControl::tile_fullscreen,
              s.fullscreen && tile.focused ? UiIcon::minimize : UiIcon::maximize},
-            {controls.volume, UiCallControl::stream_volume, UiIcon::speaker},
-            {controls.dismiss, UiCallControl::stream_dismiss, UiIcon::close},
             {controls.move, UiCallControl::stage_move, UiIcon::user_minus}};
         for (const auto& button : round_buttons)
             if (ui_rect_has_area(button.rect))
@@ -1126,23 +855,6 @@ bool ui_call_scene_paint_foreground(const UiCallScene& s, const Theme& theme, Pa
                           hot(button.control) ? theme.tokens.overlay.scrim_strong : theme.tokens.overlay.scrim,
                           ui_rect_height(button.rect) * .5f)
                     .icon(button.icon, ui_rect_inset(button.rect, {7, 7, 7, 7}), light);
-        // Filled pills: "Watch stream" (brand) and "Stop watching" (danger).
-        if (ui_rect_has_area(controls.watch))
-            p.rounded(controls.watch,
-                      call_stage::shaded(theme.tokens.accent.brand, hot(UiCallControl::stream_watch),
-                                         hot(UiCallControl::stream_watch) && s.pressed == UiCallControl::stream_watch),
-                      theme.scale.radius_sm);
-        if (ui_rect_has_area(controls.stop)) {
-            const auto c = controls.stop;
-            const float y = (c.top + c.bottom) * .5f;
-            p.rounded(c,
-                      call_stage::shaded(theme.tokens.accent.danger, hot(UiCallControl::stream_stop),
-                                         hot(UiCallControl::stream_stop) && s.pressed == UiCallControl::stream_stop),
-                      theme.scale.radius_sm)
-                .icon(UiIcon::close,
-                      controls.stop_compact ? ui_rect_inset(c, {7, 7, 7, 7}) : UiRect{c.left + 10, y - 8, c.left + 26, y + 8},
-                      theme.tokens.text.on_accent);
-        }
         p.unclip();
     }
     for (u32 i = 1; p && i < kUiCallControlCount; ++i) {
@@ -1160,13 +872,6 @@ bool ui_call_scene_paint_foreground(const UiCallScene& s, const Theme& theme, Pa
         switch (control) {
         case UiCallControl::mute:
             icon = active ? UiIcon::mic_off : UiIcon::mic;
-            break;
-        case UiCallControl::camera:
-#if defined(MAICORD_CAMERA_SEND)
-            icon = active ? UiIcon::video : UiIcon::video_off;
-#else
-            icon = UiIcon::video_off;
-#endif
             break;
         case UiCallControl::disconnect:
             icon = UiIcon::phone_off;
@@ -1207,23 +912,14 @@ bool ui_call_scene_paint_foreground(const UiCallScene& s, const Theme& theme, Pa
         } else {
             // Idle: the subtle plate; hover/press add the state overlay.
             // Active (muted, deafened): a danger tint with the red glyph; a
-            // raised hand the brand tint; streaming the success tint.
-            // Disabled: faded, no hover. Tints are overlays so gradient themes
+            // raised hand the brand tint. Tints are overlays so gradient themes
             // keep their plate material.
             Color fill = theme.surface_high, tint{};
             if (active) {
                 const bool brand = control == UiCallControl::stage_hand || control == UiCallControl::soundboard;
-#if defined(MAICORD_CAMERA_SEND)
-                // A camera that sends is live, as a stream is.
-                const bool live = control == UiCallControl::camera;
-#else
-                const bool live = false;
-#endif
-                tint = live ? theme.tokens.accent.success : brand ? theme.tokens.accent.brand : danger;
+                tint = brand ? theme.tokens.accent.brand : danger;
                 tint.alpha = pressed ? .38f : hovered ? .30f : .22f;
-                ink = live    ? ui_icon_role_color(theme, UiIconRole::success)
-                      : brand ? ui_icon_role_color(theme, UiIconRole::accent)
-                              : danger;
+                ink = brand ? ui_icon_role_color(theme, UiIconRole::accent) : danger;
             } else if (hovered) tint = pressed ? theme.tokens.state.pressed : theme.tokens.state.hover;
             if (!enabled) {
                 fill.alpha *= .5f;
@@ -1274,16 +970,14 @@ bool ui_call_scene_text_output(const UiCallScene& s, const Theme& theme, UiTextO
         const auto& tile = s.tiles[i];
         const auto* who = ui_call_tile_participant(s, tile);
         const UiRect clip = visible_part(tile);
-        const auto controls = tile_controls(s, tile, *who, s.hovered_user == tile.user_id);
-        const auto pill = name_pill(tile, *who, controls);
+        const auto pill = name_pill(tile, *who);
         if (ui_rect_has_area(pill)) {
-            const float icons = stream_tile(*who) ? kIndicator + 4
-                                                  : static_cast<float>(indicator_count(*who)) * (kIndicator + 4);
+            const float icons = static_cast<float>(indicator_count(*who)) * (kIndicator + 4);
             text.in(ui_rect_intersection(clip, pill))(owner, who->name.bytes ? who->name : utf8_literal("Unknown user"),
                                                       {pill.left + 10, pill.top, pill.right - 6 - icons, pill.bottom},
                                                       light, text_style_subtext);
         }
-        if (!stream_tile(*who) && !video_ready(*who) && !who->has_avatar) {
+        if (!who->has_avatar) {
             char storage[16];
             const auto initials =
                 ui_admin_initials(who->name.bytes ? who->name : utf8_literal("?"), {storage, sizeof(storage)});
@@ -1298,42 +992,11 @@ bool ui_call_scene_text_output(const UiCallScene& s, const Theme& theme, UiTextO
                                                  TextWrapping::no_wrap, TextOverflow::clip}))
                 text.fail();
         }
-        const auto live = live_badge(tile, *who);
-        if (ui_rect_has_area(live))
-            text.in(ui_rect_intersection(clip, live))(owner, utf8_literal("LIVE"), live, theme.tokens.text.on_accent,
-                                                      text_style_subtext | text_style_bold, ui_text_center);
         const auto effect = effect_pill(tile, *who);
         if (ui_rect_has_area(effect))
             text.in(ui_rect_intersection(clip, effect))(owner, who->effect,
                                                         {effect.left + 8, effect.top, effect.right - 8, effect.bottom},
                                                         light, text_style_subtext | text_style_bold, ui_text_center);
-        const auto viewers = viewer_pill(tile, *who);
-        if (ui_rect_has_area(viewers) && text.ok()) {
-            // The digits live on this frame's stack: the output keeps its own copy.
-            char digits[12];
-            const u32 bytes = decimal_write(digits, who->viewers);
-            const UiRect r{viewers.left + 24, viewers.top, viewers.right - 4, viewers.bottom};
-            if (!ui_text_output_push_owned(out, {{digits, bytes}, s.owner, r, ui_rect_intersection(clip, viewers), light,
-                                                 text_style_subtext | text_style_bold, UiTextAlignment::start,
-                                                 UiTextAlignment::center, TextWrapping::no_wrap,
-                                                 TextOverflow::ellipsis}))
-                text.fail();
-        }
-        if (ui_rect_has_area(controls.watch))
-            text.in(ui_rect_intersection(clip, controls.watch))(owner, utf8_literal("Watch stream"), controls.watch,
-                                                                theme.tokens.text.on_accent,
-                                                                text_style_subtext | text_style_bold, ui_text_center);
-        if (ui_rect_has_area(controls.stop) && !controls.stop_compact) {
-            const auto c = controls.stop;
-            text.in(ui_rect_intersection(clip, c))(owner, who->self ? utf8_literal("Stop Streaming")
-                                                                    : utf8_literal("Stop watching"),
-                                                   {c.left + 30, c.top, c.right - 8, c.bottom},
-                                                   theme.tokens.text.on_accent, text_style_subtext | text_style_bold);
-        }
-        const Utf8View state_text = stream_status(*who);
-        const auto line = state_text.bytes ? status_line(tile) : UiRect{};
-        if (ui_rect_has_area(line))
-            text.in(ui_rect_intersection(clip, line))(owner, state_text, line, light, text_style_subtext, ui_text_center);
     }
     return text.ok();
 }

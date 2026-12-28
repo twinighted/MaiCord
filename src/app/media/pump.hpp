@@ -57,7 +57,7 @@ struct ApplicationMediaPump {
                              u64 playback_epoch = 0) noexcept;
     // A profile card's avatar colours (banner fill, avatar theme): read when resident, else requested.
     bool read_avatar_colors(ProfileScene& scene, bool* stop) noexcept;
-    bool request_stream_previews(bool* stop) noexcept;
+    bool request_overlay_media(bool* stop) noexcept;
     // A refused asset waiting out its backoff (media_asset_failures.hpp): no request fetches or decodes it.
     __declspec(noinline) bool asset_backed_off(const MediaAssetKey& key) const noexcept;
     Application& application;

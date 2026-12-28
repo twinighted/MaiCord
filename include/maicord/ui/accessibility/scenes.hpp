@@ -14,8 +14,7 @@
 //   pinned messages       message id
 //   thread browser rows   thread id
 //   media picker cells    source index + 1
-//   call tiles            participant user id (stream tiles: stream tile id)
-//   screen share sources  source index + 1
+//   call tiles            participant user id
 //   media page queue rows track number (one-based)
 //   media page player     kUiAccessPlayerItem | the control id of the video or audio player
 

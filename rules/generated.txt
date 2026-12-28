@@ -99,11 +99,6 @@ generate ${generated}/maicord_fx_composite_vs.hpp FROM ${shaders}/background_fx.
     fx_composite_vertex /D FX_COMPOSITE_VERTEX=1 ${fxc_flags} /Fh $out /Vn g_maicord_fx_composite_vertex_shader $in
 generate ${generated}/maicord_fx_composite_ps.hpp FROM ${shaders}/background_fx.hlsl RUN fxc /nologo /T ps_5_0 /E
     fx_composite_pixel /D FX_COMPOSITE_PIXEL=1 ${fxc_flags} /Fh $out /Vn g_maicord_fx_composite_pixel_shader $in
-# The Go Live encoder's BGRA to NV12 conversion: Windows only, so ShaderId lists it last.
-generate ${generated}/maicord_encode_vs.hpp FROM src/platform/encode/bgra_nv12.hlsl RUN fxc /nologo /T vs_4_0 /E vs_main
-    ${fxc_flags} /Fh $out /Vn g_maicord_encode_vertex_shader $in
-generate ${generated}/maicord_encode_ps.hpp FROM src/platform/encode/bgra_nv12.hlsl RUN fxc /nologo /T ps_4_0 /E
-    ps_plane ${fxc_flags} /Fh $out /Vn g_maicord_encode_pixel_shader $in
 set packed ui_vertex=${generated}/maicord_ui_vs.hpp ui_pixel=${generated}/maicord_ui_ps.hpp
     glyph_vertex=${generated}/maicord_glyph_vs.hpp glyph_pixel=${generated}/maicord_glyph_ps.hpp
     glyph_plain_pixel=${generated}/maicord_glyph_plain_ps.hpp media_vertex=${generated}/maicord_media_vs.hpp
@@ -116,8 +111,7 @@ set packed ui_vertex=${generated}/maicord_ui_vs.hpp ui_pixel=${generated}/maicor
     video_frame=${generated}/video_frame_cs.hpp fx_vertex=${generated}/maicord_fx_vs.hpp
     fx_builtin=${generated}/maicord_fx_ps.hpp fx_target_vertex=${generated}/maicord_fx_target_vs.hpp
     fx_composite_vertex=${generated}/maicord_fx_composite_vs.hpp
-    fx_composite_pixel=${generated}/maicord_fx_composite_ps.hpp encode_vertex=${generated}/maicord_encode_vs.hpp
-    encode_pixel=${generated}/maicord_encode_ps.hpp
+    fx_composite_pixel=${generated}/maicord_fx_composite_ps.hpp
 generate ${generated}/maicord_shader_pack.inc ${generated}/maicord_shader_pack.bin FROM ${packed}
     tools/pack_shader_bytecode.py ${packing} RUN ${python} -B ${source}/tools/pack_shader_bytecode.py $out ${packed}
 # The notification sounds as resources; the icon is config/maicord.ico beside config/maicord.rc.

@@ -40,6 +40,7 @@ struct Pattern {
     const char* text;
     UiIcon icon;
     MessageSystemTone tone;
+    bool plain{}; // No glyph: plain neutral text (stream notices).
 };
 
 Pattern pattern(const MessageSystemTextInput& input, u32* tier) noexcept {
@@ -85,7 +86,7 @@ Pattern pattern(const MessageSystemTextInput& input, u32* tier) noexcept {
     case message_type_channel_follow_add:
         return {"{a} added {c} to this channel. Its updates post here.", UiIcon::webhook,
                 T::neutral};
-    case message_type_guild_stream: return {"{a} is live now.", UiIcon::screen_share, T::accent};
+    case message_type_guild_stream: return {"{a} is live now.", UiIcon::info, T::neutral, true};
     case message_type_discovery_disqualified:
         return {"This server was removed from Server Discovery because it no longer meets the requirements.",
                 UiIcon::circle_x, T::negative};
@@ -139,7 +140,7 @@ Pattern pattern(const MessageSystemTextInput& input, u32* tier) noexcept {
     case message_type_join_request_withdrawn:
         return {"{a} withdrew their request to join.", UiIcon::user_minus, T::neutral};
     case message_type_hd_streaming_upgraded:
-        return {"{a} upgraded this stream to high quality.", UiIcon::screen_share, T::boost};
+        return {"{a} upgraded the stream quality.", UiIcon::info, T::neutral, true};
     case message_type_chat_wallpaper_set: return {"{a} set a chat wallpaper.", UiIcon::image, T::neutral};
     case message_type_chat_wallpaper_removed:
         return {"{a} removed the chat wallpaper.", UiIcon::image_off, T::neutral};
@@ -197,6 +198,7 @@ bool message_system_text_build(const MessageSystemTextInput& input, const Slice<
     const Pattern selected = pattern(input, &tier);
     result->icon = selected.icon;
     result->tone = selected.tone;
+    result->plain = selected.plain;
     Writer writer{text_writer(output), result};
     const Utf8View author = input.author.bytes ? input.author : utf8_literal("Someone");
     const Utf8View target = input.target.bytes ? input.target : utf8_literal("someone");

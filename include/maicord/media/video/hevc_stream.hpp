@@ -5,10 +5,9 @@
 
 namespace maicord {
 
-// Live H.265 (RTP camera/screen) bitstream state, CPU side only: the H.265
-// counterpart of H264StreamState. Input is one depacketized Annex B access
-// unit per call; VPS/SPS/PPS arrive in-band and may change or reuse ids
-// mid-stream. Main profile (8-bit 4:2:0) only; other SPS are unsupported.
+// H.265 bitstream state, CPU side only: the H.265 counterpart of
+// H264StreamState. Input is one Annex B access unit per call; VPS/SPS/PPS
+// arrive in-band and may change or reuse ids mid-stream. Main profile (8-bit 4:2:0) only; other SPS are unsupported.
 
 // Level 5.x MaxSliceSegmentsPerPicture.
 inline constexpr u32 kHevcStreamMaximumSlices = 200;

@@ -43,14 +43,7 @@ GatewayClientResult gateway_client_stop_return_user_profile(GatewayClient* clien
     auto* runtime = static_cast<GatewayClientRuntime*>(client->runtime);
     waitable_close(runtime->mailbox_space);
     voice_receive_stop(&runtime->voice_receive);
-    // Decode threads must stop asking a freed receive path for keyframes.
-    if (runtime->video_frames.bind_keyframes)
-        runtime->video_frames.bind_keyframes(runtime->video_frames.context, {});
     gateway_voice_release(&runtime->voice);
-    gateway_stream_session_release(&runtime->stream);
-#if defined(MAICORD_CAMERA_SEND)
-    camera_send_stop(&runtime->camera_send);
-#endif
     // A replaced token the worker had not sent yet is the one the profile keeps.
     gateway_adopt_replacement_credential(runtime);
     if (runtime->credential.data &&
@@ -368,86 +361,6 @@ bool gateway_client_voice_audio_status(GatewayClient* client, VoiceAudioStatus* 
     return true;
 }
 
-bool gateway_client_voice_video_snapshot(const GatewayClient* client,
-                                         GatewayClientVoiceVideoSnapshot* output) noexcept {
-    return copy_snapshot(client, &GatewayClientRuntime::voice_video_snapshot, output);
-}
-
-bool gateway_client_stream_watch(GatewayClient* client, const GatewayStreamKey& key) noexcept {
-    auto* runtime = user_runtime(client);
-    const bool stop = key.type == GatewayStreamType::none;
-    if (!runtime || !client->worker.thread || load_phase(client) != GatewayClientPhase::ready ||
-        (!stop && !gateway_stream_key_valid(key)))
-        return false;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    const auto& voice = runtime->voice_snapshot;
-    // Watching needs the local call in the stream's channel; the worker
-    // re-checks and ends the stream when the call leaves it.
-    if (!voice.user_id || (!stop && (voice.phase == VoiceSetupPhase::idle || voice.channel_id != key.channel_id ||
-                                     key.owner_id == voice.user_id))) {
-        ReleaseSRWLockExclusive(&runtime->voice_lock);
-        return false;
-    }
-    const auto previous = runtime->desired_stream;
-    const bool was_pending = runtime->stream_request_pending;
-    runtime->desired_stream = stop ? GatewayStreamKey{} : key;
-    runtime->stream_request_pending = true;
-    const bool posted = wake_worker(client, &runtime->voice_signal);
-    if (!posted) {
-        runtime->desired_stream = previous;
-        runtime->stream_request_pending = was_pending;
-    }
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    return posted;
-}
-
-bool gateway_client_stream_snapshot(const GatewayClient* client, GatewayClientStreamSnapshot* output) noexcept {
-    return copy_snapshot(client, &GatewayClientRuntime::stream_snapshot, output);
-}
-
-bool gateway_client_stream_volume(GatewayClient* client, u32 percent) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || percent > kGatewayStreamVolumeMaximum) return false;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    runtime->desired_stream_volume = percent;
-    runtime->stream_volume_pending = true;
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    wake_worker(client, &runtime->voice_signal);
-    return true;
-}
-
-bool gateway_client_voice_video_wanted(GatewayClient* client, u64 user_id, bool wanted) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || !client->worker.thread || !user_id) return false;
-    bool ok = true;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    if (gateway_stream_video_user_tagged(user_id)) {
-        // The watched stream's tile: its own connection's op 15.
-        const u64 owner = gateway_stream_video_owner(user_id);
-        if (wanted ? runtime->stream_unwanted_owner == owner : runtime->stream_unwanted_owner != owner) {
-            runtime->stream_unwanted_owner = wanted ? 0 : owner;
-            runtime->stream_wants_dirty = true;
-            write_release(&runtime->video_wants_pending, 1);
-        }
-        ReleaseSRWLockExclusive(&runtime->voice_lock);
-        wake_worker(client, &runtime->voice_send_signal);
-        return owner != 0;
-    }
-    u32 at = 0;
-    while (at != runtime->video_unwanted_count && runtime->video_unwanted[at] != user_id) ++at;
-    if (wanted && at != runtime->video_unwanted_count)
-        runtime->video_unwanted[at] = runtime->video_unwanted[--runtime->video_unwanted_count];
-    else if (!wanted && at == runtime->video_unwanted_count) {
-        ok = at != kVoiceVideoUnwantedUsers;
-        if (ok) runtime->video_unwanted[runtime->video_unwanted_count++] = user_id;
-    }
-    runtime->video_unwanted_dirty = true;
-    write_release(&runtime->video_wants_pending, 1);
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    if (ok) wake_worker(client, &runtime->voice_send_signal);
-    return ok;
-}
-
 GatewayStateRecoveryResult gateway_client_request_fresh_state(GatewayClient* client) noexcept {
     if (!client || !client->runtime || !client->worker.thread)
         return GatewayStateRecoveryResult::unavailable;
@@ -495,41 +408,6 @@ void gateway_client_set_background(GatewayClient* client, bool background, const
 
 void gateway_client_park(GatewayClient* client) noexcept {
     if (auto* runtime = user_runtime(client)) write_release(&runtime->park, 1);
-}
-#endif
-
-void gateway_client_set_video_frames(GatewayClient* client, const GatewayVideoFrames& frames) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || !client->worker.thread) return;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    runtime->video_frames = frames;
-    runtime->video_frames_dirty = true;
-    write_release(&runtime->video_wants_pending, 1);
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    wake_worker(client, &runtime->voice_send_signal);
-}
-
-// Only the owner thread writes the sink and the backend (the two setters), so its own reads need no lock.
-bool gateway_client_has_video_frames(const GatewayClient* client, const void* context) noexcept {
-    return client && client->runtime &&
-           static_cast<GatewayClientRuntime*>(client->runtime)->video_frames.context == context;
-}
-
-#if defined(MAICORD_CAMERA_SEND)
-bool gateway_client_set_camera(GatewayClient* client, const CameraProducer* producer, void* context) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || !client->worker.thread) return false;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    runtime->camera_backend = producer;
-    runtime->camera_backend_context = context;
-    runtime->camera_backend_dirty = true;
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    wake_worker(client, &runtime->voice_signal);
-    return true;
-}
-
-bool gateway_client_has_camera(const GatewayClient* client) noexcept {
-    return client && client->runtime && static_cast<GatewayClientRuntime*>(client->runtime)->camera_backend;
 }
 #endif
 

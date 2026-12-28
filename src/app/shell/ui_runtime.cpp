@@ -5,7 +5,6 @@
 #include "../chat/messages/components.hpp"
 #include "shortcuts.hpp"
 #include "../voice/call.hpp"
-#include "../voice/stream.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../voice/stage.hpp"
@@ -139,7 +138,6 @@ void release_overlay_owners() noexcept {
     application_downloads_release();
     application_shortcuts_overlay_release();
     application_call_release();
-    application_stream_release();
     application_guild_card_release();
     application_expression_card_release();
     application_stage_release();

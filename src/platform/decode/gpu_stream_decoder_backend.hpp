@@ -11,9 +11,9 @@
 
 namespace maicord {
 
-// Shared state of a live stream decoder (gpu_stream_decoder.cpp: the queue, the decode thread, the picture slots and
-// the hold rules) and the codec backends that drive it, on the decode thread only: DXVA on Windows, the VA-API and
-// software tiers of linux/stream.hpp on Linux.
+// Shared state of the stream decoder (gpu_stream_decoder.cpp: the queue, the decode thread, the picture slots and the
+// hold rules) and the codec backends that drive it, on the decode thread only: the VA-API and software tiers of
+// linux/stream.hpp on Linux, and AMediaCodec on Android.
 struct GpuStream;
 
 struct StreamBackend {
@@ -161,7 +161,7 @@ void hevc_gpu_stream_decode(GpuStream* stream, ConstSlice<u8> bytes, u32 rtp_tim
 void hevc_gpu_stream_drain(GpuStream* stream) noexcept;
 void hevc_gpu_stream_stats(const GpuStream& stream, GpuStreamDecoderStats* stats) noexcept;
 
-// ---- Their system half: DXVA (gpu_stream_dxva.cpp), VA-API (vaapi/va_stream.cpp) ------------------------------
+// ---- Their system half: VA-API (vaapi/va_stream.cpp) and AMediaCodec (android/stream.cpp) ----------------------
 // A GPU call that fails is counted (stats.gpu_failures); a failure that gives the stream up on this GPU sets the
 // codec state's `unsupported`.
 

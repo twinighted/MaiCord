@@ -877,10 +877,10 @@ bool queue_settings_profile_overlays(D3D11Renderer* renderer, const Theme& theme
     return true;
 }
 
-// Go Live preview thumbnails (embed keys): the large preview atlas when the
-// image was reduced there, else the primary atlas.
-bool find_call_preview(const D3D11Renderer& renderer, const MediaAssetKey& key, MediaAtlasResult* allocation,
-                       u8* domain) noexcept {
+// Large preview pictures (embed keys and queue thumbnails): the large preview
+// atlas when the image was reduced there, else the primary atlas.
+bool find_preview_media(const D3D11Renderer& renderer, const MediaAssetKey& key, MediaAtlasResult* allocation,
+                        u8* domain) noexcept {
     if (!media_asset_key_valid(key)) return false;
     if (renderer.preview_media_atlas && renderer.media_gpu.preview_texture_view) {
         *allocation = media_atlas_peek(renderer.preview_media_atlas, key);
@@ -932,7 +932,7 @@ bool queue_page_media(D3D11Renderer* renderer, const Theme& theme) noexcept {
         MediaAtlasResult thumb{};
         const UiRect tile = ui_image_viewer_queue_thumb(page, n);
         if (page.queue->first + n < page.queue->count &&
-            find_call_preview(*renderer, page.queue->rows[n].thumb, &thumb, &domain) &&
+            find_preview_media(*renderer, page.queue->rows[n].thumb, &thumb, &domain) &&
             !queue_media_quad(renderer, thumb, ui_call_video_fit(tile, thumb.width, thumb.height, true), list, false,
                               false, MediaQuadStyle{tile, 1.f, 0.f, theme.scale.radius_sm, 0.f, domain}))
             return false;
@@ -1276,7 +1276,7 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
             MediaAtlasResult allocation{};
             u8 domain = 0;
             if (!forum_channel_thumbnail_resolve(browser, i, renderer->dpi, &media) ||
-                !find_call_preview(*renderer, media.key, &allocation, &domain))
+                !find_preview_media(*renderer, media.key, &allocation, &domain))
                 continue;
             const auto r = media.rectangle;
             if (!queue_media_quad(renderer, allocation, r, media.clip, false, false,
@@ -1691,9 +1691,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                                            &renderer->media_picker_edit_geometry, renderer->dpi))
             return layout_step_failed(__LINE__);
     }
-    if ((shown & d3d11_surface_stream_card) &&
-        !ui_stream_card_paint(*renderer->stream_card_scene, theme, &renderer->paint_stream))
-        return layout_step_failed(__LINE__);
     if ((shown & d3d11_surface_names_card) &&
         !ui_names_card_paint(*renderer->names_card_scene, theme, &renderer->paint_stream))
         return layout_step_failed(__LINE__);
@@ -1808,22 +1805,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                                   MediaQuadStyle{{}, 1.f, media.radius, 0.f, 0.f, 0}))
                 return layout_step_failed(__LINE__);
             first_interaction_media = false;
-        }
-    }
-    if (shown & d3d11_surface_stream_card) {
-        UiStreamCardMedia media{};
-        if (ui_stream_card_media(*renderer->stream_card_scene, theme, &media)) {
-            u8 domain = 0;
-            MediaAtlasResult allocation{};
-            if (!find_call_preview(*renderer, media.key, &allocation, &domain))
-                allocation.error = MediaAtlasError::not_found;
-            if (allocation.ok()) {
-                const auto r = ui_call_video_fit(media.rectangle, allocation.width, allocation.height, true);
-                if (!queue_media_quad(renderer, allocation, r, media.clip, false, first_interaction_media,
-                                      MediaQuadStyle{media.clip, media.opacity, 0.f, media.radius, 0.f, domain}))
-                    return layout_step_failed(__LINE__);
-                first_interaction_media = false;
-            }
         }
     }
     if ((shown & d3d11_surface_names_card) && renderer->media_atlas && renderer->media_gpu.texture_view) {

@@ -102,6 +102,7 @@ struct MessageSystemText {
     u32 span_count;
     UiIcon icon;
     MessageSystemTone tone;
+    bool plain; // No glyph: plain neutral text.
 };
 
 // Builds the system line into output (at most kMessageSystemTextMaximumBytes

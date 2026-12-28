@@ -8,7 +8,7 @@ namespace maicord {
 struct GatewayVoiceStateUpdate {
     u64 guild_id;   // Zero selects a private call (JSON null).
     u64 channel_id; // Zero disconnects (JSON null).
-    bool self_mute, self_deaf, self_video;
+    bool self_mute, self_deaf;
     // Client-local, never serialized: the channel is a stage, whose voice
     // connection may negotiate DAVE protocol version 0 (no E2EE).
     bool stage;
@@ -23,8 +23,6 @@ enum GatewayVoiceFlag : u32 {
     gateway_voice_mute = 1u << 1,
     gateway_voice_self_deaf = 1u << 2,
     gateway_voice_self_mute = 1u << 3,
-    gateway_voice_self_stream = 1u << 4,
-    gateway_voice_self_video = 1u << 5,
     gateway_voice_suppress = 1u << 6,
     // Stage channels: request_to_speak_timestamp is non-null (hand raised, or
     // invited to speak while not suppressed).

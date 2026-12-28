@@ -58,7 +58,7 @@ library maicord_app_core
     voice/mls/signature voice/mls/hpke_derivation voice/mls/hpke voice/mls/key_package voice/dave/key_package
     voice/dave/welcome voice/dave/receive_epoch voice/dave/receive_sender voice/udp_media voice/participants
     voice/socket gateway/voice_control gateway/voice_dispatch gateway/stage_dispatch gateway/scheduled_event_dispatch
-    gateway/stream_control gateway/dispatch gateway/dispatch_notifications notifications/gateway_notification_records
+    gateway/dispatch gateway/dispatch_notifications notifications/gateway_notification_records
     gateway/dispatch_payload gateway/member_list_dispatch gateway/guild_admin_dispatch gateway/thread_member_dispatch
     gateway/presence_dispatch gateway/private_dispatch gateway/relationship_dispatch gateway/ready_projection
     gateway/guild_folders gateway/user_settings gateway/read_state_dispatch account/account_relationships
@@ -75,13 +75,10 @@ library maicord_app_core
     account/user_account_coordinator account/login/user_auth_coordinator account/login/user_auth_coordinator_responses
     update/fetch update/https
     chat/search/recent chat/channel_memory chat/link_trust voice/dave/route voice/jitter_buffer voice/mixer
-    voice/playback voice/receive gateway/stream_session voice/video_rtp_receive voice/video_sink
-    # Voice send: capture, gating, encoding and RTP. Executables pull the encoder only when they reference the send path
+    voice/playback voice/receive
+    # Voice send: gating, encoding and RTP. Executables pull the encoder only when they reference the send path
     # (the account module and voice tests).
-    voice/transmit voice/send voice/soundboard_audio voice/account_soundboard voice/stream_preview_cache
-    # Go Live sending: the session, RTP/RTCP sender and bandwidth estimation; the call's camera stream on the same
-    # sender (MAICORD_CAMERA_SEND: the tests here; empty in the client).
-    voice/go_live_send voice/camera_send
+    voice/transmit voice/send voice/soundboard_audio voice/account_soundboard
     gateway/guild_details guild/account_guild_moderation guild/account_guild_automation
     media/embed_resolver media/embed_exchange media/segmented_video_fetch
     account/client_session_metadata
@@ -89,9 +86,7 @@ library maicord_account_media src/app/ media/local_video_poster media/account_me
     media/account_media_requests media/account_media_local_preview media/regional_flag_assets media/account_media_worker
     media/account_media_worker_lanes media/account_media_video media/account_video_session
     media/account_video_session_audio src/platform/ decode/mp4_decoder decode/h264_gpu_decoder decode/hevc_gpu_decoder
-    decode/h264_gpu_configuration decode/h264_gpu_stream_decoder src/ app/voice/video_stream_decoders
-    platform/decode/gpu_decoder_surfaces platform/decode/gpu_stream_decoder platform/decode/hevc_gpu_stream_decoder
-    platform/decode/av1_gpu_stream platform/decode/av1_dxva_parameters platform/decode/gpu_stream_dxva
+    decode/h264_gpu_configuration platform/decode/gpu_decoder_surfaces
 library maicord_text src/ui/ text/text text/native_text_candidate text/native_text_catalog src/ core/log
 # The native layout adapter is compiled for size by a minsize attribute region in its source, which leaves
 # retained-layout publication and the single-line entry optimized for speed.

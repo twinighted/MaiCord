@@ -6,7 +6,7 @@ namespace maicord {
 
 // A new context for each packet: its init call fixes its direction, key and nonce. A failure after the init,
 // including a tag mismatch, erases the attempted output prefix (and, when encrypting, the tag), returns zero bytes
-// and is never valid plaintext. The voice and Go Live packets it seals fit in a datagram, far below INT_MAX.
+// and is never valid plaintext. The voice packets it seals fit in a datagram, far below INT_MAX.
 AeadResult aead_openssl_chacha_crypt(const u8* key, ConstSlice<u8> nonce, ConstSlice<u8> aad, ConstSlice<u8> input,
                                      Slice<u8> output, u8* tag, bool encrypt) noexcept {
     u32 failure = 0;

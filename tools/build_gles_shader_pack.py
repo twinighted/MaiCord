@@ -54,7 +54,7 @@ def shader_list(android=False):
     """(name, stage, entry, source path, defines) of every packed shader, in pack order."""
     shaders = []
     for name, profile, entry, source, defines in packed_shaders():
-        # Shaders outside the client shader directory (the Go Live encoder's) are Windows only: no twin, no entry.
+        # Only shaders of the client shader directory have a GLES twin.
         if source.startswith(SHADER_DIRECTORY + '/'):
             shaders.append((name, profile[:2], entry, source,
                             defines + (ANDROID_DEFINES.get(name, []) if android else [])))

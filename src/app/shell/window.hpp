@@ -17,7 +17,7 @@ inline void application_window_refresh_minimum_size() noexcept {}
 #else
 void application_window_refresh_minimum_size() noexcept;
 #endif
-// Keeps the screen saver and the idle lock off while the call view is open (a video call or a stream; Wayland's idle
+// Keeps the screen saver and the idle lock off while the call view is open (the call view; Wayland's idle
 // inhibitor, which the compositor drops with the window). Every turn too: it only acts when the answer changed. Windows
 // has no such request here.
 #if defined(_WIN32)

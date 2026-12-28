@@ -760,7 +760,6 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
               application_user_settings_activate(SettingBinding::notify_reactions, false, 1) &&
               application_user_settings_activate(SettingBinding::mobile_push_delay, false, 4) &&
               application_user_settings_activate(SettingBinding::notify_friend_online, false, 0) &&
-              application_user_settings_activate(SettingBinding::notify_go_live, false, 0) &&
               application_user_settings_activate(SettingBinding::game_mentions_autocomplete, false, 0) &&
               project(SettingBinding::notify_reactions) && c.selected_choice == 1 &&
               project(SettingBinding::mobile_push_delay) && c.selected_choice == 4 &&
@@ -771,7 +770,7 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
     u8 behaviour_sent[512]{};
     const auto behaviour_decoded = decode_sent(json, behaviour_sent, sizeof(behaviour_sent));
     const ConstSlice<u8> behaviour{behaviour_sent, behaviour_decoded.bytes};
-    UserSettingsValue reactions{}, delay{}, online{}, live{}, games{};
+    UserSettingsValue reactions{}, delay{}, online{}, games{};
     check(behaviour_submitted && behaviour_decoded.ok() &&
               utf8_equal(path, utf8_literal("/api/v9/users/@me/settings-proto/1")) &&
               !user_settings_proto_group(behaviour, 12).count &&
@@ -781,12 +780,10 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
               online.present && !online.number &&
               user_settings_proto_read(user_settings_proto_group(behaviour, 5), {5, 6, 0, SK::uint32}, &delay) &&
               delay.number == 300 &&
-              user_settings_proto_read(user_settings_proto_group(behaviour, 5), {5, 7, 0, SK::boolean}, &live) &&
-              live.present && !live.number &&
               user_settings_proto_read(user_settings_proto_group(behaviour, 6), {6, 39, 0, SK::boolean}, &games) &&
               games.present && !games.number && !user_settings_proto_group(behaviour, 13).count,
           "user settings runtime: the PATCH carries no interface locale, reactions DMs only, friends online off, a 5 "
-          "minute push delay, stream notifications off, games in autocomplete off and no removed Developer Mode field");
+          "minute push delay, games in autocomplete off and no removed Developer Mode field");
     application_user_settings_response(reply(909, 500), {});
     check(application_user_settings_game_mentions_autocomplete(),
           "user settings runtime: a rejected PATCH rolls the autocomplete edit back");

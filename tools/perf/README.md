@@ -47,8 +47,7 @@ The build time is separate from the timeout for each launch.
   deterministic READY (100 guilds, ~2,600 channels, 2,000 users, 300 friends,
   180 DMs) projected by the production Gateway routes, generated message history
   with mixed content, member list syncs for a 48,000-member guild, generated media
-  frames, typing/presence/message churn and a call whose cameras present
-  synthetic NV12 pictures on the client's device. Every REST submission is answered.
+  frames, typing/presence/message churn and a synthetic voice call. Every REST submission is answered.
 
 ## Production startup
 
@@ -114,9 +113,8 @@ start to restored shell), `history`, `idle_static` (text-only channel), `scroll`
 (back to a mixed channel's GIFs), `idle_anim` (one second with two animations
 playing), `idle_fx` (text channel under the built-in Stars
 background effect), `theme` (two built-in theme switches 0.8 s apart, to Light and
-back: the frames a theme transition draws), `call_open`, `call_30fps` and `call_5fps` (a synthetic call
-with two cameras presenting 30 and then 5 pictures a second), `idle_final` and `idle_hidden` (minimized; the end
-memory snapshot is taken before minimizing).
+back: the frames a theme transition draws), `call_open` (a synthetic voice call), `idle_final` and `idle_hidden`
+(minimized; the end memory snapshot is taken before minimizing).
 
 An idle client may not wake on its own, so the probe arms one timer for its next
 deadline (phase end or scripted input) and posts a single `WM_NULL`, which counts

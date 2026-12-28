@@ -53,8 +53,8 @@ GatewayCommandWriteResult gateway_write_voice_state(const GatewayVoiceStateUpdat
         id(state.guild_id);
         writer.put(",\"channel_id\":");
         id(state.channel_id);
-        writer.put(",\"self_mute\":", state.self_mute, ",\"self_deaf\":", state.self_deaf, ",\"self_video\":",
-                   state.self_video, ",\"flags\":", flags, "}}");
+        writer.put(",\"self_mute\":", state.self_mute, ",\"self_deaf\":", state.self_deaf, ",\"self_video\":false,\"flags\":",
+                   flags, "}}");
     });
 }
 

@@ -20,13 +20,6 @@ struct VoicePreferences {
     // Soundboard: volume of sounds others play (0..100 %) and muting them.
     u8 soundboard_volume;
     bool soundboard_muted;
-    // Go Live: the stream settings the screen share dialog starts with, as the official client keeps them.
-    u8 stream_preset;      // StreamPreset: 1 smoother video, 2 clearer text, 3 custom.
-    u8 stream_fps;         // 15, 30 or 60 (custom).
-    u16 stream_resolution; // 0 source, else 480, 720, 1080 or 1440 (custom).
-    bool stream_muted;
-    bool stream_hide_preview;
-    bool stream_unlocked; // Every quality without Nitro or the server's boosts, which only clients check.
     // Join, leave and interrupted connection sounds (VoiceConnectionSound) and their volume (0..100 %).
     bool connection_sounds;
     u8 connection_sound_volume;

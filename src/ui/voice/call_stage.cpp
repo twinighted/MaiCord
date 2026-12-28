@@ -361,7 +361,7 @@ bool avatar(const UiCallScene& s, u32 index, UiCallTileMedia* output) noexcept {
         clip = s.stage_requests;
         user = s.stage_people[kUiCallStageAudienceShown + row].user_id;
     } else return false;
-    *output = {user, 0, {}, clip, circle, circle, ui_rect_width(circle) * .5f, {}, false};
+    *output = {user, clip, circle, {}, ui_rect_width(circle) * .5f};
     return true;
 }
 } // namespace maicord::call_stage

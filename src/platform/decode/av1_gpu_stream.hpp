@@ -101,7 +101,7 @@ void av1_gpu_stream_decode(GpuStream* stream, ConstSlice<u8> bytes, u32 rtp_time
                            bool resynchronize) noexcept;
 void av1_gpu_stream_drain(GpuStream* stream) noexcept;
 void av1_gpu_stream_stats(const GpuStream& stream, GpuStreamDecoderStats* stats) noexcept;
-// The system half (gpu_stream_dxva.cpp, vaapi/va_stream.cpp), as for H.264 and HEVC in gpu_stream_decoder_backend.hpp:
+// The system half (vaapi/va_stream.cpp), as for H.264 and HEVC in gpu_stream_decoder_backend.hpp:
 // whether this GPU decodes the sequence, (re)creating the decoder for it, and one frame into surface.
 bool av1_gpu_stream_decodable(const GpuStream& stream, const Av1SequenceHeader& sequence) noexcept;
 bool av1_gpu_stream_create(GpuStream* stream) noexcept;

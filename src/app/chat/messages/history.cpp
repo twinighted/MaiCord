@@ -48,7 +48,6 @@
 #include "../channel_follow.hpp"
 #include "../../notifications/controls.hpp"
 #include "../../guild/channel_overview.hpp"
-#include "../../voice/stream.hpp"
 #include "../../voice/stage.hpp"
 #include "../../voice/soundboard.hpp"
 #include "../../shell/startup_history.hpp"
@@ -232,8 +231,6 @@ static constexpr RequestLane kDetailsLanes[] = {
      MessageHistoryRequestOwner::private_channel},
     {application_notification_controls_pending, application_notification_controls_submit,
      MessageHistoryRequestOwner::guild_notification_settings},
-    {application_stream_preview_pending, application_stream_preview_submit,
-     MessageHistoryRequestOwner::stream_preview},
     {application_stage_pending, application_stage_submit, MessageHistoryRequestOwner::stage},
     {application_message_components_pending, application_message_components_submit,
      MessageHistoryRequestOwner::message_components},
@@ -703,7 +700,6 @@ static constexpr ResponseRoute kResponseRoutes[] = {
     {MessageHistoryRequestOwner::pinned_messages, application_pinned_messages_response},
     {MessageHistoryRequestOwner::user_settings, application_user_settings_response},
     {MessageHistoryRequestOwner::guild_notification_settings, application_notification_controls_response},
-    {MessageHistoryRequestOwner::stream_preview, application_stream_preview_response},
     {MessageHistoryRequestOwner::stage, application_stage_response},
     {MessageHistoryRequestOwner::soundboard, application_soundboard_response},
     {MessageHistoryRequestOwner::message_components, application_message_components_response},

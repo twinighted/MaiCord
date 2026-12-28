@@ -29,8 +29,8 @@ library maicord_media_codec
     video/h264_references video/h264_stream video/hevc_parameters video/hevc_picture containers/hevc_mp4_demux
     video/hevc_references image/jpeg image/jpeg_icc image/jpeg_entropy image/jpeg_reconstruct image/lossy_webp
     containers/mp4_demux containers/mp4_audio_demux core/progressive_source image/png image/png_stream image/png_encode
-    image/png_common image/vp8 image/webp image/webp_thumbnail image/webp_alpha image/animated_webp video/rtp_nal
-    video/hevc_stream video/rtp_video_packetize video/rtp_av1 video/av1 containers/mp4_fragment
+    image/png_common image/vp8 image/webp image/webp_thumbnail image/webp_alpha image/animated_webp
+    video/hevc_stream video/av1 containers/mp4_fragment
     containers/mp4_fragment_track containers/mp4_fragment_source containers/mp4_fragment_audio containers/webm_opus
     containers/mp4_fragment_segment containers/mp4_segment_store containers/mpeg_ts containers/mpeg_ts_codec
     containers/mpeg_ts_segment_store audio/mp3_decoder.c
@@ -43,20 +43,7 @@ library maicord_aac_decoder src/media/audio/aac.cpp src/media/audio/aac_sbr.cpp 
 # SBR and parametric stereo keep their loops rolled: unrolled they took 35 KB more code and were slower (dev DLL, best
 # of 21 runs: HE-AAC 2% and HE-AAC v2 8% faster rolled, with the one unroll that aac_ps.cpp asks for).
 options -fno-unroll-loops FILES src/media/audio/aac_sbr.cpp src/media/audio/aac_ps.cpp
-# The Go Live encoder (include/maicord/platform/encode/gpu_stream_encoder.hpp): hardware Media Foundation transforms on
-# Windows, VA-API on the decoders' display on Linux, AMediaCodec reading its own input window on Android; the rewriting
-# of the encoders' units into the form the stream sender takes is shared.
-library maicord_video_encode src/platform/ encode/access_unit encode/av1_headers linux:encode/linux/gpu_stream_encoder
-    android:encode/android/gpu_stream_encoder windows:encode/gpu_stream_encoder
-# Go Live capture (include/maicord/platform/capture/screen_capture.hpp, platform/audio/stream_audio.hpp): screens and
-# windows through Windows.Graphics.Capture and DXGI Desktop Duplication and stream audio through WASAPI process loopback
-# on Windows; the ScreenCast portal over the D-Bus client and PipeWire (dlopen()ed: dma-bufs, and the other
-# applications' playback for stream audio) on Linux; MediaProjection into the encoder's input window and
-# AudioPlaybackCapture on Android (through JNI and the adapter), and there the call's camera (Camera2,
-# camera_capture.hpp). See src/platform/capture/README.md.
-library maicord_capture src/platform/ windows:capture/camera_none linux:capture/camera_none
-    android:capture/android/camera
-# The Opus encoder (voice, Go Live audio, voice messages); linked only through the account module.
+# The Opus encoder (voice, voice messages); linked only through the account module.
 library maicord_voice_encoder src/media/ audio/opus_encoder audio/opus/range_encoder audio/opus/celt_encoder
     audio/opus/silk_analysis audio/opus/silk_prediction audio/opus/silk_quantize audio/opus/silk_excitation
     audio/opus/silk_encoder
@@ -69,7 +56,7 @@ library maicord_notification_pcm src/media/audio/notification_pcm.cpp
 library maicord_protocol src/protocol/ messages/poll gateway/message_poll auth/browser_sign_in auth/captcha_bridge_page
     encoding/base64_codec media/cdn_url media/attachment_refresh media/attachment_upload media/upload_allowance
     http/https_upload media/cdn_http http/rest encoding/json_ids gateway/commands gateway/endpoint gateway/events
-    auth/account_requirement gateway/voice gateway/stream guild/stage_channel user/social guild/community
+    auth/account_requirement gateway/voice guild/stage_channel user/social guild/community
     guild/community_admin voice/gateway voice/discovery voice/media_packet voice/media_events voice/participants
     voice/dave_replay voice/dave_frame voice/mls_objects voice/mls_objects_write voice/heartbeat voice/session
     http/websocket_message gateway/lifecycle gateway/message_events gateway/message_validation gateway/reaction_events
@@ -84,8 +71,8 @@ library maicord_protocol src/protocol/ messages/poll gateway/message_poll auth/b
     messages/forum_post media/media_catalog gateway/presence gateway/client_status user/self_status_settings
     guild/folders guild/invite user/settings_proto user/account_settings user/emoji_preferences user/frecency_wire
     user/gif_favorites guild/channel_overview guild/admin guild/admin_decode guild/game_profile guild/assets
-    user/profile_edit voice/video_signaling voice/rtcp_feedback guild/soundboard user/notification_settings
-    voice/rtcp_sender voice/dave_codec user/guild_settings guild/moderation voice/channel_info guild/automation
+    user/profile_edit guild/soundboard user/notification_settings
+    user/guild_settings guild/moderation voice/channel_info guild/automation
     media/embed_provider media/embed_player media/embed_player_video media/embed_player_audio media/dash_manifest
     media/steam_player media/hls_playlist media/twitch_playback http/cookie_jar gateway/qos_token gateway/etf
     messages/interaction_data media/embed_offer user/spotify
@@ -174,7 +161,7 @@ library maicord_ui
     ui/shell/quick_switcher_scene ui/chat/messages/forward_scene ui/media/download_scene ui/shell/shortcuts_scene
     ui/media/picker ui/media/picker_layout ui/media/picker_gallery ui/media/picker_presentation ui/chat/search/query
     ui/chat/search/filter_context ui/voice/channel_rows ui/voice/panel ui/voice/call_scene
-    ui/voice/call_stage ui/widgets/hover_card ui/voice/stream_card_scene ui/guild/card_scene ui/guild/folder_open
+    ui/voice/call_stage ui/widgets/hover_card ui/guild/card_scene ui/guild/folder_open
     ui/guild/hidden_channel_menu ui/guild/banner ui/chat/game_media ui/account/profile_activity ui/shell/caption_bar
     ui/shell/tab_strip ui/widgets/activity_status ui/chat/messages/typing_indicator ui/account/dm_profile_panel
     ui/widgets/toast ui/widgets/in_app_notice windows:ui/theme/theme ui/theme/background_color_math

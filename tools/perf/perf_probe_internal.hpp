@@ -272,8 +272,6 @@ enum class Phase : u32 {
     idle_fx,
     theme,
     call_open,
-    call_video_30,
-    call_video_5,
     idle_final,
     idle_hidden,
     report,
@@ -282,8 +280,8 @@ enum class Phase : u32 {
 };
 const char* const kPhaseNames[] = {"startup",     "history",     "idle_static", "scroll",    "switch",
                                    "member_list", "churn",       "settings",    "anim_scroll", "idle_anim",
-                                   "idle_fx",     "theme",       "call_open",   "call_30fps",  "call_5fps",
-                                   "idle_final",  "idle_hidden", "report",      "done"};
+                                   "idle_fx",     "theme",       "call_open",   "idle_final", "idle_hidden",
+                                   "report",      "done"};
 
 // Every VirtualAlloc call of the client by call stack and phase. A snapshot shows only the regions that live at
 // its time: a region that the client makes and releases inside one phase is in no snapshot.

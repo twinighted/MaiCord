@@ -13,8 +13,6 @@
 #include "maicord/app/account/login/account_action_captcha.hpp"
 #include "maicord/app/media/account_download.hpp"
 #include "maicord/app/media/account_upload.hpp"
-#include "maicord/app/voice/video_stream_decoders.hpp"
-#include "maicord/app/voice/camera_devices.hpp"
 #include "maicord/core/win32_kernel.hpp"
 
 namespace maicord {
@@ -57,12 +55,6 @@ struct AccountModuleRuntime {
     u64 logout_request_id;
     bool logout_submitted;
     AccountActionCaptcha action_captcha;
-    // Call video decoders; installed into the current gateway runtime.
-    VideoStreamDecoders video;
-#if defined(MAICORD_CAMERA_SEND)
-    // The call's camera and its encoder; installed into the current gateway runtime.
-    CameraDevices camera;
-#endif
     AccountSoundboard soundboard;
     // Views point into this stable owner. REST and replacement Gateway workers
     // share the same launch identity until the authenticated account stops.

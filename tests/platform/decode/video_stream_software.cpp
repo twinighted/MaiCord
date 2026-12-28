@@ -145,7 +145,7 @@ void on_frame(void* context, u32, const GpuStreamFrame& frame) noexcept {
     if (frame.gpu->width != f.width || frame.gpu->height != f.height || frame.display_width != f.width ||
         frame.display_height != f.height)
         ++capture->wrong_format;
-    // The app keeps the newest picture with its own references, as video_stream_decoders does.
+    // The app keeps the newest picture with its own references.
     release_latest(capture);
     capture->latest = *frame.gpu;
     gpu_retain(capture->latest.texture);

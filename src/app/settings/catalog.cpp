@@ -708,14 +708,12 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::sponsored_activity:
     case SettingBinding::sponsored_third_party:
     case SettingBinding::share_online:
-    case SettingBinding::share_streaming:
     case SettingBinding::activity_servers:
     case SettingBinding::join_friends:
     case SettingBinding::join_voice:
     case SettingBinding::activity_notice:
     case SettingBinding::accessibility_notice:
     case SettingBinding::notifications_notice:
-    case SettingBinding::notify_go_live:
     case SettingBinding::notify_friend_online:
     case SettingBinding::notify_profile_updates:
     case SettingBinding::notify_anniversaries:

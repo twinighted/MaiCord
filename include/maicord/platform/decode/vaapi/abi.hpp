@@ -78,7 +78,7 @@ inline constexpr usize kPaddingMedium = 8; // VA_PADDING_MEDIUM
 inline constexpr usize kPaddingHigh = 16;  // VA_PADDING_HIGH
 inline constexpr usize kPaddingLarge = 32; // VA_PADDING_LARGE
 
-// Encoding and video processing (the Go Live encoder, src/platform/encode/linux).
+// Encoding and video processing (VA-API).
 inline constexpr i32 kEntrypointEncSlice = 6;    // VAEntrypointEncSlice
 inline constexpr i32 kEntrypointEncSliceLp = 8;  // VAEntrypointEncSliceLP
 inline constexpr i32 kEntrypointVideoProc = 10;  // VAEntrypointVideoProc

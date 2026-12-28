@@ -19,7 +19,6 @@ struct Read {
     u32 seen, depth, offset, keys;
     GatewayEventDecodeError error;
     u8 key[32];
-    u64 stream_quality; // Of the stream ready.video_ssrc came from.
 };
 bool reject(Read& read, GatewayEventDecodeError error, u32 offset) noexcept {
     read.error = error;
@@ -40,31 +39,6 @@ bool modes(void* opaque, u32, JsonValue value) noexcept {
     read.ready.recognized_modes |= voice_transport_mode(name);
     return true;
 }
-// Ready streams: the assigned send SSRC of each Identify stream; we keep the
-// highest quality's (the full-resolution layer).
-struct ReadyStream {
-    u64 fields[3]; // ssrc, rtx_ssrc, quality
-};
-bool stream_field(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& stream = *static_cast<ReadyStream*>(opaque);
-    const u32 index = protocol_detail::member_index<"ssrc", "rtx_ssrc", "quality">(name);
-    if (index == 3 || value.kind == JsonValueKind::null_value) return true;
-    return json_value_to_u64(value, &stream.fields[index]) && stream.fields[index] <= ~u32{0};
-}
-bool streams(void* opaque, u32, JsonValue value) noexcept {
-    auto& read = *static_cast<Read*>(opaque);
-    ReadyStream stream{};
-    if (value.kind != JsonValueKind::object ||
-        !json_visit_indexed_object(read.document, value, read.depth, stream_field, &stream).ok())
-        return false;
-    const u64 ssrc = stream.fields[0], rtx = stream.fields[1], quality = stream.fields[2];
-    if (ssrc && (!read.ready.video_ssrc || quality > read.stream_quality)) {
-        read.ready.video_ssrc = static_cast<u32>(ssrc);
-        read.ready.video_rtx_ssrc = rtx ? static_cast<u32>(rtx) : static_cast<u32>(ssrc + 1);
-        read.stream_quality = quality;
-    }
-    return true;
-}
 bool key_byte(void* opaque, u32 index, JsonValue value) noexcept {
     auto& read = *static_cast<Read*>(opaque);
     u64 byte = 0;
@@ -80,9 +54,9 @@ bool array(Read& read, JsonValue value, JsonArrayVisitor visitor, bool nonempty 
 }
 bool ready_field(void* opaque, JsonString name, JsonValue value) noexcept {
     auto& read = *static_cast<Read*>(opaque);
-    const u32 index = protocol_detail::member_index<"ssrc", "ip", "port", "modes", "streams", "experiments">(name);
-    if (index == 6)
-        return true; // In particular, ignore Ready's obsolete heartbeat_interval.
+    const u32 index = protocol_detail::member_index<"ssrc", "ip", "port", "modes", "experiments">(name);
+    if (index == 5)
+        return true; // Obsolete fields (streams, heartbeat_interval) and unknown fields are ignored.
     const u32 bit = 1u << index;
     if (read.seen & bit) return reject(read, GatewayEventDecodeError::duplicate_field, value.source_offset);
     read.seen |= bit;
@@ -104,9 +78,6 @@ bool ready_field(void* opaque, JsonString name, JsonValue value) noexcept {
         valid = array(read, value, modes, true);
         break;
     case 4:
-        valid = array(read, value, streams);
-        break;
-    case 5:
         valid = array(read, value, strings);
         break;
     }
@@ -114,10 +85,10 @@ bool ready_field(void* opaque, JsonString name, JsonValue value) noexcept {
 }
 bool description_field(void* opaque, JsonString name, JsonValue value) noexcept {
     auto& read = *static_cast<Read*>(opaque);
-    const u32 index = protocol_detail::member_index<"mode", "secret_key", "sdp", "audio_codec", "video_codec",
-                                                    "media_session_id", "keyframe_interval",
-                                                    "bandwidth_estimation_experiment", "dave_protocol_version">(name);
-    if (index == 9) return true;
+    const u32 index = protocol_detail::member_index<"mode", "secret_key", "sdp", "audio_codec",
+                                                    "media_session_id", "bandwidth_estimation_experiment",
+                                                    "dave_protocol_version">(name);
+    if (index == 7) return true; // Obsolete fields (video_codec, keyframe_interval) and unknown fields are ignored.
     const u32 bit = 1u << index;
     if (read.seen & bit) return reject(read, GatewayEventDecodeError::duplicate_field, value.source_offset);
     read.seen |= bit;
@@ -129,16 +100,7 @@ bool description_field(void* opaque, JsonString name, JsonValue value) noexcept 
     case 1:
         valid = array(read, value, key_byte) && read.keys == 32;
         break;
-    case 4:
-        d.has_video_codec = true;
-        valid = string(value, &d.video_codec);
-        break;
     case 6:
-        d.has_keyframe_interval = true;
-        valid = json_value_to_u64(value, &number) && number <= ~u32{0};
-        d.keyframe_interval_ms = static_cast<u32>(number);
-        break;
-    case 8:
         valid = json_value_to_u64(value, &number) && number <= 65535;
         d.dave_protocol_version = static_cast<u16>(number);
         break;

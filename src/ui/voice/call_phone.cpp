@@ -37,19 +37,15 @@ struct DrawerRow {
 constexpr DrawerRow kRows[kUiCallDrawerRows]{
     {utf8_literal("Show Chat"), {}, UiIcon::message_text, true, false, false},
     {utf8_literal("Change Audio Output"), {}, UiIcon::speaker, true, false, true},
-    {utf8_literal("Only Show Videos"), utf8_literal("Participants without video are hidden"), UiIcon::video,
-     true, true, false},
-    {utf8_literal("Show My Own Camera"), {}, UiIcon::user, true, true, false},
     {utf8_literal("Invite a friend"), {}, UiIcon::user_plus, true, false, true},
     {utf8_literal("Noise Suppression"), utf8_literal("Remove background noise from your microphone."), UiIcon::settings,
      false, true, false},
-    {utf8_literal("Voice & Video Settings"), utf8_literal("Your voice and video settings"),
-     UiIcon::settings, true, false, true},
+    {utf8_literal("Voice Settings"), utf8_literal("Your voice settings"), UiIcon::settings, true, false, true},
 };
-// The card of each row: Show Chat; Change Audio Output to Invite a friend (under the group title); Noise Suppression;
-// Voice & Video Settings.
-constexpr u8 kRowCard[kUiCallDrawerRows]{0, 1, 1, 1, 1, 2, 3};
-constexpr Utf8View kGroupTitle = utf8_literal("Voice & Video Settings");
+// The card of each row: Show Chat; Change Audio Output and Invite a friend (under the group title); Noise Suppression;
+// Voice Settings.
+constexpr u8 kRowCard[kUiCallDrawerRows]{0, 1, 1, 2, 3};
+constexpr Utf8View kGroupTitle = utf8_literal("Voice Settings");
 
 inline float lerp(float a, float b, float t) noexcept { return a + (b - a) * t; }
 inline UiRect& control(UiCallScene& s, UiCallControl c) noexcept { return s.controls[static_cast<u32>(c)]; }
@@ -82,22 +78,6 @@ inline UiRect header_row(const UiCallScene& s) noexcept {
 inline bool header_covered(const UiCallScene& s) noexcept {
     return !preview(s) && s.bar.top < s.header.bottom;
 }
-// Your own stream's tile: Discord's phone shows a card saying so (its self stream card, Phoenix 358), never the
-// picture, which would mirror the shared screen inside itself.
-inline bool own_stream(const UiCallParticipant& p) noexcept {
-    return p.self && p.stream != UiCallStream::none;
-}
-inline bool video_ready(const UiCallParticipant& p) noexcept {
-    if (own_stream(p)) return false;
-    return p.stream == UiCallStream::none ? p.video_ssrc && p.video_width && p.video_height
-                                          : (p.stream == UiCallStream::live || p.stream == UiCallStream::reconnecting) &&
-                                                p.video_ssrc && p.video_width && p.video_height;
-}
-// The card's line, centred 16 inside the tile (Discord's body-sm semibold in overlay white); "Stream Paused" while
-// the stream is paused.
-constexpr Utf8View kOwnStreamLine = utf8_literal("Your screen is shared"),
-                   kOwnStreamPaused = utf8_literal("Stream Paused");
-constexpr float kOwnStreamPad = 16;
 // The tile's picture: inside the speaking ring and its gap, which grow in with the ring (Discord's speaking spring).
 inline float ring(const UiCallParticipant& p) noexcept { return clamp_value(p.ring, 0.f, 1.f); }
 inline float inset(const UiCallParticipant& p) noexcept {
@@ -167,10 +147,9 @@ void header_buttons(const UiCallScene& s, UiRect* chat, UiRect* invite, UiRect* 
     place(invite, s.invite);
     place(route, !preview(s) && s.route);
 }
-// The drawer's buttons in their order (four without the soundboard).
+// The drawer's buttons in their order (three without the soundboard).
 u32 drawer_order(const UiCallScene& s, UiCallControl (&order)[5]) noexcept {
     u32 count = 0;
-    order[count++] = UiCallControl::camera;
     order[count++] = UiCallControl::mute;
     if (s.soundboard_available) order[count++] = UiCallControl::soundboard;
     order[count++] = UiCallControl::disconnect;
@@ -198,30 +177,6 @@ UiRect nudge(const UiCallScene& s) noexcept {
 
 // Discord's hang-up: the handset lying on its back (the call glyph turned three eighths of a turn).
 inline constexpr float kHangUpTurn = 2.3561945f;
-// Your camera's zoom pill (UiCallZoom): on your own tile while it shows your camera's picture, centred 8 over its name
-// pill (none where the name pill does not show or the pill does not fit), its stops kUiCallZoomStop wide after its pad.
-inline bool zoom_shown(const UiCallScene& s, const UiCallParticipant& p) noexcept {
-    return s.zoom_count && s.phone == UiCallPhone::call && p.self && p.stream == UiCallStream::none && video_ready(p);
-}
-UiRect zoom_pill(const UiCallScene& s, const UiCallTile& tile, const UiCallParticipant& p) noexcept {
-    const UiRect name = zoom_shown(s, p) ? pill(s, tile, p) : UiRect{};
-    if (!ui_rect_has_area(name)) return {};
-    const UiRect r = plate(tile, p);
-    const float width = 2 * kUiCallZoomPad + static_cast<float>(s.zoom_count) * kUiCallZoomStop,
-                middle = (r.left + r.right) * .5f, bottom = name.top - kUiCallZoomGap;
-    if (width > ui_rect_width(r) - 16 || bottom - kUiCallZoomPill < r.top + kUiCallZoomGap) return {};
-    return {middle - width * .5f, bottom - kUiCallZoomPill, middle + width * .5f, bottom};
-}
-inline UiRect zoom_stop(const UiRect& pill, u32 index) noexcept {
-    const float left = pill.left + kUiCallZoomPad + static_cast<float>(index) * kUiCallZoomStop;
-    return {left, pill.top, left + kUiCallZoomStop, pill.bottom};
-}
-// Your own tile while it shows your camera, or null.
-const UiCallTile* zoom_tile(const UiCallScene& s) noexcept {
-    for (u32 i = 0; i < s.tile_count; ++i)
-        if (zoom_shown(s, *ui_call_tile_participant(s, s.tiles[i]))) return &s.tiles[i];
-    return nullptr;
-}
 } // namespace
 
 float ui_call_phone_preview_height(u32 count, float window) noexcept {
@@ -233,40 +188,6 @@ void ui_call_phone_drawer_rests(const UiRect& viewport, float* mid, float* top) 
     const float height = maximum(0.f, ui_rect_height(viewport));
     *top = maximum(0.f, height - kUiCallPhoneDrawer);
     *mid = clamp_value(height * kDrawerMiddle - kUiCallPhoneDrawer, 0.f, *top);
-}
-
-u32 ui_call_zoom_stops(float min, float max, float (&stops)[kUiCallZoomStops]) noexcept {
-    if (!(min > 0 && max > min)) return 0;
-    u32 count = 0;
-    if (min < 1 - kUiCallZoomNear) stops[count++] = min;
-    if (min <= 1 && max >= 1) stops[count++] = 1;
-    if (max >= 2) stops[count++] = 2;
-    return count;
-}
-
-u32 ui_call_zoom_active(const float* stops, u32 count, float ratio) noexcept {
-    u32 active = 0;
-    for (u32 i = 0; i < count; ++i)
-        if (stops[i] <= ratio + kUiCallZoomNear) active = i;
-    return active;
-}
-
-Utf8View ui_call_zoom_label(float factor, bool live, char (&buffer)[kUiCallZoomLabelBytes]) noexcept {
-    const u32 tenths = static_cast<u32>(clamp_value(factor, 0.f, 99.f) * 10 + .5f);
-    u32 length = 0;
-    if (tenths >= 100) buffer[length++] = static_cast<char>('0' + tenths / 100);
-    if (tenths >= 10 || !live) buffer[length++] = static_cast<char>('0' + tenths / 10 % 10);
-    if (tenths % 10) {
-        buffer[length++] = '.';
-        buffer[length++] = static_cast<char>('0' + tenths % 10);
-    }
-    buffer[length++] = '\xC3';
-    buffer[length++] = '\x97';
-    return {buffer, length};
-}
-
-float ui_call_zoom_pinch(float ratio, float scale, float min, float max) noexcept {
-    return scale > 0 ? clamp_value(ratio * scale, min, max) : ratio;
 }
 
 namespace call_phone {
@@ -426,16 +347,6 @@ UiCallHit hit(const UiCallScene& s, float x, float y) noexcept {
             return result;
         }
     if (chrome(s) && ui_rect_contains(s.bar, x, y)) return result;
-    // Your camera's zoom stops: the hit's user_id is the stop's index.
-    if (const UiCallTile* tile = zoom_tile(s)) {
-        const UiRect pill = zoom_pill(s, *tile, *ui_call_tile_participant(s, *tile));
-        if (ui_rect_contains(ui_rect_intersection(pill, tiles_clip(s, *tile)), x, y)) {
-            const float along = x - pill.left - kUiCallZoomPad;
-            result.control = UiCallControl::zoom;
-            result.user_id = along > 0 ? minimum<u32>(static_cast<u32>(along / kUiCallZoomStop), s.zoom_count - 1) : 0;
-            return result;
-        }
-    }
     for (u32 i = 0; i < s.tile_count; ++i)
         if (ui_rect_contains(ui_rect_intersection(s.tiles[i].display, tiles_clip(s, s.tiles[i])), x, y)) {
             result.user_id = s.tiles[i].user_id;
@@ -444,27 +355,13 @@ UiCallHit hit(const UiCallScene& s, float x, float y) noexcept {
     return result;
 }
 
-bool zoom_tile_contains(const UiCallScene& s, float x, float y) noexcept {
-    const UiCallTile* tile = zoom_tile(s);
-    return tile && !(chrome(s) && ui_rect_contains(s.bar, x, y)) &&
-           ui_rect_contains(ui_rect_intersection(tile->display, tiles_clip(s, *tile)), x, y);
-}
-
 bool tile_media(const UiCallScene& s, u32 index, UiCallTileMedia* output) noexcept {
     const auto& tile = s.tiles[index];
     const auto* p = ui_call_tile_participant(s, tile);
     const UiRect r = plate(tile, *p), clip = ui_rect_intersection(r, tiles_clip(s, tile));
     if (!ui_rect_has_area(clip)) return false;
     const float radius = corner(s) - inset(*p);
-    *output = {tile.user_id, 0, {}, clip, avatar(s, tile, *p), r, radius, {}, false};
-    if (video_ready(*p)) {
-        output->video_ssrc = p->video_ssrc;
-        output->video = ui_call_video_fit(r, p->video_width, p->video_height, p->stream == UiCallStream::none);
-    } else if (p->stream != UiCallStream::none && p->stream != UiCallStream::ended && media_asset_key_valid(p->preview)) {
-        output->avatar = {};
-        output->preview = p->preview;
-        output->dim = p->stream != UiCallStream::available;
-    }
+    *output = {tile.user_id, clip, avatar(s, tile, *p), r, radius};
     return true;
 }
 
@@ -494,20 +391,14 @@ bool paint(const UiCallScene& s, const Theme& theme, PaintStream* stream) noexce
         const UiRect r = plate(tile, *who);
         const float radius = corner(s) - inset(*who);
         p.clip(tiles_clip(s, tile));
-        if (video_ready(*who) || who->stream != UiCallStream::none) {
-            p.rounded(r, black, radius);
-            // Your own stream's card: Discord's is its tile grey at 40% over its black page (#121215); the subtle
-            // fill of the dark theme gives #141414 in every theme.
-            if (own_stream(*who)) p.rounded(r, kDefaultTheme.tokens.fill.subtle, radius);
-        } else {
-            // The avatar's dominant colour (Discord's useUserTileBackground), else the theme's tile; under the avatar a
-            // black 30% disc, or the identity colour that the initials sit on.
-            const Color fill = who->tile_tinted ? color_from_rgb24(who->tile_rgb) : theme.interactive;
-            const UiRect a = avatar(s, tile, *who);
-            p.rounded(r, fill, radius)
-                .rounded(a, who->has_avatar ? Color{0, 0, 0, .3f} : ui_call_identity_color(theme, who->user_id),
-                         ui_rect_width(a) * .5f);
-        }
+        (void)black;
+        // The avatar's dominant colour (Discord's useUserTileBackground), else the theme's tile; under the avatar a
+        // black 30% disc, or the identity colour that the initials sit on.
+        const Color fill = who->tile_tinted ? color_from_rgb24(who->tile_rgb) : theme.interactive;
+        const UiRect a = avatar(s, tile, *who);
+        p.rounded(r, fill, radius)
+            .rounded(a, who->has_avatar ? Color{0, 0, 0, .3f} : ui_call_identity_color(theme, who->user_id),
+                     ui_rect_width(a) * .5f);
         p.unclip();
     }
     return p.end();
@@ -551,9 +442,6 @@ bool paint_foreground(const UiCallScene& s, const Theme& theme, PaintStream* str
             if (who->muted)
                 p.icon(UiIcon::mic_off, {x, y - kPillIcon * .5f, x + kPillIcon, y + kPillIcon * .5f}, faded(danger, a));
         }
-        // Your camera's zoom pill: black at 35%, its labels are text.
-        if (const UiRect zoom = zoom_pill(s, tile, *who); ui_rect_has_area(zoom))
-            p.rounded(zoom, Color{0, 0, 0, .35f * chrome_alpha(s)}, kUiCallZoomPill * .5f);
         p.unclip();
     }
     if (!chrome_drawn(s)) return p.end();
@@ -649,9 +537,8 @@ bool paint_foreground(const UiCallScene& s, const Theme& theme, PaintStream* str
     if (preview(s))
         for (const auto c : kPreviewDrawn)
             places[static_cast<u32>(c)] = control(s, c);
-    constexpr UiCallControl kDrawn[]{UiCallControl::camera,     UiCallControl::mute,
-                                     UiCallControl::soundboard, UiCallControl::disconnect, UiCallControl::join,
-                                     UiCallControl::chat};
+    constexpr UiCallControl kDrawn[]{UiCallControl::mute, UiCallControl::soundboard,
+                                     UiCallControl::disconnect, UiCallControl::join, UiCallControl::chat};
     for (const auto c : kDrawn) {
         const UiRect r = places[static_cast<u32>(c)];
         if (!ui_rect_has_area(r)) continue;
@@ -660,9 +547,6 @@ bool paint_foreground(const UiCallScene& s, const Theme& theme, PaintStream* str
         Color color = enabled ? ink : faded(theme.text_secondary, .45f * alpha);
         UiIcon icon = UiIcon::close;
         switch (c) {
-        case UiCallControl::camera:
-            icon = active ? UiIcon::video : UiIcon::video_off;
-            break;
         case UiCallControl::mute:
             icon = active ? UiIcon::mic_off : UiIcon::mic;
             if (active) {
@@ -762,18 +646,7 @@ bool text(const UiCallScene& s, const Theme& theme, UiTextOutput* out) noexcept 
                                                       name.bottom},
                                                      faded(light, alpha), kLabelStyle, ui_text_center);
         }
-        // The zoom's stops: the one in use yellow (Discord's #FFD60A), the others white.
-        if (const UiRect zoom = zoom_pill(s, tile, *who); ui_rect_has_area(zoom))
-            for (u32 stop = 0; pen.ok() && stop < s.zoom_count; ++stop)
-                pen.in(ui_rect_intersection(clip, zoom))(
-                    owner, {s.zoom_labels[stop], s.zoom_label_bytes[stop]}, zoom_stop(zoom, stop),
-                    faded(stop == s.zoom_active ? Color{1, .839f, .039f, 1} : Color{1, 1, 1, 1}, alpha),
-                    kTextStyleSizeCodeXs | text_style_bold, ui_text_center);
-        if (own_stream(*who))
-            pen.in(clip)(owner, who->paused ? kOwnStreamPaused : kOwnStreamLine,
-                         ui_rect_shrink(plate(tile, *who), kOwnStreamPad), theme.tokens.overlay.text, kLabelStyle,
-                         ui_text_wrap | ui_text_middle | ui_text_center);
-        if (!video_ready(*who) && who->stream == UiCallStream::none && !who->has_avatar) {
+        if (!who->has_avatar) {
             char storage[16];
             const auto initials =
                 ui_admin_initials(who->name.bytes ? who->name : utf8_literal("?"), {storage, sizeof(storage)});

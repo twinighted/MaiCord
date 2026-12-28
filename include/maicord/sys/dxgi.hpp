@@ -221,37 +221,6 @@ struct __declspec(uuid("50c83a1c-e072-4c48-87b0-3630fa36a6d0")) __declspec(novta
 struct __declspec(uuid("0AA1AE0A-FA0E-4B84-8644-E05FF8E5ACB5")) __declspec(novtable) IDXGIAdapter2 : IDXGIAdapter1 {
     MAICORD_COM_UNUSED(GetDesc2);
 };
-struct DXGI_OUTDUPL_POINTER_POSITION {
-    POINT Position;
-    BOOL Visible;
-};
-struct DXGI_OUTDUPL_FRAME_INFO {
-    LARGE_INTEGER LastPresentTime;
-    LARGE_INTEGER LastMouseUpdateTime;
-    UINT AccumulatedFrames;
-    BOOL RectsCoalesced;
-    BOOL ProtectedContentMaskedOut;
-    DXGI_OUTDUPL_POINTER_POSITION PointerPosition;
-    UINT TotalMetadataBufferSize;
-    UINT PointerShapeBufferSize;
-};
-struct __declspec(uuid("191cfac3-a341-470d-b26e-a864f428319c")) __declspec(novtable) IDXGIOutputDuplication : IDXGIObject {
-    MAICORD_COM_UNUSED(GetDesc);
-    virtual HRESULT __stdcall AcquireNextFrame(UINT TimeoutInMilliseconds, DXGI_OUTDUPL_FRAME_INFO* pFrameInfo,
-        IDXGIResource** ppDesktopResource) = 0;
-    MAICORD_COM_UNUSED(GetFrameDirtyRects);
-    MAICORD_COM_UNUSED(GetFrameMoveRects);
-    MAICORD_COM_UNUSED(GetFramePointerShape);
-    MAICORD_COM_UNUSED(MapDesktopSurface);
-    MAICORD_COM_UNUSED(UnMapDesktopSurface);
-    virtual HRESULT __stdcall ReleaseFrame() = 0;
-};
-struct __declspec(uuid("00cddea8-939b-4b83-a340-a685226666cc")) __declspec(novtable) IDXGIOutput1 : IDXGIOutput {
-    MAICORD_COM_UNUSED(GetDisplayModeList1);
-    MAICORD_COM_UNUSED(FindClosestMatchingMode1);
-    MAICORD_COM_UNUSED(GetDisplaySurfaceData1);
-    virtual HRESULT __stdcall DuplicateOutput(IUnknown* pDevice, IDXGIOutputDuplication** ppOutputDuplication) = 0;
-};
 // <dxgi1_3.h>
 struct __declspec(uuid("6007896c-3244-4afd-bf18-a6d3beda5023")) __declspec(novtable) IDXGIDevice3 : IDXGIDevice2 {
     virtual void __stdcall Trim() = 0;

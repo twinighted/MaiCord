@@ -1,5 +1,4 @@
 #pragma once
-#include "maicord/media/core/asset_key.hpp"
 #include "maicord/ui/core/paint.hpp"
 #include "maicord/ui/core/transition.hpp"
 #include "maicord/ui/controls/touch_switch.hpp"
@@ -9,11 +8,10 @@ struct UiTextOutput;
 #if defined(MAICORD_TOUCH_SHELL)
 enum class UiIcon : u8;
 #endif
-// Call view: a header, a stage of participant tiles (a responsive 16:9 grid,
-// or one focused tile above a filmstrip) and a control bar. Pure geometry and
-// paint; the host projects participants, video residency and voice state and
-// draws video frames and avatars into ui_call_scene_tile_media rectangles.
-// Go Live streams are tiles of their own (stream != none).
+// Call view: a header, a stage of participant avatar tiles (a responsive 16:9
+// grid, or one focused tile above a filmstrip) and a control bar. Pure geometry
+// and paint; the host projects participants and voice state and draws avatars
+// into ui_call_scene_tile_media rectangles.
 inline constexpr u32 kUiCallMaximumTiles = 64;
 inline constexpr u32 kUiCallNameBytes = 96;
 inline constexpr u32 kUiCallTitleBytes = 128;
@@ -21,7 +19,7 @@ inline constexpr u32 kUiCallTitleBytes = 128;
 inline constexpr u32 kUiCallEffectBytes = 112;
 inline constexpr float kUiCallTileAspect = 16.f / 9.f;
 inline constexpr float kUiCallHeaderHeight = 48, kUiCallBarHeight = 80;
-// Control bar: 44-DIP rounded squares in groups (audio, video, stage), 4 DIP
+// Control bar: 44-DIP rounded squares in groups (audio, stage), 4 DIP
 // apart inside a group and 12 between groups, then the wider red disconnect
 // button.
 inline constexpr float kUiCallButton = 44, kUiCallDisconnectWidth = 60, kUiCallGroupGap = 4,
@@ -48,22 +46,17 @@ struct UiCallFocusLayout {
     float strip_tile_width, strip_tile_height, strip_content_width;
 };
 UiCallFocusLayout ui_call_focus_measure(UiRect area, u32 others, float gap) noexcept;
-// Picture rectangle of a width x height video in a tile: contain letterboxes,
-// cover fills the tile (the host clips to it). Empty for an empty picture.
-UiRect ui_call_video_fit(const UiRect& tile, u32 width, u32 height, bool cover) noexcept;
+// Picture rectangle of a width x height video in an area: contain letterboxes,
+// cover fills it (the host clips to it). Empty for an empty picture.
+UiRect ui_call_video_fit(const UiRect& area, u32 width, u32 height, bool cover) noexcept;
 
 enum class UiCallControl : u8 {
     none,
     close,      // Header: back to the chat view.
     mute,
-    camera,       // Disabled: camera send is not implemented.
     disconnect,
     fullscreen,      // Control bar: toggles borderless fullscreen.
     tile_fullscreen, // Hover button on a tile: focus it and enter fullscreen.
-    stream_watch,    // "Watch stream" on an unwatched stream tile.
-    stream_stop,     // "Stop watching" (your own stream: "Stop Streaming") on the stream's hover bar.
-    stream_volume,   // Stream volume (opens the volume menu) on the hover bar.
-    stream_dismiss,  // Close an ended stream's tile.
     stage_hand,     // Raise or lower your hand (audience).
     stage_become,   // Moderators: speak without raising a hand.
     stage_audience, // Speakers: move yourself to the audience.
@@ -76,7 +69,6 @@ enum class UiCallControl : u8 {
     stage_move,     // Speaker tile: move that user to the audience (user_id).
     chat,           // Header: show or hide the channel's text chat beside the call.
     soundboard,     // Control bar: opens the soundboard picker.
-    stream_viewers, // Your own stream tile's viewer count: lists who is watching.
 #if defined(MAICORD_TOUCH_SHELL)
     route, // Control bar on touch: the audio output sheet (phone, speaker, headsets), drawn as the route in use.
     // A phone's voice panel (UiCallPhone): Join Voice, the header's invite and its channel title (the channel's
@@ -85,71 +77,25 @@ enum class UiCallControl : u8 {
     invite,
     channel,
     drawer,
-    // The raised drawer's rows (UiCallDrawerRow, in its order): Show Chat, Change Audio Output, Only Show Videos,
-    // Show My Own Camera, Invite a friend, Noise Suppression, Voice & Video Settings.
+    // The raised drawer's rows (UiCallDrawerRow, in its order): Show Chat, Change Audio Output, Invite a friend,
+    // Noise Suppression, Voice Settings.
     drawer_chat,
     drawer_output,
-    drawer_videos,
-    drawer_camera,
     drawer_invite,
     drawer_noise,
     drawer_settings,
     // The call page's "Add people to Voice Chat" row over the drawer while you are alone (content.invite_nudge).
     invite_nudge,
-    // Your camera's zoom pill on your own tile (UiCallZoom): a tap on a stop zooms to it; the hit's user_id is the
-    // stop's index.
-    zoom,
 #endif
     count
 };
-#if defined(MAICORD_CAMERA_SEND)
-// What the camera button offers (MAICORD_CAMERA_SEND; elsewhere it says the camera isn't available yet).
-enum class UiCallCamera : u8 {
-    unavailable, // Disabled: no camera, or not in this call.
-    off,         // "Turn On Camera".
-    on,          // "Turn Off Camera", drawn active.
-};
-#endif
-enum class UiCallStream : u8 {
-    none,         // A participant (camera or avatar) tile.
-    available,    // Someone is live; not watched.
-    connecting,   // Watch requested; media not attached or no picture yet.
-    live,         // Watched and attached.
-    reconnecting, // The stream connection is being re-established.
-    ended,        // The watched stream ended (see notice).
-};
-enum class UiCallStreamNotice : u8 {
-    none,
-    ended,       // "The stream has ended"
-    full,        // The stream reached its viewer limit.
-    not_allowed, // Missing permission.
-    limited,     // Server-side safety rate limit.
-    timed_out,   // No media server in time.
-    failed,      // The stream connection failed.
-    interrupted, // A fresh Gateway session dropped it.
-};
-// Copy for a notice ("The stream has ended", ...); empty for none.
-Utf8View ui_call_stream_notice_text(UiCallStreamNotice) noexcept;
-// Copy for a watched stream whose video this computer cannot decode (UiCallParticipant::video_failed).
-Utf8View ui_call_video_failed_text() noexcept;
 inline constexpr u32 kUiCallControlCount = static_cast<u32>(UiCallControl::count);
 
 struct UiCallParticipant {
     u64 user_id;
     Utf8View name;                  // Copied by ui_call_scene_update.
-    u32 video_ssrc;                 // Nonzero while a camera stream is announced.
-    u16 video_width, video_height;  // Display extent of a resident frame; zero shows the avatar.
     bool speaking, muted, deafened; // Muted/deafened include server state.
-    bool live;                      // LIVE badge on a participant tile.
     bool self;
-    // Stream tiles: user_id is the host's stream tile ID; name the streamer.
-    UiCallStream stream;
-    UiCallStreamNotice notice; // Ended tiles.
-    bool paused;               // The streamer paused (live tiles).
-    // No picture, and this computer cannot decode the video: a live stream tile shows a notice, not the spinner.
-    bool video_failed;
-    u32 viewers;               // Shown with the LIVE badge when nonzero.
-    MediaAssetKey preview;     // Preview thumbnail while no picture is drawn.
     // The user has a custom avatar (drawn by the host over the placeholder);
     // otherwise the tile shows initials on the identity colour.
     bool has_avatar;
@@ -194,13 +140,13 @@ struct UiCallStage {
 // (black, top corners 24) with the header (a chevron that dismisses it, the channel's title, the invite button), the
 // participants' tiles or the empty state, and the controls drawer (mic, Join Voice, chat). `call` once joined: the
 // whole page, black, with its header (chevron, title, then the route, invite and chat buttons), the tiles and the
-// drawer (camera, mic, share, soundboard and the red hang-up). Tiles: one a square, two stacked, more in two columns
+// drawer (mic, soundboard and the red hang-up). Tiles: one a square, two stacked, more in two columns
 // (an odd last one across both) that scroll past the area. With the header and drawer hidden (chrome_hidden: a stage
 // tap, or 3 s without one) the tiles centre in the whole viewport. `floating`: the call collapsed to Discord's in-app
 // picture-in-picture tile (PhoenixRE voice_panel pip; captures 47-49), the viewport itself: one participant
-// (content.focus_user, else the first) in a rounded square filled like a call tile, the avatar centred (or the
-// video), your own tile with a white border. Like Discord's PiP user tile it has no speaking ring (the host leaves
-// ring at zero), name, header, drawer or controls: the host takes its taps and drags.
+// (content.focus_user, else the first) in a rounded square filled like a call tile, the avatar centred, your own tile
+// with a white border. Like Discord's PiP user tile it has no speaking ring (the host leaves ring at zero), name,
+// header, drawer or controls: the host takes its taps and drags.
 enum class UiCallPhone : u8 { off, preview, call, floating };
 inline constexpr float kUiCallPhoneFloatingRadius = 24, kUiCallPhoneFloatingAvatar = .56f,
                        kUiCallPhoneFloatingBorder = 2;
@@ -217,44 +163,20 @@ inline constexpr u64 kUiCallPhoneChromeMs = 3'000;
 // and the drawer; with participants 80% of the window (Discord's expanded panel).
 float ui_call_phone_preview_height(u32 count, float window) noexcept;
 // The call page's drawer raised (captures 44 and 45): one surface that a finger or a tap on its handle raises from
-// its 80 DIP rest, widening to the page's edges and going black by its middle rest, its five buttons pinned 16 under
+// its 80 DIP rest, widening to the page's edges and going black by its middle rest, its buttons pinned 16 under
 // its top; under them its rows in cards (touch_table.hpp) scroll under the buttons once it reaches the top.
 // content.drawer_rows lists the rows (UiCallDrawerRow, in order); content.drawer_on holds their switches.
 enum UiCallDrawerRow : u16 {
     ui_call_row_chat = 1u << 0,
     ui_call_row_output = 1u << 1,
-    ui_call_row_videos = 1u << 2,
-    ui_call_row_camera = 1u << 3,
-    ui_call_row_invite = 1u << 4,
-    ui_call_row_noise = 1u << 5,
-    ui_call_row_settings = 1u << 6,
+    ui_call_row_invite = 1u << 2,
+    ui_call_row_noise = 1u << 3,
+    ui_call_row_settings = 1u << 4,
 };
-inline constexpr u32 kUiCallDrawerRows = 7;
+inline constexpr u32 kUiCallDrawerRows = 5;
 // Its rests above the 80 DIP rest in a call page `viewport`: `mid` with 60% of the page under its top (Discord's start
 // detent), `top` at the page's top.
 void ui_call_phone_drawer_rests(const UiRect& viewport, float* mid, float* top) noexcept;
-// Your camera's zoom on the call page (PhoenixRE camera_zoom: the factors CONTROL_ZOOM_RATIO_RANGE offers and the one
-// in use; min equal to max is no zoom). Discord's pill of stops sits on your own tile while it shows your camera: 34
-// high, radius 17, 4 padding, black at 35%, centred 8 over the name pill (MaiCord's reading: Discord's offset is not
-// known). Each stop is 36 wide. The stop in use (ui_call_zoom_active) is yellow (#FFD60A), the others white. A pinch
-// on the tile zooms between the stops, and the stop in use then shows the factor.
-struct UiCallZoom {
-    float min, max, ratio;
-};
-inline constexpr u32 kUiCallZoomStops = 3, kUiCallZoomLabelBytes = 8;
-inline constexpr float kUiCallZoomPill = 34, kUiCallZoomPad = 4, kUiCallZoomStop = 36, kUiCallZoomGap = 8;
-// A factor this near a stop is at it.
-inline constexpr float kUiCallZoomNear = .05f;
-// The stops of a zoom from min to max, in order: min when below 1 (the wide lens), 1, and 2 when max reaches it. The
-// lens switch points that Discord reads are MaiCord's inference, so 2 stands in for a telephoto lens. None without zoom.
-u32 ui_call_zoom_stops(float min, float max, float (&stops)[kUiCallZoomStops]) noexcept;
-// The stop in use at `ratio`: the highest one at most kUiCallZoomNear over it, else the first.
-u32 ui_call_zoom_active(const float* stops, u32 count, float ratio) noexcept;
-// A stop's label: "0.5×", "1×", "1.5×" (tenths). Live, a factor between stops: the same without the leading zero
-// below 1 (".7×").
-Utf8View ui_call_zoom_label(float factor, bool live, char (&buffer)[kUiCallZoomLabelBytes]) noexcept;
-// The zoom after a pinch: the ratio scaled by the pinch's change of span, held to the range.
-float ui_call_zoom_pinch(float ratio, float scale, float min, float max) noexcept;
 #endif
 struct UiCallContent {
     Utf8View title; // Channel or DM name.
@@ -298,16 +220,11 @@ struct UiCallContent {
     // The system bars above and below the viewport (DIPs) that the page's surface continues under, edge to edge: the
     // call page's black and the preview sheet's.
     float bars_top, bars_bottom;
-    // Your camera's zoom (UiCallZoom), its pill on your own tile while that shows your camera.
-    UiCallZoom zoom;
-#endif
-#if defined(MAICORD_CAMERA_SEND)
-    UiCallCamera camera; // the bar's camera button
 #endif
 };
 struct UiCallTile {
     u64 user_id;
-    UiRect target;  // Settled layout (visibility, video extent).
+    UiRect target;  // Settled layout.
     UiRect display; // Spring-morphed rectangle used for paint and input.
     UiRect from;
     UiRect clip; // Stage or filmstrip viewport.
@@ -320,13 +237,10 @@ struct UiCallHit {
 };
 struct UiCallTileMedia {
     u64 user_id;
-    u32 video_ssrc;     // Nonzero: draw the video picture if resident.
-    UiRect video, clip; // Picture rectangle (contain/cover) and its clip.
-    UiRect avatar;      // Avatar circle when no picture is drawn (empty on stream tiles).
+    UiRect clip;
+    UiRect avatar;      // Avatar circle drawn inside the tile.
     UiRect rounded_clip;
     float radius;
-    MediaAssetKey preview; // Stream preview behind the scrim when no picture is drawn.
-    bool dim;              // Preview sits under a state scrim (dimmed further by the host).
 };
 
 struct UiCallScene {
@@ -371,15 +285,6 @@ struct UiCallScene {
     float floating_grow, floating_shade;
     UiRect floating_tile, floating_from;
     float bars_top, bars_bottom;
-    // The zoom's stops, their labels and the stop in use (UiCallZoom); no stops without zoom.
-    UiCallZoom zoom;
-    float zoom_stops[kUiCallZoomStops];
-    char zoom_labels[kUiCallZoomStops][kUiCallZoomLabelBytes];
-    u8 zoom_label_bytes[kUiCallZoomStops];
-    u32 zoom_count, zoom_active;
-#endif
-#if defined(MAICORD_CAMERA_SEND)
-    UiCallCamera camera;
 #endif
     // Stage (content.stage) copy and geometry; empty rectangles when hidden.
     bool stage_active, stage_live, stage_hand;
@@ -434,10 +339,6 @@ bool ui_call_scene_set_hover(UiCallScene*, float x, float y) noexcept;
 bool ui_call_scene_set_pressed(UiCallScene*, UiCallControl) noexcept;
 // Scrolls the grid (or the filmstrip under the point); true when it moved.
 bool ui_call_scene_scroll(UiCallScene*, float x, float y, float delta) noexcept;
-#if defined(MAICORD_TOUCH_SHELL)
-// The point lies on your own tile while its zoom pill shows: a pinch there zooms your camera.
-bool ui_call_scene_zoom_tile(const UiCallScene&, float x, float y) noexcept;
-#endif
 bool ui_call_control_enabled(const UiCallScene&, UiCallControl) noexcept;
 // Bar grouping: controls sharing a group sit kUiCallGroupGap apart.
 u32 ui_call_control_group(UiCallControl) noexcept;
@@ -458,9 +359,7 @@ bool ui_call_scene_tile_media(const UiCallScene&, u32 tile, UiCallTileMedia* out
 // Stage avatars outside the tiles (audience band, then hand-raise rows):
 // output->avatar is the circle; false past the last one.
 bool ui_call_scene_stage_avatar(const UiCallScene&, u32 index, UiCallTileMedia* output) noexcept;
-// True while a visible stream tile paints a loading spinner.
-bool ui_call_scene_spinner_visible(const UiCallScene&) noexcept;
-// Rectangle of a tile control (stream_* or tile_fullscreen) for anchoring
+// Rectangle of a tile control (tile_fullscreen) for anchoring
 // menus and tooltips; empty when that tile does not show it now.
 UiRect ui_call_scene_tile_control(const UiCallScene&, u64 user_id, UiCallControl) noexcept;
 // Background, tile plates and avatar placeholders (below media).

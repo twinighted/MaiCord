@@ -743,10 +743,8 @@ void renderer_shutdown(D3D11Renderer* renderer) noexcept {
     renderer->quick_switcher_scene = nullptr;
     renderer->message_forward_scene = nullptr;
     renderer->download_scene = nullptr;
-    renderer->go_live_scene = nullptr;
     renderer->shortcuts_scene = nullptr;
     renderer->call_scene = nullptr;
-    renderer->stream_card_scene = nullptr;
     renderer->names_card_scene = nullptr;
     renderer->guild_card_scene = nullptr;
     renderer->expression_card_scene = nullptr;

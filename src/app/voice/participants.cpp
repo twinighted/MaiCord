@@ -53,100 +53,39 @@ bool connect_user(void* context, u64 id) noexcept {
     ensure_user(*static_cast<VoiceParticipants*>(context), id).connected = true;
     return true;
 }
-struct StageSources {
-    VoiceSsrcBinding* sources;
-    u64 user_id;
-    u32 count;
-};
-bool add_source(StageSources& stage, u32 ssrc, u32 primary, VoiceSourceKind kind, bool active,
-                u8 quality = 100) noexcept {
-    if (!ssrc) return true;
-    for (u32 i = 0; i != stage.count; ++i) {
-        if (stage.sources[i].ssrc != ssrc) continue;
-        if (stage.sources[i].kind != kind || stage.sources[i].primary_ssrc != primary) return false;
-        stage.sources[i].active = active;
-        stage.sources[i].quality = quality;
-        return true;
-    }
-    stage.sources[stage.count++] = {stage.user_id, 0, ssrc, primary, kind, active, quality};
-    return true;
-}
-bool stage_source(void* context, const VoiceVideoSource& source) noexcept {
-    auto& stage = *static_cast<StageSources*>(context);
-    return add_source(stage, source.ssrc, source.ssrc, source.kind, source.active, source.quality) &&
-           (!source.ssrc ||
-            add_source(stage, source.rtx_ssrc, source.ssrc, VoiceSourceKind::rtx, source.active, source.quality));
-}
-bool same_source(const VoiceSsrcBinding& a, const VoiceSsrcBinding& b) noexcept {
-    return a.user_id == b.user_id && a.ssrc == b.ssrc && a.kind == b.kind &&
-           a.primary_ssrc == b.primary_ssrc;
-}
-VoiceParticipantsError update_sources(VoiceParticipants& participants,
-                                      const VoiceParticipantEvent& event) noexcept {
-    if (event.stream_count > (~u32{0} - 3) / 2) return VoiceParticipantsError::storage;
-    const u32 maximum =
-        (event.audio_ssrc ? 1u : 0u) +
-        (event.opcode == 12 ? (event.stream_count ? event.stream_count * 2 : (event.video_ssrc ? 2u : 0u))
-                            : 0u);
-    if (participants.source_count > ~u32{0} - maximum ||
-        !reserve(participants.sources, participants.source_capacity, participants.source_count,
-                 participants.source_count + maximum))
-        return VoiceParticipantsError::storage;
-    StageSources stage{participants.sources ? participants.sources + participants.source_count : nullptr,
-                       event.user_id};
-    bool valid = add_source(stage, event.audio_ssrc, event.audio_ssrc, VoiceSourceKind::audio, true);
-    if (event.opcode == 12) {
-        if (event.stream_count)
-            valid = voice_visit_participant_sources(event, stage_source, &stage) && valid;
-        else {
-            // Observed native legacy fallback when no stream descriptors exist.
-            valid = add_source(stage, event.video_ssrc, event.video_ssrc, VoiceSourceKind::video,
-                               event.video_ssrc != 0) &&
-                    valid;
-            if (event.video_ssrc && event.video_ssrc != ~u32{0})
-                valid =
-                    add_source(stage, event.video_ssrc + 1, event.video_ssrc, VoiceSourceKind::rtx, true) &&
-                    valid;
+// Audio-only SSRC tables: one binding per announcing user (op 5). A repeated
+// announcement of the same source keeps its revision; a new SSRC or user
+// replaces the old binding and retires any displaced owner's binding.
+VoiceParticipantsError update_source(VoiceParticipants& participants, const VoiceParticipantEvent& event) noexcept {
+    const u32 ssrc = event.audio_ssrc;
+    if (ssrc) {
+        for (u32 i = 0; i != participants.source_count; ++i) {
+            const auto& source = participants.sources[i];
+            if (source.user_id == event.user_id && source.ssrc == ssrc &&
+                source.kind == VoiceSourceKind::audio)
+                return VoiceParticipantsError::none;
         }
-    }
-    if (!valid) return VoiceParticipantsError::conflicting_sources;
-    for (u32 i = 0; i != stage.count; ++i) {
-        const auto old = voice_participants_source(participants, stage.sources[i].ssrc);
-        if (same_source(old, stage.sources[i])) stage.sources[i].revision = old.revision;
-    }
-    // Mark removals before compacting so lookups for RTX's old primary still
-    // see the complete sorted old mapping. Use revision==0 temporarily as a
-    // tombstone: the SSRC lookup ordering and primary metadata stay intact.
-    for (u32 i = 0; i != participants.source_count; ++i) {
-        auto& old = participants.sources[i];
-        const auto primary = voice_participants_source(participants, old.primary_ssrc);
-        bool remove = old.user_id == event.user_id &&
-                      (event.opcode == 12 || old.kind == VoiceSourceKind::audio ||
-                       (old.kind == VoiceSourceKind::rtx && primary.kind == VoiceSourceKind::audio &&
-                        primary.ssrc != event.audio_ssrc));
-        for (u32 j = 0; j != stage.count && !remove; ++j) {
-            const auto& next = stage.sources[j];
-            remove =
-                old.ssrc == next.ssrc || (old.primary_ssrc == next.ssrc && !same_source(primary, next));
-        }
-        if (remove) old.revision = 0;
+        if (!reserve(participants.sources, participants.source_capacity, participants.source_count,
+                     participants.source_count + 1))
+            return VoiceParticipantsError::storage;
     }
     u32 keep = 0;
-    const u32 before = participants.source_count;
-    for (u32 i = 0; i != before; ++i)
-        if (participants.sources[i].revision) participants.sources[keep++] = participants.sources[i];
-    for (u32 i = 0; i != stage.count; ++i) {
-        auto next = stage.sources[i];
-        if (!next.revision) next.revision = ++participants.source_revision;
-        participants.sources[keep++] = next;
+    for (u32 i = 0; i != participants.source_count; ++i) {
+        const auto& source = participants.sources[i];
+        const bool replace = source.user_id == event.user_id || (ssrc && source.ssrc == ssrc);
+        if (!replace) participants.sources[keep++] = source;
     }
     participants.source_count = keep;
-    heap_sort_shared(
-        participants.sources, keep,
-        [](const VoiceSsrcBinding& a, const VoiceSsrcBinding& b) noexcept { return a.ssrc < b.ssrc; });
+    if (ssrc) {
+        participants.sources[participants.source_count++] = {event.user_id, ++participants.source_revision,
+                                                             ssrc, ssrc, VoiceSourceKind::audio, true};
+        heap_sort_shared(
+            participants.sources, participants.source_count,
+            [](const VoiceSsrcBinding& a, const VoiceSsrcBinding& b) noexcept { return a.ssrc < b.ssrc; });
+    }
     return VoiceParticipantsError::none;
 }
-}
+} // namespace
 VoiceParticipant voice_participants_user(const VoiceParticipants& participants, u64 id) noexcept {
     const u32 at = position(participants.users, participants.user_count, &VoiceParticipant::user_id, id);
     return at < participants.user_count && participants.users[at].user_id == id ? participants.users[at]
@@ -195,8 +134,8 @@ VoiceParticipantsResult voice_participants_event(VoiceParticipants* participants
                 participants->sources[keep++] = participants->sources[i];
         participants->source_count = keep;
     } else if (event.user_id) {
-        if (opcode == 5 || opcode == 12) {
-            const auto error = update_sources(*participants, event);
+        if (opcode == 5) {
+            const auto error = update_source(*participants, event);
             if (error != VoiceParticipantsError::none) return {error};
         }
         auto& member = ensure_user(*participants, event.user_id);

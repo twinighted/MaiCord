@@ -1,4 +1,6 @@
 #include "maicord/protocol/voice/gateway.hpp"
+#include "maicord/protocol/voice/media_events.hpp"
+#include "maicord/core/ascii.hpp"
 #include "maicord/core/byte_order.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/protocol/gateway/events.hpp"
@@ -85,6 +87,20 @@ void session_fields(Writer& writer, const VoiceGatewaySession& session, const En
     writer.put("\"server_id\":", snowflake_text(session.server_id), ",\"channel_id\":",
                snowflake_text(session.channel_id), ",\"session_id\":", id, ",\"token\":", token);
 }
+bool uuid_valid(Utf8View id) noexcept {
+    if (id.bytes != kVoiceRtcConnectionIdBytes || !id.data) return false;
+    for (u32 i = 0; i != id.bytes; ++i) {
+        const char c = id.data[i];
+        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+        if (dash ? c != '-' : !ascii_is_lower_hex_digit(c)) return false;
+    }
+    return true;
+}
+void transport_fields(Writer& writer, const EncodedString& address, const VoiceGatewaySelectProtocol& selection) noexcept {
+    writer.put("\"address\":", address, ",\"port\":", selection.port, ",\"mode\":");
+    if (selection.mode == voice_transport_aes256_gcm_rtpsize) writer.put("\"aead_aes256_gcm_rtpsize\"");
+    else writer.put("\"aead_xchacha20_poly1305_rtpsize\"");
+}
 } // namespace
 
 GatewayDecodeResult voice_gateway_decode_json(Utf8View input, Slice<u32> scratch, u32 maximum_depth,
@@ -135,29 +151,35 @@ GatewayEventDecodeResult voice_gateway_decode_heartbeat_ack(JsonValue data, Slic
 GatewayCommandWriteResult voice_gateway_write_identify(const VoiceGatewayIdentify& identify,
                                                        Slice<u8> output) noexcept {
     EncodedString id{}, token{};
-    if (!identify.user_id || !session_fields(identify.session, &id, &token) || identify.streams.count > 8 ||
-        (identify.streams.count && !identify.streams.data))
+    if (!identify.user_id || !session_fields(identify.session, &id, &token))
         return {0, GatewayCommandError::invalid_input};
-    for (u32 i = 0; i != identify.streams.count; ++i)
-        if (!identify.streams[i].rid || identify.streams[i].quality > 100 ||
-            (identify.streams[i].type != VoiceStreamType::video && identify.streams[i].type != VoiceStreamType::screen))
-            return {0, GatewayCommandError::invalid_input};
     return write_json_command(output, [&](Writer& writer) noexcept {
         writer.put("{\"op\":0,\"d\":{");
         session_fields(writer, identify.session, id, token);
-        // Unset ssrc/active/rtx_ssrc/limits are omitted.
+        // Audio-only client: no video capability and no requested streams.
         writer.put(",\"user_id\":", snowflake_text(identify.user_id), ",\"max_dave_protocol_version\":",
-                   identify.max_dave_protocol_version, ",\"video\":", identify.video, ",\"streams\":[");
-        for (u32 i = 0; i != identify.streams.count; ++i) {
-            const auto& stream = identify.streams[i];
-            if (i) writer.put(',');
-            if (stream.type == VoiceStreamType::screen)
-                writer.put("{\"type\":\"screen\",\"rid\":");
-            else
-                writer.put("{\"type\":\"video\",\"rid\":");
-            writer.put(snowflake_text(stream.rid), ",\"quality\":", stream.quality, '}');
-        }
-        writer.put("]}}");
+                   identify.max_dave_protocol_version, ",\"video\":false,\"streams\":[]}}");
+    });
+}
+GatewayCommandWriteResult voice_gateway_write_select_protocol_media(const VoiceSelectProtocolMedia& selection,
+                                                                    Slice<u8> output) noexcept {
+    const auto& transport = selection.transport;
+    EncodedString address{};
+    if (!transport.port || transport.address.bytes > 63 ||
+        !protocol_detail::encoded_string(transport.address, true, &address) ||
+        !uuid_valid(selection.rtc_connection_id) ||
+        (transport.mode != voice_transport_aes256_gcm_rtpsize &&
+         transport.mode != voice_transport_xchacha20_poly1305_rtpsize))
+        return {0, GatewayCommandError::invalid_input};
+    return write_json_command(output, [&](Writer& writer) noexcept {
+        writer.put("{\"op\":1,\"d\":{\"protocol\":\"udp\",\"data\":{");
+        transport_fields(writer, address, transport);
+        writer.put("},");
+        transport_fields(writer, address, transport);
+        // Opus carries no RTX type or encode/decode flags (omitted).
+        writer.put(",\"codecs\":[{\"name\":\"opus\",\"type\":\"audio\",\"priority\":1000,\"payload_type\":120}"
+                   "],\"rtc_connection_id\":\"", Utf8View{selection.rtc_connection_id.data, kVoiceRtcConnectionIdBytes},
+                   "\",\"experiments\":[]}}");
     });
 }
 GatewayCommandWriteResult voice_gateway_write_resume(const VoiceGatewaySession& session, i32 sequence_ack,

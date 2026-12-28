@@ -35,7 +35,7 @@ bool application_voice_shell_hover(float x, float y) noexcept;
 bool application_voice_hand_cursor(float x, float y) noexcept;
 // Tooltip label, anchor and a stable identity for the control under the pointer.
 Utf8View application_voice_tooltip(float x, float y, UiRect* anchor, u32* identity) noexcept;
-// The connected voice card's buttons (Show call, screen share, disconnect) for screen readers: rectangle, label,
+// The connected voice card's buttons (Show call, disconnect) for screen readers: rectangle, label,
 // UiVoiceControl and whether it acts now. The count written.
 struct VoiceCardControl {
     UiRect rectangle;
@@ -46,8 +46,8 @@ struct VoiceCardControl {
 u32 application_voice_card_controls(VoiceCardControl* output, u32 capacity) noexcept;
 
 // The connected user drawn under a voice channel row at (x, y): its voice
-// state, the row and its LIVE badge (empty unless streaming). Null if none.
-const VoiceState* application_voice_participant_at(float x, float y, UiRect* row, UiRect* live) noexcept;
+// state and the row. Null if none.
+const VoiceState* application_voice_participant_at(float x, float y, UiRect* row) noexcept;
 
 // Right-click on a connected user under a voice channel: volume slider,
 // local mute and the member menu.
@@ -56,7 +56,7 @@ bool application_voice_menu_action(u32 action) noexcept;
 bool application_voice_menu_activate(u32 action) noexcept;
 // Pointer on the open voice user menu's slider; true when consumed.
 bool application_voice_menu_pointer(float x, float y, bool press) noexcept;
-// Volume slider drag shared with the stream menu (a popup of `kind` for `owner` with a slider: volume_menu_open): a
+// Volume slider drag of the voice user menu (a popup of `kind` for `owner` with a slider: volume_menu_open): a
 // press on the slider starts a drag, motion follows and release ends it; `moved` reports a new step in *value.
 // volume_menu_text builds the caller's "<subject> · <percent>%" label (returning its length) and volume_menu_label
 // also shows it on the open menu.

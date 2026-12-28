@@ -52,17 +52,9 @@
     X(test_voice_jitter_buffer) \
     X(test_voice_playback) \
     X(test_voice_receive) \
-    X(test_video_rtp_receive) \
-    X(test_voice_video_signaling) \
-    X(test_dave_video_frames) \
-    X(test_voice_video_sink) \
-    X(test_gateway_stream) \
     X(test_voice_send) \
     X(test_voice_preferences) \
-    X(test_stream_watch) \
-    X(test_stage_channel) \
-    X(test_go_live_send) \
-    X(test_camera_send)
+    X(test_stage_channel)
 
 namespace maicord {
 #define MAICORD_DECLARE_VOICE_TEST(name) void name(void (*check)(bool, const char*) noexcept) noexcept;

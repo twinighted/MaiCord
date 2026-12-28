@@ -22,6 +22,8 @@ bool visit(void* opaque, JsonString key, JsonValue value) noexcept {
     const u32 index = protocol_detail::member_index<
         "guild_id", "channel_id", "user_id", "session_id", "token", "endpoint", "deaf", "mute", "self_deaf",
         "self_mute", "self_stream", "self_video", "suppress", "request_to_speak_timestamp">(key);
+    // Legacy self_stream and self_video fields are ignored.
+    if (index == 10 || index == 11) return true;
     // Bit i is the i-th name. Bits 6 to 13 are the state flags shifted up by 6.
     u32 field = index < 14 ? 1u << index : 0;
     // The token and endpoint belong to server updates; every name after the channel but those, to state updates.

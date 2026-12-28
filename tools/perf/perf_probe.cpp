@@ -24,7 +24,6 @@
 #include "../../src/app/account/login/action_captcha.hpp"
 #include "../../src/app/settings/frecency_settings.hpp"
 #include "../../src/app/chat/messages/feedback.hpp"
-#include "../../src/app/voice/stream.hpp"
 #include "../../src/app/voice/stage.hpp"
 #include "../../src/app/voice/soundboard.hpp"
 #include "../../src/app/account/profile.hpp"
@@ -250,13 +249,12 @@ float member_x() noexcept {
     return client_width_dip() - static_cast<float>(g_app.member_pane_width) * 0.5f;
 }
 
-bool call_control(PerfAccountCommand command, u32 video_fps) noexcept {
+bool call_control(PerfAccountCommand command) noexcept {
     if (!g_probe.control) return false;
     PerfAccountControl control{};
     control.command = command;
     control.channel_id = perf_lab_voice_channel(0);
     control.guild_id = g_probe.lab_guild;
-    control.video_fps = video_fps;
     return g_probe.control(&control);
 }
 
@@ -586,7 +584,6 @@ void dump_account_deadlines() noexcept {
     line.kv("custom_status_next_wake", relative(application_custom_status_next_wake()));
     line.kv("activity_next_wake", relative(application_activity_next_wake()));
     line.kv("notification_controls_next_wake", relative(application_notification_controls_next_wake()));
-    line.kv("stream_preview_next_wake", relative(application_stream_preview_next_wake()));
     line.kv("stage_next_wake_details_request_owner_Me", relative(application_stage_next_wake(g_app.details_request_owner == MessageHistoryRequestOwner::none)));
     line.kv("soundboard_next_wake_details_request_own", relative(application_soundboard_next_wake(g_app.details_request_owner == MessageHistoryRequestOwner::none)));
     line.kv("message_components_next_wake", relative(application_message_components_next_wake()));
@@ -701,8 +698,6 @@ u64 phase_deadline_qpc() noexcept {
     case Phase::idle_fx: return at(3'000);
     case Phase::theme: return action(2, 18'000);
     case Phase::call_open: return at(2'000);
-    case Phase::call_video_30: return at(10'000);
-    case Phase::call_video_5: return at(10'000);
     case Phase::idle_final: return at(4'000);
     case Phase::idle_hidden: return at(4'000);
     // The report is written on the next wake: a minimized client with nothing due may not wake on its own.
@@ -946,26 +941,15 @@ bool probe_step_phases(int* exit_code) noexcept {
         if (g_probe.actions >= 2 && phase_ms > 18'000) {
             collect_threads(true);
             // A call with two cameras in the content column.
-            if (!call_control(PerfAccountCommand::start_call, 30) ||
+            if (!call_control(PerfAccountCommand::start_call) ||
                 !app_detail::application_call_open(perf_lab_voice_channel(0), 0))
                 fail("call_open");
             next_phase(Phase::call_open);
         }
         break;
     case Phase::call_open:
-        if (phase_ms > 2'000) next_phase(Phase::call_video_30);
-        break;
-    // Steady call video at camera rates. Picture rates are not scaled, so
-    // each runs a full second.
-    case Phase::call_video_30:
-        if (phase_ms > 10'000) {
-            if (!call_control(PerfAccountCommand::start_call, 5)) fail("call_rate");
-            next_phase(Phase::call_video_5);
-        }
-        break;
-    case Phase::call_video_5:
-        if (phase_ms > 10'000) {
-            call_control(PerfAccountCommand::stop_call, 0);
+        if (phase_ms > 2'000) {
+            call_control(PerfAccountCommand::stop_call);
             app_detail::application_call_close();
             next_phase(Phase::idle_final);
         }

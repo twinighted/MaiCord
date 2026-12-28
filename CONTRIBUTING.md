@@ -243,9 +243,7 @@ with the area's design and test notes.
 | Renderer, effects, Lottie geometry | [`src/render`](src/render/README.md), shared | | |
 | Text input | `ui/text/secure_text_store.hpp` | TSF | text-input-v3, `src/ui/text/linux` |
 | Audio, speech | `platform/audio` | WASAPI, SAPI; in-house AAC | [`src/platform/audio`](src/platform/audio/README.md): `pulse`, `speechd`; in-house AAC |
-| Video decode | `platform/decode/gpu_stream_decoder.hpp` | DXVA | [`src/platform/decode`](src/platform/decode/README.md): `vaapi`, `software`, `linux`; Android: AMediaCodec, `android` |
-| Go Live encode | `platform/encode/gpu_stream_encoder.hpp` | Media Foundation hardware transforms | VA-API, [`src/platform/encode`](src/platform/encode/README.md) |
-| Go Live capture | `platform/capture/screen_capture.hpp`, `platform/audio/stream_audio.hpp` | Windows.Graphics.Capture, DXGI Desktop Duplication, WASAPI process loopback | ScreenCast portal and PipeWire, [`src/platform/capture`](src/platform/capture/README.md) |
+| Video decode | `platform/decode/h264_gpu_decoder.hpp` | DXVA | [`src/platform/decode`](src/platform/decode/README.md): `vaapi`, `software`, `linux`; Android: AMediaCodec, `android` |
 | Crypto, TLS | `platform/crypto`, `platform/net` | CNG, SChannel; AES-GCM and ChaCha20-Poly1305 in-house | system OpenSSL 3 or 4, `src/platform/crypto/openssl`; AES-GCM in-house. Android: Conscrypt through JNI, [`src/platform/crypto/android`](src/platform/crypto/android/README.md) |
 | Desktop: shell open, notifications, spell checker, security keys | `platform/desktop` | | [`src/platform/desktop`](src/platform/desktop/README.md) over the in-house D-Bus client, [`src/platform/dbus`](src/platform/dbus/README.md) |
 | Accessibility | | UI Automation, `src/platform/uia` | AT-SPI, [`src/platform/atspi`](src/platform/atspi/README.md) |

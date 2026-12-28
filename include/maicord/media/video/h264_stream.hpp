@@ -5,13 +5,12 @@
 
 namespace maicord {
 
-// Live H.264 (RTP camera/screen) bitstream state, CPU side only. Input is one
-// depacketized Annex B frame per call (3- or 4-byte start codes); parameter
-// sets may repeat, change or use any id mid-stream. Nothing here touches the
+// H.264 bitstream state, CPU side only. Input is one Annex B frame per call
+// (3- or 4-byte start codes); parameter sets may repeat, change or use any id
+// mid-stream. Nothing here touches the
 // GPU: the platform decoder executes each H264StreamDecode and reports back.
 
-// Coded-area budget for live streams: 3840x2160 and 4096x2160 fit, 4096x4096
-// does not. Each side is also capped at 4096 (DXVA H.264 level 5.1/5.2 range).
+// Coded-area budget: 3840x2160 and 4096x2160 fit, 4096x4096 does not. Each side is also capped at 4096 (DXVA H.264 level 5.1/5.2 range).
 inline constexpr u32 kH264StreamMaximumDimension = 4096;
 inline constexpr u64 kH264StreamMaximumPixels = u64{4096} * 2304;
 inline constexpr u32 kH264StreamMaximumSlices = 512;

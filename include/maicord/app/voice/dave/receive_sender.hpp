@@ -58,7 +58,7 @@ DaveSenderError dave_receive_sender_retire(DaveReceiveSender& sender, u64 revisi
 // earliest inclusive deadline, UINT64_MAX means no scheduled expiry; collect
 // only after that deadline, on transitions, or on frame delivery. No polling loop.
 DaveSenderError dave_receive_sender_collect(DaveReceiveSender& sender, u64 now_ms) noexcept;
-// A complete DAVE frame (video must already be depacketized). Parses once and
+// A complete DAVE audio frame. Parses once and
 // tries live epochs newest first. The caller picks the sender from current
 // mapped transport/participant state; revalidate deferred work before calling.
 // It does not establish MLS or SFU authorization.

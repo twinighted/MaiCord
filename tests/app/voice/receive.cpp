@@ -112,13 +112,11 @@ void test_rtp_vectors(Check check) noexcept {
     const bool other_type =
         voice_receive_packet(&receive, received({plain, bytes}), {plain, bytes}, 0) == VoiceReceiveResult::ignored;
     bytes = rtp(plain, kVoiceOpusPayloadType, sequence++, 0, 0, {payload, 10});
-    const bool video = voice_receive_packet(&receive, received({plain, bytes}, VoiceSourceKind::video),
-                                            {plain, bytes}, 0) == VoiceReceiveResult::ignored;
     const u8 rtcp[]{0x80, 200, 0, 1, 0, 0, 0, 1};
     const bool control = voice_receive_packet(&receive, received({rtcp, 8}), {rtcp, 8}, 0) ==
                          VoiceReceiveResult::ignored;
-    check(other_type && video && control && !captured.calls,
-          "Voice receive RTP: non-Opus payload types, video sources and RTCP never reach DAVE");
+    check(other_type && control && !captured.calls,
+          "Voice receive RTP: non-Opus payload types and RTCP never reach DAVE");
     captured.fail = true;
     check(voice_receive_packet(&receive, received({plain, bytes}), {plain, bytes}, 0) ==
               VoiceReceiveResult::lost,
@@ -245,41 +243,9 @@ void test_loopback(Check check) noexcept {
     if (peer != INVALID_SOCKET) closesocket(peer);
     if (drained) network_loop_release(&value.loop);
 }
-// A watched stream (output_on_audio) on attached media: its output opens with the first audio packet.
-void test_stream_output(Check check) noexcept {
-    static VoiceReceive receive;
-    static VoiceConnection connection;
-    static const GatewayVoiceControl voice{};
-    connection.socket.phase = VoiceSocketPhase::open;
-    receive.media_revision = connection.ready_revision = 1;
-    captured = {};
-    g_dave_decrypt_fake.decrypt = capture;
-    check(voice_playback_initialize(&receive.playback), "Stream output: playback initializes");
-    const u32 starts = g_voice_audio_output_starts;
-    const u8 payload[]{0xfc, 1, 2, 3, 4, 5, 6, 7, 8, 9};
-    u8 plain[64];
-    u32 bytes = rtp(plain, kVoiceOpusPayloadType, 1, 0, 0, {payload, 10});
-    const u8 rtcp[]{0x80, 200, 0, 1, 0, 0, 0, 1};
-    voice_receive_packet(&receive, received({plain, bytes}, VoiceSourceKind::video), {plain, bytes}, 1000);
-    voice_receive_packet(&receive, received({rtcp, 8}), {rtcp, 8}, 1000);
-    for (u64 now_ms = 1; now_ms != 50; ++now_ms) voice_receive_drive(&receive, &connection, voice, now_ms, true);
-    check(!voice_audio_output_running(receive.output) && g_voice_audio_output_starts == starts,
-          "Stream output: a stream without audio opens no output");
-    bytes = rtp(plain, kVoiceOpusPayloadType, 2, 0, 0, {payload, 10});
-    check(voice_receive_packet(&receive, received({plain, bytes}), {plain, bytes}, 60'000) ==
-              VoiceReceiveResult::queued,
-          "Stream output: the first audio packet is queued");
-    voice_receive_drive(&receive, &connection, voice, 60, true);
-    voice_receive_drive(&receive, &connection, voice, 61, true);
-    check(voice_audio_output_running(receive.output) && g_voice_audio_output_starts == starts + 1,
-          "Stream output: the first audio packet opens the output once");
-    voice_receive_stop(&receive);
-    g_dave_decrypt_fake = {};
-}
 } // namespace
 void test_voice_receive(Check check) noexcept {
     test_rtp_vectors(check);
     test_loopback(check);
-    test_stream_output(check);
 }
 } // namespace maicord

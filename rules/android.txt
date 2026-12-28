@@ -101,7 +101,7 @@ program MaiCord SHARED src/app/shell/*.cpp src/app/android/ entry platform_windo
     maicord_render_core maicord_effect_host maicord_gpu_gles_video maicord_gpu_gles_shaders maicord_gpu_gles
     maicord_window_android maicord_audio_aaudio maicord_aac_decoder maicord_video_decode maicord_desktop_system
     maicord_model maicord_protocol maicord_voice_encoder maicord_media_core maicord_media_codec maicord_compression
-    maicord_crypto maicord_net maicord_capture maicord_video_encode maicord_core maicord_app_packages
+    maicord_crypto maicord_net maicord_core maicord_app_packages
     maicord_app_net maicord_desktop_system maicord_net maicord_protocol maicord_edit_history
     maicord_crypto maicord_theme maicord_font maicord_unicode maicord_media_core maicord_vector_geometry
     maicord_gpu_gles maicord_media_codec maicord_compression maicord_core
@@ -166,11 +166,7 @@ program MaiCordGpuMediaTests tests/gpu/media ${start} maicord_gpu_media_entry OU
     ${gles}
 program MaiCordGpuSurfaceTrimTests tests/gpu/surface_trim_android ${start} maicord_gpu_surface_trim_entry OUTPUT
     tree/MaiCordGpuSurfaceTrimTests LIBS ${gles}
-program MaiCordStreamEncoderAndroidTests tests/platform/encode/stream_encoder_android ${start}
-    maicord_stream_encoder_android_entry OUTPUT tree/MaiCordStreamEncoderAndroidTests LIBS maicord_video_encode
     maicord_video_decode ${gles}
-program MaiCordCameraAndroidTests tests/platform/capture/camera_android ${start} maicord_camera_android_entry OUTPUT
-    tree/MaiCordCameraAndroidTests LIBS maicord_capture maicord_video_encode maicord_video_decode ${gles}
 test MaiCordNetworkLoopTests CASE MaiCordNetworkLoopTests
 test MaiCordClientIdentityAndroidTests CASE MaiCordClientIdentityAndroidTests
 test MaiCordPagesCommitTests CASE MaiCordPagesCommitTests

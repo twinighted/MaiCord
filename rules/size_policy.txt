@@ -52,12 +52,12 @@ options ${size} UNLESS -Oz TARGETS maicord_ui maicord_renderer maicord_message_r
         app/voice/dave/welcome app/voice/dave/receive_epoch app/voice/connection_setup app/voice/media_setup
         app/voice/udp_discovery
         # Rebuilt on change, not per frame: the UI Automation provider, sign-in secure text input, keybind registry,
-        # notification sounds, stage/stream/voice signaling and guild assets.
+        # notification sounds, stage/voice signaling and guild assets.
         platform/uia/provider platform/uia/provider_patterns platform/uia/provider_text ui/text/secure_text_store
         ui/text/secure_edit ui/text/secure_edit_history ui/text/secure_edit_target
         platform/audio/notification_audio platform/audio/notification_audio_mixer
-        platform/audio/notification_audio_system app/voice/stream_preview_cache app/voice/account_stage
-        app/gateway/stage_dispatch app/gateway/stream_control app/gateway/stream_session app/gateway/voice_control
+        platform/audio/notification_audio_system app/voice/account_stage
+        app/gateway/stage_dispatch app/gateway/voice_control
         app/guild/account_guild_assets media/image/regional_flag_art
         # Opened on a click or once per stream: reactions, tray registration, the account module's API wrappers, the
         # REST queue, the TLS handshake, soundboard and voice-message requests, file transfers, H.264/H.265 parameters.
@@ -138,7 +138,7 @@ options ${size} UNLESS -Oz TARGETS maicord_app_client maicord_app_net maicord_ap
     */app/gateway/{dispatch{_notifications,_payload,},guild_admin_dispatch,member_list_dispatch,payload_writer,presence_dispatch,private_dispatch,read_state_dispatch,relationship_dispatch,state_dispatch{_objects,_records,},state_payload,thread_member_dispatch,user_payload,voice_dispatch}.cpp
     */app/media/{account_media_video,account_video_session{_audio,},cdn_media_pipeline,video{_input,_sources,}}.cpp
     */app/notifications/{gateway_notification_records,sound_assets}.cpp
-    */app/voice/{dave/{frame_crypto,key_derivation,receive_sender,route},jitter_buffer,message_flow,message_recorder,mixer,packet_crypto,playback,receive,send,soundboard_audio,transmit,udp_media,video_rtp_receive,video_sink,video_stream_decoders}.cpp
+    */app/voice/{dave/{frame_crypto,key_derivation,receive_sender,route},jitter_buffer,message_flow,message_recorder,mixer,packet_crypto,playback,receive,send,soundboard_audio,transmit,udp_media}.cpp
 # The platform layers the Windows build compacts under other names: once per window, device, connection, stream or user
 # action. The sample, byte and frame loops stay -O2 as on Windows.
 options ${size} UNLESS -Oz

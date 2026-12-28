@@ -142,7 +142,6 @@ enum class SettingBinding : u16 {
     sponsored_activity,
     sponsored_third_party,
     share_online,
-    share_streaming,
     activity_servers,
     join_friends,
     join_voice,
@@ -181,7 +180,6 @@ enum class SettingBinding : u16 {
     // Synced (settings-proto/1): the Notifications page's "Notify me when..." rows and mobile push delay, and Chat
     // Box's game suggestions.
     notifications_notice,
-    notify_go_live,
     notify_friend_online,
     notify_profile_updates,
     notify_anniversaries,

@@ -15,10 +15,9 @@ void test_gateway_voice(void (*check)(bool, const char*) noexcept) noexcept {
     const auto full = utf8_literal(
         R"({"guild_id":"10","channel_id":"20","user_id":"30","session_id":"session-test","self_mute":true,"self_deaf":false,"mute":false,"deaf":true,"self_video":true,"self_stream":true,"suppress":false,"member":{"roles":["40"]}})");
     check(state_read(full).ok() && state.guild_id == 10 && state.channel_id == 20 && state.user_id == 30 &&
-              state.present_flags == 127 &&
-              state.flags == (gateway_voice_self_mute | gateway_voice_deaf | gateway_voice_self_video |
-                              gateway_voice_self_stream),
-          "voice state decodes guild membership and explicit flag presence");
+              state.present_flags == 79 &&
+              state.flags == (gateway_voice_self_mute | gateway_voice_deaf),
+          "voice state decodes guild membership and explicit flag presence; video and stream flags are ignored");
     check(state.session_id.encoded.data >= full.data &&
               state.session_id.encoded.data < full.data + full.bytes,
           "voice session borrows its source document without retained allocation");
@@ -33,7 +32,7 @@ void test_gateway_voice(void (*check)(bool, const char*) noexcept) noexcept {
         utf8_literal(R"({"channel_id":null,"user_id":"30"})"),
         utf8_literal(R"({"channel_id":null,"user_id":"30","session_id":"x","user\u005fid":"31"})"),
         utf8_literal(
-            R"({"channel_id":null,"user_id":"30","session_id":"x","self_video":true,"self_video":false})"),
+            R"({"channel_id":null,"user_id":"30","session_id":"x","self_mute":true,"self_mute":false})"),
         utf8_literal(R"({"channel_id":null,"user_id":"18446744073709551616","session_id":"x"})"),
         utf8_literal(R"({"channel_id":null,"user_id":"30","session_id":"x","ignored":[})")};
     for (const auto input : invalid_states) {
@@ -81,11 +80,11 @@ void test_gateway_voice(void (*check)(bool, const char*) noexcept) noexcept {
         utf8_literal(
             R"({"op":4,"d":{"guild_id":"10","channel_id":"20","self_mute":false,"self_deaf":true,"self_video":false,"flags":2}})"),
         utf8_literal(
-            R"({"op":4,"d":{"guild_id":null,"channel_id":"20","self_mute":true,"self_deaf":false,"self_video":true,"flags":0}})"),
+            R"({"op":4,"d":{"guild_id":null,"channel_id":"20","self_mute":true,"self_deaf":false,"self_video":false,"flags":0}})"),
         utf8_literal(
             R"({"op":4,"d":{"guild_id":null,"channel_id":null,"self_mute":false,"self_deaf":false,"self_video":false,"flags":2}})"),
         utf8_literal(
-            R"({"op":4,"d":{"guild_id":"18446744073709551615","channel_id":"18446744073709551615","self_mute":true,"self_deaf":true,"self_video":true,"flags":4294967295}})")};
+            R"({"op":4,"d":{"guild_id":"18446744073709551615","channel_id":"18446744073709551615","self_mute":true,"self_deaf":true,"self_video":false,"flags":4294967295}})")};
     const u32 flags[] = {kGatewayVoiceStateAllowVoiceRecording, 0, kGatewayVoiceStateAllowVoiceRecording, ~0u};
     u32 fixture = 0;
     for (const auto& update : updates) {

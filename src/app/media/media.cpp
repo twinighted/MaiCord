@@ -675,28 +675,21 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
         viewer.active && viewer.strip && !proceed(request_avatar(viewer.message.author_id, false)))
         return outcome;
 #endif
-    // Call view tiles show avatars until a camera picture is resident. A tile
-    // drawing its picture (or a stream tile) shows no avatar, so an animated
-    // avatar there must not advance frames nobody sees.
+    // Call view tiles show the participants' avatars.
     if (const auto* call = application.renderer.call_scene; call && call->active)
         for (u32 i = 0; i < call->tile_count; ++i) {
             if (!ui_call_scene_tile_visible(*call, i)) continue;
             UiCallTileMedia tile_media{};
             if (!ui_call_scene_tile_media(*call, i, &tile_media) || !ui_rect_has_area(tile_media.avatar))
                 continue;
-            if (tile_media.video_ssrc && ui_rect_has_area(tile_media.video) && application.renderer.preview_media_atlas &&
-                media_atlas_peek(application.renderer.preview_media_atlas,
-                                 media_asset_call_video(tile_media.user_id, tile_media.video_ssrc))
-                    .ok())
-                continue;
-            if (!proceed(request_avatar(call->tiles[i].user_id, true))) return outcome;
+            if (!proceed(request_avatar(tile_media.user_id, true))) return outcome;
         }
     if (const auto* call = application.renderer.call_scene; call && call->active) {
         UiCallTileMedia stage_avatar{};
         for (u32 i = 0; ui_call_scene_stage_avatar(*call, i, &stage_avatar); ++i)
             if (!proceed(request_avatar(stage_avatar.user_id, true))) return outcome;
     }
-    if (!proceed(request_stream_previews(&stop))) return outcome;
+    if (!proceed(request_overlay_media(&stop))) return outcome;
     // Custom group DM icons replace the generated member stack.
     const auto request_group_icon = [&](u64 channel_id, bool* handled, bool play) noexcept {
         const Utf8View custom = ui_private_row_custom_icon(application.account_ui->chat_state, channel_id);

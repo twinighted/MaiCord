@@ -90,8 +90,6 @@ if [ -n "$binary_directory" ]; then
     run_program bare "$bare_address" MaiCordDbusDesktopTests --bare
     run_program bare "$bare_address" MaiCordAtspiBusTests
     run_program mock unix:path=/nonexistent/maicord-test-bus MaiCordDbusDesktopTests --lock
-    run_program mock "$mock_address" MaiCordCapturePortalTests
-    run_program bare "$bare_address" MaiCordCapturePortalTests --bare
 else
     run_cases mock "$mock_address" maicord_dbus_wire maicord_dbus_bus maicord_dbus_services maicord_dbus_secure_buffer \
         maicord_dbus_desktop maicord_dbus_instance_lock
@@ -99,8 +97,7 @@ else
     run_cases mock "$mock_address" maicord_dbus_services_plain
     run_cases mock "$mock_address" maicord_linux_notifications_mock
     run_cases bare "$bare_address" maicord_dbus_services_bare maicord_dbus_secure_buffer_bare maicord_dbus_desktop_bare \
-        maicord_atspi_bus maicord_capture_portal_bare
-    run_cases mock "$mock_address" maicord_capture_portal
+        maicord_atspi_bus
 fi
 
 echo "--- mock service log ($out/mock.err)"

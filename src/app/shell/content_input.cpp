@@ -587,7 +587,7 @@ bool activate_navigation_press(const WindowEvent& event) noexcept {
     if (g_app.account_ui && hit.kind == RendererNavigationHitKind::channel) {
         UiRect row{};
         if (const auto* participant =
-                application_voice_participant_at(client_dip_x(event), client_dip_y(event), &row, nullptr))
+                application_voice_participant_at(client_dip_x(event), client_dip_y(event), &row))
             return application_profile_open(participant->user_id, row) || true;
     }
     if (g_app.account_ui && hit.kind == RendererNavigationHitKind::channel &&

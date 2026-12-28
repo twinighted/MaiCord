@@ -591,32 +591,10 @@ DaveSealResult dave_session_encrypt(DaveSession* session, ConstSlice<u8> opus, S
     if (!session->sealer_ready) return {0, DaveSealError::not_initialized};
     return dave_frame_seal(session->sealer, session->kdf, opus, {}, output);
 }
-DaveSealResult dave_session_encrypt_video(DaveSession* session, DaveVideoCodec codec, ConstSlice<u8> frame,
-                                          Slice<u8> prepared, Slice<u8> output) noexcept {
-    // The caller queues only nonempty units of at most kGoLiveFrameBytes, its output's size.
-    if (session->passthrough_until_ms == kDavePassthroughForever) {
-        copy_bytes(output.data, frame.data, frame.count);
-        return {frame.count, DaveSealError::none};
-    }
-    if (!session->sealer_ready) return {0, DaveSealError::not_initialized};
-    DaveClearRange ranges[kDaveMaximumClearRanges];
-    const auto plan = dave_frame_prepare(codec, frame, prepared, {ranges, kDaveMaximumClearRanges});
-    if (!plan.bytes) return {0, DaveSealError::invalid_input};
-    const ConstSlice<u8> body{prepared.data, plan.bytes};
-    const ConstSlice<DaveClearRange> clear{ranges, plan.range_count};
-    DaveSealResult sealed{};
-    for (u32 attempt = 0; attempt != 10; ++attempt) {
-        sealed = dave_frame_seal(session->sealer, session->kdf, body, clear, output);
-        if (!sealed.ok() || codec == DaveVideoCodec::av1 ||
-            dave_frame_start_code_free({output.data, sealed.bytes}, clear))
-            return sealed;
-    }
-    return {0, DaveSealError::crypto_failure};
-}
 DaveMediaResult dave_session_decrypt(DaveSession* session, u64 user_id, const ConstSlice<u8>& frame,
                                      u64 now_ms, const Slice<u8>& output) noexcept {
     DaveMediaResult result{};
-    // The callers checked the session and the user (voice_connection_dave_decrypt and _decrypt_frame), and pass a
+    // The callers checked the session and the user (voice_connection_dave_decrypt), and pass a
     // nonempty frame no larger than their output.
     // Unmarked frames pass through while a stage call is at version 0 and for
     // the grace period after its upgrade; the Opus silence frame is never

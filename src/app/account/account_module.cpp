@@ -190,7 +190,6 @@ AccountModuleStartResult account_module_start(const wchar_t* profile_path, const
         result.native_error = thread_last_error();
         return result;
     }
-    video_stream_decoders_initialize(&runtime->video);
     account_soundboard_initialize(&runtime->soundboard);
     if (!copy_path(session_path, runtime->session_path) || !copy_path(profile_path, runtime->profile_path)) {
         discard_runtime(runtime);
@@ -301,7 +300,7 @@ AccountModuleStatus account_module_pump(void* instance, u64 monotonic_now_ms) no
     persist_refreshed_credential(runtime, false);
     if (user_account_coordinator_gateway_restart_due(&runtime->coordinator, monotonic_now_ms)) {
         // Reuse the authenticated owner's initial identity; the saved status
-        // follows READY. Soundboard and video sinks re-attach on their next
+        // follows READY. Soundboard re-attaches on its next
         // pump/snapshot, as for any fresh session.
         user_account_coordinator_restart_gateway(&runtime->coordinator,
                                                  &runtime->client_configuration.configuration,
@@ -1122,21 +1121,6 @@ bool account_module_voice_user_audio(void* instance, u64 user_id, u32 gain_perce
 bool account_module_voice_audio_status(void* instance, VoiceAudioStatus* status) noexcept {
     auto* gateway = module_gateway(instance);
     return gateway && gateway_client_voice_audio_status(gateway, status);
-}
-
-bool account_module_voice_video_wanted(void* instance, u64 user_id, bool wanted) noexcept {
-    auto* gateway = module_gateway(instance);
-    return gateway && gateway_client_voice_video_wanted(gateway, user_id, wanted);
-}
-
-bool account_module_stream_snapshot(void* instance, GatewayClientStreamSnapshot* snapshot) noexcept {
-    auto* gateway = module_gateway(instance);
-    return gateway && gateway_client_stream_snapshot(gateway, snapshot);
-}
-
-bool account_module_stream_volume(void* instance, u32 percent) noexcept {
-    auto* gateway = module_gateway(instance);
-    return gateway && gateway_client_stream_volume(gateway, percent);
 }
 
 AccountLoginStatus account_module_login_start_captcha_bridge(void* instance, u64 generation, u32 timeout_ms) noexcept {

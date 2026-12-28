@@ -284,12 +284,11 @@ void renderer_release_sheet_ghost(D3D11Renderer* renderer) noexcept {
 
 bool renderer_sheet_popout(const D3D11Renderer& renderer, RendererLayerSurface* surface, UiRect* card) noexcept {
     const u32 shown = d3d11_renderer_shown<d3d11_surface_guild_card | d3d11_surface_expression_card |
-                                           d3d11_surface_names_card | d3d11_surface_stream_card>(renderer);
+                                           d3d11_surface_names_card>(renderer);
     const UiHoverCard* hover = (shown & d3d11_surface_expression_card)
                                    ? static_cast<const UiHoverCard*>(renderer.expression_card_scene)
                                : (shown & d3d11_surface_guild_card) ? renderer.guild_card_scene
                                : (shown & d3d11_surface_names_card) ? static_cast<const UiHoverCard*>(renderer.names_card_scene)
-                               : (shown & d3d11_surface_stream_card) ? renderer.stream_card_scene
                                                                      : nullptr;
     const ProfileScene* profile = renderer.profile_scene;
     const UiLayoutNode* panel =

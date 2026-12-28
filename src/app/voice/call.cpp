@@ -18,15 +18,13 @@
 #include "stage.hpp"
 #include "soundboard.hpp"
 #include "../shell/state.hpp"
-#include "stream.hpp"
 #include "../chat/private_header.hpp"
 #include "../chat/threads/browser.hpp"
 #include "../shell/content_page.hpp"
 #include "voice.hpp"
+#include "maicord/app/voice/connection.hpp"
 #include "../shell/window.hpp"
-#include "maicord/app/voice/video_stream_decoders.hpp"
 #include "maicord/app/voice/log.hpp"
-#include "maicord/app/gateway/stream_session.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/ui/voice/call_scene.hpp"
 #include "maicord/ui/core/cursor.hpp"
@@ -34,7 +32,6 @@
 #include "../account/account_ui_runtime.hpp"
 
 #include "maicord/platform/window/key.hpp"
-#include "maicord/media/core/asset.hpp"
 #include "maicord/ui/account/profile_scene.hpp"
 #if defined(__ANDROID__)
 #include "../account/profile.hpp"
@@ -61,50 +58,14 @@ namespace maicord::app_detail {
 namespace {
 // A requested join gets this long to show up in the voice session.
 constexpr u64 kJoinGraceMs = 15'000;
-// The call's pictures: a remote camera is wanted only while its tile is visible (op 15 quality 0 otherwise), sent
-// once per change; visible streams are polled, and a picture is presented only when its sequence (or the tile's
-// reduction extent) changed, so presentation never outpaces decoding. Every texture reference a frame read returns is
-// released in the same pump.
-constexpr u32 kVideoStreams = 16;
-// Longest presented side: 1440p streams stay native, 4K is reduced on the GPU.
-constexpr u32 kVideoMaximumExtent = 2560;
-// The next stream poll: a module that signals new pictures is polled on its signal, with a slow fallback for wants
-// and pictures it cannot signal; otherwise visible streams are sampled at display rate. A want that could not be sent
-// retries on its own interval.
-constexpr u64 kVideoPollMs = 15, kVideoSignaledPollMs = 250, kVideoWantRetryMs = 250;
-// One camera or stream this pump: its tile's visibility and longest side in pixels.
-struct VideoTarget {
-    u64 user_id;
-    u32 ssrc, tile_pixels;
-    bool visible;
-};
-enum class VideoWant : u8 { unknown, unwanted, wanted };
-struct VideoStream {
-    u64 user_id;
-    u32 ssrc, sequence, extent;
-    u16 display_width, display_height; // Zero until a picture was presented.
-    VideoWant want;
-    bool ready;
-    // No picture, and the frame source cannot play the stream (VideoStreamFrame::undecodable).
-    bool undecodable;
-};
-struct VideoPumpResult {
-    bool presented;    // A new picture went to the renderer.
-    bool changed;      // Stream readiness, undecodable state or extents changed (relayout tiles).
-    bool visible;      // Some visible stream exists: keep polling.
-    bool want_pending; // A want could not be sent; retry on the next pump.
-};
 struct CallView {
     UiCallScene scene;
     UiCallParticipant participants[kUiCallMaximumTiles];
-    VideoStream videos[kVideoStreams];
-    u32 video_count;
-    GatewayClientVoiceVideoSnapshot snapshot;
     char title[kUiCallTitleBytes];
-    u64 channel_id, focus_user, opened_ms, next_poll_ms, video_generation, pressed_user;
+    u64 channel_id, focus_user, opened_ms, pressed_user;
     u32 intent_revision, title_bytes;
     UiCallControl pressed;
-    bool open, fullscreen, window_fullscreen, snapshot_valid, captured;
+    bool open, fullscreen, window_fullscreen, captured;
     // Navigation in the handler that opened the view (accepting a DM call
     // navigates to the DM) is absorbed by the first synchronize.
     bool intent_pending;
@@ -131,9 +92,7 @@ struct CallView {
         u32 rgb;
     } tints[kUiCallMaximumTiles];
     u32 tint_count;
-    // The sheets' choices: only participants with video, and your own camera's picture hidden (your avatar instead);
-    // the details sheet's "N Members" line.
-    bool videos_only, hide_own_camera;
+    // The details sheet's "N Members" line.
     char members_label[24], people_label[192];
     u32 members_bytes, people_bytes;
     // The call page's motion (call_phone.hpp): the header's and drawer's slides as they hide, the fade from
@@ -163,11 +122,6 @@ struct CallView {
     UiSpring grow, shade;
     UiRect grow_from, page_tile;
     bool expanding;
-#if defined(MAICORD_CAMERA_SEND)
-    // A pinch on your own tile zooms your camera (`zooming`) from `zoom_ratio`, the factor it last asked for.
-    bool zooming;
-    float zoom_ratio;
-#endif
 #endif
 };
 // Committed when the view first opens or a call first runs, then kept for the process. Zero pages: a morph is
@@ -214,35 +168,6 @@ inline Utf8View call_title(u64 channel_id) noexcept {
     }
     return chat_state_store_channel_name(ui.chat_state, *channel);
 }
-inline const GatewayVoiceVideoUser* video_user(u64 user_id) noexcept {
-    for (u32 i = 0; view->snapshot_valid && i < view->snapshot.count; ++i)
-        if (view->snapshot.users[i].user_id == user_id && view->snapshot.users[i].ssrc)
-            return &view->snapshot.users[i];
-    return nullptr;
-}
-#if defined(MAICORD_CAMERA_SEND)
-// Your camera's self-view is call video under this SSRC (no stream announces it): a local picture, never a receive
-// want.
-inline constexpr u32 kCameraPreviewSsrc = 0x7fff'fff2u;
-inline bool own_camera_on() noexcept {
-    return g_app.account.instance && (account_module_camera_state(g_app.account.instance) & kAccountCameraOn);
-}
-#endif
-VideoStream* video_stream(u64 user_id) noexcept {
-    for (u32 i = 0; i < view->video_count; ++i)
-        if (view->videos[i].user_id == user_id) return &view->videos[i];
-    return nullptr;
-}
-// The decoded picture size of a tile whose stream still carries `ssrc`, or that its video cannot be decoded here.
-void attach_picture(UiCallParticipant& p, u32 ssrc) noexcept {
-    const auto* picture = video_stream(p.user_id);
-    if (!picture || picture->ssrc != ssrc) return;
-    if (picture->ready) {
-        p.video_width = picture->display_width;
-        p.video_height = picture->display_height;
-    }
-    p.video_failed = picture->undecodable;
-}
 void add_participant(u32* count, u64 user_id, u32 flags, bool self) noexcept {
     if (*count >= kUiCallMaximumTiles || !user_id) return;
     auto& ui = *g_app.account_ui;
@@ -261,82 +186,16 @@ void add_participant(u32* count, u64 user_id, u32 flags, bool self) noexcept {
     p.speaking = (flags & voice_speaking) != 0;
     p.muted = (flags & (voice_mute | voice_self_mute)) != 0;
     p.deafened = (flags & (voice_deaf | voice_self_deaf)) != 0;
-    p.live = voice_state_live(VoiceState{0, 0, user_id, flags});
     p.self = self;
     p.effect = application_soundboard_effect(user_id);
-#if defined(MAICORD_CAMERA_SEND)
-#if defined(__ANDROID__)
-    if (self && own_camera_on() && !view->hide_own_camera) {
-#else
-    if (self && own_camera_on()) {
-#endif
-        p.video_ssrc = kCameraPreviewSsrc;
-        attach_picture(p, kCameraPreviewSsrc);
-    } else
-#endif
-    if (const auto* video = video_user(user_id)) {
-        p.video_ssrc = video->ssrc;
-        attach_picture(p, video->ssrc);
-    }
     view->participants[(*count)++] = p;
-}
-Utf8View user_name(u64 user_id) noexcept {
-    auto& ui = *g_app.account_ui;
-    const auto* user = user_store_find(ui.user_store, user_id);
-    return user ? user_store_name(ui.user_store, *user) : Utf8View{};
-}
-// Go Live tiles lead the grid: the watched stream (with its state), then
-// every other live user's stream offering "Watch stream" over its preview.
-u32 project_streams(u64 channel_id) noexcept {
-    auto& ui = *g_app.account_ui;
-    const u64 self = ui.chat_state.self_user_id;
-    u32 count = 0;
-    const auto& watched = application_stream_view();
-    u64 watched_owner = 0;
-    // A stream whose owner the channel's known voice states no longer list
-    // live (left, moved, stopped) has no tile, even before STREAM_DELETE.
-    const auto* owner = voice_state_store_find(ui.voice_states, watched.key.guild_id, watched.key.owner_id);
-    const ConstSlice<VoiceState> states = voice_state_store_channel(ui.voice_states, channel_id);
-    const bool owner_live = !states.count ||
-                            (owner && owner->channel_id == channel_id && voice_state_live(*owner));
-    if (watched.state != UiCallStream::none && watched.key.channel_id == channel_id &&
-        (owner_live || watched.state == UiCallStream::ended)) {
-        watched_owner = watched.key.owner_id;
-        UiCallParticipant p{};
-        p.user_id = gateway_stream_video_user(watched_owner);
-        p.name = user_name(watched_owner);
-        p.stream = watched.state;
-        p.notice = watched.notice;
-        p.paused = watched.paused;
-        p.viewers = watched.viewers;
-        if (p.stream == UiCallStream::live || p.stream == UiCallStream::reconnecting) {
-            p.video_ssrc = watched.video_ssrc;
-            attach_picture(p, watched.video_ssrc);
-        }
-        if (p.stream != UiCallStream::ended && !(p.video_width && p.video_height))
-            p.preview = application_stream_preview(watched.key);
-        view->participants[count++] = p;
-    }
-    for (u32 i = 0; i < states.count && count < kUiCallMaximumTiles / 2; ++i) {
-        const auto* state = &states[i];
-        if (!voice_state_live(*state) || state->user_id == self || state->user_id == watched_owner)
-            continue;
-        UiCallParticipant p{};
-        p.user_id = gateway_stream_video_user(state->user_id);
-        p.name = user_name(state->user_id);
-        p.stream = UiCallStream::available;
-        p.preview = application_stream_preview(gateway_stream_key_for(state->guild_id, channel_id, state->user_id));
-        view->participants[count++] = p;
-    }
-    return count;
 }
 inline u32 project_participants(u64 channel_id) noexcept {
     auto& ui = *g_app.account_ui;
     const u64 self = ui.chat_state.self_user_id;
     const auto* s = application_voice_call();
     const bool joined = s && s->channel_id == channel_id;
-    const u32 streams = project_streams(channel_id);
-    u32 count = streams;
+    u32 count = 0;
     bool self_seen = false;
     // A stage's tiles are its speakers; the audience is the stage band.
     const bool stage = application_stage_channel(channel_id);
@@ -357,8 +216,8 @@ inline u32 project_participants(u64 channel_id) noexcept {
         if (joined && (s->flags & gateway_voice_deaf)) flags |= voice_deaf;
         if (joined && s->transmitting) flags |= voice_speaking;
         if (count == kUiCallMaximumTiles) --count;
-        for (u32 i = count; i > streams; --i) view->participants[i] = view->participants[i - 1];
-        u32 at = streams;
+        for (u32 i = count; i > 0; --i) view->participants[i] = view->participants[i - 1];
+        u32 at = 0;
         add_participant(&at, self, flags, true);
         ++count;
     }
@@ -427,194 +286,12 @@ void set_chat(bool open) noexcept {
     view->chat_open = open;
     relayout();
 }
-// A 1440p stream (or a 2560-wide source) is presented at its own size: its picture fits a preview atlas page.
-static_assert(kVideoMaximumExtent + 2u * kMediaAtlasPadding <= kPreviewMediaAtlasExtent &&
-              1440u + 2u * kMediaAtlasPadding <= kPreviewMediaAtlasPageRows);
-// The extent for a picture shown in a tile_pixels tile: the largest integer GPU reduction whose result still covers
-// the tile, capped at kVideoMaximumExtent. Zero keeps the native picture.
-u32 reduction_extent(u32 width, u32 height, u32 tile_pixels) noexcept {
-    const u32 longest = width > height ? width : height;
-    if (!longest) return 0;
-    u32 step = tile_pixels ? longest / tile_pixels : 1;
-    const u32 cap = (longest + kVideoMaximumExtent - 1) / kVideoMaximumExtent;
-    step = step < cap ? cap : step;
-    step = step < 1 ? 1 : step > kGpuVideoReductionMaximum ? kGpuVideoReductionMaximum : step;
-    return step == 1 ? 0 : (longest + step - 1) / step;
-}
-// The latest picture of a stream: true with one texture reference; false may set output->undecodable.
-bool video_frame(u32 ssrc, VideoStreamFrame* output) noexcept {
-#if defined(MAICORD_CAMERA_SEND)
-    if (ssrc == kCameraPreviewSsrc) return account_module_camera_preview(g_app.account.instance, output);
-#endif
-    return account_module_voice_video_frame(g_app.account.instance, ssrc, output);
-}
-// Copies the picture for user/ssrc, reduced so its longer side fits extent (0: native).
-bool present_video(u64 user_id, u32 ssrc, const VideoStreamFrame& frame, u32 extent) noexcept {
-    const auto result =
-        renderer_present_video_frame(&g_app.renderer, media_asset_call_video(user_id, ssrc), frame.gpu, extent);
-    // Per-frame failures: one line with the error and the count since the previous line, at most every few seconds.
-    static VoiceLogLimiter limiter{};
-    if (u64 suppressed = 0; !result.ok() && voice_log_limit(&limiter, clock_monotonic_milliseconds(), &suppressed)) {
-        log_u64(LogLevel::warning, "voice", "call_video_present_failed", static_cast<u64>(result.error));
-        if (suppressed) log_u64(LogLevel::warning, "voice", "call_video_present_failed_suppressed", suppressed);
-    }
-    return result.ok();
-}
-// Your stream's and your camera's self-views are local pictures: they need no want.
-bool want_video(u64 user_id, bool wanted) noexcept {
-    const u64 self = g_app.account_ui->chat_state.self_user_id;
-    if (user_id == gateway_stream_video_user(self)) return true;
-#if defined(MAICORD_CAMERA_SEND)
-    if (user_id == self && own_camera_on()) return true;
-#endif
-    return account_module_voice_video_wanted(g_app.account.instance, user_id, wanted);
-}
-const VideoTarget* target_for(ConstSlice<VideoTarget> targets, u64 user_id) noexcept {
-    for (u32 i = 0; i < targets.count; ++i)
-        if (targets[i].user_id == user_id && targets[i].ssrc) return &targets[i];
-    return nullptr;
-}
-// Reconciles the streams with the targets, sends the changed wants and, when poll is set, presents the visible
-// streams' new pictures.
-VideoPumpResult pump_video(ConstSlice<VideoTarget> targets, bool poll) noexcept {
-    VideoPumpResult result{};
-    // Streams whose camera ended are forgotten; the voice server keeps the sink
-    // want for the call, so a returning camera starts from an unknown want.
-    for (u32 i = 0; i < view->video_count;) {
-        const auto* target = target_for(targets, view->videos[i].user_id);
-        if (target && target->ssrc == view->videos[i].ssrc) {
-            ++i;
-            continue;
-        }
-        if (view->videos[i].ready) result.changed = true;
-        view->videos[i] = view->videos[--view->video_count];
-    }
-    for (u32 t = 0; t < targets.count; ++t) {
-        const auto& target = targets[t];
-        if (!target.user_id || !target.ssrc || target_for(targets, target.user_id) != &target) continue;
-        VideoStream* stream = video_stream(target.user_id);
-        if (!stream) {
-            if (view->video_count == kVideoStreams) continue;
-            stream = &view->videos[view->video_count++];
-            *stream = {target.user_id, target.ssrc, 0, 0, 0, 0, VideoWant::unknown, false, false};
-        }
-        const auto want = target.visible ? VideoWant::wanted : VideoWant::unwanted;
-        if (stream->want != want) {
-            if (want_video(target.user_id, target.visible)) stream->want = want;
-            else result.want_pending = true;
-        }
-        if (!target.visible) continue;
-        result.visible = true;
-        if (!poll) continue;
-        VideoStreamFrame frame{};
-        const bool pictured = video_frame(target.ssrc, &frame);
-        if (const bool undecodable = !pictured && frame.undecodable; undecodable != stream->undecodable) {
-            stream->undecodable = undecodable;
-            result.changed = true;
-        }
-        if (!pictured) continue;
-        const u32 width = frame.display_width ? frame.display_width : frame.gpu.width;
-        const u32 height = frame.display_height ? frame.display_height : frame.gpu.height;
-        const u32 extent = reduction_extent(frame.gpu.width, frame.gpu.height, target.tile_pixels);
-        // A picture the atlas evicted is presented again.
-        const bool resident =
-            g_app.renderer.preview_media_atlas &&
-            media_atlas_peek(g_app.renderer.preview_media_atlas, media_asset_call_video(target.user_id, target.ssrc))
-                .ok();
-        const bool fresh = !stream->ready || frame.sequence != stream->sequence || extent != stream->extent ||
-                           !resident;
-        if (fresh && frame.gpu.texture && present_video(target.user_id, target.ssrc, frame, extent)) {
-            result.presented = true;
-            if (!stream->ready || stream->display_width != width || stream->display_height != height)
-                result.changed = true;
-            stream->ready = true;
-            stream->sequence = frame.sequence;
-            stream->extent = extent;
-            stream->display_width = static_cast<u16>(width);
-            stream->display_height = static_cast<u16>(height);
-        }
-        if (frame.gpu.texture) {
-            gpu_release(frame.gpu.chroma);
-            gpu_release(frame.gpu.luma);
-            gpu_release(frame.gpu.texture);
-        }
-    }
-    return result;
-}
-// A camera added or removed (op 12/13): the voice server's announced cameras, in snapshot order, differ.
-bool roster_changed(const GatewayClientVoiceVideoSnapshot& a, const GatewayClientVoiceVideoSnapshot& b) noexcept {
-    if (a.count != b.count) return true;
-    for (u32 i = 0; i < a.count; ++i)
-        if (a.users[i].user_id != b.users[i].user_id || a.users[i].ssrc != b.users[i].ssrc) return true;
-    return false;
-}
-// One pass of wants (and pictures when poll is set) against the current tiles.
-VideoPumpResult synchronize_video(bool poll) noexcept {
-    auto& host = g_app.account;
-    const auto* s = application_voice_call();
-    if (!host.instance || !s || !ensure_view()) {
-        if (!view) return {};
-        view->snapshot_valid = false;
-        view->video_count = 0;
-        return {};
-    }
-    GatewayClientVoiceVideoSnapshot snapshot{};
-    if (!account_module_voice_video_snapshot(host.instance, &snapshot)) return {};
-    if (!view->snapshot_valid || snapshot.generation != view->video_generation) {
-        // A new voice connection starts with fresh sink wants.
-        view->video_count = 0;
-        view->video_generation = snapshot.generation;
-    }
-    // A camera added or removed changes the tiles even when no picture was ready to report a change.
-    const bool roster = !view->snapshot_valid || roster_changed(view->snapshot, snapshot);
-    copy_value(&view->snapshot, snapshot);
-    view->snapshot_valid = true;
-    // A window in the tray shows no tile, like a minimized one: no camera or stream picture is wanted.
-    const bool shown = scene_visible() && view->channel_id == s->channel_id && g_app.window && application_window_shown();
-    const float pixel_scale = static_cast<float>(g_app.renderer.dpi ? g_app.renderer.dpi : 96u) / 96.f;
-#if defined(MAICORD_CAMERA_SEND)
-    // The announced cameras, the watched stream, your stream's and your camera's self-views.
-    VideoTarget targets[kGatewayVoiceVideoUsers + 3];
-    const u64 self_camera = own_camera_on() ? g_app.account_ui->chat_state.self_user_id : 0;
-#else
-    VideoTarget targets[kGatewayVoiceVideoUsers + 2];
-#endif
-    u32 count = 0;
-    const auto add_target = [&](u64 user_id, u32 ssrc) noexcept {
-        VideoTarget target{user_id, ssrc, 0, false};
-        for (u32 t = 0; shown && t < view->scene.tile_count; ++t) {
-            const auto& tile = view->scene.tiles[t];
-            if (tile.user_id != user_id || !ui_call_scene_tile_visible(view->scene, t)) continue;
-            target.visible = true;
-            target.tile_pixels = static_cast<u32>(
-                maximum(ui_rect_width(tile.target), ui_rect_height(tile.target)) * pixel_scale + .5f);
-        }
-        targets[count++] = target;
-    };
-    for (u32 i = 0; i < snapshot.count; ++i) {
-        const auto& user = snapshot.users[i];
-#if defined(MAICORD_CAMERA_SEND)
-        if (self_camera && user.user_id == self_camera) continue;
-#endif
-        if (user.user_id && user.ssrc) add_target(user.user_id, user.ssrc);
-    }
-    // The watched stream is wanted (op 15 on its own connection) only while
-    // its tile is visible, like cameras; its picture uses a tagged SSRC.
-    const auto& watched = application_stream_view();
-    if (watched.video_ssrc && watched.key.channel_id == s->channel_id &&
-        (watched.state == UiCallStream::live || watched.state == UiCallStream::reconnecting))
-        add_target(gateway_stream_video_user(watched.key.owner_id), watched.video_ssrc);
-#if defined(MAICORD_CAMERA_SEND)
-    if (self_camera) add_target(self_camera, kCameraPreviewSsrc);
-#endif
-    auto result = pump_video({targets, count}, poll && shown);
-    result.changed = result.changed || roster;
-    return result;
-}
+#if defined(__ANDROID__)
 u64 channel_guild(u64 channel_id) noexcept {
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, channel_id);
     return channel ? channel->guild_id : 0;
 }
+#endif
 void toggle_focus(u64 user_id) noexcept {
     view->focus_user = view->focus_user == user_id ? 0 : user_id;
     application_repaint();
@@ -664,7 +341,7 @@ void pip_follow(u64 now) noexcept {
 }
 // The voice panel's sheets (PopupOwnerKind::call_panel): a row's action is popup_action_call_panel_first + its kind, a
 // participant's popup_action_call_member_first + its place in the scene.
-enum class CallPanelRow : u32 { videos, invite, settings, channel_settings };
+enum class CallPanelRow : u32 { invite, settings, channel_settings };
 PopupItem panel_row(Utf8View label, CallPanelRow row, Utf8View detail, u8 trailing, bool on, bool icon,
                     UiIcon glyph = UiIcon::settings) noexcept {
     PopupItem item{};
@@ -683,10 +360,8 @@ PopupItem group_title(Utf8View label) noexcept {
     popup_item_set(&item, label, 0, static_cast<u16>(popup_item_group_title | popup_item_separator_before));
     return item;
 }
-constexpr Utf8View kVideos = utf8_literal("Only Show Videos"),
-                   kVideosDetail = utf8_literal("Participants without video are hidden");
-constexpr Utf8View kSettings = utf8_literal("Voice & Video Settings"),
-                   kSettingsDetail = utf8_literal("Your voice and video settings");
+constexpr Utf8View kSettings = utf8_literal("Voice Settings"),
+                   kSettingsDetail = utf8_literal("Your voice settings");
 bool open_panel_sheet(ConstSlice<PopupItem> items, Utf8View title, Utf8View subtitle = {}) noexcept {
     g_app.popup_scene.sheet_title = title;
     g_app.popup_scene.sheet_subtitle = subtitle;
@@ -835,7 +510,7 @@ void finish_expand(u64 now) noexcept {
     ui_spring_set(&view->drawer_drop, kUiCallPhoneDrawer, 0, now);
 }
 // The channel's details (the title's tap): its name and its people; Channel Settings for those who may
-// manage it; Voice & Video Settings, Deafen and Only Show Videos; "N Member(s)" over Invite a friend and a row per
+// manage it; Voice Settings, Deafen; "N Member(s)" over Invite a friend and a row per
 // participant (their profile). Discord's encryption line needs the voice session's DAVE state, which the client does
 // not publish.
 bool open_details_sheet() noexcept {
@@ -851,11 +526,7 @@ bool open_details_sheet() noexcept {
                                    false, false);
     items[count++] = card_start(
         panel_row(kSettings, CallPanelRow::settings, kSettingsDetail, kPopupItemSheetChevron, false, true));
-    items[count++] = panel_row(kVideos, CallPanelRow::videos, kVideosDetail, kPopupItemSheetSwitch, view->videos_only,
-                               true, UiIcon::video);
-    u32 members = 0;
-    for (u32 i = 0; i < view->scene.participant_count; ++i)
-        members += view->scene.participants[i].stream == UiCallStream::none;
+    const u32 members = view->scene.participant_count;
     char digits[12];
     const u32 bytes = decimal_write(digits, members);
     view->members_bytes = utf8_copy_truncated(view->members_label, sizeof(view->members_label), {digits, bytes});
@@ -870,7 +541,7 @@ bool open_details_sheet() noexcept {
     view->people_bytes = 0;
     for (u32 i = 0; i < view->scene.participant_count; ++i) {
         const auto& p = view->scene.participants[i];
-        const auto* user = p.stream == UiCallStream::none ? user_store_find(ui.user_store, p.user_id) : nullptr;
+        const auto* user = user_store_find(ui.user_store, p.user_id);
         if (!user) continue;
         PopupItem& item = items[count++];
         popup_item_set(&item, p.name, popup_action_call_member_first + i,
@@ -930,12 +601,6 @@ bool activate_phone(UiCallControl control) noexcept {
         release_pointer();
         application_android_call_routes_open(view->scene.controls[static_cast<u32>(control)]);
         return true;
-    case UiCallControl::drawer_videos:
-        view->videos_only = !view->videos_only;
-        return true;
-    case UiCallControl::drawer_camera:
-        view->hide_own_camera = !view->hide_own_camera;
-        return true;
     case UiCallControl::drawer_noise: {
         // Noise Suppression: the system's noise suppressor, or its whole voice processing where the device has no
         // noise suppressor of its own to switch (voice_effects_controlled).
@@ -961,16 +626,6 @@ void activate(UiCallControl control, u64 user_id) noexcept {
         application_repaint();
         return;
     }
-#if defined(MAICORD_CAMERA_SEND)
-    // A stop of your camera's zoom pill (user_id: the stop's index) zooms to it.
-    if (control == UiCallControl::zoom) {
-        call_phone_chrome_show(&view->chrome, clock_monotonic_milliseconds());
-        if (g_app.account.instance && user_id < view->scene.zoom_count)
-            account_module_camera_zoom(g_app.account.instance, view->scene.zoom_stops[user_id]);
-        application_repaint();
-        return;
-    }
-#endif
 #endif
     switch (control) {
     case UiCallControl::close:
@@ -997,26 +652,6 @@ void activate(UiCallControl control, u64 user_id) noexcept {
             set_fullscreen(true);
         }
         break;
-    case UiCallControl::stream_watch: {
-        // Switching from another stream asks nothing, as in the official client.
-        const u64 owner = gateway_stream_video_owner(user_id);
-        const auto* state = owner ? voice_state_store_find(g_app.account_ui->voice_states,
-                                                           channel_guild(view->channel_id), owner)
-                                  : nullptr;
-        if (state && voice_state_live(*state))
-            application_stream_watch(gateway_stream_key_for(state->guild_id, state->channel_id, owner));
-        break;
-    }
-    case UiCallControl::stream_stop:
-    case UiCallControl::stream_dismiss:
-        application_stream_stop();
-        if (view->focus_user == user_id) view->focus_user = 0;
-        break;
-    case UiCallControl::stream_volume:
-        release_pointer();
-        application_stream_menu_open(user_id, ui_call_scene_tile_control(view->scene, user_id, control),
-                                     view->fullscreen && view->focus_user == user_id);
-        break;
     case UiCallControl::stage_start:
     case UiCallControl::stage_topic:
     case UiCallControl::stage_end:
@@ -1041,21 +676,6 @@ void activate(UiCallControl control, u64 user_id) noexcept {
     case UiCallControl::route:
         release_pointer();
         application_android_call_routes_open(view->scene.controls[static_cast<u32>(UiCallControl::route)]);
-        break;
-#endif
-#if defined(MAICORD_CAMERA_SEND)
-    case UiCallControl::camera:
-        // Turned on facing the user, as Discord's mobile camera starts; on Android once its permission is granted
-        // (the answer turns it on, permissions.hpp).
-        if (!g_app.account.instance) break;
-        if (view->scene.camera == UiCallCamera::on)
-            account_module_camera(g_app.account.instance, AccountCamera::off);
-#if defined(__ANDROID__)
-        else if (application_android_permission(AndroidPermissionUse::call_camera))
-#else
-        else
-#endif
-            account_module_camera(g_app.account.instance, AccountCamera::front);
         break;
 #endif
     default: break;
@@ -1179,19 +799,9 @@ void application_call_synchronize() noexcept {
             view->channel_id = s->channel_id; // Moved by the server: follow the call.
         }
     }
-    if (call && !view->snapshot_valid) synchronize_video(false);
-#if defined(__ANDROID__)
-    u32 count = project_participants(view->channel_id);
-    if (view->videos_only && !view->preview) {
-        u32 kept = 0;
-        for (u32 i = 0; i < count; ++i)
-            if (view->participants[i].video_ssrc || view->participants[i].stream != UiCallStream::none)
-                view->participants[kept++] = view->participants[i];
-        count = kept;
-    }
-    view->preview_count = count;
-#else
     const u32 count = project_participants(view->channel_id);
+#if defined(__ANDROID__)
+    view->preview_count = count;
 #endif
     const bool joined = call && s->channel_id == view->channel_id;
     const auto& preferences = application_voice_preferences();
@@ -1223,21 +833,7 @@ void application_call_synchronize() noexcept {
                                                        : UiIcon::headphones;
     content.picture_in_picture = application_android_call_picture_in_picture();
     for (u32 i = 0; content.picture_in_picture && !content.focus_user && i < count; ++i)
-        if (view->participants[i].video_ssrc) content.focus_user = view->participants[i].user_id;
-    for (u32 i = 0; content.picture_in_picture && !content.focus_user && i < count; ++i)
         if (view->participants[i].speaking) content.focus_user = view->participants[i].user_id;
-#endif
-#if defined(MAICORD_CAMERA_SEND)
-    const u8 camera = g_app.account.instance ? account_module_camera_state(g_app.account.instance) : 0;
-    if (!call && (camera & kAccountCameraOn))
-        account_module_camera(g_app.account.instance, AccountCamera::off);
-    content.camera = !joined || !(camera & kAccountCameraAvailable) ? UiCallCamera::unavailable
-                     : camera & kAccountCameraOn                    ? UiCallCamera::on
-                                                                    : UiCallCamera::off;
-    if (content.camera == UiCallCamera::on) {
-        const AccountCameraZoom zoom = account_module_camera_zoom(g_app.account.instance, 0);
-        content.zoom = {zoom.min, zoom.max, zoom.ratio};
-    }
 #endif
 #if defined(__ANDROID__)
     content.phone = phone_mode();
@@ -1273,12 +869,8 @@ void application_call_synchronize() noexcept {
             // The drawer's rows: Show Chat with a text chat, Invite a friend in a server.
             content.drawer_rows = static_cast<u16>(
                 (content.chat_available ? ui_call_row_chat : 0u) | ui_call_row_output |
-                ui_call_row_videos | ui_call_row_camera | (content.invite ? ui_call_row_invite : 0u) |
-                ui_call_row_noise | ui_call_row_settings);
-            content.drawer_on = static_cast<u16>(
-                (view->videos_only ? ui_call_row_videos : 0u) |
-                (view->hide_own_camera ? 0u : ui_call_row_camera) |
-                (preferences.audio.voice_processing ? ui_call_row_noise : 0u));
+                (content.invite ? ui_call_row_invite : 0u) | ui_call_row_noise | ui_call_row_settings);
+            content.drawer_on = static_cast<u16>(preferences.audio.voice_processing ? ui_call_row_noise : 0u);
         } else if (content.phone == UiCallPhone::floating) {
             // The floating tile: the participant Discord's PiP picks, at the place its springs head for, and its morph
             // to or from the page.
@@ -1345,45 +937,18 @@ void application_call_synchronize() noexcept {
         g_app.renderer.call_scene = &view->scene;
         g_app.renderer.retained_presentation.valid = false;
     }
-    for (u32 i = 0; !view->next_poll_ms && i < count; ++i)
-        if (view->participants[i].video_ssrc) view->next_poll_ms = now + 1;
-}
-
-namespace {
-HANDLE video_notification() noexcept {
-    const auto& host = g_app.account;
-    return host.instance ? account_module_voice_video_notification(host.instance) : nullptr;
-}
-u64 poll_interval() noexcept { return video_notification() ? kVideoSignaledPollMs : kVideoPollMs; }
-}
-
-HANDLE application_call_video_notification() noexcept {
-    return view && view->next_poll_ms ? video_notification() : nullptr;
-}
-
-// A new-picture signal makes an armed poll due; nothing visible stays unarmed.
-void application_call_video_signaled() noexcept {
-    if (view && view->next_poll_ms) view->next_poll_ms = clock_monotonic_milliseconds();
 }
 
 void application_call_pump(bool* repaint_requested) noexcept {
     if (!g_app.account_ui) return;
-    application_stream_pump();
     application_private_header_pump();
     const u64 now = clock_monotonic_milliseconds();
-    // Poll when due (or unscheduled); earlier pumps only reconcile wants, so
-    // a busy frame loop never postpones the next poll.
-    const u64 next = view ? view->next_poll_ms : 0;
-    const bool poll = !next || now >= next;
-    const auto result = synchronize_video(poll);
 #if defined(__ANDROID__)
     // The channel list's voice session timers tick each second (touch_shell.hpp), with or without a call view.
     if (const u64 timer = application_touch_shell_voice_timer_wake(); timer && now >= timer)
         *repaint_requested = true;
 #endif
     if (!view) return;
-    if (poll || !result.visible) view->next_poll_ms = result.visible ? now + poll_interval() : 0;
-    if (result.want_pending && !view->next_poll_ms) view->next_poll_ms = now + kVideoWantRetryMs;
     const u64 morph = scene_visible() ? ui_call_scene_next_wake(view->scene, application_reduced_motion()) : 0;
 #if defined(__ANDROID__)
     // The call page's header and drawer hide at their deadline (application_call_synchronize).
@@ -1393,30 +958,20 @@ void application_call_pump(bool* repaint_requested) noexcept {
 #else
     constexpr u64 chrome = 0;
 #endif
-    if (result.presented || result.changed || (morph && now >= morph) || (chrome && now >= chrome)) {
-        *repaint_requested = true;
-        if (result.changed) g_app.renderer.retained_presentation.valid = false;
-    }
+    if ((morph && now >= morph) || (chrome && now >= chrome)) *repaint_requested = true;
 }
 
 void application_call_voice_pump() noexcept {
     if (!g_app.account_ui) return;
-    application_stream_pump();
     application_private_header_pump();
-    const auto result = synchronize_video(false);
-    if (!view) return;
-    if (result.visible && !view->next_poll_ms)
-        view->next_poll_ms = clock_monotonic_milliseconds() + poll_interval();
-    if (result.changed) application_repaint();
 }
 
 u64 application_call_next_wake() noexcept {
-    u64 wake = earliest_deadline(application_stream_next_wake(), application_private_header_next_wake());
+    u64 wake = application_private_header_next_wake();
 #if defined(__ANDROID__)
     wake = earliest_deadline(wake, application_touch_shell_voice_timer_wake());
 #endif
     if (!view) return wake;
-    wake = earliest_deadline(wake, view->next_poll_ms);
     // A join that never shows up closes the view when its grace runs out.
     if (view->open && !view->joined) wake = earliest_deadline(wake, view->opened_ms + kJoinGraceMs);
     if (scene_visible())
@@ -1573,10 +1128,7 @@ bool application_call_window_event(const WindowEvent& event) noexcept {
         if ((event.flags & ev_keyboard) != 0) return false;
         const UiPoint point = client_context_dip(event);
         if (!ui_call_scene_contains(scene, point.x, point.y)) return false;
-        const auto hit = ui_call_scene_hit_test(scene, point.x, point.y);
-        if (hit.user_id && gateway_stream_video_user_tagged(hit.user_id))
-            application_stream_menu_open(hit.user_id, {point.x, point.y, point.x + 1, point.y + 1},
-                                         view->fullscreen && view->focus_user == hit.user_id);
+        ui_call_scene_hit_test(scene, point.x, point.y);
         return true;
     }
     return false;
@@ -1617,10 +1169,6 @@ void application_call_toggle_tile_fullscreen(u64 tile_id) noexcept {
 
 void application_call_release() noexcept {
     application_call_close();
-    if (!view) return;
-    view->video_count = 0;
-    view->snapshot_valid = false;
-    view->next_poll_ms = 0;
 }
 
 #if defined(__ANDROID__)
@@ -1683,22 +1231,6 @@ bool application_call_touch_gesture(const UiGestureEvent& event, u64 now_us) noe
         application_repaint();
         return true;
     }
-#if defined(MAICORD_CAMERA_SEND)
-    // A pinch on your own tile while it shows your camera zooms it, from the factor in use (ui_call_zoom_pinch).
-    if (event.kind == UiGestureKind::pinch_start) {
-        view->zooming = g_app.account.instance && ui_call_scene_zoom_tile(view->scene, event.x, event.y);
-        view->zoom_ratio = view->scene.zoom.ratio;
-    }
-    if (view->zooming) {
-        if (event.kind == UiGestureKind::pinch_start || event.kind == UiGestureKind::pinch) {
-            const UiCallZoom& zoom = view->scene.zoom;
-            view->zoom_ratio = ui_call_zoom_pinch(view->zoom_ratio, event.scale, zoom.min, zoom.max);
-            account_module_camera_zoom(g_app.account.instance, view->zoom_ratio);
-            application_repaint();
-        } else view->zooming = false;
-        return true;
-    }
-#endif
     // The call page: a vertical pan that starts on the drawer raises or lowers it, its rows scrolling instead once it
     // is at the top; one elsewhere scrolls the tiles (more than fit), not the chat under it.
     const UiCallScene& scene = view->scene;
@@ -1811,10 +1343,6 @@ bool application_call_panel_action(u32 action) noexcept {
     }
     auto& preferences = application_voice_preferences();
     switch (static_cast<CallPanelRow>(action - popup_action_call_panel_first)) {
-    case CallPanelRow::videos:
-        view->videos_only = !view->videos_only;
-        application_repaint();
-        return popup_scene_set_item_switch(&popup, index, view->videos_only) || true;
     case CallPanelRow::invite:
         dismiss_popup();
         return true;

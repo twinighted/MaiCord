@@ -46,8 +46,7 @@ void test_voice_media_events(void (*check)(bool, const char*) noexcept) noexcept
                                            {key, 32})
                   .ok() &&
               description.udp && description.recognized_mode == 1 &&
-              description.dave_protocol_version == 1 && description.has_video_codec &&
-              description.keyframe_interval_ms == 5000,
+              description.dave_protocol_version == 1,
           "voice Session Description validates UDP key and negotiated metadata");
     bool exact = true;
     for (u32 i = 0; i < 32; ++i) exact &= key[i] == i;

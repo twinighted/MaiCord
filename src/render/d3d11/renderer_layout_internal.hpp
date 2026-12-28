@@ -95,7 +95,7 @@ bool paint_chip_initial_plates(D3D11Renderer* renderer, const Theme& theme, bool
 bool queue_profile_media(D3D11Renderer* renderer, const ProfileScene& profile, const Theme& theme,
                          u32* effect_first_batch) noexcept;
 bool queue_settings_profile_overlays(D3D11Renderer* renderer, const Theme& theme, bool dialog) noexcept;
-bool find_call_preview(const D3D11Renderer& renderer, const MediaAssetKey& key, MediaAtlasResult* allocation,
+bool find_preview_media(const D3D11Renderer& renderer, const MediaAssetKey& key, MediaAtlasResult* allocation,
                        u8* domain) noexcept;
 bool queue_call_media(D3D11Renderer* renderer, const Theme& theme) noexcept;
 bool queue_toast(D3D11Renderer* renderer, u32 shown, const Theme& theme) noexcept;

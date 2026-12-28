@@ -1135,7 +1135,6 @@ void add_call_control(UiAccessTree* tree, u32 parent, u8 surface, const UiCallSc
         state |= ui_access_toggleable | (ui_call_control_active(s, control) ? ui_access_checked : 0);
     Utf8View name = ui_call_control_label(s, control);
     if (control == UiCallControl::stage_invite) name = utf8_literal("Invite to speak");
-    else if (control == UiCallControl::stream_dismiss && !name.bytes) name = utf8_literal("Dismiss");
     add_synthetic(tree, parent, surface, (static_cast<u64>(control) << 48) ^ user,
                   toggle ? UiAccessRole::toggle_button : UiAccessRole::button, rectangle, s.viewport,
                   pick(name, utf8_literal("Call control")), state,
@@ -1144,36 +1143,11 @@ void add_call_control(UiAccessTree* tree, u32 parent, u8 surface, const UiCallSc
 
 void call_tile_name(const UiCallParticipant& p, UiAccessNameBuilder* name) noexcept {
     name->clear();
-    if (p.stream != UiCallStream::none) {
-        if (p.self) name->add(utf8_literal("Your stream"));
-        else name->add(pick(p.name, utf8_literal("Someone"))).add("'s stream");
-        switch (p.stream) {
-        case UiCallStream::available: name->part(utf8_literal("live, not watching")); break;
-        case UiCallStream::connecting: name->part(utf8_literal("connecting")); break;
-        case UiCallStream::live:
-            name->part(p.self ? utf8_literal("live") : utf8_literal("watching"));
-            if (p.paused) name->part(utf8_literal("paused"));
-            else if (p.video_failed && !(p.video_width && p.video_height))
-                name->part(ui_call_video_failed_text());
-            break;
-        case UiCallStream::reconnecting: name->part(utf8_literal("reconnecting")); break;
-        case UiCallStream::ended:
-            name->part(pick(ui_call_stream_notice_text(p.notice), utf8_literal("ended")));
-            break;
-        default: break;
-        }
-        if (p.viewers)
-            name->add(", ").number(p.viewers).add(p.viewers == 1 ? utf8_literal(" viewer")
-                                                                               : utf8_literal(" viewers"));
-        return;
-    }
     name->add(pick(p.name, utf8_literal("Participant")));
     if (p.self) name->part(utf8_literal("you"));
     if (p.speaking) name->part(utf8_literal("speaking"));
     if (p.deafened) name->part(utf8_literal("deafened"));
     else if (p.muted) name->part(utf8_literal("muted"));
-    if (p.video_ssrc) name->part(utf8_literal("camera on"));
-    if (p.live) name->part(utf8_literal("live"));
 }
 
 void mount_call(void* context, UiAccessTree* tree, u32 node) noexcept {
@@ -1220,8 +1194,7 @@ void mount_call(void* context, UiAccessTree* tree, u32 node) noexcept {
             tree->nodes[item].item = tile.user_id;
             tree->nodes[item].placement.position = index + 1;
             tree->nodes[item].placement.set_size = s.tile_count;
-            static constexpr UiCallControl kTile[]{UiCallControl::stream_watch, UiCallControl::stream_dismiss,
-                                                   UiCallControl::stage_move, UiCallControl::stream_viewers};
+            static constexpr UiCallControl kTile[]{UiCallControl::stage_move};
             for (const auto control : kTile)
                 add_call_control(tree, item, surface, s, control, tile.user_id,
                                  ui_call_scene_tile_control(s, tile.user_id, control));
@@ -1260,10 +1233,10 @@ void mount_call(void* context, UiAccessTree* tree, u32 node) noexcept {
     const u32 bar = add_synthetic(tree, node, surface, 8, UiAccessRole::group, s.bar, s.viewport,
                                   utf8_literal("Call controls"));
     if (bar == kUiAccessNone) return;
-    static constexpr UiCallControl kBar[]{UiCallControl::mute,           UiCallControl::camera,
-                                          UiCallControl::stage_hand,     UiCallControl::stage_become,
-                                          UiCallControl::stage_audience, UiCallControl::soundboard,
-                                          UiCallControl::disconnect,     UiCallControl::fullscreen};
+    static constexpr UiCallControl kBar[]{UiCallControl::mute,           UiCallControl::stage_hand,
+                                          UiCallControl::stage_become,   UiCallControl::stage_audience,
+                                          UiCallControl::soundboard,     UiCallControl::disconnect,
+                                          UiCallControl::fullscreen};
     for (const auto control : kBar) add_call_control(tree, bar, surface, s, control);
 }
 

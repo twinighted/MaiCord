@@ -193,7 +193,7 @@ void begin_shutdown(GatewayClient* client, GatewayClientRuntime* runtime) noexce
 
 bool shutdown_drained(GatewayClientRuntime* runtime) noexcept {
     if (runtime->resolver.pending || runtime->outstanding_socket_operations != 0 ||
-        !voice_connection_drained(runtime->voice_connection) || !voice_connection_drained(runtime->stream.connection))
+        !voice_connection_drained(runtime->voice_connection))
         return false;
     release_resolver(runtime);
     return true;

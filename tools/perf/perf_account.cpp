@@ -16,7 +16,6 @@
 #include "maicord/app/media/account_video_playback.hpp"
 #include "maicord/app/account/login/captcha_bridge.hpp"
 #include "maicord/app/chat/messages/event_scratch.hpp"
-#include "maicord/app/voice/video_stream_decoders.hpp"
 #include "maicord/protocol/messages/create.hpp"
 #include "maicord/app/account/user_account_coordinator.hpp"
 #include "../../src/app/gateway/ready_projection.hpp"
@@ -25,7 +24,6 @@
 #include "maicord/app/voice/socket.hpp"
 #include "maicord/app/voice/udp_discovery.hpp"
 #include "maicord/protocol/voice/participants.hpp"
-#include "maicord/protocol/voice/video_signaling.hpp"
 #include "maicord/sys/d3d11.hpp"
 
 namespace maicord::perf {
@@ -76,16 +74,9 @@ constexpr u32 kScratchStructurals = 256 * 1024;
 // process, independent of the Gateway's 8M-offset limit.
 constexpr u32 kReadyStructurals = 1024 * 1024;
 
-// The joined synthetic call. The publisher thread only counts pictures;
-// textures and the device are created and released on the UI thread.
+// The joined synthetic voice call the voice snapshot reports.
 struct SyntheticCall {
-    ID3D11Device* device;
-    ID3D11Texture2D* texture; // Two NV12 slices, alternated per picture.
-    ID3D11ShaderResourceView* luma[2];
-    ID3D11ShaderResourceView* chroma[2];
-    HANDLE thread, stop, frame_event; // frame_event: auto reset, set per picture.
     u64 guild_id, channel_id;
-    volatile LONG fps, pictures;
     bool active, started;
 };
 
@@ -852,17 +843,12 @@ bool WINAPI module_media_take(void* instance, AccountMediaFrame* frame) noexcept
 }
 
 void stop_call(Module& m) noexcept;
-void release_call_textures(SyntheticCall& call) noexcept;
 
 AccountModuleStatus WINAPI module_stop(void** instance, u32 timeout_ms) noexcept {
     AccountModuleStatus status{};
     auto* m = instance ? static_cast<Module*>(*instance) : nullptr;
     if (!m) return status;
     stop_call(*m);
-    release_call_textures(m->call);
-    com_release(m->call.device);
-    if (m->call.stop) CloseHandle(m->call.stop);
-    if (m->call.frame_event) CloseHandle(m->call.frame_event);
     SetEvent(m->stop_event);
     SetEvent(m->churn_stop);
     HANDLE threads[3] = {m->ready_thread, m->work_thread, m->churn_thread};
@@ -926,98 +912,11 @@ template <u32 Slot, typename R, typename... A> struct Stub<Slot, R (*)(A...) noe
 };
 
 // Synthetic call
-DWORD WINAPI call_video_thread(void* context) noexcept {
-    SyntheticCall& call = static_cast<Module*>(context)->call;
-    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    if (!timer) return 1;
-    LARGE_INTEGER frequency{}, now{};
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&now);
-    u64 due_qpc = static_cast<u64>(now.QuadPart);
-    HANDLE handles[2] = {call.stop, timer};
-    for (;;) {
-        const u64 period = static_cast<u64>(frequency.QuadPart) / static_cast<u64>(maximum<LONG>(call.fps, 1));
-        due_qpc += period;
-        QueryPerformanceCounter(&now);
-        const u64 at = static_cast<u64>(now.QuadPart);
-        if (due_qpc + period < at)
-            due_qpc = at; // A changed rate or a stall restarts the cadence.
-        LARGE_INTEGER due{};
-        due.QuadPart = -static_cast<LONGLONG>(
-            maximum<u64>(due_qpc > at ? (due_qpc - at) * 10'000'000 / static_cast<u64>(frequency.QuadPart) : 0, 1));
-        if (!SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) ||
-            WaitForMultipleObjects(2, handles, FALSE, INFINITE) != WAIT_OBJECT_0 + 1)
-            break;
-        InterlockedIncrement(&call.pictures);
-        SetEvent(call.frame_event);
-    }
-    CloseHandle(timer);
-    return 0;
-}
-
-void release_call_textures(SyntheticCall& call) noexcept {
-    for (u32 i = 0; i < 2; ++i) {
-        com_release(call.chroma[i]);
-        com_release(call.luma[i]);
-    }
-    com_release(call.texture);
-}
-
-bool ensure_call_textures(SyntheticCall& call) noexcept {
-    if (call.texture) return true;
-    if (!call.device) return false;
-    constexpr u32 kWidth = kPerfCallVideoWidth, kHeight = kPerfCallVideoHeight;
-    constexpr u32 kSliceBytes = kWidth * kHeight * 3 / 2;
-    static u8* pixels = static_cast<u8*>(region_take(kSliceBytes * 2));
-    if (!pixels) return false;
-    D3D11_SUBRESOURCE_DATA data[2]{};
-    for (u32 slice = 0; slice < 2; ++slice) {
-        u8* plane = pixels + slice * kSliceBytes;
-        for (u32 y = 0; y < kHeight; ++y)
-            for (u32 x = 0; x < kWidth; ++x)
-                plane[y * kWidth + x] = static_cast<u8>(32 + (x + y + slice * 64) % 192);
-        for (u32 i = kWidth * kHeight; i < kSliceBytes; ++i) plane[i] = 128;
-        data[slice].pSysMem = plane;
-        data[slice].SysMemPitch = kWidth;
-    }
-    D3D11_TEXTURE2D_DESC texture{};
-    texture.Width = kWidth;
-    texture.Height = kHeight;
-    texture.MipLevels = 1;
-    texture.ArraySize = 2;
-    texture.Format = DXGI_FORMAT_NV12;
-    texture.SampleDesc.Count = 1;
-    texture.Usage = D3D11_USAGE_IMMUTABLE;
-    texture.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    HRESULT status = call.device->CreateTexture2D(&texture, data, &call.texture);
-    D3D11_SHADER_RESOURCE_VIEW_DESC plane{};
-    plane.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-    plane.Texture2DArray.MipLevels = 1;
-    plane.Texture2DArray.ArraySize = 1;
-    for (u32 i = 0; i < 2 && SUCCEEDED(status); ++i) {
-        plane.Texture2DArray.FirstArraySlice = i;
-        plane.Format = DXGI_FORMAT_R8_UNORM;
-        status = call.device->CreateShaderResourceView(call.texture, &plane, &call.luma[i]);
-        plane.Format = DXGI_FORMAT_R8G8_UNORM;
-        if (SUCCEEDED(status))
-            status = call.device->CreateShaderResourceView(call.texture, &plane, &call.chroma[i]);
-    }
-    if (FAILED(status)) release_call_textures(call);
-    return SUCCEEDED(status);
-}
-
 bool start_call(Module& m, const PerfAccountControl& control) noexcept {
     SyntheticCall& call = m.call;
-    InterlockedExchange(&call.fps, static_cast<LONG>(maximum<u32>(control.video_fps, 1)));
     if (call.active) return true;
     call.guild_id = control.guild_id;
     call.channel_id = control.channel_id;
-    if (!call.stop) call.stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (!call.frame_event) call.frame_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!call.stop || !call.frame_event) return false;
-    ResetEvent(call.stop);
-    call.thread = CreateThread(nullptr, 64 * 1024, call_video_thread, &m, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
-    if (!call.thread) return false;
     call.active = call.started = true;
     SetEvent(m.gateway_event); // The client reads the voice snapshot on its next pump.
     return true;
@@ -1025,12 +924,6 @@ bool start_call(Module& m, const PerfAccountControl& control) noexcept {
 
 void stop_call(Module& m) noexcept {
     SyntheticCall& call = m.call;
-    if (call.thread) {
-        SetEvent(call.stop);
-        WaitForSingleObject(call.thread, INFINITE);
-        CloseHandle(call.thread);
-        call.thread = nullptr;
-    }
     if (call.active) {
         call.active = false;
         SetEvent(m.gateway_event);
@@ -1056,59 +949,6 @@ u32 WINAPI module_voice_revision(void* instance) noexcept {
     const auto* m = static_cast<const Module*>(instance);
     return m ? m->call.started + m->call.active : 0u;
 }
-bool WINAPI module_voice_video_snapshot(void* instance, GatewayClientVoiceVideoSnapshot* output) noexcept {
-    auto* m = static_cast<Module*>(instance);
-    if (!m || !output || !m->call.active) return false;
-    *output = {};
-    output->generation = 1;
-    output->count = kPerfCallCameras;
-    for (u32 i = 0; i < kPerfCallCameras; ++i) {
-        auto& user = output->users[i];
-        user.user_id = perf_user_id(1 + i);
-        user.ssrc = kPerfCallFirstSsrc + i;
-        user.kind = VoiceSourceKind::video;
-    }
-    return true;
-}
-HANDLE WINAPI module_voice_video_notification(void* instance) noexcept {
-    auto* m = static_cast<Module*>(instance);
-    return m && m->call.active ? m->call.frame_event : nullptr;
-}
-bool WINAPI module_voice_video_wanted(void* instance, u64, bool) noexcept { return instance != nullptr; }
-bool WINAPI module_voice_video_device(void* instance, ID3D11Device* device) noexcept {
-    auto* m = static_cast<Module*>(instance);
-    if (!m) return false;
-    release_call_textures(m->call);
-    com_release(m->call.device);
-    if (device) device->AddRef();
-    m->call.device = device;
-    return true;
-}
-bool WINAPI module_voice_video_frame(void* instance, u32 ssrc, VideoStreamFrame* output) noexcept {
-    auto* m = static_cast<Module*>(instance);
-    if (!m || !output || !m->call.active || ssrc < kPerfCallFirstSsrc ||
-        ssrc >= kPerfCallFirstSsrc + kPerfCallCameras || !ensure_call_textures(m->call))
-        return false;
-    SyntheticCall& call = m->call;
-    const u32 pictures = static_cast<u32>(call.pictures);
-    const u32 slice = pictures & 1u;
-    *output = {};
-    output->gpu.texture = call.texture;
-    output->gpu.subresource = slice;
-    output->gpu.width = kPerfCallVideoWidth;
-    output->gpu.height = kPerfCallVideoHeight;
-    output->gpu.luma = call.luma[slice];
-    output->gpu.chroma = call.chroma[slice];
-    call.texture->AddRef();
-    call.luma[slice]->AddRef();
-    call.chroma[slice]->AddRef();
-    output->ssrc = ssrc;
-    output->sequence = pictures;
-    output->display_width = static_cast<u16>(kPerfCallVideoWidth);
-    output->display_height = static_cast<u16>(kPerfCallVideoHeight);
-    return true;
-}
-
 } // namespace
 
 bool fill_api(AccountFake* api) noexcept {
@@ -1131,11 +971,6 @@ bool fill_api(AccountFake* api) noexcept {
     api->guild_members_request = module_guild_members_request;
     api->voice_snapshot = module_voice_snapshot;
     api->voice_revision = module_voice_revision;
-    api->voice_video_snapshot = module_voice_video_snapshot;
-    api->voice_video_wanted = module_voice_video_wanted;
-    api->voice_video_device = module_voice_video_device;
-    api->voice_video_frame = module_voice_video_frame;
-    api->voice_video_notification = module_voice_video_notification;
 #define MC_STUB(slot, field) api->field = Stub<slot, decltype(api->field)>::call
     MC_STUB(1, private_conversation);
     MC_STUB(2, attachment_upload);
@@ -1212,10 +1047,6 @@ bool fill_api(AccountFake* api) noexcept {
     MC_STUB(81, guild_settings);
     MC_STUB(82, mentions);
     MC_STUB(83, guild_assets);
-    MC_STUB(88, stream_watch);
-    MC_STUB(89, stream_snapshot);
-    MC_STUB(90, stream_volume);
-    MC_STUB(91, stream_preview);
     MC_STUB(92, stage);
     MC_STUB(93, message_interaction);
     MC_STUB(94, user_social);
@@ -1234,9 +1065,6 @@ bool fill_api(AccountFake* api) noexcept {
     MC_STUB(108, media_vp8_cpu);
     MC_STUB(109, guild_automation);
     MC_STUB(110, credential_replace);
-    MC_STUB(111, go_live);
-    MC_STUB(112, go_live_snapshot);
-    MC_STUB(113, go_live_preview);
 #undef MC_STUB
     return true;
 }

@@ -120,8 +120,7 @@ StageWriteResult stage_write_body(const StageRequest& r, Slice<u8> output) noexc
             ok = ok && protocol_write(&w, ",\"silent\":true");
         break;
     case StageOperation::move_self_to_audience:
-        ok = ok && protocol_write(&w, "\"suppress\":true,") && channel() &&
-             protocol_write(&w, ",\"self_video\":false,\"self_stream\":false");
+        ok = ok && protocol_write(&w, "\"suppress\":true,") && channel();
         break;
     case StageOperation::invite_to_speak:
         ok = ok && protocol_write(&w, "\"suppress\":false,") && append_timestamp(&w, r.unix_ms) &&

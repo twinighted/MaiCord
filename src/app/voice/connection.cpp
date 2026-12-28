@@ -14,8 +14,7 @@ constexpr auto kError = VoiceLogLevel::error;
 // Every path that ends the call (the panel's failed state) records why.
 void fail(VoiceConnection* connection, VoiceConnectionError error, const char* reason, u64 detail = 0) noexcept {
     connection->error = error;
-    voice_log(kError, reason, "error", static_cast<u64>(error), "detail", detail, "stream",
-              connection->stream_context);
+    voice_log(kError, reason, "error", static_cast<u64>(error), "detail", detail);
 }
 void abort_call(VoiceConnection* connection, VoiceConnectionError error, const char* reason,
                 u64 detail = 0) noexcept {
@@ -74,27 +73,12 @@ void stop_media_io(VoiceConnection* connection) noexcept {
     connection->media_context = nullptr;
     voice_udp_media_stop(&connection->media_io);
 }
-// Every stamped packet counts for transport-wide feedback, including probes
-// and sources not announced yet: unreported packets read as losses.
-void record_extensions(VoiceConnection& connection, ConstSlice<u8> bytes, const MediaPacketLayout& layout) noexcept {
-    if (!layout.extension_bytes) return;
-    const auto extensions = rtp_header_extensions(bytes, layout, kRtpTransportSequenceExtensionId);
-    if ((extensions.ids | connection.rtp_extension_ids) != connection.rtp_extension_ids) {
-        connection.rtp_extension_ids = static_cast<u16>(connection.rtp_extension_ids | extensions.ids);
-        voice_log(kInfo, "rtp_extensions", "ids", connection.rtp_extension_ids, "profile", layout.extension_profile,
-                  "stream", connection.stream_context);
-    }
-    if (extensions.found && extensions.value.count == 2)
-        rtcp_transport_feedback_record(&connection.transport_feedback, byte_load_be16(extensions.value.data),
-                                       layout.ssrc, clock_now_microseconds());
-}
 bool receive_media(void* context, ConstSlice<u8> bytes, const VoicePacketResult& packet) noexcept {
     auto& connection = *static_cast<VoiceConnection*>(context);
     if (!connection.media_receive || !current_media_transport(connection)) // voice_udp_media passes opened packets
         return false;
     VoiceReceivedPacket received{packet, {}, {}};
     if (packet.layout.kind == MediaPacketKind::rtp) {
-        record_extensions(connection, bytes, packet.layout);
         received.source = voice_participants_source(connection.participants, packet.layout.ssrc);
         if (!received.source.user_id) {
             ++connection.unannounced_rtp_packets;
@@ -110,8 +94,6 @@ bool receive_media(void* context, ConstSlice<u8> bytes, const VoicePacketResult&
             connection.participants.generation != connection.socket.setup_generation)
             return true;
     }
-    // The worker cannot receive another signaling update between lookup and callback. Video frames assembled
-    // from these packets look their source up again when DAVE opens them (voice_connection_dave_decrypt_frame).
     return connection.media_receive(connection.media_context, bytes, received);
 }
 // A false DAVE step ends the socket: with a requested fresh session it
@@ -180,17 +162,7 @@ bool voice_connection_event(VoiceConnection* connection, const VoiceSessionEvent
         return false;
     }
     const auto scratch = connection->socket.session.scratch;
-    if (opcode == 14) {
-        // Optional codec renegotiation; a malformed update keeps the call.
-        VoiceSessionUpdate update{};
-        if (voice_decode_session_update(value.envelope.data, scratch, 64, &update).ok()) {
-            voice_media_session_update(&connection->media, update);
-            if (update.has_video_codec)
-                voice_log(kInfo, "session_update", "video_codec", static_cast<u64>(update.video));
-        } else voice_log(kWarning, "session_update_malformed");
-        return true;
-    }
-    if (opcode == 5 || opcode == 11 || opcode == 12 || opcode == 13 || opcode == 18 || opcode == 20) {
+    if (opcode == 5 || opcode == 11 || opcode == 13 || opcode == 18 || opcode == 20) {
         // Membership, SSRC and activity announcements: a payload we cannot
         // apply (a bot's unusual fields, a stale or conflicting SSRC) loses
         // that announcement only, never the call.
@@ -214,17 +186,8 @@ bool voice_connection_event(VoiceConnection* connection, const VoiceSessionEvent
         connection->media_error = voice_connection_description(connection, value.envelope.data, scratch, 64,
                                                                connection->socket.now_ms);
         if (connection->media_error == VoiceMediaSetupError::none) {
-            // The announced codec order, one VoiceVideoCodec per decimal digit (215: H265, H264, AV1): codec i is
-            // payload type 101 + 2i in both directions.
-            u64 order = 0;
-            for (u32 i = 0; i != connection->media.video_codec_count; ++i)
-                order = order * 10 + connection->media.video_codecs[i];
             const VoiceLogField fields[]{{"mode", connection->media.selected_mode},
-                                         {"dave_version", connection->media.dave_protocol_version},
-                                         {"video_offer", connection->media.video_offer},
-                                         {"video_codecs", order},
-                                         {"video_codec", static_cast<u64>(connection->media.video_codec)},
-                                         {"stream", connection->stream_context}};
+                                         {"dave_version", connection->media.dave_protocol_version}};
             voice_log_fields(kInfo, "session_description", {fields, sizeof(fields) / sizeof(fields[0])});
             if (!voice_connection_dave_description(connection)) {
                 fail(connection, VoiceConnectionError::protocol, "dave_session_failed");
@@ -247,17 +210,11 @@ bool event(void* context, const VoiceSessionEvent& value) noexcept {
 }
 bool prepare(VoiceConnection* connection, const VoiceSetupCredentials& credentials, bool resume) noexcept {
     // Advertised capabilities must match what is implemented: DAVE v1 group
-    // state and frame crypto; video receive only (the camera stream request
-    // is what the official client always sends with video support). A Go Live
-    // connection (stream context) requests the screen stream instead.
-    static constexpr VoiceIdentifyStream camera[]{{VoiceStreamType::video, 100, 100}};
-    static constexpr VoiceIdentifyStream screen[]{{VoiceStreamType::screen, 100, 100}};
+    // state and frame crypto for audio.
     const VoiceGatewayIdentify identify{
         {credentials.server_id, credentials.channel_id, credentials.session, credentials.token},
         credentials.user_id,
-        kDaveProtocolVersion,
-        true, // video receive
-        ConstSlice<VoiceIdentifyStream>{credentials.stream ? screen : camera, 1}};
+        kDaveProtocolVersion};
     if (connection->rtc_connection_generation != credentials.generation) {
         u8 random[16];
         if (!secure_random_fill({random, sizeof(random)}).ok()) {
@@ -267,12 +224,10 @@ bool prepare(VoiceConnection* connection, const VoiceSetupCredentials& credentia
         uuid4_write(random, connection->rtc_connection_id);
         connection->rtc_connection_generation = credentials.generation;
     }
-    connection->sink_wants_sent = false;
     // DAVE's MLS group id is the voice channel; a fresh Identify starts a new call state.
     if (!resume) voice_connection_dave_reset(connection);
     connection->dave_group_id = credentials.channel_id;
     connection->dave_user_id = credentials.user_id;
-    connection->stream_context = credentials.stream;
     connection->dave_optional = credentials.stage;
     connection->dave_close_code = 0;
     // Heartbeat state survives socket retirement and carries the resume sequence.
@@ -298,7 +253,7 @@ bool prepare(VoiceConnection* connection, const VoiceSetupCredentials& credentia
         return false;
     }
     connection->command.bytes = encoded.bytes;
-    voice_log(kInfo, resume ? "gateway_resume" : "gateway_identify", "stream", credentials.stream, "seq_ack",
+    voice_log(kInfo, resume ? "gateway_resume" : "gateway_identify", "seq_ack",
               resume && heartbeat.has_sequence ? heartbeat.sequence : 0);
     return true;
 }
@@ -340,8 +295,6 @@ void voice_connection_stop(VoiceConnection* connection) noexcept {
     connection->reconnect_pending = connection->resumed = false;
     connection->socket_retired = true;
     connection->reconnect_attempts = 0;
-    connection->sink_want_count = 0;
-    connection->sink_wants_configured = connection->sink_wants_sent = false;
     connection->dave_reconnects = 0;
     connection->dave_reconnect_requested = false;
     connection->dave_close_code = 0;
@@ -371,20 +324,9 @@ VoiceProtocolCommand voice_connection_protocol_command(const VoiceConnection& co
         command.write.error = GatewayCommandError::invalid_input;
         return command;
     }
-    VoiceCodecOffer offers[kVoiceVideoMaximumCodecs];
-    const u32 count = connection.video_encodable
-                          ? voice_video_offers(connection.video_decodable, connection.video_encodable,
-                                               {offers, kVoiceVideoMaximumCodecs})
-                          : voice_video_decode_offers(connection.video_decodable, {offers, kVoiceVideoMaximumCodecs});
-    for (u32 i = 0; i != count; ++i) {
-        command.video_offer |= voice_video_codec_bit(offers[i].codec);
-        command.video_codecs[i] = static_cast<u8>(offers[i].codec);
-    }
-    command.video_codec_count = static_cast<u8>(count);
     command.write = voice_gateway_write_select_protocol_media(
         {{{external.address, external.address_bytes}, external.port, command.mode},
-         ConstSlice<VoiceCodecOffer>{offers, count},
-         {connection.rtc_connection_id, kVoiceRtcConnectionIdBytes}},
+         {connection.rtc_connection_id, kVoiceRtcConnectionIdLength}},
         output);
     return command;
 }
@@ -395,9 +337,6 @@ bool voice_connection_protocol_submitted(VoiceConnection* connection, const Voic
         command.ready_revision != connection->ready_revision || command.mode != offered_cipher(*connection) ||
         !voice_media_protocol_selected(&connection->media, command.mode))
         return false;
-    connection->media.video_offer = command.video_offer;
-    copy_bytes(connection->media.video_codecs, command.video_codecs, sizeof(command.video_codecs));
-    connection->media.video_codec_count = command.video_codec_count;
     return true;
 }
 VoiceMediaSetupError voice_connection_description(VoiceConnection* connection, JsonValue data,
@@ -444,9 +383,7 @@ bool voice_connection_media_start(VoiceConnection* connection, Slice<u8> receive
         connection->media_receive = receive;
         connection->media_context = context;
         connection->unannounced_rtp_packets = 0;
-        rtcp_transport_feedback_reset(&connection->transport_feedback);
-        connection->rtp_extension_ids = 0;
-        voice_log(kInfo, "media_started", "slots", receive_slots, "stream", connection->stream_context);
+        voice_log(kInfo, "media_started", "slots", receive_slots);
     }
     if (!started && connection->media_io.error != VoiceUdpMediaError::none)
         abort_call(connection, VoiceConnectionError::datagram, "media_start_failed",
@@ -549,57 +486,11 @@ VoiceSocketSend voice_connection_speaking(VoiceConnection* connection, u32 flags
     if (!encoded.ok()) return VoiceSocketSend::invalid;
     return voice_socket_send(&connection->socket, WebSocketOpcode::text, {payload, encoded.bytes}, now_ms);
 }
-VoiceSocketSend voice_connection_video(VoiceConnection* connection, const VoiceVideoSendStream& stream,
-                                       u64 now_ms) noexcept {
-    if (!connection->identify_submitted || !connection->media.has_ready) return VoiceSocketSend::invalid;
-    u8 payload[384];
-    const auto encoded = voice_gateway_write_video({connection->media.ssrc, stream}, {payload, sizeof(payload)});
-    if (!encoded.ok()) return VoiceSocketSend::invalid;
-    return voice_socket_send(&connection->socket, WebSocketOpcode::text, {payload, encoded.bytes}, now_ms);
-}
-u8 voice_connection_video_payload_type(const VoiceConnection& connection, VoiceVideoCodec codec) noexcept {
-    for (u32 i = 0; i != connection.media.video_codec_count; ++i)
-        if (connection.media.video_codecs[i] == static_cast<u8>(codec))
-            return static_cast<u8>(kVoiceVideoPayloadTypeBase + 2 * i);
-    return 0;
-}
-void voice_connection_set_sink_wants(VoiceConnection* connection, u8 any_quality,
-                                     ConstSlice<VoiceSinkWant> wants) noexcept {
-    if (wants.count > kVoiceSinkWantsMaximum) return;
-    // The video sink builds the same wants, in the same order, on each drive. Stored wants passed the checks.
-    bool same = connection->sink_wants_configured && connection->sink_any_quality == any_quality &&
-                connection->sink_want_count == wants.count;
-    for (u32 i = 0; same && i != wants.count; ++i)
-        same = connection->sink_wants[i].ssrc == wants[i].ssrc &&
-               connection->sink_wants[i].quality == wants[i].quality;
-    if (same || !voice_gateway_write_media_sink_wants(any_quality, wants, {}).bytes) return;
-    copy_bytes(connection->sink_wants, wants.data, wants.count * static_cast<u32>(sizeof(VoiceSinkWant)));
-    connection->sink_want_count = wants.count;
-    connection->sink_any_quality = any_quality;
-    connection->sink_wants_configured = true;
-    connection->sink_wants_sent = false;
-}
-namespace {
-// Op 15 after Session Description, when the socket has no output in flight.
-bool flush_sink_wants(VoiceConnection* connection, u64 now_ms) noexcept {
-    if (connection->sink_wants_sent || !connection->media.has_description ||
-        connection->socket.sending != VoiceSocketOutput::none)
-        return true;
-    u8 payload[64 + kVoiceSinkWantsMaximum * 16];
-    const u8 any = connection->sink_wants_configured ? connection->sink_any_quality : kVoiceSinkWantsDefaultQuality;
-    const auto encoded = voice_gateway_write_media_sink_wants(
-        any, {connection->sink_wants, connection->sink_wants_configured ? connection->sink_want_count : 0},
-        {payload, sizeof(payload)});
-    if (!encoded.ok()) return false;
-    const auto sent = voice_socket_send(&connection->socket, WebSocketOpcode::text, {payload, encoded.bytes}, now_ms);
-    if (sent == VoiceSocketSend::accepted) connection->sink_wants_sent = true;
-    return sent == VoiceSocketSend::accepted || sent == VoiceSocketSend::busy;
-}
 // Connection phase transitions and receive-side packet rejections.
 void log_progress(VoiceConnection* connection, u64 now_ms) noexcept {
     if (connection->socket.phase != connection->logged_socket_phase) {
         voice_log(kInfo, "socket_phase", "phase", static_cast<u64>(connection->socket.phase), "from",
-                  static_cast<u64>(connection->logged_socket_phase), "stream", connection->stream_context);
+                  static_cast<u64>(connection->logged_socket_phase));
         connection->logged_socket_phase = connection->socket.phase;
     }
     if (connection->udp.phase != connection->logged_udp_phase) {
@@ -617,12 +508,10 @@ void log_progress(VoiceConnection* connection, u64 now_ms) noexcept {
     if (rejected != connection->logged_rejected_packets &&
         voice_log_limit(&connection->rejected_log, now_ms, &suppressed)) {
         voice_log(kWarning, "udp_packets_rejected", "count", rejected - connection->logged_rejected_packets,
-                  "packet_error", static_cast<u64>(connection->media_io.packet_error), "stream",
-                  connection->stream_context);
+                  "packet_error", static_cast<u64>(connection->media_io.packet_error));
         connection->logged_rejected_packets = rejected;
     }
 }
-} // namespace
 void voice_connection_drive(VoiceConnection* connection, const VoiceConnectionSetup& setup,
                             NetworkLoop* loop, u64 now_ms) noexcept {
     log_progress(connection, now_ms);
@@ -782,7 +671,7 @@ void voice_connection_drive(VoiceConnection* connection, const VoiceConnectionSe
             abort_call(connection, VoiceConnectionError::socket, "identify_send_failed",
                        static_cast<u64>(sent));
     } else if (connection->identify_submitted && connection->socket.phase == VoiceSocketPhase::open &&
-               (!voice_connection_dave_flush(connection, now_ms) || !flush_sink_wants(connection, now_ms)))
+               !voice_connection_dave_flush(connection, now_ms))
         abort_call(connection, VoiceConnectionError::socket, "signaling_send_failed");
 }
 void voice_connection_completion(VoiceConnection* connection, const VoiceConnectionSetup& setup,

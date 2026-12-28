@@ -70,7 +70,7 @@ void test_voice_udp_handoff(void (*check)(bool, const char*) noexcept) noexcept 
         // fixture. Select Protocol prepare/accept is tested at that boundary;
         // only UDP discovery below actually goes over the wire.
         connection.socket.sending = VoiceSocketOutput::application;
-        copy_bytes(connection.rtc_connection_id, "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0", kVoiceRtcConnectionIdBytes);
+        copy_bytes(connection.rtc_connection_id, "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0", kVoiceRtcConnectionIdLength);
         check(voice_connection_ready(&connection, ready) == VoiceMediaSetupError::none,
               "UDP handoff consumes typed Ready");
         voice_connection_drive(&connection, setup, &loop, GetTickCount64());

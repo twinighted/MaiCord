@@ -4,7 +4,6 @@
 #include "components.hpp"
 #include "../../guild/lifecycle.hpp"
 #include "../../guild/menu.hpp"
-#include "../../voice/stream.hpp"
 #include "../../voice/soundboard.hpp"
 #include "../../account/friends.hpp"
 #include "../../guild/member_moderation.hpp"
@@ -33,7 +32,6 @@ namespace maicord::app_detail {
 static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
     if (application_profile_menu_action(action)) return application_profile_menu_activate(action);
     if (application_voice_menu_action(action)) return application_voice_menu_activate(action);
-    if (application_stream_menu_action(action)) return application_stream_menu_activate(action);
     if (application_soundboard_menu_action(action))
         return application_soundboard_menu_activate(action, shift_pressed);
     if (application_notification_menu_action(action)) return application_notification_menu_activate(action);
@@ -339,7 +337,7 @@ bool handle_popup_hover(const WindowEvent& event) noexcept {
     const float scale = 96.0f / static_cast<float>(maximum(g_app.renderer.dpi, 1u));
     const float x = static_cast<short>(event.pointer.x) * scale;
     const float y = static_cast<short>(event.pointer.y) * scale;
-    if (application_voice_menu_pointer(x, y, false) || application_stream_menu_pointer(x, y, false))
+    if (application_voice_menu_pointer(x, y, false))
         return true;
     // The editor owns its captured drag, even when it crosses the suggestions.
     if (g_app.popup_scene.kind == PopupKind::autocomplete && g_app.message_composer_pointer_selection)
@@ -358,7 +356,7 @@ bool handle_popup_click(const WindowEvent& event) noexcept {
     const float scale = 96.0f / static_cast<float>(maximum(g_app.renderer.dpi, 1u));
     const float x = static_cast<short>(event.pointer.x) * scale;
     const float y = static_cast<short>(event.pointer.y) * scale;
-    if (application_voice_menu_pointer(x, y, true) || application_stream_menu_pointer(x, y, true))
+    if (application_voice_menu_pointer(x, y, true))
         return true;
     if (ui_rect_contains(g_app.popup_scene.rectangle, x, y) && handle_scrollbar_begin(x, y)) return true;
     const PopupHit hit = popup_scene_hit_test(g_app.popup_scene, x, y);

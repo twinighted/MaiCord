@@ -11,7 +11,6 @@
 #include "../account/friends.hpp"
 #include "scheduler.hpp"
 #include "../settings/custom_theme.hpp"
-#include "../voice/stream.hpp"
 #include "../voice/stage.hpp"
 #include "../voice/soundboard.hpp"
 #include "../account/account_text_retry.hpp"
@@ -106,7 +105,7 @@ constexpr WakeSource kDetailsWakeSources[]{
     application_pinned_messages_next_wake, application_thread_browser_next_wake, application_thread_creation_next_wake,
     application_forum_post_next_wake,      application_poll_next_wake,            application_member_moderation_next_wake,
     application_account_settings_next_wake, application_game_lookup_next_wake,
-    application_stream_preview_next_wake,  application_private_channel_next_wake,
+    application_private_channel_next_wake,
 };
 
 u64 application_next_wake_at_ms() noexcept {

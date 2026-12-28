@@ -265,10 +265,6 @@ RendererPresentationStamp renderer_capture_presentation_stamp(const D3D11Rendere
     if (shown & d3d11_surface_media_page)
         s.push(renderer.media_page, renderer.media_page->revision,
                renderer.media_page->spinner_phase, renderer.interaction_text_media_page_revision);
-    if (shown & d3d11_surface_stream_card)
-        s.push(renderer.stream_card_scene, renderer.stream_card_scene->revision,
-               renderer.stream_card_scene->spinner_phase, renderer.interaction_text_stream_card_revision)
-            .bytes(&renderer.stream_card_scene->panel, sizeof(renderer.stream_card_scene->panel));
     if (shown & d3d11_surface_names_card)
         s.push(renderer.names_card_scene, renderer.names_card_scene->revision,
                renderer.interaction_text_names_card_revision)

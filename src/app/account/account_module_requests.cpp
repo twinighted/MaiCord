@@ -4,7 +4,6 @@
 #include "maicord/app/chat/threads/account_thread_actions.hpp"
 #include "maicord/app/chat/polls/account_message_poll.hpp"
 #include "maicord/app/settings/account_settings_rest.hpp"
-#include "maicord/app/gateway/stream_control.hpp"
 #include "maicord/protocol/media/attachment_refresh.hpp"
 #include "maicord/app/guild/account_guild_assets.hpp"
 #include "maicord/app/account/account_logout.hpp"
@@ -132,26 +131,6 @@ bool account_module_profile_image(void*, ProfileImageRequest* request) noexcept 
     return account_profile_image(request);
 }
 
-namespace {
-
-void bind_video_keyframes(void* context, VideoKeyframeRequester requester) noexcept {
-    video_stream_decoders_set_requester(static_cast<VideoStreamDecoders*>(context), requester);
-}
-// Installs the decoders into the gateway runtime that currently exists (a new
-// session allocates a new runtime that starts without a sink).
-void ensure_video_frames(AccountModuleRuntime* runtime, GatewayClient* gateway) noexcept {
-    if (!gateway) return;
-#if defined(MAICORD_CAMERA_SEND)
-    if (!gateway_client_has_camera(gateway))
-        gateway_client_set_camera(gateway, &kCameraDevicesProducer, &runtime->camera);
-#endif
-    if (gateway_client_has_video_frames(gateway, &runtime->video)) return;
-    gateway_client_set_video_frames(
-        gateway, {video_stream_decoders_sink(&runtime->video), &runtime->video, bind_video_keyframes});
-}
-
-}
-
 bool account_module_voice_request(void* instance, const GatewayVoiceStateUpdate* state) noexcept {
     auto* gateway = module_gateway(instance);
     return gateway && state && gateway_client_request_voice_state(gateway, *state);
@@ -159,102 +138,12 @@ bool account_module_voice_request(void* instance, const GatewayVoiceStateUpdate*
 bool account_module_voice_snapshot(void* instance, GatewayClientVoiceSnapshot* output) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
     auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    ensure_video_frames(runtime, gateway);
     return gateway && gateway_client_voice_snapshot(gateway, output);
 }
 u32 account_module_voice_revision(void* instance) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
     auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    ensure_video_frames(runtime, gateway);
     return gateway ? gateway_client_voice_revision(gateway) : 0;
-}
-bool account_module_voice_video_snapshot(void* instance, GatewayClientVoiceVideoSnapshot* output) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    ensure_video_frames(runtime, gateway);
-    return gateway && gateway_client_voice_video_snapshot(gateway, output);
-}
-bool account_module_voice_video_device(void* instance, GpuDevice* device) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    video_stream_decoders_set_device(&runtime->video, device);
-#if defined(MAICORD_CAMERA_SEND)
-    camera_devices_set_device(&runtime->camera, device);
-#endif
-    ensure_video_frames(runtime, user_account_coordinator_gateway(&runtime->coordinator));
-    return true;
-}
-bool account_module_voice_video_frame(void* instance, u32 ssrc, VideoStreamFrame* output) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    if (!output) return false;
-    ensure_video_frames(runtime, user_account_coordinator_gateway(&runtime->coordinator));
-    return video_stream_decoders_frame(&runtime->video, ssrc, output);
-}
-HANDLE account_module_voice_video_notification(void* instance) noexcept {
-    return static_cast<AccountModuleRuntime*>(instance)->video.frame_event;
-}
-bool account_module_stream_watch(void* instance, const GatewayStreamKey* key) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    if (!gateway) return false;
-    // Stream video goes to the same decoders as call video.
-    ensure_video_frames(runtime, gateway);
-    return gateway_client_stream_watch(gateway, key ? *key : GatewayStreamKey{});
-}
-#if defined(MAICORD_CAMERA_SEND)
-// The UI's thread: the camera's on/off/flip, its state and its self-view (as the Go Live self-preview).
-bool account_module_camera(void* instance, AccountCamera command) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    ensure_video_frames(runtime, user_account_coordinator_gateway(&runtime->coordinator));
-    switch (command) {
-    case AccountCamera::off:
-        camera_devices_stop(&runtime->camera);
-        return true;
-    case AccountCamera::flip: return camera_devices_switch(&runtime->camera);
-    default:
-        return camera_devices_start(&runtime->camera,
-                                    command == AccountCamera::back ? CameraFacing::back : CameraFacing::front);
-    }
-}
-u8 account_module_camera_state(void* instance) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    return static_cast<u8>((camera_devices_available(&runtime->camera) ? kAccountCameraAvailable : 0) |
-                           (camera_devices_on(&runtime->camera) ? kAccountCameraOn : 0));
-}
-bool account_module_camera_preview(void* instance, VideoStreamFrame* output) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    GpuVideoFrame frame{};
-    u32 sequence = 0;
-    if (!output || !camera_devices_preview(&runtime->camera, &frame, &sequence)) return false;
-    reset_value(output);
-    output->gpu = frame;
-    output->sequence = sequence;
-    const bool turned = frame.rotation & 1;
-    output->display_width = static_cast<u16>(turned ? frame.height : frame.width);
-    output->display_height = static_cast<u16>(turned ? frame.width : frame.height);
-    return true;
-}
-AccountCameraZoom account_module_camera_zoom(void* instance, float ratio) noexcept {
-    const CameraZoom zoom = camera_devices_zoom(&static_cast<AccountModuleRuntime*>(instance)->camera, ratio);
-    return {zoom.min, zoom.max, zoom.ratio};
-}
-#endif
-
-RestClientSubmitResult account_module_stream_preview(void* instance, const GatewayStreamKey* key,
-                                                     u64 request_id) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    if (!request_id || (key && !gateway_stream_key_valid(*key)))
-        return {RestClientSubmitError::invalid_input};
-    auto* rest = user_account_coordinator_rest(&runtime->coordinator, true);
-    if (!rest) return {RestClientSubmitError::invalid_input};
-    if (!key) return rest_client_cancel_result(rest, request_id);
-    // version busts intermediate caches, as the official client's Date.now().
-    u8 target[kGatewayStreamPreviewMaximumTargetBytes];
-    const u32 bytes = gateway_stream_preview_target(*key, clock_unix_milliseconds(), {target, sizeof(target)});
-    if (!bytes) return {RestClientSubmitError::invalid_input};
-    return rest_client_submit(
-        rest, {target, bytes}, {},
-        {kGatewayStreamPreviewRouteId, 0, RestMethod::get, RestMajorParameter::none},
-        request_id, false);
 }
 namespace account_module_detail {
 // The Gateway session id rides a lurking join, as in the official client.
@@ -453,17 +342,13 @@ AccountModuleStatus account_module_stop(void** instance, u32 timeout_ms) noexcep
     if (!rejected) final_session_saved = save_snapshot(runtime, snapshot, true);
     AccountModuleStatus status = build_status(runtime);
     if (!stopped.ok() || stopped.phase != UserAccountCoordinatorPhase::stopped) {
-        // The gateway may still deliver frames: keep the decoders alive.
+        // The gateway may still deliver events.
         status.error = AccountModuleError::coordinator;
         status.failed = true;
         return status;
     }
     status.profile_id = snapshot.profile_id;
     status.error = final_session_saved ? AccountModuleError::none : AccountModuleError::session_store;
-#if defined(MAICORD_CAMERA_SEND)
-    camera_devices_release(&runtime->camera);
-#endif
-    video_stream_decoders_release(&runtime->video);
     app_detail::owner_wipe_written(runtime, sizeof(*runtime));
     pages_release(runtime);
     *instance = nullptr;

@@ -10,7 +10,6 @@
 #include "content_point.hpp"
 #include "shortcuts.hpp"
 #include "../voice/call.hpp"
-#include "../voice/stream.hpp"
 #include "../chat/private_header.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
@@ -326,7 +325,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
         if (application_guild_card_window_event(content)) return consumed();
         // The emoji/sticker popout; a click outside closes it and still acts.
         if (application_expression_card_window_event(content)) return consumed();
-        if (application_stream_window_event(content)) return consumed();
         if (application_private_header_window_event(content)) return consumed();
         if (application_call_window_event(content)) return consumed();
         if (application_friends_window_event(content)) return consumed();

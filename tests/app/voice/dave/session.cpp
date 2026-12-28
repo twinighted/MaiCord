@@ -685,8 +685,8 @@ void voice_signaling(Check check, KdfSha256Workspace& kdf) noexcept {
     check(json(R"({"op":11,"seq":1,"d":{"user_ids":["2222"]}})") &&
               json(R"({"op":18,"seq":2,"d":{"user_id":"2222","flags":null}})") &&
               json(R"({"op":20,"seq":3,"d":{"user_id":"2222","platform":null}})") &&
-              json(R"({"op":12,"seq":4,"d":{"user_id":"2222","audio_ssrc":5,"video_ssrc":0,"streams":null}})") &&
-              json(R"({"op":12,"seq":5,"d":{"user_id":"2222","audio_ssrc":5,"streams":[null]}})") &&
+              json(R"({"op":12,"seq":4,"d":{"user_id":"2222","audio_ssrc":5}})") &&
+              json(R"({"op":12,"seq":5,"d":{"user_id":"2222","audio_ssrc":5}})") &&
               json(R"({"op":5,"seq":6,"d":{"user_id":"2222","ssrc":5,"speaking":1}})") && healthy() &&
               voice_participants_user(c->participants, 2222).connected &&
               voice_participants_source(c->participants, 5).user_id == 2222,

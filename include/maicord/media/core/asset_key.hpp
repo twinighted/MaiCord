@@ -19,8 +19,6 @@ enum class MediaAssetKind : u16 {
     local_draft_preview,
     // Group DM icon; same hash-variant identity as guild icons and user avatars.
     channel_icon,
-    // Latest decoded call video picture: user ID and RTP SSRC, never fetched.
-    call_video,
 };
 
 enum MediaAssetFlags : u16 { media_asset_flag_none = 0, media_asset_flag_animated = 1u << 0 };

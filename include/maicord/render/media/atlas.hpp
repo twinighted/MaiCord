@@ -45,7 +45,7 @@ inline constexpr u32 kMediaAtlasIdleTrimMs = 10'000;
 // profile pictures): 2048 x 8 pages of 1024 rows (8 MiB a page), 8 MiB of
 // rows kept beyond the visible ones, and the profile pools below. Large
 // previews and call video: 2576 x 4 pages of 2176 rows (21 MiB a page: a
-// 2560-wide picture, a 1440p stream at its own size, and the px2048 tier, each
+// 2560-wide picture, a 1440p movie at its own size, and the px2048 tier, each
 // with its padding, in whole 128-row tile bands), one page kept beyond the
 // visible ones.
 enum class MediaAtlasSurface : u8 { identity, preview };

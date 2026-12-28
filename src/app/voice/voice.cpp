@@ -78,7 +78,7 @@ void request(u64 guild_id, u64 channel_id) noexcept {
     auto& h = g_app.account;
     // A stage connection may run without DAVE; the module needs the kind.
     const GatewayVoiceStateUpdate state{guild_id, channel_id, voice.preferences.self_mute,
-                                        voice.preferences.self_deaf, false, application_stage_channel(channel_id)};
+                                        voice.preferences.self_deaf, application_stage_channel(channel_id)};
     if (!h.instance || !account_module_voice_request(h.instance, &state))
         log_write(LogLevel::warning, "voice", channel_id ? "request_rejected" : "leave_rejected");
 }
@@ -326,7 +326,7 @@ bool application_voice_shell_click(float x, float y) noexcept {
     }
 }
 
-const VoiceState* application_voice_participant_at(float x, float y, UiRect* row, UiRect* live) noexcept {
+const VoiceState* application_voice_participant_at(float x, float y, UiRect* row) noexcept {
     const auto& scene = g_app.shell_navigation_scene;
     if (!scene.active || !g_app.account_ui || !ui_rect_contains(scene.viewport, x, y)) return nullptr;
     for (u32 i = 0; i < scene.count; ++i) {
@@ -339,7 +339,6 @@ const VoiceState* application_voice_participant_at(float x, float y, UiRect* row
             const UiRect visible = ui_rect_intersection(user.row, scene.viewport);
             if (!ui_rect_contains(visible, x, y)) continue;
             if (row) *row = visible;
-            if (live) *live = ui_rect_intersection(user.live, scene.viewport);
             return user.state;
         }
     }
@@ -410,7 +409,7 @@ u32 application_voice_card_controls(VoiceCardControl* output, u32 capacity) noex
 }
 
 bool application_voice_context_at(float x, float y, UiRect anchor) noexcept {
-    const auto* participant = application_voice_participant_at(x, y, nullptr, nullptr);
+    const auto* participant = application_voice_participant_at(x, y, nullptr);
     if (!participant) return false;
     const u64 guild_id = participant->guild_id, user_id = participant->user_id;
     ensure_loaded();

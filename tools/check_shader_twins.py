@@ -50,8 +50,7 @@ def packed_shaders():
 
 
 def packed_sources():
-    """The HLSL files (repository-relative, POSIX) of the client shader directory the shader pack builds (the Go Live
-    encoder's, elsewhere, are Windows only)."""
+    """The HLSL files (repository-relative, POSIX) of the client shader directory the shader pack builds."""
     sources = []
     for shader in packed_shaders():
         if shader[3].startswith(SHADER_DIRECTORY + '/') and shader[3] not in sources:

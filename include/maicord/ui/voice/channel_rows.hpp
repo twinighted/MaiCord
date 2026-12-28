@@ -8,11 +8,8 @@ struct UiVoiceParticipantRow {
     const VoiceState* state;
     UiRect row, avatar, label;
     UiRect muted, deafened; // Empty when the indicator is not shown.
-    UiRect video;           // Camera on (self_video); opens the call view focused on the user.
-    UiRect live;            // Go Live badge (voice_state_live): hover previews, click watches.
     bool speaking;          // Draw the speaking ring around the avatar.
 };
-inline constexpr float kUiVoiceLiveBadgeWidth = 34, kUiVoiceLiveBadgeHeight = 16;
 // The connected users drawn inside a voice channel row: its first VoiceState and how many follow (at most
 // row.voice_count). The store keeps a channel's states together, so a caller looks them up once for a row.
 struct UiVoiceParticipants {

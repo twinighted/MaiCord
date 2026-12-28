@@ -4,7 +4,6 @@
 #include "maicord/core/slice.hpp"
 
 #include "maicord/core/win32_types.hpp"
-#include "maicord/gpu/gpu.hpp"
 
 namespace maicord {
 struct AccountActionCaptchaRequest;
@@ -47,16 +46,13 @@ struct GatewayActivitySharing;
 struct GatewayClientEvent;
 struct GatewayClientPopResult;
 struct GatewayClientSelfStatusSnapshot;
-struct GatewayClientStreamSnapshot;
 struct GatewayClientVoiceSnapshot;
-struct GatewayClientVoiceVideoSnapshot;
 struct GatewayGuildMemberRequest;
 struct GatewayGuildSubscription;
 struct GatewayParkedList;
 struct GatewayLocalPresence;
 enum class GatewayStateRecoveryResult : u8;
 enum class GatewayUserStatus : u8;
-struct GatewayStreamKey;
 struct GatewayVoiceStateUpdate;
 struct GuildAdminRequest;
 struct GuildAssetRequest;
@@ -116,7 +112,6 @@ enum class UserAuthResponseKind : u8;
 enum class UserAuthTransitionError : u8;
 struct UserGuildSettingsPatch;
 struct UserSocialRequest;
-struct VideoStreamFrame;
 struct VoiceAudioSettings;
 struct VoiceAudioStatus;
 }
@@ -443,7 +438,7 @@ RestClientSubmitResult account_module_guild_admin(void* instance, const GuildAdm
 // Desired guild voice channel; a zero channel leaves. The worker serializes Opcode 4.
 bool account_module_voice_request(void*, const GatewayVoiceStateUpdate*) noexcept;
 bool account_module_voice_snapshot(void*, GatewayClientVoiceSnapshot*) noexcept;
-// Changes when the voice or stream snapshot changes (gateway_client_voice_revision). Read it before the snapshots.
+// Changes when the voice snapshot changes (gateway_client_voice_revision). Read it before the snapshot.
 u32 account_module_voice_revision(void* instance) noexcept;
 // Loopback browser CAPTCHA bridge for the current login challenge. Start
 // only on explicit user action; the URL holds the single-use state.
@@ -497,34 +492,6 @@ RestClientSubmitResult account_module_mentions(void* instance, const MentionsQue
 // the module; image_probe prepares only (no transport, any request ID). A
 // null request cancels only this ID.
 RestClientSubmitResult account_module_guild_assets(void*, const GuildAssetRequest*, u64 request_id) noexcept;
-// Remote participants with an active camera/screen stream in the current
-// call ("video available") and receive counters.
-bool account_module_voice_video_snapshot(void*, GatewayClientVoiceVideoSnapshot*) noexcept;
-// Stop (false) or resume (true) receiving one user's video (op 15 sink wants).
-// gateway_stream_video_user(owner) addresses the watched Go Live stream.
-bool account_module_voice_video_wanted(void* instance, u64 user_id, bool wanted) noexcept;
-// The renderer's multithread-protected D3D11 device for call video decode
-// (null detaches it for streams that start later). The module referenced it.
-bool account_module_voice_video_device(void*, GpuDevice*) noexcept;
-// Latest decoded picture of a remote video SSRC (voice_video_snapshot users[].ssrc).
-// On success the texture and each non-null shader view hold one reference.
-// The picture is a decoder slice kept intact until the next call for this
-// SSRC: submit the GPU read before that, then release these references.
-// Without a picture it returns false, and output->undecodable is set when
-// this computer cannot decode the stream.
-bool account_module_voice_video_frame(void*, u32 ssrc, VideoStreamFrame* output) noexcept;
-// Go Live watch: one stream at a time, only while the call is in the
-// key's channel (gateway_stream_key_for(guild, channel, owner)). A null
-// key stops watching. Video renders through voice_video_frame with the
-// snapshot's tagged video_ssrc; audio plays on its own bus.
-bool account_module_stream_watch(void*, const GatewayStreamKey* key) noexcept;
-bool account_module_stream_snapshot(void* instance, GatewayClientStreamSnapshot* snapshot) noexcept;
-// Stream audio volume 0-200 % (default 100) on top of the output volume.
-bool account_module_stream_volume(void* instance, u32 percent) noexcept;
-// GET /streams/{key}/preview on DETAILS; the body ({"url"}) arrives through
-// rest_take (gateway_stream_preview_url decodes it). Not end-to-end
-// encrypted; never log the URL. A null key cancels only this request ID.
-RestClientSubmitResult account_module_stream_preview(void*, const GatewayStreamKey* key, u64 request_id) noexcept;
 // Stage channels on DETAILS: request to speak, speaker/audience moves and
 // stage instances (start, topic, end). A null request cancels only this ID.
 RestClientSubmitResult account_module_stage(void* instance, const StageRequest* request, u64 request_id) noexcept;
@@ -589,9 +556,6 @@ void account_module_gateway_wake(void*) noexcept;
 void account_module_media_release_videos(void*) noexcept;
 // Drops cached encoded media bytes shared by the decode lanes (Cache Clear, Deep Sleep).
 u32 account_module_media_clear_caches(void*) noexcept;
-// an auto-reset event set after any remote video stream publishes a
-// new picture for voice_video_frame. Owned by the module; valid until stop.
-HANDLE account_module_voice_video_notification(void*) noexcept;
 // lossy WebP (stills and animation frames) decodes on the CPU into RGBA8 while on_cpu: the renderer's GPU
 // has no VP8 path (renderer_vp8_gpu). Lanes take it at their next decode; the default is the GPU path.
 void account_module_media_vp8_cpu(void*, bool on_cpu) noexcept;
@@ -603,20 +567,5 @@ RestClientSubmitResult account_module_guild_automation(void* instance, const Gui
 // and a token a REST response handed out (password change, MFA on or off) replaces the session's: REST
 // switches at once, the Gateway from its next IDENTIFY or RESUME, and the saved profile keeps it.
 bool account_module_credential_replace(void*, const u8* token, u32 bytes) noexcept;
-#if defined(MAICORD_CAMERA_SEND)
-// The call's camera (app/voice/camera_send.hpp; MAICORD_CAMERA_SEND): on with a facing, off, or the other camera; its
-// state (kAccountCamera* bits) and its self-view picture (voice_video_frame's contract).
-enum class AccountCamera : u8 { front, back, off, flip };
-inline constexpr u8 kAccountCameraAvailable = 1, kAccountCameraOn = 2;
-bool account_module_camera(void*, AccountCamera command) noexcept;
-u8 account_module_camera_state(void*) noexcept;
-bool account_module_camera_preview(void*, VideoStreamFrame*) noexcept;
-// The camera's zoom: the factors it offers and the one in use (all 1 while off or without zoom); a ratio above zero
-// zooms to it first (platform/capture/camera_capture.hpp camera_set_zoom).
-struct AccountCameraZoom {
-    float min, max, ratio;
-};
-AccountCameraZoom account_module_camera_zoom(void*, float ratio) noexcept;
-#endif
 
 }

@@ -21,7 +21,6 @@
 #include "maicord/ui/chat/threads/browser_scene.hpp"
 #include "maicord/ui/shell/popup_scene.hpp"
 #include "maicord/ui/media/picker.hpp"
-#include "maicord/ui/voice/stream_card_scene.hpp"
 #include "maicord/ui/chat/names_card.hpp"
 #include "maicord/ui/settings/theme_editor.hpp"
 #include "maicord/ui/guild/card_scene.hpp"
@@ -95,7 +94,7 @@ inline bool d3d11_renderer_escape_open(const D3D11Renderer& r) noexcept {
            d3d11_renderer_active(r.image_viewer) || d3d11_renderer_active(r.quick_switcher_scene) ||
            d3d11_renderer_active(r.message_forward_scene) || d3d11_renderer_active(r.shortcuts_scene) ||
            d3d11_renderer_active(r.download_scene) ||
-           d3d11_renderer_active(r.guild_card_scene) || d3d11_renderer_active(r.stream_card_scene) ||
+           d3d11_renderer_active(r.guild_card_scene) ||
            d3d11_renderer_active(r.names_card_scene) || d3d11_renderer_active(r.expression_card_scene) ||
            d3d11_renderer_active(r.poll_voters_scene) || d3d11_renderer_active(r.thread_browser_scene) ||
            d3d11_renderer_active(r.pinned_messages_scene) || d3d11_renderer_active(r.media_picker_scene);
@@ -121,13 +120,11 @@ enum : u32 {
     d3d11_surface_thread_browser = 1u << 2,
     d3d11_surface_call = 1u << 3,
     d3d11_surface_guild_card = 1u << 4,
-    d3d11_surface_stream_card = 1u << 5,
     d3d11_surface_names_card = 1u << 6,
     d3d11_surface_expression_card = 1u << 7,
     d3d11_surface_message_forward = 1u << 8,
     d3d11_surface_shortcuts = 1u << 9,
     d3d11_surface_download = 1u << 10,
-    d3d11_surface_go_live = 1u << 11,
     d3d11_surface_media_picker = 1u << 12,
     d3d11_surface_video = 1u << 13,
     d3d11_surface_tooltip = 1u << 14,
@@ -301,15 +298,15 @@ __forceinline bool d3d11_renderer_covered(const D3D11Renderer& renderer, u32 bit
 // for by itself.
 constexpr u32 d3d11_surface_simple =
     d3d11_surface_quick_switcher | d3d11_surface_thread_browser | d3d11_surface_call |
-    d3d11_surface_guild_card | d3d11_surface_stream_card | d3d11_surface_names_card |
+    d3d11_surface_guild_card | d3d11_surface_names_card |
     d3d11_surface_expression_card | d3d11_surface_message_forward | d3d11_surface_shortcuts |
-    d3d11_surface_download | d3d11_surface_go_live | d3d11_surface_media_picker | d3d11_surface_search |
+    d3d11_surface_download | d3d11_surface_media_picker | d3d11_surface_search |
     d3d11_surface_pinned_messages | d3d11_surface_settings_page | d3d11_surface_theme_editor | d3d11_surface_form |
     d3d11_surface_media_page | d3d11_surface_content_page;
 // Every surface but the inline poll (see d3d11_renderer_frame_surfaces).
 constexpr u32 d3d11_surface_all = ((1u << 31) - 1) & ~d3d11_surface_poll;
 constexpr u32 d3d11_surfaces_popup = d3d11_surface_quick_switcher | d3d11_surface_message_forward |
-                                     d3d11_surface_shortcuts | d3d11_surface_download | d3d11_surface_go_live;
+                                     d3d11_surface_shortcuts | d3d11_surface_download;
 
 // Every surface rule, from the scene bindings. Paint, text emission, stamps and stale guards of a pass all read the
 // one answer of d3d11_renderer_surfaces. Login, the settings pages and the theme editor replace the shell; a text or
@@ -414,10 +411,6 @@ __declspec(noinline) inline u32 d3d11_renderer_shown(const D3D11Renderer& render
     if constexpr (kWant & d3d11_surface_guild_card) {
         if (d3d11_renderer_active(renderer.guild_card_scene) && !over(page | viewer | popup | form))
             shown |= d3d11_surface_guild_card;
-    }
-    if constexpr (kWant & d3d11_surface_stream_card) {
-        if (d3d11_renderer_active(renderer.stream_card_scene) && !over(page | profile | viewer | popup | form))
-            shown |= d3d11_surface_stream_card;
     }
     if constexpr (kWant & d3d11_surface_names_card) {
         if (d3d11_renderer_active(renderer.names_card_scene) && !over(page | profile | viewer | popup | form))
@@ -590,7 +583,7 @@ inline bool d3d11_renderer_zoom_lens_allowed(const D3D11Renderer& renderer, u32 
            !(shown & (d3d11_surface_inline_covered | d3d11_surface_message_modal | d3d11_surface_call)) &&
            !d3d11_renderer_active(renderer.poll_voters_scene) &&
            !d3d11_renderer_active(renderer.thread_browser_scene) &&
-           !d3d11_renderer_active(renderer.guild_card_scene) && !d3d11_renderer_active(renderer.stream_card_scene) &&
+           !d3d11_renderer_active(renderer.guild_card_scene) &&
            !d3d11_renderer_active(renderer.expression_card_scene);
 }
 inline bool d3d11_renderer_audio_owner(const D3D11Renderer& renderer, u32 shown, UiWidgetReference owner) noexcept {

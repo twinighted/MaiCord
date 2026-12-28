@@ -128,7 +128,7 @@ void test_voice_media_dispatch(Check check) noexcept {
             connection.udp.external.address_bytes = 9;
             connection.udp.external.port = 1234;
             copy_bytes(connection.rtc_connection_id, "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0",
-                       kVoiceRtcConnectionIdBytes);
+                       kVoiceRtcConnectionIdLength);
             u8 command_bytes[1024];
             const auto command =
                 voice_connection_protocol_command(connection, {command_bytes, sizeof(command_bytes)});
@@ -159,10 +159,8 @@ void test_voice_media_dispatch(Check check) noexcept {
                   connection.unannounced_rtp_packets == 1,
               "authenticated unannounced RTP is counted and dropped without creating a member");
         check(deliver(connection, setup, loop, remote, peer, false, 12, false, 0x0102) && saved.calls == 0 &&
-                  connection.unannounced_rtp_packets == 2 && connection.transport_feedback.packets == 1 &&
-                  static_cast<u16>(connection.transport_feedback.highest) == 0x0102 &&
-                  connection.transport_feedback.media_ssrc == 12 && connection.rtp_extension_ids == 1u << 5,
-              "transport-wide sequence numbers are recorded for every authenticated RTP packet, announced or not");
+                  connection.unannounced_rtp_packets == 2,
+              "an authenticated packet with header extensions from an unknown SSRC is still dropped");
         check(announce(connection, 5, utf8_literal(R"({"user_id":"42","ssrc":10,"speaking":1})")) &&
                   deliver(connection, setup, loop, remote, peer, false, 10) && saved.calls == 1 &&
                   saved.borrowed && saved.packet.source.user_id == 42 &&
@@ -197,12 +195,6 @@ void test_voice_media_dispatch(Check check) noexcept {
                   deliver(connection, setup, loop, remote, peer, false, 11) &&
                   saved.packet.source.user_id == 43 && !saved.packet.member.connected,
               "reassigned SSRC resolves only to the new signaling owner");
-        check(announce(connection, 12, utf8_literal(R"({"user_id":"43","audio_ssrc":11,"video_ssrc":20,
-            "streams":[{"type":"video","ssrc":20,"rtx_ssrc":21,"active":false}]})")) &&
-                  deliver(connection, setup, loop, remote, peer, false, 21) &&
-                  saved.packet.source.kind == VoiceSourceKind::rtx &&
-                  saved.packet.source.primary_ssrc == 20 && !saved.packet.source.active,
-              "RTX retains announced primary and activity metadata for the future media pipeline");
         check(deliver(connection, setup, loop, remote, peer, true, 0) && saved.borrowed &&
                   saved.packet.transport.layout.kind == MediaPacketKind::rtcp &&
                   !saved.packet.source.user_id && !saved.packet.member.user_id,

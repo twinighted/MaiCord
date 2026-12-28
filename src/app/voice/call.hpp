@@ -11,8 +11,8 @@
 namespace maicord::app_detail {
 // Call view: participant tiles for the current voice or DM call over the
 // content column, or the whole window in borderless fullscreen. Opened from
-// the voice card, a voice channel row or a participant with their camera on;
-// any navigation (a channel, friends, search, pins, threads) closes it.
+// the voice card or a voice channel row; any navigation (a channel,
+// friends, search, pins, threads) closes it.
 //
 // Opens the view for channel_id (the current call when zero), focused on
 // focus_user when nonzero. A join in flight shows the connecting state.
@@ -21,15 +21,10 @@ void application_call_close() noexcept;
 bool application_call_visible() noexcept;
 // Per presented frame, after the panels published: layout and renderer binding.
 void application_call_synchronize() noexcept;
-// Video receive: wants follow tile visibility; new pictures are presented.
-// Polls frames only when due (application_call_next_wake).
+// Per frame: expired call view motion and touch timers.
 void application_call_pump(bool* repaint) noexcept;
-// Voice pump cadence: wants only (also while the window is hidden).
+// Voice pump cadence.
 void application_call_voice_pump() noexcept;
-// The module's new-picture event while visible tiles poll (null otherwise);
-// the loop waits on it and reports a signal, which makes the poll due.
-HANDLE application_call_video_notification() noexcept;
-void application_call_video_signaled() noexcept;
 u64 application_call_next_wake() noexcept;
 bool application_call_window_event(const WindowEvent& event) noexcept;
 // Text in voice: the call's share of the content column while its chat shows

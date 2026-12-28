@@ -9,7 +9,6 @@ namespace maicord {
 // reads and restores them.
 struct DaveDecryptFake {
     decltype(&voice_connection_dave_decrypt) decrypt;
-    decltype(&voice_connection_dave_decrypt_frame) decrypt_frame;
 };
 extern DaveDecryptFake g_dave_decrypt_fake;
 

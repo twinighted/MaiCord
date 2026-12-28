@@ -9,8 +9,7 @@
 namespace maicord {
 namespace renderer_layout_detail {
 
-// Call tiles: the resident video picture (preview atlas), otherwise the
-// participant's avatar over its placeholder circle, or a stream's preview.
+// Call tiles: the participant's avatar over its placeholder circle.
 bool queue_call_media(D3D11Renderer* renderer, const Theme& theme) noexcept {
     const auto& scene = *renderer->call_scene;
     bool first = true; MAICORD_TOUCH_LAYOUT(renderer->call_media_first_batch = renderer->media_batch_count;)
@@ -20,28 +19,7 @@ bool queue_call_media(D3D11Renderer* renderer, const Theme& theme) noexcept {
         UiCallTileMedia media{};
         if (!ui_call_scene_tile_media(scene, i, &media)) continue;
         const u32 before = renderer->media_quad_count;
-        if (media.video_ssrc && ui_rect_has_area(media.video) && renderer->preview_media_atlas &&
-            renderer->media_gpu.preview_texture_view) {
-            const auto allocation = media_atlas_peek(renderer->preview_media_atlas,
-                                                     media_asset_call_video(media.user_id, media.video_ssrc));
-            const auto r = media.video;
-            if (allocation.ok() &&
-                !queue_media_quad(renderer, allocation, r, media.clip, false, first,
-                                  MediaQuadStyle{media.rounded_clip, 1.f, 0.f, media.radius, 0.f, 1}))
-                return false;
-        }
-        if (renderer->media_quad_count == before && media_asset_key_valid(media.preview)) {
-            MediaAtlasResult allocation{};
-            u8 domain = 0;
-            if (find_call_preview(*renderer, media.preview, &allocation, &domain)) {
-                const auto r = ui_call_video_fit(media.rounded_clip, allocation.width, allocation.height, false);
-                // Under a state scrim the preview is softened as well.
-                if (!queue_media_quad(renderer, allocation, r, media.clip, false, first,
-                                      MediaQuadStyle{media.rounded_clip, 1.f, 0.f, media.radius, media.dim ? 6.f : 0.f, domain}))
-                    return false;
-            }
-        }
-        if (renderer->media_quad_count == before && ui_rect_has_area(media.avatar) && renderer->user_store &&
+        if (ui_rect_has_area(media.avatar) && renderer->user_store &&
             renderer->media_atlas && renderer->media_gpu.texture_view) {
             const auto* user = user_store_find(*renderer->user_store, media.user_id);
             MediaAtlasResult allocation{};
@@ -842,7 +820,7 @@ bool build_qr_scanner(D3D11Renderer* renderer, u32 shown, const Theme& theme) no
     const UiQrScanner& scanner = *renderer->qr_scanner;
     reset_page_paint(renderer);
     if (!ui_qr_scanner_paint(scanner, &renderer->paint_stream)) return layout_step_failed(__LINE__);
-    // The camera's picture covers the window (the preview atlas, as the call's video).
+    // The camera's picture covers the window (the preview atlas).
     const MediaAtlasResult allocation = renderer->preview_media_atlas && renderer->media_gpu.preview_texture_view
                                             ? media_atlas_peek(renderer->preview_media_atlas, scanner.picture)
                                             : MediaAtlasResult{};

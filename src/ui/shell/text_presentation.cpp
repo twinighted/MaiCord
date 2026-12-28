@@ -64,9 +64,6 @@ constexpr TextLook kLookSubClipped{.style_flags = text_style_subtext, .overflow 
 constexpr TextLook kLookSubOwned{.style_flags = text_style_subtext, .owned = true};
 constexpr TextLook kLookBold{.style_flags = text_style_bold};
 constexpr TextLook kLookCode{.style_flags = kTextStyleSizeCodeSm, .owned = true};
-constexpr TextLook kLookBadge{.style_flags = text_style_subtext | text_style_bold,
-                              .horizontal = UiTextAlignment::center,
-                              .overflow = TextOverflow::clip};
 constexpr TextLook kLookMention{.style_flags = text_style_bold | kTextStyleSizeCodeSm,
                                 .overflow = TextOverflow::clip};
 constexpr TextLook kLookDraft{.vertical = UiTextAlignment::start,
@@ -952,10 +949,7 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                                                   : ui_background_muted_text_color(theme);
                     if (!append_visible(channel_scene.widgets, row_widget.widget, voice_name, voice.label,
                                         channel_navigation->rectangle, voice_color, stream,
-                                        kLookSub) ||
-                        !append_visible(channel_scene.widgets, row_widget.widget, utf8_literal("LIVE"), voice.live,
-                                        channel_navigation->rectangle, theme.tokens.text.on_accent, stream,
-                                        kLookBadge))
+                                        kLookSub))
                         return reject(stream);
                 }
                 if (row.mention_count) {

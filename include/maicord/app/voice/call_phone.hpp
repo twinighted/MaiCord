@@ -142,38 +142,19 @@ constexpr CallPhonePip call_phone_pip_release(const UiRect& region, float cx, fl
     return {unit(along / x_range), vy > 0 ? 1.f : 0.f};
 }
 
-// The participant the floating tile shows (Discord's computePIPParticipantToShow for a collapsed call without
-// activities or a focused tile): the first live stream not yours, else whoever speaks, else the one it showed last
-// (`last`) while still there, else yourself with your camera on, else the first other with a camera, else yourself.
+// The participant the floating tile shows for a collapsed call without activities or a focused tile: whoever
+// speaks, else the one it showed last (`last`) while still there, else yourself, else the first participant.
 inline u64 call_phone_pip_user(ConstSlice<UiCallParticipant> people, u64 last) noexcept {
     const auto first = [&](auto&& pick) noexcept {
         for (u32 i = 0; i < people.count; ++i)
             if (pick(people.data[i])) return people.data[i].user_id;
         return u64{0};
     };
-    if (const u64 stream = first([](const UiCallParticipant& p) noexcept {
-            return p.stream == UiCallStream::live && !p.self;
-        }))
-        return stream;
-    if (const u64 speaker = first([](const UiCallParticipant& p) noexcept {
-            return p.stream == UiCallStream::none && p.speaking;
-        }))
-        return speaker;
-    if (const u64 kept = first([last](const UiCallParticipant& p) noexcept {
-            return last && p.user_id == last;
-        }))
+    if (const u64 speaker = first([](const UiCallParticipant& p) noexcept { return p.speaking; })) return speaker;
+    if (const u64 kept = first([last](const UiCallParticipant& p) noexcept { return last && p.user_id == last; }))
         return kept;
-    if (const u64 camera = first([](const UiCallParticipant& p) noexcept {
-            return p.stream == UiCallStream::none && p.self && p.video_ssrc;
-        }))
-        return camera;
-    if (const u64 other = first([](const UiCallParticipant& p) noexcept {
-            return p.stream == UiCallStream::none && !p.self && p.video_ssrc;
-        }))
-        return other;
-    return first([](const UiCallParticipant& p) noexcept {
-        return p.stream == UiCallStream::none && p.self;
-    });
+    if (const u64 self = first([](const UiCallParticipant& p) noexcept { return p.self; })) return self;
+    return people.count ? people.data[0].user_id : u64{0};
 }
 }
 #endif

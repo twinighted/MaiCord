@@ -53,11 +53,11 @@ void test_voice_connection(void (*check)(bool, const char*) noexcept) noexcept {
     constexpr auto first =
         utf8_literal("{\"op\":0,\"d\":{\"server_id\":\"10\",\"channel_id\":\"20\",\"session_id\":"
                      "\"test-session\",\"token\":\"test-token-one\",\"user_id\":\"30\",\"max_dave_protocol_"
-                     "version\":1,\"video\":true,\"streams\":[{\"type\":\"video\",\"rid\":\"100\",\"quality\":100}]}}");
+                     "version\":1,\"video\":false,\"streams\":[]}}");
     check(connection.socket.phase == VoiceSocketPhase::connecting && command_equal(connection, first),
           "voice handoff builds the v9 Identify in secure storage before connecting");
     bool uuid = connection.rtc_connection_generation == setup.generation && connection.rtc_connection_id[14] == '4';
-    for (u32 i = 0; i != kVoiceRtcConnectionIdBytes; ++i) {
+    for (u32 i = 0; i != kVoiceRtcConnectionIdLength; ++i) {
         const char c = connection.rtc_connection_id[i];
         uuid &= i == 8 || i == 13 || i == 18 || i == 23 ? c == '-' : (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
     }
@@ -89,7 +89,7 @@ void test_voice_connection(void (*check)(bool, const char*) noexcept) noexcept {
     constexpr auto second =
         utf8_literal("{\"op\":0,\"d\":{\"server_id\":\"10\",\"channel_id\":\"20\",\"session_id\":"
                      "\"test-session\",\"token\":\"test-token-two\",\"user_id\":\"30\",\"max_dave_protocol_"
-                     "version\":1,\"video\":true,\"streams\":[{\"type\":\"video\",\"rid\":\"100\",\"quality\":100}]}}");
+                     "version\":1,\"video\":false,\"streams\":[]}}");
     check(reached, "voice handoff latest generation did not reach TLS receive");
     check(connection.socket.error == VoiceSocketError::none, "voice handoff latest socket failed");
     check(reached && command_equal(connection, second) &&

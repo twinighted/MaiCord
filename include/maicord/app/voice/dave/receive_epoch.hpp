@@ -3,7 +3,7 @@
 #include "maicord/app/voice/dave/key_derivation.hpp"
 
 namespace maicord {
-// One sender/MLS epoch, shared by its audio/video, owned exclusively by the
+// One sender/MLS epoch, owned exclusively by the
 // voice worker. Zero-initialize; never copy. Internal allocation contains the
 // next secret and retained generation keys in secure memory. Frame keys are
 // expanded on demand, then reused. No per-frame allocation on a cache hit.

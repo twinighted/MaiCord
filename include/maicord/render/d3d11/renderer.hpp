@@ -70,7 +70,6 @@ struct UiGuildBannerView;
 struct UiGuildCardScene;
 struct UiChannelTopicText;
 struct UiImageViewer;
-struct UiGoLiveScene;
 struct UiMediaPickerScene;
 struct UiMessageForwardScene;
 struct UiPinnedMessagesScene;
@@ -82,7 +81,6 @@ struct UiScene;
 struct UiSearchScene;
 struct UiSettingsScene;
 struct UiShortcutsScene;
-struct UiStreamCardScene;
 struct UiNamesCardScene;
 struct UiExpressionCardScene;
 struct UiTextMeasureCache;
@@ -448,9 +446,6 @@ struct D3D11Renderer {
     u32 interaction_text_message_forward_revision;
     const UiDownloadScene* download_scene;
     u32 interaction_text_download_revision;
-    // Go Live's screen share dialog (popup layer), drawn with the other message modals.
-    const UiGoLiveScene* go_live_scene;
-    u32 interaction_text_go_live_revision;
     // Keyboard shortcuts overlay (Ctrl+/), drawn above the message modals.
     const UiShortcutsScene* shortcuts_scene;
     u32 interaction_text_shortcuts_revision;
@@ -458,9 +453,6 @@ struct D3D11Renderer {
     // drawn in the side-panel layer between the base content and popups.
     const UiCallScene* call_scene;
     u32 interaction_text_call_revision;
-    // Go Live preview card beside a voice channel's live user, popup layer.
-    const UiStreamCardScene* stream_card_scene;
-    u32 interaction_text_stream_card_revision;
     // The names popout under a one-to-one DM header's avatar and name (popup layer).
     const UiNamesCardScene* names_card_scene;
     u32 interaction_text_names_card_revision;
@@ -601,7 +593,7 @@ struct D3D11Renderer {
     u32 popup_scene_media_first_batch, popup_scene_media_end_batch;
     u32 popup_text_first_batch, popup_text_end_batch;
     // The popup menu's own paint, media and text inside those ranges (the reaction viewer follows it). It draws
-    // after the popup layer's other surfaces, their media and text included: a menu over the Go Live dialog or a
+    // after the popup layer's other surfaces, their media and text included: a menu over a message modal or a
     // popout covers their pictures.
     u32 popup_menu_paint_first_batch, popup_menu_media_first_batch, popup_menu_text_first_batch;
     // Server tag popout with a banner picture: its card and banner paint, the
@@ -824,7 +816,7 @@ static_assert(offsetof(D3D11Renderer, dpi) < 128);
 // The whole D3D11Renderer of the Windows x64 desktop client: all fields above, the inline text, glyph and media
 // state, and the Win32 NativeWindow with 8-byte pointers. tools/check_windows_layout.py compiles this target on the
 // build host, because the Linux build does not define _WIN32 and skips this assert.
-static_assert(sizeof(D3D11Renderer) == 128144);
+static_assert(sizeof(D3D11Renderer) == 128112);
 #endif
 
 // Starts hardware device and draw-pipeline creation on a worker at process
@@ -990,7 +982,7 @@ MediaAtlasGpuResult renderer_upload_regional_flag(D3D11Renderer* renderer, Media
                                                   const ColrPaintProgram& program) noexcept;
 MediaAtlasGpuResult renderer_upload_lottie_program(D3D11Renderer* renderer, MediaAssetKey key,
                                                    const ColrPaintProgram& program) noexcept;
-// maximum_extent applies to call video keys only (0: native picture).
+// maximum_extent reduces the picture to that extent when nonzero (0: native picture).
 MediaAtlasGpuResult renderer_present_video_frame(D3D11Renderer* renderer, MediaAssetKey key,
                                                  const GpuVideoFrame& frame, u32 maximum_extent = 0) noexcept;
 bool renderer_bind_preview_media_atlas(D3D11Renderer* renderer, MediaAtlas* atlas) noexcept;

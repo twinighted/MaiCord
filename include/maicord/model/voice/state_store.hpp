@@ -15,8 +15,6 @@ enum VoiceFlag : u32 {
     voice_mute = 1u << 1,
     voice_self_deaf = 1u << 2,
     voice_self_mute = 1u << 3,
-    voice_self_stream = 1u << 4,
-    voice_self_video = 1u << 5,
     voice_suppress = 1u << 6,
     // Stage channels: request_to_speak_timestamp is set (see stage_policy.hpp).
     voice_request_to_speak = 1u << 7,
@@ -68,10 +66,6 @@ const VoiceState* voice_state_store_find(const VoiceStateStore& store, u64 guild
                                                         u64 user_id) noexcept;
 // The states in channel_id by join order; empty for a zero channel.
 ConstSlice<VoiceState> voice_state_store_channel(const VoiceStateStore& store, u64 channel_id) noexcept;
-// Go Live: true while the user streams (self_stream). LIVE badge hook.
-inline bool voice_state_live(const VoiceState& state) noexcept {
-    return (state.flags & voice_self_stream) != 0;
-}
 // Marks exactly the listed users of channel_id speaking and clears the
 // mark everywhere else. True when anything changed.
 bool voice_state_store_set_speaking(VoiceStateStore* store, u64 channel_id,

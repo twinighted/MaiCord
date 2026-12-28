@@ -29,8 +29,6 @@
     application_packages_poll();
     application_downloads_pump();
     u64 restart_now_us = application_now_us();
-    const bool video_signal = video_handle && wait_ready(waited, video_handle_index);
-    if (video_signal) application_call_video_signaled();
     const bool account_signal = account_handle_count != 0 && (waited.ready_mask & ((u64{1} << account_handle_count) - 1)) != 0;
     bool frame_signal = retained_frame_permit || (frame_handle_index != 0xFFFFFFFFu &&
                                                   wait_ready(waited, frame_handle_index));
@@ -40,11 +38,9 @@
         // window message won the primary wait.
         frame_signal = gpu_frame_try_acquire(&g_app.renderer.graphics.surface);
     } else if (!frame_signal && frame_clock_available &&
-               (video_signal ||
-                (waited.timed_out && application_visual_frame_requested(restart_now_ms, restart_now_us)))) {
-        // A new call picture, or a timer that just made a visual deadline
-        // due, uses a free display slot in this turn instead of waking
-        // again for it.
+               waited.timed_out && application_visual_frame_requested(restart_now_ms, restart_now_us)) {
+        // A timer that just made a visual deadline due uses a free display
+        // slot in this turn instead of waking again for it.
         frame_signal = gpu_frame_try_acquire(&g_app.renderer.graphics.surface);
     }
     const bool frame_timeout = frame_handle_index != 0xFFFFFFFFu && !frame_signal &&

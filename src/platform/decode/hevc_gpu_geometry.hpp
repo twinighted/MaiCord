@@ -8,7 +8,7 @@ struct HevcGpuSurfaceExtent {
 // DXVA HEVC recommends surfaces aligned to 64 pixels. The coded SPS dimensions
 // (1 to 4096 each, as the SPS parse bounds them) and its conformance crop remain
 // separate from this allocation extent. The extent keeps the coded budget of
-// every video picture (4K, as live streams and H.264 movies); the driver's
+// every video picture (4K, as H.264 movies); the driver's
 // decoder configuration refuses a size its hardware does not decode.
 constexpr HevcGpuSurfaceExtent hevc_gpu_surface_extent(u32 width, u32 height) noexcept {
     const u32 aligned_width = (width + 63u) & ~63u;

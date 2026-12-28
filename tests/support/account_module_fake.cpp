@@ -17,7 +17,6 @@
 #include "maicord/app/chat/threads/account_thread_actions.hpp"
 #include "maicord/app/chat/threads/account_thread_browser.hpp"
 #include "maicord/app/chat/threads/account_thread_creation.hpp"
-#include "maicord/app/gateway/stream_control.hpp"
 #include "maicord/app/guild/account_channel_overview.hpp"
 #include "maicord/app/guild/account_guild_admin.hpp"
 #include "maicord/app/guild/account_guild_assets.hpp"
@@ -33,7 +32,6 @@
 #include "maicord/app/settings/account_settings_rest.hpp"
 #include "maicord/app/voice/account_soundboard.hpp"
 #include "maicord/app/voice/account_stage.hpp"
-#include "maicord/app/voice/video_stream_decoders.hpp"
 #include "maicord/protocol/messages/interaction.hpp"
 #include "maicord/protocol/messages/interaction_data.hpp"
 
@@ -501,31 +499,6 @@ RestClientSubmitResult account_module_guild_assets(void* instance, const GuildAs
                                                    u64 request_id) noexcept {
     return run<RestClientSubmitResult>(g_account_fake.guild_assets, instance, request, request_id);
 }
-bool account_module_voice_video_snapshot(void* instance, GatewayClientVoiceVideoSnapshot* snapshot) noexcept {
-    return run<bool>(g_account_fake.voice_video_snapshot, instance, snapshot);
-}
-bool account_module_voice_video_wanted(void* instance, u64 user_id, bool wanted) noexcept {
-    return run<bool>(g_account_fake.voice_video_wanted, instance, user_id, wanted);
-}
-bool account_module_voice_video_device(void* instance, GpuDevice* device) noexcept {
-    return run<bool>(g_account_fake.voice_video_device, instance, device);
-}
-bool account_module_voice_video_frame(void* instance, u32 ssrc, VideoStreamFrame* output) noexcept {
-    return run<bool>(g_account_fake.voice_video_frame, instance, ssrc, output);
-}
-bool account_module_stream_watch(void* instance, const GatewayStreamKey* key) noexcept {
-    return run<bool>(g_account_fake.stream_watch, instance, key);
-}
-bool account_module_stream_snapshot(void* instance, GatewayClientStreamSnapshot* snapshot) noexcept {
-    return run<bool>(g_account_fake.stream_snapshot, instance, snapshot);
-}
-bool account_module_stream_volume(void* instance, u32 percent) noexcept {
-    return run<bool>(g_account_fake.stream_volume, instance, percent);
-}
-RestClientSubmitResult account_module_stream_preview(void* instance, const GatewayStreamKey* key,
-                                                     u64 request_id) noexcept {
-    return run<RestClientSubmitResult>(g_account_fake.stream_preview, instance, key, request_id);
-}
 RestClientSubmitResult account_module_stage(void* instance, const StageRequest* request, u64 request_id) noexcept {
     return run<RestClientSubmitResult>(g_account_fake.stage, instance, request, request_id);
 }
@@ -577,9 +550,6 @@ AccountMediaRequestResult account_module_collection_title(void* instance,
 void account_module_client_focus(void* instance, bool focused) noexcept {
     if (g_account_fake.client_focus) g_account_fake.client_focus(instance, focused);
 }
-HANDLE account_module_voice_video_notification(void* instance) noexcept {
-    return run<HANDLE>(g_account_fake.voice_video_notification, instance);
-}
 void account_module_media_vp8_cpu(void* instance, bool on_cpu) noexcept {
     if (g_account_fake.media_vp8_cpu) g_account_fake.media_vp8_cpu(instance, on_cpu);
 }
@@ -594,19 +564,5 @@ RestClientSubmitResult account_module_guild_automation(void* instance, const Gui
 bool account_module_credential_replace(void* instance, const u8* token, u32 bytes) noexcept {
     return run<bool>(g_account_fake.credential_replace, instance, token, bytes);
 }
-#if defined(MAICORD_CAMERA_SEND)
-bool account_module_camera(void* instance, AccountCamera command) noexcept {
-    return run<bool>(g_account_fake.camera, instance, command);
-}
-u8 account_module_camera_state(void* instance) noexcept {
-    return run<u8>(g_account_fake.camera_state, instance);
-}
-bool account_module_camera_preview(void* instance, VideoStreamFrame* frame) noexcept {
-    return run<bool>(g_account_fake.camera_preview, instance, frame);
-}
-AccountCameraZoom account_module_camera_zoom(void* instance, float ratio) noexcept {
-    return run<AccountCameraZoom>(g_account_fake.camera_zoom, instance, ratio);
-}
-#endif
 
 } // namespace maicord

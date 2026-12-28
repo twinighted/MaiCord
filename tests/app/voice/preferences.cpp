@@ -55,33 +55,21 @@ void test_record(Check check) noexcept {
               "Voice preferences: the soundboard volume and mute survive a round trip");
     }
     {
-        // The Go Live stream settings.
-        static VoicePreferences stream, back;
-        static u8 stream_record[kVoicePreferencesMaximumBytes];
-        stream = voice_preferences_defaults();
-        const bool defaults = stream.stream_preset == 1 && stream.stream_resolution == 720 && stream.stream_fps == 30 &&
-                              !stream.stream_muted && !stream.stream_hide_preview && !stream.stream_unlocked;
-        stream.stream_preset = 3;
-        stream.stream_resolution = 0;
-        stream.stream_fps = 60;
-        stream.stream_muted = true;
-        stream.stream_hide_preview = true;
-        stream.stream_unlocked = true;
-        const u32 n = voice_preferences_encode(stream, {stream_record, sizeof(stream_record)});
+        // Records written before stream settings were removed may still carry their old
+        // option bits in byte 25 and the reserved byte 27: they decode cleanly
+        // and are cleared when the record is saved again.
+        static VoicePreferences legacy, back;
+        static u8 legacy_record[kVoicePreferencesMaximumBytes];
+        legacy = voice_preferences_defaults();
+        const u32 n = voice_preferences_encode(legacy, {legacy_record, sizeof(legacy_record)});
+        legacy_record[25] |= 0xE0;
+        legacy_record[27] = 0x7D;
+        reseal(legacy_record, n, kVoicePreferencesVersion);
         back = voice_preferences_defaults();
-        const bool kept = n && voice_preferences_decode({stream_record, n}, &back) && back.stream_preset == 3 &&
-                          back.stream_resolution == 0 && back.stream_fps == 60 && back.stream_muted &&
-                          back.stream_hide_preview && back.stream_unlocked;
-        check(defaults && kept, "Voice preferences: the Go Live stream settings survive a round trip");
-        stream.stream_fps = 5;
-        const bool five = !voice_preferences_valid(stream);
-        stream.stream_fps = 30;
-        stream.stream_resolution = 900;
-        const bool odd = !voice_preferences_valid(stream);
-        stream.stream_resolution = 720;
-        stream.stream_preset = 4;
-        check(five && odd && !voice_preferences_valid(stream),
-              "Voice preferences: stream settings outside the offered presets, resolutions and frame rates are refused");
+        const bool decoded = n && voice_preferences_decode({legacy_record, n}, &back);
+        const u32 m = voice_preferences_encode(back, {legacy_record, sizeof(legacy_record)});
+        check(decoded && m == n && legacy_record[25] == 0x01 && legacy_record[27] == 0,
+              "Voice preferences: old stream option bits are ignored on read and cleared on save");
     }
     {
         // The connection sounds switch and volume.

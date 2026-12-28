@@ -1,8 +1,6 @@
 #include "maicord/app/voice/media_setup.hpp"
 #include "maicord/core/memory.hpp"
 
-#include "maicord/protocol/voice/video_signaling.hpp"
-
 namespace maicord {
 void voice_media_clear(VoiceMediaSetup* setup) noexcept {
     voice_packet_release(&setup->packets);
@@ -20,8 +18,6 @@ VoiceMediaSetupError voice_media_ready(VoiceMediaSetup* setup, const VoiceReady&
     voice_media_clear(setup);
     setup->endpoint = endpoint;
     setup->ssrc = ready.ssrc;
-    setup->video_ssrc = ready.video_ssrc;
-    setup->video_rtx_ssrc = ready.video_rtx_ssrc;
     setup->offered_modes = ready.recognized_modes;
     setup->has_ready = true;
     return VoiceMediaSetupError::none;
@@ -57,9 +53,6 @@ VoiceMediaSetupError voice_media_description(VoiceMediaSetup* setup, JsonValue d
                                                        setup->selected_mode, {key.data, 32});
         if (installed.ok()) {
             setup->dave_protocol_version = description.dave_protocol_version;
-            setup->video_codec =
-                description.has_video_codec ? voice_video_codec(description.video_codec) : VoiceVideoCodec::none;
-            setup->keyframe_interval_ms = description.has_keyframe_interval ? description.keyframe_interval_ms : 0;
             setup->has_description = true;
         } else
             error = installed.error == AeadError::storage ? VoiceMediaSetupError::storage
@@ -67,10 +60,5 @@ VoiceMediaSetupError voice_media_description(VoiceMediaSetup* setup, JsonValue d
     }
     secure_buffer_release(&key);
     return error;
-}
-void voice_media_session_update(VoiceMediaSetup* setup, const VoiceSessionUpdate& update) noexcept {
-    if (!setup->has_description) return;
-    if (update.has_video_codec) setup->video_codec = update.video;
-    if (update.has_keyframe_interval) setup->keyframe_interval_ms = update.keyframe_interval_ms;
 }
 }

@@ -597,17 +597,6 @@ bool drain_account_events() noexcept {
             const u64 call = gateway_voice_call_channel(voice);
             // The account panel shows guild voice channels only.
             const u64 channel = voice.guild_id ? call : 0;
-            // Call video decodes on the renderer's device; give it once per
-            // module instance when a call (guild or DM) starts, and again on a new device after a reset.
-            static void* video_device_instance = nullptr;
-            static u32 video_device_generation = 0;
-            if (call &&
-                (video_device_instance != host.instance || video_device_generation != g_app.renderer.device_generation) &&
-                g_app.renderer.graphics.device &&
-                account_module_voice_video_device(host.instance, g_app.renderer.graphics.device)) {
-                video_device_instance = host.instance;
-                video_device_generation = g_app.renderer.device_generation;
-            }
             repaint = voice_state_store_set_speaking(&ui.voice_states, call,
                                                              {voice.speaking_users, voice.speaking_count}) ||
                       repaint;

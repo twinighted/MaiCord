@@ -27,15 +27,6 @@ void decoding(Check check) noexcept {
         {11, utf8_literal(R"({"user_ids":["18446744073709551616"]})")},
         {11, utf8_literal(R"({"user_ids":["2"],"user_ids":[]})")},
         {11, utf8_literal(R"({"user_ids":null})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":2,"streams":[null]})")},
-        {12,
-         utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":2,"streams":[{"ssrc":3,"ssrc":4}]})")},
-        {12, utf8_literal(
-                 R"({"user_id":"2","audio_ssrc":1,"video_ssrc":2,"streams":[{"ssrc":3,"active":1}]})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":2,"streams":[{"rtx_ssrc":-1}]})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":2,"streams":[{"ssrc":3,"quality":101}]})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":2,"streams":[{"ssrc":3,"quality":"x"}]})")},
         {13, utf8_literal(R"({"user_id":null})")},
         {18, utf8_literal(R"({"user_id":"2","flags":true})")},
         {20, utf8_literal(R"({"user_id":"2","platform":4294967296})")},
@@ -53,14 +44,12 @@ void decoding(Check check) noexcept {
     }
     const Invalid nulls[]{
         {5, utf8_literal(R"({"speaking":0,"ssrc":1,"delay":null})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":null,"streams":null})")},
-        {12, utf8_literal(R"({"user_id":"2","audio_ssrc":1,"video_ssrc":0,"streams":[{"type":null,"ssrc":null,"rtx_ssrc":null,"active":null}]})")},
         {18, utf8_literal(R"({"user_id":"2","flags":null})")},
         {20, utf8_literal(R"({"user_id":"2","platform":null})")}};
     for (const auto& fixture : nulls) {
         VoiceParticipantEvent decoded{};
         check(voice_decode_participant(fixture.opcode, object(fixture.json), {scratch, 1024}, 64, &decoded).ok() &&
-                  !decoded.value && !decoded.video_ssrc,
+                  !decoded.value,
               "participant decoder treats null optional fields as their defaults");
     }
     VoiceParticipantEvent event{};
@@ -115,68 +104,33 @@ void state(Check check) noexcept {
               apply(participants, 20, utf8_literal(R"({"user_id":"2","platform":4294967295})")).ok() &&
               participants.user_count == 3,
           "participant flags/platform updates accept future numeric values without changing membership");
-    const auto video = utf8_literal(R"({"user_id":"2","audio_ssrc":10,"video_ssrc":20,"streams":[
-        {"type":"video","ssrc":20,"rtx_ssrc":21,"active":true,"quality":50},
-        {"type":"screen","ssrc":30,"rtx_ssrc":31,"active":false},
-        {"type":"audio","ssrc":10,"rtx_ssrc":15},{"type":"test","ssrc":40},
-        {"type":"future-type","ssrc":50}]})");
-    check(apply(participants, 12, video).ok() && participants.source_count == 8 &&
-              voice_participants_source(participants, 10).revision == first.revision &&
-              voice_participants_source(participants, 31).primary_ssrc == 30 &&
-              voice_participants_source(participants, 31).kind == VoiceSourceKind::rtx &&
-              !voice_participants_source(participants, 31).active &&
-              voice_participants_source(participants, 30).kind == VoiceSourceKind::screen &&
-              voice_participants_source(participants, 40).kind == VoiceSourceKind::test &&
-              voice_participants_source(participants, 50).kind == VoiceSourceKind::video,
-          "video descriptors own explicit primary/RTX/type/activity mappings and preserve duplicate audio "
-          "identity");
-    check(voice_participants_source(participants, 20).quality == 50 &&
-              voice_participants_source(participants, 21).quality == 50 &&
-              voice_participants_source(participants, 30).quality == 100 &&
-              voice_participants_source(participants, 10).quality == 100,
-          "video descriptors carry simulcast quality to their RTX; absent quality is 100");
-    const auto old_video = voice_participants_source(participants, 20);
-    const auto previous_revision = participants.source_revision;
-    check(apply(participants, 12, video).ok() && participants.source_revision == previous_revision &&
-              voice_participants_source(participants, 20).revision == old_video.revision,
-          "duplicate video announcement does not reset source identity");
-    const auto audio_rtx = voice_participants_source(participants, 15);
-    check(apply(participants, 5, utf8_literal(R"({"ssrc":10,"speaking":1,"user_id":"2"})")).ok() &&
-              voice_participants_source(participants, 15).revision == audio_rtx.revision &&
-              voice_participants_source(participants, 20).revision == old_video.revision,
-          "Speaking retains unchanged audio RTX and independent video sources");
-    const auto conflict =
-        apply(participants, 12, utf8_literal(R"({"user_id":"2","audio_ssrc":10,"video_ssrc":0,
-        "streams":[{"ssrc":60,"rtx_ssrc":61},{"ssrc":61}]})"));
-    check(conflict.error == VoiceParticipantsError::conflicting_sources && participants.source_count == 8 &&
-              participants.source_revision == previous_revision &&
-              voice_participants_source(participants, 20).revision == old_video.revision &&
-              !voice_participants_source(participants, 60).user_id,
-          "conflicting primary/RTX announcement preserves all live mappings and revisions");
+    check(apply(participants, 5, utf8_literal(R"({"user_id":"2","ssrc":11,"speaking":1})")).ok() &&
+              !voice_participants_source(participants, 10).user_id &&
+              voice_participants_source(participants, 11).user_id == 2 &&
+              voice_participants_source(participants, 11).kind == VoiceSourceKind::audio &&
+              voice_participants_source(participants, 11).active &&
+              voice_participants_source(participants, 11).revision > first.revision,
+          "a new speaking SSRC replaces the user's old audio binding with a fresh revision");
+    const auto second = voice_participants_source(participants, 11);
+    check(apply(participants, 5, utf8_literal(R"({"user_id":"2","ssrc":11,"speaking":1})")).ok() &&
+              voice_participants_source(participants, 11).revision == second.revision,
+          "a repeated audio announcement does not reset source identity");
+    check(apply(participants, 5, utf8_literal(R"({"user_id":"1","ssrc":11,"speaking":1})")).ok() &&
+              voice_participants_source(participants, 11).user_id == 1 &&
+              voice_participants_source(participants, 11).revision > second.revision,
+          "reassigned audio SSRC resolves only to the new user with a fresh revision");
     check(apply(participants, 11, utf8_literal(R"({"user_ids":["4","0"]})")).error ==
                   VoiceParticipantsError::decode &&
               participants.user_count == 3 && !voice_participants_user(participants, 4).user_id,
           "malformed late member cannot partially publish an earlier new member");
-    check(
-        apply(participants, 12, utf8_literal(R"({"user_id":"3","audio_ssrc":11,"video_ssrc":20})")).ok() &&
-            voice_participants_source(participants, 20).user_id == 3 &&
-            voice_participants_source(participants, 21).user_id == 3 &&
-            voice_participants_source(participants, 20).revision > old_video.revision &&
-            voice_participants_source(participants, 30).user_id == 2,
-        "later signaling reassigns an SSRC and its RTX with fresh revisions without removing unrelated "
-        "users' streams");
-    check(apply(participants, 5, utf8_literal(R"({"user_id":"1","ssrc":20,"speaking":1})")).ok() &&
-              voice_participants_source(participants, 20).user_id == 1 &&
-              !voice_participants_source(participants, 21).user_id,
-          "primary reassignment removes the displaced owner's orphan RTX binding");
-    check(apply(participants, 12,
-                utf8_literal(R"({"user_id":"2","audio_ssrc":12,"video_ssrc":0,"streams":[]})"))
-                  .ok() &&
-              !voice_participants_source(participants, 10).user_id &&
-              !voice_participants_source(participants, 30).user_id &&
+    check(apply(participants, 5, utf8_literal(R"({"user_id":"2","ssrc":12,"speaking":1})")).ok() &&
               voice_participants_source(participants, 12).user_id == 2 &&
-              voice_participants_source(participants, 20).user_id == 1,
-          "video-off replaces only that user's source set and preserves other participants");
+              voice_participants_source(participants, 11).user_id == 1,
+          "audio sources of different users coexist");
+    check(apply(participants, 5, utf8_literal(R"({"user_id":"2","ssrc":0,"speaking":0})")).ok() &&
+              !voice_participants_source(participants, 12).user_id &&
+              voice_participants_source(participants, 11).user_id == 1,
+          "speaking off with SSRC zero removes only that user's audio source");
     const auto before_ready = participants.source_revision;
     voice_participants_clear_sources(&participants);
     check(participants.source_count == 0 && participants.user_count == 3 &&
