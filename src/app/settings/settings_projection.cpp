@@ -281,6 +281,8 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
     }
     if (binding == SettingBinding::reduced_motion)
         control->checked = client_preferences_reduced_motion(g_app.preferences, application_system_reduced_motion());
+    // Game status's list is chosen only while the switch is on.
+    if (binding == SettingBinding::game_status_pick) control->enabled = g_app.preferences.game_status_on;
     if (binding == SettingBinding::background_effect) application_effects_project(control);
     switch (binding) {
     case SettingBinding::theme_base:

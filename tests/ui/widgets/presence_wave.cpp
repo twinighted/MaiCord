@@ -2,6 +2,7 @@
 // and DM safety-warning REST requests; the media proxy path a received activity may not build; and the activity scopes
 // (a server that hides an activity once erased the friend presence's, and the profile card went missing).
 #include "../../support/model_store_fixtures.hpp"
+#include "maicord/app/account/game_status.hpp"
 #include "maicord/app/chat/private_channel_actions.hpp"
 #include "maicord/core/json_scan.hpp"
 #include "maicord/core/memory.hpp"
@@ -269,6 +270,40 @@ void device_indicators() noexcept {
               ui_device_indicator_geometry({0, 0, 8, 20}, all).count == 0,
           "devices: glyphs are 12 DIP, 3 DIP apart, 8 DIP from the row's right edge and centred vertically");
 }
+// Settings > Game status: the ten games, their Discord application ids and the presence activity they publish.
+void game_status() noexcept {
+    constexpr u64 ids[kGameStatusCount]{700136079562375258ull, 1158877933042143272ull, 363445589247131668ull,
+                                        356942674672091136ull, 1402418491272986635ull, 1402418703554842694ull,
+                                        542075586886107149ull, 1402418714716143646ull, 356875221078245376ull,
+                                        1124351901702570034ull};
+    bool table = true;
+    for (u32 i = 0; i < kGameStatusCount; ++i) {
+        const GameStatusGame game = game_status_game(i);
+        table = table && game.application_id == ids[i] && game.name.bytes &&
+                game.name.bytes <= kGatewayLocalGameNameBytes;
+        for (u32 j = i + 1; j < kGameStatusCount; ++j) table = table && game.application_id != ids[j];
+    }
+    check(table && !game_status_game(kGameStatusCount).application_id && !game_status_game(kGameStatusCount).name.bytes &&
+              !game_status_active(false, 0) && game_status_active(true, kGameStatusCount - 1) &&
+              !game_status_active(true, kGameStatusCount),
+          "game status: ten unique games with Discord's application ids; out-of-range picks show nothing");
+    // Minecraft (pick 4) goes out as the account's playing activity, like a detected game's.
+    const GameStatusGame pick = game_status_game(4);
+    GatewayLocalPresence local{};
+    local.game = true;
+    local.game_application_id = pick.application_id;
+    local.game_started_ms = 1700000000000ull;
+    copy_bytes(local.game_name, pick.name.data, pick.name.bytes);
+    local.game_name_bytes = static_cast<u8>(pick.name.bytes);
+    const GatewayGameActivity played{{local.game_name, local.game_name_bytes}, local.game_application_id,
+                                     local.game_started_ms};
+    u8 out[512];
+    const auto w = gateway_write_presence_update({0, GatewayUserStatus::online, false, false}, nullptr, &played, {out, 512});
+    check(gateway_local_presence_valid(local) && w.ok() &&
+              same_bytes(out, w.bytes,
+                         utf8_literal(R"({"op":3,"d":{"status":"online","since":0,"activities":[{"name":"Minecraft","type":0,"application_id":"1402418491272986635","timestamps":{"start":1700000000000}}],"afk":false}})")),
+          "game status: the picked game's name, application id and start go out as the playing activity");
+}
 } // namespace maicord::presence_wave_test
 
 extern "C" __declspec(noreturn) void WINAPI maicord_presence_wave_entry() noexcept {
@@ -276,6 +311,7 @@ extern "C" __declspec(noreturn) void WINAPI maicord_presence_wave_entry() noexce
     unsafe_assets();
     scopes();
     opcode3();
+    game_status();
     requests();
     device_indicators();
     maicord::test_process_exit(maicord::g_failures ? 1 : 0);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "maicord/app/account/game_status.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/core/slice.hpp"
 #include "maicord/ui/theme/background_theme.hpp"
@@ -138,9 +139,16 @@ struct ClientPreferences {
 #endif
     // Developer > Application Test Mode: the application in test mode (0 for none), kept across restarts.
     u64 test_mode_application = 0;
+    // Settings > Game status: when on, the account publishes the picked game (kGameStatusGames' index) as the game it
+    // plays in place of a detected one. Both layouts keep the fields here: a desktop's two reserved bytes above fill
+    // the record's gap before the application id.
+    bool game_status_on = false;
+    u8 game_status_game = 0;
+    // Zero. With the members above every byte is a member.
+    u8 reserved_tail[6] = {};
 };
 // Every byte is a member (no padding), so two preferences are equal exactly when their bytes are.
-static_assert(sizeof(ClientPreferences) == 104 && __has_unique_object_representations(ClientPreferences));
+static_assert(sizeof(ClientPreferences) == 112 && __has_unique_object_representations(ClientPreferences));
 inline bool client_preferences_equal(const ClientPreferences& a, const ClientPreferences& b) noexcept {
     return bytes_equal(&a, &b, sizeof(ClientPreferences));
 }
@@ -198,8 +206,11 @@ constexpr bool client_preferences_reduced_motion(const ClientPreferences& prefer
 inline constexpr u8 kClientPreferencesGroupSpacingCount = 6;
 inline constexpr u16 kClientPreferencesPaneWidthMinimum = 120;
 inline constexpr u16 kClientPreferencesPaneWidthMaximum = 1024;
-inline constexpr u32 kClientPreferencesVersion = 10;
-inline constexpr u32 kClientPreferencesRecordBytes = 96;
+inline constexpr u32 kClientPreferencesVersion = 11;
+inline constexpr u32 kClientPreferencesRecordBytes = 104;
+// Version 10 records (96 bytes, checksum at 88..95) still load; their game status is off with no pick.
+inline constexpr u32 kClientPreferencesLegacyVersion = 10;
+inline constexpr u32 kClientPreferencesLegacyRecordBytes = 96;
 
 enum class ClientPreferencesError : u8 {
     none,
@@ -270,9 +281,10 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept;
 // (ClientSpeakMessages), 79 bit 0 shows the title bar's channel tabs, on a touch screen bit 1 turns double tap to
 // react off, bit 6 puts the desktop's server list along the top, and bit 7 hides your typing indicator from other
 // users (other bits must be zero), and 80..87 hold the test mode application id (little-endian u64).
-// Exactly 96 bytes; portable byte encoding, zero reserved fields, accidental
-// corruption checksum at 88..95. Any other version fails with `version` and
-// callers treat it like a missing file.
+// Byte 88 holds Game status (bit 0 on, bits 1..4 the picked game's index in kGameStatusGames, 0..9; other bits must
+// be zero) and bytes 89..95 are zero. Exactly 104 bytes; portable byte encoding, zero reserved fields, accidental
+// corruption checksum at 96..103. Version 10 records (96 bytes, checksum at 88..95) load too, with Game status off.
+// Any other version fails with `version` and callers treat it like a missing file.
 // No heap allocation. Encode takes a record of exactly kClientPreferencesRecordBytes.
 // Decode preserves output on failure.
 ClientPreferencesResult client_preferences_encode(const ClientPreferences& preferences,

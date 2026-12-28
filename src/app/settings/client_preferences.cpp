@@ -10,7 +10,7 @@ namespace maicord {
 namespace {
 constexpr u8 kMagic[8] = {'M', 'A', 'I', 'C', 'P', 'R', 'E', 'F'};
 constexpr u32 kHeaderBytes = 16;
-constexpr u32 kChecksumOffset = 88;
+constexpr u32 kChecksumOffset = kClientPreferencesRecordBytes - 8;
 constexpr u8 kKnownFlags = 127;
 constexpr u32 kBuiltInFlags = 63;
 // Byte 79: the title bar's channel tabs, on a touch screen double tap to react off, Data Saving Mode, Video Uploads
@@ -107,6 +107,7 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept {
            preferences.speech_rate < kClientPreferencesSpeechRateCount &&
            preferences.role_style <= client_role_style_hidden &&
            client_preferences_accent(preferences) < kClientAccentCount &&
+           preferences.game_status_game < kGameStatusCount &&
            preferences.speak_messages <= client_speak_messages_all && background_theme_valid(preferences.gradient)
 #if defined(MAICORD_TOUCH_SHELL)
            && preferences.video_uploads <= client_video_uploads_data_saver
@@ -151,6 +152,7 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
                               preferences.hide_typing << 7);
 #endif
     byte_store_le64(out + 80, preferences.test_mode_application);
+    out[88] = static_cast<u8>((preferences.game_status_on ? 1 : 0) | (preferences.game_status_game << 1));
     byte_store_le64(record.data + kChecksumOffset, hash64_bytes(kHash64Seed, record.data, kChecksumOffset));
     return {};
 }
@@ -160,12 +162,14 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     if (record.count < kHeaderBytes || record.count > kClientPreferencesRecordBytes)
         return failure(ClientPreferencesError::size);
     if (!bytes_equal(record.data, kMagic, sizeof(kMagic))) return failure(ClientPreferencesError::format);
-    // Only the current version loads; callers treat any other like a missing file.
-    if (byte_load_le32(record.data + 8) != kClientPreferencesVersion)
+    // The current version and the 96-byte version 10 load; callers treat any other like a missing file.
+    const u32 version = byte_load_le32(record.data + 8);
+    if (version != kClientPreferencesVersion && version != kClientPreferencesLegacyVersion)
         return failure(ClientPreferencesError::version);
-    if (record.count != kClientPreferencesRecordBytes) return failure(ClientPreferencesError::size);
-    if (byte_load_le32(record.data + 12) != kClientPreferencesRecordBytes)
-        return failure(ClientPreferencesError::format);
+    const bool current = version == kClientPreferencesVersion;
+    const u32 bytes = current ? kClientPreferencesRecordBytes : kClientPreferencesLegacyRecordBytes;
+    if (record.count != bytes) return failure(ClientPreferencesError::size);
+    if (byte_load_le32(record.data + 12) != bytes) return failure(ClientPreferencesError::format);
     const u8* data = record.data;
     if (data[16] > static_cast<u8>(ClientTheme::custom_light_gradient) || (data[17] & ~kKnownFlags) != 0 ||
         !data[57] || data[57] > static_cast<u8>(ClientTheme::custom_light_gradient) + 1 ||
@@ -180,7 +184,15 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
 #else
     if (data[63] >= kClientAccentCount) return failure(ClientPreferencesError::format);
 #endif
-    if (byte_load_le64(record.data + kChecksumOffset) != hash64_bytes(kHash64Seed, record.data, kChecksumOffset))
+    // Byte 88: bit 0 the Game status switch, bits 1..4 the picked game (0..9); bytes 89..95 are zero. Version 10
+    // records have no Game status.
+    if (current) {
+        if (data[88] > 19) return failure(ClientPreferencesError::format);
+        for (u32 i = 89; i < 96; ++i)
+            if (data[i]) return failure(ClientPreferencesError::format);
+    }
+    const u32 checksum_at = current ? kChecksumOffset : kClientPreferencesLegacyRecordBytes - 8;
+    if (byte_load_le64(record.data + checksum_at) != hash64_bytes(kHash64Seed, record.data, checksum_at))
         return failure(ClientPreferencesError::checksum);
     ClientPreferences decoded;
     // In member order: a switch group's eight-byte store reaches into the members after it, written after it.
@@ -219,6 +231,8 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     decoded.server_list_top = (data[79] & 64) != 0;
     decoded.hide_typing = (data[79] & 128) != 0;
     decoded.test_mode_application = byte_load_le64(data + 80);
+    decoded.game_status_on = current && (data[88] & 1) != 0;
+    decoded.game_status_game = current ? static_cast<u8>(data[88] >> 1) : 0;
     if (!decoded.image_zoom_factor) decoded.image_zoom_factor = kClientPreferencesDefaultZoomFactor;
     if (!decoded.image_zoom_size) decoded.image_zoom_size = kClientPreferencesDefaultZoomSize;
     if (!client_preferences_valid(decoded)) return failure(ClientPreferencesError::format);

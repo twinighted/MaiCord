@@ -212,6 +212,9 @@ enum class SettingBinding : u16 {
     test_mode,
     // Registered Games' running game row (application_activity_settings_*).
     current_game,
+    // Settings > Game status: the switch and the picked game (ClientPreferences::game_status_on, game_status_game).
+    game_status,
+    game_status_pick,
     // Appearance > Server list (ClientPreferences::server_list_top): Left or Top, on the desktop.
     server_list,
     // Appearance > Hide typing indicator (ClientPreferences::hide_typing).
@@ -286,6 +289,8 @@ enum class SettingsPanel : u8 {
     keybinds,
     system,
     activity_privacy,
+    // Settings > Game status: a desktop page (catalog_data.inc game_status_nodes), in the catalog data of every build.
+    game_status,
 #if defined(MAICORD_TOUCH_SHELL)
     // Discord's mobile Chat page: the chat's rows of Appearance and Discord's mobile chat settings (catalog.cpp
     // kTouchChat). Its page and its search hits are a touch screen's only.
@@ -300,7 +305,7 @@ enum class SettingsPanel : u8 {
 };
 inline constexpr u32 kSettingsPanelCount = static_cast<u32>(SettingsPanel::count);
 // The panels of the catalog data (catalog_data.inc), which every build shares. A touch build adds its own after them.
-inline constexpr u32 kSettingsCatalogPanelCount = static_cast<u32>(SettingsPanel::activity_privacy) + 1;
+inline constexpr u32 kSettingsCatalogPanelCount = static_cast<u32>(SettingsPanel::game_status) + 1;
 const UiSettingsSchema& settings_catalog() noexcept;
 const UiSettingsSchemaPanel& settings_catalog_panel(SettingsPanel) noexcept;
 // Sidebar: section headers, native panel pages (owner 1, page panel + 1),
@@ -337,8 +342,8 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_dotted(ConstSlice<UiS
 // desktop's processes; a phone shows an app none of the others), nor Keybinds (Android has no global shortcuts).
 // Updates stays: the APK updates itself (src/app/update/android).
 constexpr bool settings_panel_touch(SettingsPanel panel) noexcept {
-    return panel != SettingsPanel::system &&
-           panel != SettingsPanel::registered_games && panel != SettingsPanel::keybinds;
+    return panel != SettingsPanel::system && panel != SettingsPanel::registered_games &&
+           panel != SettingsPanel::game_status && panel != SettingsPanel::keybinds;
 }
 // The rows a touch screen shows: not the desktop's (ui_settings_schema_desktop, which Android's catalog leaves out) nor
 // Appearance's rows that the Chat page holds.

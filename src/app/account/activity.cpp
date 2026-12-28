@@ -4,6 +4,7 @@
 #include "../settings/user_settings.hpp"
 #include "../shell/state.hpp"
 #include "account_access.hpp"
+#include "maicord/app/account/game_status.hpp"
 #include "maicord/app/account/presence_idle.hpp"
 #include "maicord/core/deadline.hpp"
 #include "maicord/core/decimal.hpp"
@@ -58,6 +59,11 @@ struct ActivityState {
     bool game, game_custom, streamer_tool, in_call;
     GatewayLocalPresence published;
     bool published_valid;
+    // Settings > Game status: the game shown in place of a detected one, the pick it shows (0 once the switch is off)
+    // and the Unix ms its status started.
+    u64 spoof_started_ms;
+    u32 spoof_pick;
+    bool spoof_active;
 #if !defined(__ANDROID__)
     u32 choice_count;
     u64 choices_at;
@@ -356,12 +362,30 @@ void application_activity_tick(u64 now_ms) noexcept {
     local.idle = g.idle.idle;
     local.idle_since_ms = g.idle.idle ? g.idle.since_unix_ms : 0;
 #if !defined(__ANDROID__)
-    if (g.game) {
+    // Game status replaces a detected game while its switch is on: the picked game is the account's activity and the
+    // detected game does not reach it. The start holds until the pick changes, so the presence is sent once.
+    if (game_status_active(g_app.preferences.game_status_on, g_app.preferences.game_status_game)) {
+        const u32 pick = g_app.preferences.game_status_game;
+        if (!g.spoof_active || g.spoof_pick != pick) {
+            g.spoof_active = true;
+            g.spoof_pick = pick;
+            g.spoof_started_ms = clock_unix_milliseconds();
+        }
+        const GameStatusGame game = game_status_game(pick);
         local.game = true;
-        local.game_application_id = g.game_application_id;
-        local.game_started_ms = g.game_started_ms;
-        copy_bytes(local.game_name, g.game_name, g.game_name_bytes);
-        local.game_name_bytes = g.game_name_bytes;
+        local.game_application_id = game.application_id;
+        local.game_started_ms = g.spoof_started_ms;
+        copy_bytes(local.game_name, game.name.data, game.name.bytes);
+        local.game_name_bytes = static_cast<u8>(game.name.bytes);
+    } else {
+        g.spoof_active = false;
+        if (g.game) {
+            local.game = true;
+            local.game_application_id = g.game_application_id;
+            local.game_started_ms = g.game_started_ms;
+            copy_bytes(local.game_name, g.game_name, g.game_name_bytes);
+            local.game_name_bytes = g.game_name_bytes;
+        }
     }
 #endif
     if (g.published_valid && gateway_local_presence_equal(g.published, local)) return;

@@ -729,6 +729,24 @@ static constexpr UiSettingsSchemaNode system_nodes[]{
          desktop),
 };
 
+// Game status's games, in the order of kGameStatusGames (app/account/game_status.hpp).
+constexpr Utf8View game_status_games[]{utf8_literal("VALORANT"),          utf8_literal("Counter-Strike 2"),
+                                        utf8_literal("ROBLOX"),            utf8_literal("Geometry Dash"),
+                                        utf8_literal("Minecraft"),         utf8_literal("Fortnite"),
+                                        utf8_literal("Apex Legends"),      utf8_literal("Grand Theft Auto V Legacy"),
+                                        utf8_literal("Overwatch 2"),       utf8_literal("Asphalt Legends Unite")};
+static_assert(sizeof(game_status_games) / sizeof(game_status_games[0]) == kGameStatusCount);
+static constexpr UiSettingsSchemaNode game_status_nodes[]{
+    node(utf8_literal("game_status.enabled"), K::toggle, utf8_literal("Game status"),
+         utf8_literal("Show the game you pick as the game you are playing, instead of a detected game."),
+         utf8_literal("game status spoof fake playing activity presence pick"), SettingBinding::game_status, {}, none, {},
+         desktop),
+    node(utf8_literal("game_status.game"), K::radio, utf8_literal("Game"),
+         utf8_literal("The game your friends see you playing."),
+         utf8_literal("game pick game list playing activity friends see"), SettingBinding::game_status_pick,
+         {game_status_games, 10}, none, {}, desktop),
+};
+
 static constexpr Utf8View activity_server_choices[]{utf8_literal("Share in all servers"),
                                              utf8_literal("Share in servers with 200 or fewer members"),
                                              utf8_literal("Do not share in any servers")};
@@ -819,5 +837,9 @@ constexpr UiSettingsSchemaPanel panels[]{
      utf8_literal("activity status games playing sharing joining"), UiIcon::activity, 2,
      {activity_nodes, sizeof(activity_nodes) / sizeof(activity_nodes[0])},
      utf8_literal("Who can see what you are playing and doing.")},
+    {utf8_literal("game_status"), utf8_literal("Game status"),
+     utf8_literal("game status spoof fake playing activity presence pick"), UiIcon::controller, 2,
+     {game_status_nodes, sizeof(game_status_nodes) / sizeof(game_status_nodes[0])},
+     utf8_literal("Show a game you pick as the game you play.")},
 };
 static_assert(sizeof(panels) / sizeof(panels[0]) == kSettingsCatalogPanelCount);

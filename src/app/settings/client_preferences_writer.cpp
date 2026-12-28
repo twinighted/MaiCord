@@ -23,7 +23,7 @@ struct ClientPreferencesWriter {
     bool stopping;
 };
 
-static_assert(sizeof(ClientPreferencesWriter) <= 176);
+static_assert(sizeof(ClientPreferencesWriter) <= 184);
 
 namespace {
 bool reject(u32 error) noexcept {

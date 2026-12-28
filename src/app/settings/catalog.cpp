@@ -107,6 +107,7 @@ constexpr u8 kNavigation[]{
     page(SettingsPanel::language_time),
     header(2),
     page(SettingsPanel::registered_games),
+    page(SettingsPanel::game_status),
     page(SettingsPanel::activity_privacy),
     page(SettingsPanel::authorized_apps),
     header(3),
@@ -583,6 +584,7 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::image_zoom, &ClientPreferences::image_zoom},
     {SettingBinding::image_zoom_square, &ClientPreferences::image_zoom_square},
     {SettingBinding::game_detection, &ClientPreferences::game_detection},
+    {SettingBinding::game_status, &ClientPreferences::game_status_on},
     {SettingBinding::hide_typing, &ClientPreferences::hide_typing},
     {SettingBinding::underline_links, &ClientPreferences::underline_links},
     {SettingBinding::display_name_styles, &ClientPreferences::display_name_styles},
@@ -652,6 +654,8 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::image_zoom_factor:
     case SettingBinding::image_zoom_size:
     case SettingBinding::game_detection:
+    case SettingBinding::game_status:
+    case SettingBinding::game_status_pick:
     case SettingBinding::hide_typing:
     case SettingBinding::chat_font_size:
     case SettingBinding::underline_links:
@@ -1101,6 +1105,9 @@ bool settings_store_read(const ClientPreferences& p, SettingBinding binding, Set
         // Left, then Top.
         value->choice = p.server_list_top;
         return true;
+    case SettingBinding::game_status_pick:
+        value->choice = p.game_status_game;
+        return true;
 #if defined(__ANDROID__)
     case SettingBinding::video_uploads:
         // Choices in Discord's order: Best Quality, Standard (recommended), Data Saver. The order swaps the first two
@@ -1205,6 +1212,10 @@ bool settings_store_write(ClientPreferences* p, SettingBinding binding, SettingV
     case SettingBinding::server_list:
         if (value.choice > 1) return false;
         p->server_list_top = value.choice == 1;
+        return true;
+    case SettingBinding::game_status_pick:
+        if (value.choice >= kGameStatusCount) return false;
+        p->game_status_game = static_cast<u8>(value.choice);
         return true;
 #if defined(__ANDROID__)
     case SettingBinding::video_uploads:

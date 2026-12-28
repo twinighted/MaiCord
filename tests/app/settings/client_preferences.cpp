@@ -129,7 +129,7 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
         checksum();
         return reject(ClientPreferencesError::format);
     };
-    check(reset() && record[8] == 10 && record[12] == kBytes && record[17] == 30 && record[18] == 100 &&
+    check(reset() && record[8] == 11 && record[12] == kBytes && record[17] == 30 && record[18] == 100 &&
               byte_load_le32(record + 20) == 0x6935b8 && byte_load_le16(record + 40) == 120 &&
               record[42] == 3 && record[43] == 40,
           "preferences: portable fields use a trailing checksum without struct serialization");
@@ -138,12 +138,12 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     check(round(developer) && record[17] == (30 | 64), "preferences: v8 developer mode roundtrips as flag 64");
     decoded = sentinel;
     bool old_versions = true;
-    for (u32 version = 1; version < kClientPreferencesVersion; ++version)
+    for (u32 version = 1; version < kClientPreferencesLegacyVersion; ++version)
         old_versions = old_versions && stale(version) && reject(ClientPreferencesError::version);
     // Older layouts were shorter; the header alone identifies them as stale.
     old_versions = old_versions && stale(4) && reject(ClientPreferencesError::version, 32) &&
                    stale(5) && reject(ClientPreferencesError::version, 64);
-    check(old_versions, "preferences: every older version is rejected without migration");
+    check(old_versions, "preferences: every version before 10 is rejected without migration");
     const auto tampered = [&](u32 offset, u8 mask, ClientPreferencesError error) noexcept {
         reset();
         record[offset] ^= mask;
@@ -225,6 +225,53 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
               client_preferences_decode({record, kBytes}, &decoded).ok() && decoded.image_zoom &&
               decoded.image_zoom_factor == 4 && decoded.image_zoom_size == 20,
           "preferences: a record from before image zoom (zero bytes) restores its defaults");
+    // Game status: bit 0 of byte 88 is the switch and bits 1..4 the picked game (0..9); bytes 89..95 are zero.
+    auto spoof = defaults;
+    spoof.game_status_on = true;
+    spoof.game_status_game = 4;
+    check(reset() && record[88] == 0 && round(spoof) && record[88] == (1 | (4 << 1)) && decoded.game_status_on &&
+              decoded.game_status_game == 4,
+          "preferences: Game status roundtrips at byte 88 bit 0 and bits 1..4");
+    bool spoofs = true;
+    for (u32 pick = 0; pick < kGameStatusCount; ++pick) {
+        auto value = defaults;
+        value.game_status_on = (pick & 1) != 0;
+        value.game_status_game = static_cast<u8>(pick);
+        spoofs = spoofs && round(value) && record[88] == static_cast<u8>((value.game_status_on ? 1 : 0) | (pick << 1));
+    }
+    check(spoofs, "preferences: every Game status pick roundtrips");
+    decoded = sentinel;
+    check(refuses_byte(88, 20) && refuses_byte(88, 0x20) && refuses_byte(88, 0x80) && refuses_byte(89, 1) &&
+              refuses_byte(95, 1),
+          "preferences: an unknown Game status pick or a set reserved byte is rejected on decode");
+    auto invalid_pick = defaults;
+    invalid_pick.game_status_game = kGameStatusCount;
+    check(!client_preferences_valid(invalid_pick),
+          "preferences: an out-of-range Game status pick cannot be saved");
+    // Version 10 files (96 bytes, checksum at 88..95) load with Game status off and every other setting kept.
+    auto legacy_source = spoof;
+    legacy_source.output_volume = 77;
+    legacy_source.test_mode_application = 0x1122334455667788ull;
+    u8 legacy[kClientPreferencesLegacyRecordBytes + 1]{};
+    check(reset() && client_preferences_encode(legacy_source, {record, kBytes}).ok(),
+          "preferences: version 10 fixture encodes");
+    copy_bytes(legacy, record, 88);
+    byte_store_le32(legacy + 8, kClientPreferencesLegacyVersion);
+    byte_store_le32(legacy + 12, kClientPreferencesLegacyRecordBytes);
+    byte_store_le64(legacy + 88, hash64_bytes(kHash64Seed, legacy, 88));
+    auto legacy_expected = legacy_source;
+    legacy_expected.game_status_on = false;
+    legacy_expected.game_status_game = 0;
+    decoded = sentinel;
+    check(client_preferences_decode({legacy, kClientPreferencesLegacyRecordBytes}, &decoded).ok() &&
+              client_preferences_equal(decoded, legacy_expected),
+          "preferences: a version 10 file loads cleanly with Game status off and the other settings kept");
+    legacy[88] ^= 1;
+    decoded = sentinel;
+    check(client_preferences_decode({legacy, kClientPreferencesLegacyRecordBytes}, &decoded).error ==
+                  ClientPreferencesError::checksum &&
+              client_preferences_equal(decoded, sentinel),
+          "preferences: a damaged version 10 checksum is refused intact");
     auto typing = defaults;
     typing.hide_typing = true;
     check(reset() && !(record[79] & 128) && round(typing) && (record[79] & 128) && decoded.hide_typing &&

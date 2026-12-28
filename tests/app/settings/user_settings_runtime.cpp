@@ -14,6 +14,11 @@
 #include "maicord/app/gateway/client_event.hpp"
 #include "maicord/protocol/user/settings_proto.hpp"
 #include "maicord/protocol/user/self_status_settings.hpp"
+#include "maicord/app/account/game_status.hpp"
+#include "maicord/app/settings/client_preferences.hpp"
+#include "maicord/protocol/gateway/presence.hpp"
+#include "account/activity.hpp"
+#include "settings/catalog.hpp"
 
 namespace maicord::app_detail {
 // Guild folder layouts save through the settings store: count how their saves settle.
@@ -413,6 +418,15 @@ void account_flow_cases(void (*check)(bool, const char*) noexcept, u64 now) noex
     relationships.count = 0;
     application_account_settings_visible(SettingsPanel::count);
     g_account_fake.credential_replace = nullptr;
+}
+// Settings > Game status: the local presence application_activity_tick hands the account module.
+GatewayLocalPresence game_status_local{};
+u32 game_status_publishes;
+bool game_status_capture(void*, const GatewayLocalPresence* input, GatewayActivitySharing*) noexcept {
+    if (!input) return false;
+    game_status_local = *input;
+    ++game_status_publishes;
+    return true;
 }
 } // namespace
 
@@ -933,6 +947,69 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
           "account settings runtime: a refused edit stays in its dialog with Discord's reason");
     application_text_form_close(false, false);
     account_flow_cases(check, now);
+
+    // Game status: off publishes the plain presence once, on publishes the picked game once, a new pick publishes once
+    // more and off clears it again; no tick repeats a publish on its own.
+    const auto saved_preferences = g_app.preferences;
+    g_app.preferences = client_preferences_defaults();
+    g_app.preferences.game_detection = false;
+    g_app.preferences.streamer_auto = false;
+    g_account_fake.local_presence = game_status_capture;
+    game_status_publishes = 0;
+    game_status_local = {};
+    application_activity_clear();
+    const u64 tick = clock_monotonic_milliseconds();
+    application_activity_tick(tick);
+    const bool quiet_off = game_status_publishes == 1 && !game_status_local.game;
+    g_app.preferences.game_status_on = true;
+    g_app.preferences.game_status_game = 4;
+    application_activity_tick(tick + 1);
+    const GameStatusGame pick = game_status_game(4);
+    const bool spoofed =
+        game_status_publishes == 2 && game_status_local.game && game_status_local.game_type == 0 &&
+        game_status_local.game_application_id == pick.application_id &&
+        game_status_local.game_name_bytes == pick.name.bytes &&
+        bytes_equal(game_status_local.game_name, pick.name.data, pick.name.bytes) && game_status_local.game_started_ms;
+    const u64 started = game_status_local.game_started_ms;
+    application_activity_tick(tick + 2);
+    const bool sent_once = game_status_publishes == 2 && game_status_local.game_started_ms == started;
+    g_app.preferences.game_status_game = 3;
+    application_activity_tick(tick + 3);
+    const GameStatusGame next_pick = game_status_game(3);
+    const bool repicked = game_status_publishes == 3 &&
+                          game_status_local.game_application_id == next_pick.application_id &&
+                          game_status_local.game_name_bytes == next_pick.name.bytes &&
+                          bytes_equal(game_status_local.game_name, next_pick.name.data, next_pick.name.bytes);
+    g_app.preferences.game_status_on = false;
+    application_activity_tick(tick + 4);
+    const bool cleared = game_status_publishes == 4 && !game_status_local.game;
+    g_app.preferences.game_status_on = true;
+    g_app.preferences.game_status_game = kGameStatusCount;
+    application_activity_tick(tick + 5);
+    check(quiet_off && spoofed && sent_once && repicked && cleared && game_status_publishes == 4 &&
+              !client_preferences_valid(g_app.preferences),
+          "game status: off costs nothing, on sends the picked game once, a new pick updates it and off clears it");
+    // Settings storage: the switch and pick store in the preferences record; an unknown game is refused.
+    g_app.preferences = client_preferences_defaults();
+    SettingValue stored{};
+    stored.checked = true;
+    const bool switch_saved = settings_store_write(&g_app.preferences, SettingBinding::game_status, stored);
+    stored.checked = false;
+    stored.choice = 7;
+    const bool pick_saved = settings_store_write(&g_app.preferences, SettingBinding::game_status_pick, stored);
+    SettingValue read{};
+    check(switch_saved && pick_saved && client_preferences_valid(g_app.preferences) && g_app.preferences.game_status_on &&
+              g_app.preferences.game_status_game == 7 &&
+              settings_store_read(g_app.preferences, SettingBinding::game_status, &read) && read.checked &&
+              settings_store_read(g_app.preferences, SettingBinding::game_status_pick, &read) && read.choice == 7,
+          "game status: the Settings rows store and read back the switch and the picked game");
+    stored.choice = kGameStatusCount;
+    check(!settings_store_write(&g_app.preferences, SettingBinding::game_status_pick, stored) &&
+              g_app.preferences.game_status_game == 7,
+          "game status: an unknown game is refused and leaves the pick unchanged");
+    g_account_fake.local_presence = nullptr;
+    application_activity_clear();
+    g_app.preferences = saved_preferences;
 
     application_user_settings_release();
     application_account_settings_release();
