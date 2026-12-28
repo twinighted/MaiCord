@@ -131,8 +131,10 @@ struct ClientPreferences {
 #else
     // Appearance: don't send typing indicators to other users (preferences byte 79, bit 7).
     bool hide_typing = false;
+    // Appearance > Accent color (ClientAccent): zero keeps the theme's own brand accent.
+    u8 accent = 0;
     // Zero. With them every byte is a member.
-    u8 reserved[3] = {};
+    u8 reserved[2] = {};
 #endif
     // Developer > Application Test Mode: the application in test mode (0 for none), kept across restarts.
     u64 test_mode_application = 0;
@@ -146,6 +148,23 @@ inline bool client_preferences_equal(const ClientPreferences& a, const ClientPre
 enum ClientRoleStyle : u8 { client_role_style_names, client_role_style_dot, client_role_style_hidden };
 // Which messages are read aloud besides /tts ones: none, those of the selected channel, or all.
 enum ClientSpeakMessages : u8 { client_speak_messages_never, client_speak_messages_selected, client_speak_messages_all };
+// Appearance > Accent color (desktop): the accent of buttons, highlights, links, selection and badges. Brand keeps
+// the theme's own accent (Discord blurple on the built-in Dark, AMOLED and Light themes); the others replace Theme's
+// accent colour before its semantic tokens resolve, so everything derived from it follows. Index order is the
+// settings catalog's accent_colors list.
+enum class ClientAccent : u8 { brand, red, orange, yellow, green, teal, blue, violet, pink };
+inline constexpr u8 kClientAccentCount = 9;
+// 0xRRGGBB per ClientAccent (brand has none: the theme's own).
+inline constexpr u32 kClientAccentColors[kClientAccentCount]{0,       0xed4245, 0xe67e22, 0xf1c40f, 0x23a55a,
+                                                            0x1abc9c, 0x3498db, 0x8b5cf6, 0xeb459e};
+// The chosen accent index (0 on a touch build, which has no accent row).
+constexpr u8 client_preferences_accent(const ClientPreferences& preferences) noexcept {
+#if defined(MAICORD_TOUCH_SHELL)
+    return 0;
+#else
+    return preferences.accent;
+#endif
+}
 #if defined(MAICORD_TOUCH_SHELL)
 // Video Uploads: Standard (recommended, the default), Best Quality or Data Saver (UploadVideoChoice's order).
 enum ClientVideoUploads : u8 { client_video_uploads_standard, client_video_uploads_best, client_video_uploads_data_saver };
@@ -225,8 +244,10 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept;
 
 // Bytes 48..56 hold the three effect profiles; 58..59 hold the expression
 // drawer width (little-endian u16). Byte 57 holds the last built-in theme + 1
-// (zero is malformed). Bytes 19 and 63..64 are reserved and ignored. Older
-// clients wrote a sound pack choice to byte 19.
+// (zero is malformed). Bytes 19 and 64 are reserved and ignored; byte 63 holds
+// Appearance's accent choice (ClientAccent; zero keeps the theme's accent, and
+// a touch build ignores the byte). Older clients wrote a sound pack choice to
+// byte 19.
 // Byte 60 bits: 0 image zoom off, 1 square lens (other bits must be zero);
 // byte 61 is the zoom in half units (2..100) and byte 62 the lens size in tens
 // of DIPs (5..100); zero in either restores its default.

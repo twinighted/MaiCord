@@ -87,12 +87,13 @@ u32 go_live_producer_encodable(void* context, bool* known) noexcept {
 bool go_live_producer_capture(void* context, GoLiveMedia* media, const CaptureSource& source, bool system_picker,
                               u32 max_fps) noexcept {
     auto& d = of(context);
-    AcquireSRWLockExclusive(d.lock.native());
-    GpuDevice* device = d.device;
     d.media = media;
-    ReleaseSRWLockExclusive(d.lock.native());
     d.width = d.height = 0;
     d.frames = 0;
+    // The capture keeps the device for its whole life: the capture thread uses it and the renderer may drop its own
+    // reference (a device reset) while the stream runs.
+    GpuDevice* device = retain_device(d);
+    if (!device) return false;
     CaptureOptions options{};
     options.device = device;
     options.source = source;
@@ -103,13 +104,25 @@ bool go_live_producer_capture(void* context, GoLiveMedia* media, const CaptureSo
     options.target = &d.target;
 #endif
     d.capture = capture_start(options, {&d, frame, capture_ended, minimized});
-    return d.capture != nullptr;
+    if (!d.capture) {
+        gpu_release(device);
+        return false;
+    }
+    AcquireSRWLockExclusive(d.lock.native());
+    d.capture_device = device;
+    ReleaseSRWLockExclusive(d.lock.native());
+    return true;
 }
 void go_live_producer_capture_stop(void* context) noexcept {
     auto& d = of(context);
     if (!d.capture) return;
     capture_stop(d.capture);
     d.capture = nullptr;
+    AcquireSRWLockExclusive(d.lock.native());
+    GpuDevice* device = d.capture_device;
+    d.capture_device = nullptr;
+    ReleaseSRWLockExclusive(d.lock.native());
+    if (device) gpu_release(device);
     LogEvent("capture_stopped").field("frames", d.frames).write(LogLevel::info, "go_live");
 }
 bool go_live_producer_sound(void* context, GoLiveMedia* media, u32 process_id) noexcept {

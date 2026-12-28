@@ -77,11 +77,12 @@ HRESULT open_stream(Runtime& r, Engine& e) noexcept {
     HRESULT h = activate_process_loopback(r, &e.client);
     constexpr WAVEFORMATEX format{WAVE_FORMAT_PCM, kStreamAudioChannels, kStreamAudioRate,
                                   kStreamAudioRate * kStreamAudioChannels * 2, kStreamAudioChannels * 2, 16, 0};
-    // The process loopback device takes the loopback, event and conversion flags alone.
+    // The process loopback device takes the loopback, event and conversion flags alone; the conversion needs both
+    // AUTOCONVERTPCM and SRC_DEFAULT_QUALITY.
     if (SUCCEEDED(h))
         h = e.client->Initialize(AUDCLNT_SHAREMODE_SHARED,
                                  AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
-                                     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+                                     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
                                  kBufferDuration, 0, &format, nullptr);
     if (SUCCEEDED(h)) h = e.client->SetEventHandle(r.wake);
     if (SUCCEEDED(h))

@@ -83,7 +83,9 @@ bool ui_button_icon_paint(PaintStream* paint, const UiWidgetManager& owner, UiWi
     Color background = ui_button_background(owner, handle, theme, palette || selected ? raised : Color{});
     if (palette) background.alpha = 1;
     if (accent) background = theme.tokens.emphasis.fill;
-    const float radius = accent ? kUiTouchSendRadius : ui_theme_metrics(theme.styles).control_radius;
+    // Pill buttons: half the height, which the rounded-rect shader clamps to the rectangle's half extent (a square
+    // icon button becomes a circle). No per-frame cost: the same signed-distance corner as every other plate.
+    const float radius = accent ? kUiTouchSendRadius : ui_rect_height(r) * .5f;
     bool ok = palette && !accent
                   ? ui_background_paint_surface(
                         paint, r, theme, background, focus ? theme.tokens.border.focus : background, radius,

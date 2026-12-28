@@ -36,7 +36,7 @@ static_assert(name_list_count(kWindowLabels) == kUserGuildMuteWindowCount);
 constexpr u32 kQueueCapacity = 8;
 // A full rescan also runs at the first turn kRescanMilliseconds after the last one, to catch replaced channel records.
 // It wakes nothing: a record is replaced by the gateway event that runs a turn.
-constexpr u64 kRescanMilliseconds = 30'000;
+constexpr u64 kRescanMilliseconds = 60'000;
 
 struct Pending {
     UserGuildSettingsPatch patch;

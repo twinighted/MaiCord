@@ -8,6 +8,10 @@
 constexpr Utf8View base_themes[]{utf8_literal("Light"), utf8_literal("Dark"), utf8_literal("AMOLED")};
 constexpr Utf8View color_themes[]{utf8_literal("Aurora"), utf8_literal("Sunset"), utf8_literal("Ocean"),
                                   utf8_literal("Custom"), utf8_literal("Custom light")};
+constexpr Utf8View accent_colors[]{utf8_literal("Brand"),  utf8_literal("Red"),   utf8_literal("Orange"),
+                                   utf8_literal("Yellow"), utf8_literal("Green"), utf8_literal("Teal"),
+                                   utf8_literal("Blue"),   utf8_literal("Violet"), utf8_literal("Pink")};
+static_assert(sizeof(accent_colors) / sizeof(accent_colors[0]) == kClientAccentCount);
 constexpr Utf8View background_effects[]{utf8_literal("None"), utf8_literal("Stars"), utf8_literal("Comets"),
                                         utf8_literal("Stars and comets")};
 static_assert(sizeof(background_effects) / sizeof(background_effects[0]) == kBackgroundEffectCount);
@@ -95,6 +99,11 @@ constexpr UiSettingsSchemaNode appearance[]{
     node(utf8_literal("appearance.color_theme"), K::palette, utf8_literal("Color themes"),
          utf8_literal("Gradient themes tint the background behind every surface."),
          utf8_literal("gradient colour color aurora sunset ocean"), SettingBinding::theme_color, {color_themes, 5}),
+    // The accent of buttons, highlights, links, selection and badges; desktop only (a touch build has no row).
+    node(utf8_literal("appearance.accent"), K::choice, utf8_literal("Accent color"),
+         utf8_literal("The colour of buttons, highlights, links, selection and badges."),
+         utf8_literal("accent colour color theme brand highlight link selection badge"),
+         SettingBinding::accent_color, {accent_colors, 9}, 0, {}, desktop),
     // Installed, imported and edited themes after the built-ins; the last tile opens Themes.
     node(utf8_literal("appearance.your_themes"), K::palette, utf8_literal("Your themes"),
          utf8_literal("Themes you installed or imported. Pick one to apply it."),

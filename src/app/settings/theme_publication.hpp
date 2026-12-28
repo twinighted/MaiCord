@@ -21,6 +21,7 @@ struct ThemePublication {
         theme.style_revision = styles ? styles->revision : 0;
         previous_gradient = preferences.gradient;
         previous_kind = preferences.theme;
+        previous_accent = client_preferences_accent(preferences);
         ready = true;
         return theme;
     }
@@ -40,6 +41,7 @@ struct ThemePublication {
     float follow_month{}, follow_phase{};
     bool follow_changed{}; // the knobs moved since the last publication
     ClientTheme previous_kind{};
+    u8 previous_accent{}; // Appearance > Accent color of the last built-in publication
     bool ready{}, custom{}, publishing{}, scheduled{};
 };
 extern ThemePublication theme_publication;

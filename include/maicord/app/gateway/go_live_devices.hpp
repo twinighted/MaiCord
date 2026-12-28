@@ -17,6 +17,9 @@ struct GoLiveDevices {
     // under the lock, read without it: the Gateway worker asks in each voice drive.
     volatile LONG encodable;
     ScreenCapture* capture;
+    // Referenced while the capture runs: a stream keeps its own reference to the device, so a renderer device reset
+    // (go_live_devices_set_device) cannot free the device under the capture thread.
+    GpuDevice* capture_device;
     StreamAudioCapture audio;
     GpuStreamEncoder* encoder;
     GoLiveMedia* media;

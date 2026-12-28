@@ -94,8 +94,8 @@ u32 installed_theme_at(u32 tile) noexcept {
 }
 bool theme_binding(SettingBinding binding) noexcept {
     return binding == SettingBinding::theme_base || binding == SettingBinding::theme_color ||
-           binding == SettingBinding::background_effect || binding == SettingBinding::gradient_direction ||
-           binding == SettingBinding::gradient_intensity;
+           binding == SettingBinding::accent_color || binding == SettingBinding::background_effect ||
+           binding == SettingBinding::gradient_direction || binding == SettingBinding::gradient_intensity;
 }
 const UiSettingsSchemaNode* control_node(u64 id, SettingBinding* binding) noexcept {
     UiSettingsSchemaLocation location{};
@@ -285,6 +285,9 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
     case SettingBinding::theme_color:
         // A custom theme only borrows its base: no built-in tile is the current theme.
         if (custom.custom_active) control->selected_choice = kUiSettingsNoChoice;
+        control->enabled = theme_idle;
+        return true;
+    case SettingBinding::accent_color:
         control->enabled = theme_idle;
         return true;
     case SettingBinding::background_effect:

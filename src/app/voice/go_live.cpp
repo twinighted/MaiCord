@@ -306,7 +306,9 @@ void refresh_sources(u64 now) noexcept {
     ui.job->count = 0;
     for (u32 i = 0; i < dialog->capture_count; ++i)
         if (tab_has(dialog->capture[i])) ui.job->sources[ui.job->count++] = dialog->capture[i];
-    if (ui.job->count) ui.worker = thread_start(worker_main, ui.job, 64 * 1024, nullptr);
+    // The capture backends call into Windows.Graphics.Capture and the graphics driver: give the thread the same
+    // stack as the capture thread (a 64 KB stack overflows in the driver's first-call paths).
+    if (ui.job->count) ui.worker = thread_start(worker_main, ui.job, 256 * 1024, nullptr);
 }
 // A finished pass: each picture replaces its source's previous one, which stays resident until the scene took the
 // new key (application_go_live_modal_synchronize), so no tile is ever drawn without its picture.

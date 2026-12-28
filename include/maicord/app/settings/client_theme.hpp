@@ -32,11 +32,21 @@ __declspec(noinline) inline Theme client_theme_projection(const ClientPreference
             ? kLightTheme
         : preferences.theme == ClientTheme::amoled ? ui_theme_amoled()
                                                    : kDefaultTheme;
+    // Appearance > Accent color: the chosen accent replaces the palette's before the semantic tokens re-resolve, so
+    // buttons, highlights, links, selection and badges (all accent-derived tokens) follow it.
+    const u8 accent = client_preferences_accent(preferences);
+    const Color accent_color =
+        accent && accent < kClientAccentCount ? color_from_rgb24(kClientAccentColors[accent]) : Color{0, 0, 0, 0};
+    const bool chosen_accent = accent_color.alpha != 0;
     if (!client_theme_gradient(preferences.theme)) {
         // Effect choice is independent of appearance. The effect-only
         // descriptor leaves all flat palette tokens and gradient materials
         // unchanged; designated canvases use their own actual fill color.
         theme.brand_marks = true;
+        if (chosen_accent) {
+            theme.accent = accent_color;
+            ui_theme_tokens_resolve(&theme, nullptr);
+        }
         if (background_theme_valid(preferences.gradient) &&
             preferences.gradient.effect != BackgroundEffect::none) {
             reset_value(&theme.background);
@@ -64,6 +74,10 @@ __declspec(noinline) inline Theme client_theme_projection(const ClientPreference
     // Accent treatment follows the gradient; flat themes return above unchanged. A gradient without a hue to take
     // an accent from keeps MaiCord's brand marks instead of the flat palette's default accent.
     theme.brand_marks = !ui_theme_resolve_emphasis(&theme);
+    if (chosen_accent) {
+        theme.accent = accent_color;
+        ui_theme_tokens_resolve(&theme, nullptr);
+    }
     return theme;
 }
 }

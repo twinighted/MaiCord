@@ -60,6 +60,7 @@ void application_theme_follow_preferences() noexcept {
     auto& publication = theme_publication;
     if (!publication.custom &&
         (!publication.ready || publication.previous_kind != g_app.preferences.theme ||
+         publication.previous_accent != client_preferences_accent(g_app.preferences) ||
          !background_theme_equal(publication.previous_gradient, g_app.preferences.gradient))) {
         Theme& theme = publication.set_theme(client_theme_projection(g_app.preferences), g_app.preferences);
         theme_desaturate(&theme, 100u - g_app.preferences.desaturation);

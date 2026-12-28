@@ -625,6 +625,7 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     switch (binding) {
     case SettingBinding::theme_base:
     case SettingBinding::theme_color:
+    case SettingBinding::accent_color:
     case SettingBinding::background_effect:
     case SettingBinding::gradient_direction:
     case SettingBinding::gradient_intensity:
@@ -1056,6 +1057,9 @@ bool settings_store_read(const ClientPreferences& p, SettingBinding binding, Set
     case SettingBinding::theme_color:
         value->choice = theme_index(color_theme_values, 5, p.theme);
         return true;
+    case SettingBinding::accent_color:
+        value->choice = client_preferences_accent(p);
+        return true;
     case SettingBinding::background_effect:
         value->choice = static_cast<u32>(p.gradient.effect);
         return true;
@@ -1129,6 +1133,12 @@ bool settings_store_write(ClientPreferences* p, SettingBinding binding, SettingV
     case SettingBinding::theme_color:
         if (value.choice >= (binding == SettingBinding::theme_base ? 3u : 5u)) return false;
         p->theme = settings_theme_choice(binding, value.choice);
+        return true;
+    case SettingBinding::accent_color:
+        if (value.choice >= kClientAccentCount) return false;
+#if !defined(MAICORD_TOUCH_SHELL)
+        p->accent = static_cast<u8>(value.choice);
+#endif
         return true;
     case SettingBinding::background_effect: {
         if (value.choice >= kBackgroundEffectCount) return false;

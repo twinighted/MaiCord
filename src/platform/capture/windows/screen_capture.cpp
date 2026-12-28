@@ -159,7 +159,8 @@ struct WgcSession {
     Object* session;
     SignalCallback* arrived;
     i64 token;
-    SizeInt32 size;
+    SizeInt32 size;      // the capture item's size, or the last frame's after a resize
+    SizeInt32 pool_size; // the size the frame pool was made (or last remade) with
     bool cursor;
 };
 
@@ -191,6 +192,7 @@ bool wgc_open(WgcSession* w, GpuDevice* device, const CaptureSource& source, HAN
         if (!ok) signal_callback_release(w->arrived);
     }
     ok = ok && SUCCEEDED(call(w->pool, kPoolCreateSession, w->item, &w->session));
+    w->pool_size = w->size;
     w->cursor = true;
     Object* extension = nullptr;
     if (ok && build >= kBuildCursorControl && SUCCEEDED(query(w->session, kIidCaptureSession2, &extension)) &&
@@ -308,6 +310,11 @@ bool capture_reduce_to_rgba(GpuDevice* device, GpuTexture* source, u32 width, u3
                             u32 max_height, u8* rgba, u32* out_width, u32* out_height) noexcept {
     ID3D11DeviceContext* context = nullptr;
     device->GetImmediateContext(&context);
+    // The renderer's other users share this context (the encoder swaps its whole state on it), so the read-back
+    // holds the context's own lock around its copies and mip generation, as the encoder does around its draws.
+    ID3D11Multithread* guard = nullptr;
+    context->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void**>(&guard));
+    if (guard) guard->Enter();
     const u32 level = capture_thumbnail_level(width, height, max_width, max_height);
     const u32 level_width = capture_level_extent(width, level), level_height = capture_level_extent(height, level);
     ID3D11Texture2D* reduced = nullptr;
@@ -352,6 +359,10 @@ bool capture_reduce_to_rgba(GpuDevice* device, GpuTexture* source, u32 width, u3
     com_release(staging);
     com_release(view);
     com_release(reduced);
+    if (guard) {
+        guard->Leave();
+        guard->Release();
+    }
     context->Release();
     *out_width = level_width;
     *out_height = level_height;
@@ -429,15 +440,17 @@ inline CaptureEnd run_wgc(Runtime& r) noexcept {
             if (wgc_frame(frame, &texture, &content, &time) && content.width > 0 && content.height > 0) {
                 deliver(r, texture, static_cast<u32>(content.width), static_cast<u32>(content.height),
                         static_cast<u64>(time) / 10, w.cursor);
-                // A window that changed size: later frames come at the new size.
-                if (content.width != w.size.width || content.height != w.size.height) {
-                    w.size = content;
-                    call(w.pool, kPoolRecreate, w.device, kPixelFormatBgra8, static_cast<i32>(kFrameBuffers),
-                         size_argument(content.width, content.height));
-                }
+                if (content.width != w.size.width || content.height != w.size.height) w.size = content;
             }
             com_release(texture);
             close_object(frame);
+        }
+        // A window that changed size: later frames come at the new size. The pool is remade with every frame of
+        // the old one closed, as Recreate requires.
+        if (w.size.width != w.pool_size.width || w.size.height != w.pool_size.height) {
+            w.pool_size = w.size;
+            call(w.pool, kPoolRecreate, w.device, kPixelFormatBgra8, static_cast<i32>(kFrameBuffers),
+                 size_argument(w.size.width, w.size.height));
         }
     }
     wgc_close(&w);
@@ -665,7 +678,7 @@ bool capture_thumbnail(GpuDevice* device, const CaptureSource& source, u32 max_w
                     FAILED(call(w.pool, kPoolTryGetNextFrame, &frame)))
                     break;
             ID3D11Texture2D* texture = nullptr;
-            if (frame && wgc_frame(frame, &texture, &content, &time)) {
+            if (frame && wgc_frame(frame, &texture, &content, &time) && content.width > 0 && content.height > 0) {
                 picture = texture;
                 picture_width = static_cast<u32>(content.width);
                 picture_height = static_cast<u32>(content.height);

@@ -30,7 +30,9 @@ namespace {
 #if !defined(__ANDROID__)
 // The process snapshot interval. The official client's own interval is inside its native module, outside the
 // client research; between scans nothing runs.
-constexpr u64 kScanIntervalMs = 20'000;
+// Game detection scans the process list on this interval while the user is active (the scan pauses while away);
+// a slower scan leaves the idle loop asleep longer, and a game that starts is still seen within half a minute.
+constexpr u64 kScanIntervalMs = 30'000;
 constexpr u64 kChoiceRefreshMs = 5'000;
 constexpr u32 kChoiceMaximum = 24;
 constexpr u32 kAddGameRow = 0xff;

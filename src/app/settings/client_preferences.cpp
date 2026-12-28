@@ -106,6 +106,7 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept {
            preferences.zoom <= kClientPreferencesZoomMaximum &&
            preferences.speech_rate < kClientPreferencesSpeechRateCount &&
            preferences.role_style <= client_role_style_hidden &&
+           client_preferences_accent(preferences) < kClientAccentCount &&
            preferences.speak_messages <= client_speak_messages_all && background_theme_valid(preferences.gradient)
 #if defined(MAICORD_TOUCH_SHELL)
            && preferences.video_uploads <= client_video_uploads_data_saver
@@ -129,6 +130,7 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
     // Image zoom: flags (bit 0 off, bit 1 square lens), zoom in halves, size in tens of DIPs.
     out[60] = static_cast<u8>(gather_switches(preferences, AT(image_zoom), 2) ^ kInverted60);
     copy_bytes(out + 61, &preferences.image_zoom_factor, 2);
+    out[63] = client_preferences_accent(preferences);
     out[65] = static_cast<u8>(gather_switches(preferences, AT(role_colors_everywhere), 6) ^ kInverted65);
     out[66] = static_cast<u8>(gather_switches(preferences, AT(taskbar_flash), 7) ^ kInverted66);
     out[67] = preferences.message_group_spacing;
@@ -175,6 +177,8 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
 #if defined(MAICORD_TOUCH_SHELL)
     if ((data[79] >> 3 & 3) > client_video_uploads_data_saver)
         return failure(ClientPreferencesError::format);
+#else
+    if (data[63] >= kClientAccentCount) return failure(ClientPreferencesError::format);
 #endif
     if (byte_load_le64(record.data + kChecksumOffset) != hash64_bytes(kHash64Seed, record.data, kChecksumOffset))
         return failure(ClientPreferencesError::checksum);
@@ -184,6 +188,9 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     spread_switches(decoded, AT(reduced_motion), data[17]);
     decoded.output_volume = data[18];
     copy_bytes(&decoded.image_zoom_factor, data + 61, 2);
+#if !defined(MAICORD_TOUCH_SHELL)
+    decoded.accent = data[63];
+#endif
     decoded.message_group_spacing = data[67];
     gradient_record_load(data, &decoded.gradient, decoded.effect_profiles);
     spread_switches(decoded, AT(taskbar_flash), data[66] ^ kInverted66);

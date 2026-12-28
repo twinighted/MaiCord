@@ -61,6 +61,11 @@ void set_layout_tokens(UiSettingsLayoutTokens& t, const UiThemeSettings& s, floa
                       _mm_cvtepi32_ps(_mm_unpacklo_epi16(words, zero)));
     }
     m.modal_viewport_ratio /= 100;
+    // Pill controls: buttons, fields, inputs and tabs take half their height as the corner radius. The signed-distance
+    // shader clamps a larger radius to the rect's half extent, so one value makes pills of every control height with
+    // no extra per-frame work.
+    m.control_radius = 9999.f;
+    m.nav_item_radius = 9999.f;
     m.segment_size = 28;
     m.color_cell = 24;
     m.color_gap = 8;

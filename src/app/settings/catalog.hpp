@@ -15,6 +15,8 @@ enum class SettingBinding : u16 {
     none,
     theme_base,
     theme_color,
+    // Appearance > Accent color (ClientPreferences::accent, ClientAccent).
+    accent_color,
     customize_theme,
     background_effect,
     gradient_direction,
