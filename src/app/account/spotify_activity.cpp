@@ -19,6 +19,9 @@ constexpr u32 kSpotifyIdlePollIntervalMs = 2 * kSpotifyPollIntervalMs;
 // connection every poll. A token the connection no longer accepts drops the connection and reads the list again on
 // the next poll.
 constexpr u32 kSpotifyConnectionRefreshMs = 4 * kSpotifyPollIntervalMs;
+// No Spotify connection linked: the connection list is read again 60 s, 2 m, 4 m, then every 5 m, so an account
+// without Spotify stops opening an HTTPS connection every minute. A linked connection keeps the 60 s refresh.
+constexpr u32 kSpotifyUnlinkedRefreshMaximumMs = 5 * 60 * 1000;
 constexpr u32 kSpotifyForbiddenWaitMs = 5 * 60 * 1000;
 constexpr u32 kSpotifyMinimumRetryMs = kSpotifyPollIntervalMs;
 constexpr u32 kSpotifyMaximumRetryMs = 5 * 60 * 1000;
@@ -135,8 +138,11 @@ u32 refresh_connection(SpotifyActivity* activity, const char* user_token, u32 us
         forget_spotify_token(activity);
         forget_connection(activity);
         publish(activity, SpotifyPlayback{});
-        return kSpotifyConnectionRefreshMs;
+        activity->unlinked_backoff = static_cast<u8>(minimum<u32>(activity->unlinked_backoff + 1u, 4u));
+        return minimum<u32>(static_cast<u32>(kSpotifyConnectionRefreshMs) << (activity->unlinked_backoff - 1u),
+                            kSpotifyUnlinkedRefreshMaximumMs);
     }
+    activity->unlinked_backoff = 0;
     if (id_bytes != activity->spotify_id_bytes || !bytes_equal(id, activity->spotify_id, id_bytes)) {
         forget_spotify_token(activity);
         copy_bytes(activity->spotify_id, id, id_bytes);
@@ -203,6 +209,7 @@ u32 poll_once(SpotifyActivity* activity) noexcept {
     ReleaseSRWLockShared(&activity->lock);
     if (generation != activity->seen_generation) {
         activity->seen_generation = generation;
+        activity->unlinked_backoff = 0;
         forget_spotify_token(activity);
         forget_connection(activity);
     }

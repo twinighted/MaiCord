@@ -18,7 +18,9 @@ bool synchronize_shell_layout() noexcept;
 // The shell header's control flags (pins, threads, DM actions) the selected channel allows now.
 u16 shell_header_flags(bool friends) noexcept;
 bool rebuild_account_text_cache(bool scroll_refresh = false, bool scroll_moving = false) noexcept;
-bool refresh_account_text(bool force = false) noexcept;
+// `layout_synchronized`: the caller just ran synchronize_shell_layout in this turn, so the shell's widget scenes
+// are current and the refresh does not run them again.
+bool refresh_account_text(bool force = false, bool layout_synchronized = false) noexcept;
 bool refresh_account_scroll(bool scroll_moving = false) noexcept;
 // A scroll step that moved the member list alone.
 bool refresh_account_member_scroll() noexcept;

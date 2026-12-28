@@ -215,6 +215,28 @@ void test_visible_author_hydration(void (*check)(bool, const char*) noexcept) no
               visible_author_hydration_plan(&owner, 8, 90, {other, 1}, 2250, &request),
           "author hydration: queue refusal backs off without marking IDs successfully fetched");
 
+    // A member the gateway keeps not returning backs off: the same missing set waits longer on each repeat.
+    VisibleAuthorHydration backoff{};
+    const u64 persistent[] = {20, 201};
+    u64 backoff_now = 1000;
+    u64 waits[6]{};
+    for (u32 i = 0; i < 6; ++i) {
+        const bool planned = visible_author_hydration_plan(&backoff, 7, 80, {persistent, 2}, backoff_now, &request);
+        if (planned) visible_author_hydration_complete(&backoff, request, backoff_now, true);
+        waits[i] = planned ? backoff.next_at_ms - backoff_now : 0;
+        backoff_now += waits[i];
+    }
+    check(waits[0] == 30000 && waits[1] == 60000 && waits[2] == 120000 && waits[3] == 240000 &&
+              waits[4] == 300000 && waits[5] == 300000,
+          "author hydration: a still-missing user set backs off from 30 s to a 5 minute cap");
+    // A request for a different missing set starts at the base cooldown again.
+    const u64 changed_set[] = {20, 202};
+    check(visible_author_hydration_plan(&backoff, 7, 80, {changed_set, 2}, backoff_now, &request),
+          "author hydration: a changed missing set is planned");
+    visible_author_hydration_complete(&backoff, request, backoff_now, true);
+    check(backoff.next_at_ms == backoff_now + kVisibleAuthorCooldownMs,
+          "author hydration: a changed missing set starts at the base cooldown");
+
     const bool ready = initialize();
     check(ready, "author hydration: original real message scene and member pump initialize");
     if (!ready) return;

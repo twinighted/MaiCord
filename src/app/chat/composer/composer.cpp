@@ -298,7 +298,10 @@ void set_popup_owner(PopupOwnerKind owner) noexcept {
 }
 
 bool refresh_message_composer_ui() noexcept {
-    return synchronize_shell_layout() && synchronize_autocomplete() && refresh_account_frame();
+    // synchronize_shell_layout runs the shell's widget-scene synchronization; the account text refresh after it
+    // must not run that synchronization a second time while the composer height stays the same.
+    return synchronize_shell_layout() && synchronize_autocomplete() && refresh_account_text(true, true) &&
+           (!g_app.window || application_request_frame() != FALSE);
 }
 
 static u32 caret_blink_ms() noexcept {

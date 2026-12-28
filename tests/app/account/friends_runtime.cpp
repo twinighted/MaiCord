@@ -737,7 +737,7 @@ bool synchronize_shell_layout() noexcept {
                                      : ui_guild_channel_shell_layout_metrics(kUiThemeMetricsDefault),
         1280, 700);
 }
-bool refresh_account_text(bool) noexcept { return true; }
+bool refresh_account_text(bool, bool) noexcept { return true; }
 void application_composer_text_input_suspend() noexcept {}
 bool application_composer_text_input_synchronize() noexcept {++friends_runtime_test::seen.input_syncs;return true;}
 void application_composer_text_input_notify_layout() noexcept {++friends_runtime_test::seen.input_layouts;}

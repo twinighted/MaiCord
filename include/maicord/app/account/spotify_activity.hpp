@@ -40,6 +40,7 @@ struct SpotifyActivity {
     u32 access_token_bytes;
     u64 access_token_expires_ms; // Monotonic milliseconds.
     u64 connection_refresh_at_ms; // Worker only; monotonic ms of the next connection list read while one is held.
+    u8 unlinked_backoff;          // Worker only; connection list reads in a row that found no Spotify connection.
     u32 response_bytes;
     u8 response[kSpotifyResponseBytes];
     u32 structurals[kSpotifyStructuralCount];

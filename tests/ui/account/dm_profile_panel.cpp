@@ -316,7 +316,7 @@ void run() noexcept {
 namespace maicord::app_detail {
 using namespace dm_profile_test;
 UiRect application_viewport_dips() noexcept { return {0, 0, 1280, 800}; }
-bool refresh_account_text(bool) noexcept { return true; }
+bool refresh_account_text(bool, bool) noexcept { return true; }
 bool application_friends_user_relation(u64, u8* relation) noexcept {
     *relation = 1;
     return true;

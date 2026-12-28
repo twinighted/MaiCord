@@ -171,6 +171,8 @@ __declspec(noinline) static void apply_visible_author_interest(AccountUiRuntime&
             owner.next_at_ms = 0;
             owner.retry_at_ms = 0;
             owner.retry_delay_ms = 0;
+            owner.last_requested_hash = 0;
+            owner.consecutive_requests = 0;
             break;
         }
         GatewayGuildMemberRequest request{};

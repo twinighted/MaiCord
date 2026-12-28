@@ -1,6 +1,7 @@
 #pragma once
 #include "maicord/app/chat/visible_author_hydration.hpp"
 #include "maicord/core/deadline.hpp"
+#include "maicord/core/hash.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/protocol/gateway/commands.hpp"
 #include "maicord/model/guild/member_store.hpp"
@@ -114,6 +115,11 @@ inline bool visible_author_hydration_plan(VisibleAuthorHydration* owner, u64 gui
     }
     owner->channel_id = channel;
     owner->next_at_ms = 0;
+    // No one is missing: the next missing set starts at the base cooldown, not at a backoff of an older one.
+    if (!missing.count) {
+        owner->last_requested_hash = 0;
+        owner->consecutive_requests = 0;
+    }
     reset_value(request);
     request->guild_id = guild;
     request->channel_id = channel;
@@ -158,7 +164,19 @@ inline void visible_author_hydration_complete(VisibleAuthorHydration* owner,
     owner->serial = request.nonce;
     owner->send_not_before_ms = now_ms + 1'000;
     owner->pending_interest = true;
-    const u64 due = now_ms + kVisibleAuthorCooldownMs;
+    // The same still-missing set asked for again waits longer each time (30 s, 60 s, 2 m, 4 m, then 5 m), so a
+    // member ID that cannot resolve (left the guild, hidden) costs a request every few minutes, not every 30 s.
+    const u64 set_hash = hash64_bytes(hash64_mix(kHash64Seed, request.guild_id), request.user_ids,
+                                      request.user_count * static_cast<u32>(sizeof(request.user_ids[0])));
+    if (owner->last_requested_hash == set_hash && owner->consecutive_requests != 0)
+        owner->consecutive_requests = minimum(owner->consecutive_requests + 1u, 8u);
+    else {
+        owner->last_requested_hash = set_hash;
+        owner->consecutive_requests = 1;
+    }
+    const u64 wait = minimum<u64>(kVisibleAuthorCooldownMaximumMs,
+                                  kVisibleAuthorCooldownMs << minimum(owner->consecutive_requests - 1u, 4u));
+    const u64 due = now_ms + wait;
     owner->next_at_ms = earliest_deadline(owner->next_at_ms, due);
     for (u32 i = 0; i < request.user_count; ++i) {
         auto* slot = &owner->cooldowns[0];

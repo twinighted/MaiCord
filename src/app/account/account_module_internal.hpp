@@ -24,7 +24,9 @@ namespace account_module_detail {}
 using namespace account_module_detail;
 namespace account_module_detail {
 
-inline constexpr u64 kSessionAutosaveIntervalMs = 30'000;
+// The session file is written only when its content changed; the check itself runs every five minutes, so an idle
+// client does not wake for a save it will skip. A normal exit saves whatever is left.
+inline constexpr u64 kSessionAutosaveIntervalMs = 5 * 60'000;
 inline constexpr u64 kSessionAutosaveRetryMs = 5'000;
 inline constexpr u64 kMessageHistoryRouteId = 0x4D53474849535452ull;
 

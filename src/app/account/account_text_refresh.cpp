@@ -117,7 +117,7 @@ void expire_typing(AccountUiRuntime& ui) noexcept {
                   visible_before))
         application_request_frame();
 }
-bool refresh_shell_text(bool force) noexcept {
+bool refresh_shell_text(bool force, bool layout_synchronized) noexcept {
     AccountUiRuntime& ui = *g_app.account_ui;
     if (application_friends_active()) {
         const u32 private_revision =
@@ -180,7 +180,7 @@ bool refresh_shell_text(bool force) noexcept {
     const bool header_stale = ui_scene_header_stale(g_app.shell_scene, shell_header_flags(false));
     const bool synchronized = composer_height_changed || scope_changed || header_stale
                                   ? synchronize_shell_layout()
-                                  : synchronize_shell_widget_scenes();
+                                  : layout_synchronized ? true : synchronize_shell_widget_scenes();
     const bool autocomplete_stale = ui.rendered_user_revision != ui.user_store.revision ||
                                     ui.rendered_private_revision != private_revision ||
                                     ui.rendered_emoji_mutations != ui.chat_state.emoji_mutations ||
@@ -225,16 +225,16 @@ bool refresh_shell_text(bool force) noexcept {
 
 }
 
-bool refresh_account_text(bool force) noexcept {
+bool refresh_account_text(bool force, bool layout_synchronized) noexcept {
     if (!g_app.account_ui) return true;
     expire_typing(*g_app.account_ui);
     if (application_settings_active() && !renderer_theme_editor_visible(g_app.renderer)) {
         // A full-window layer hides the shell; the modal keeps it live
         // beneath (new messages, typing, presence, a resize's wrapping).
         if (renderer_settings_hides_shell(g_app.renderer)) return application_settings_synchronize();
-        return refresh_shell_text(force) && application_settings_synchronize();
+        return refresh_shell_text(force, layout_synchronized) && application_settings_synchronize();
     }
-    return refresh_shell_text(force);
+    return refresh_shell_text(force, layout_synchronized);
 }
 
 namespace {

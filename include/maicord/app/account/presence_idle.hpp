@@ -7,9 +7,9 @@ namespace maicord {
 // The manual status is applied separately (gateway_presence_effective), so
 // DND/invisible stay untouched.
 inline constexpr u64 kPresenceIdleTimeoutMs = 10 * 60 * 1000;
-// While idle, Windows has no input event to watch, so the check polls. 15 s keeps the idle loop quiet; input in
+// While idle, Windows has no input event to watch, so the check polls. 30 s keeps the idle loop quiet; input in
 // the client's own window asks for the check at once (application_activity_note_input).
-inline constexpr u64 kPresenceIdlePollMs = 15'000;
+inline constexpr u64 kPresenceIdlePollMs = 30'000;
 struct PresenceIdle {
     u64 since_unix_ms;
     bool idle;

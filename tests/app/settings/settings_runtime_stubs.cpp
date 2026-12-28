@@ -266,7 +266,7 @@ UiRect application_viewport_dips() noexcept { return {0, 0, 1000, 700}; }
 bool synchronize_shell_layout() noexcept { return true; }
 bool synchronize_navigation_view() noexcept { return true; }
 bool synchronize_member_subscription(u64) noexcept { return true; }
-bool refresh_account_text(bool) noexcept { return true; }
+bool refresh_account_text(bool, bool) noexcept { return true; }
 void application_composer_text_input_suspend() noexcept {
 }
 bool focus_message_composer_control(MessageComposerControl control) noexcept {
