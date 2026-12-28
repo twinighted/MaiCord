@@ -135,14 +135,12 @@ void sync_packages(ApplicationThemeEditor& e) noexcept {
     const i32 chosen = application_effects_selected_index();
     const EffectInfo* info = chosen >= 0 ? application_effects_info(static_cast<u32>(chosen)) : nullptr;
     const u32 bytes = info ? c_string_length(info->name) : 0;
-    const bool knobs = info && info->knob_count;
-    if (count == e.scene.package_count && knobs == e.scene.package_knobs && bytes == e.scene.package_name.bytes &&
+    if (count == e.scene.package_count && bytes == e.scene.package_name.bytes &&
         (!bytes || bytes_equal(e.package_name, info->name, bytes)))
         return;
     if (bytes) copy_bytes(e.package_name, info->name, bytes);
     e.scene.package_name = {e.package_name, bytes};
     e.scene.package_count = count;
-    e.scene.package_knobs = knobs;
     ++e.scene.revision;
 }
 void preview(ApplicationThemeEditor& e, const BackgroundTheme& draft, bool color_edit = true) noexcept {
@@ -261,7 +259,6 @@ bool action(ApplicationThemeEditor& e, UiThemeEditorElement element) noexcept {
         sync_packages(e);
         return true;
     }
-    if (element == UiThemeEditorElement::effect_knobs) return true;
     if (builtin_effect(element) && application_effects_selected_index() >= 0) {
         application_effects_select_none();
         sync_packages(e);

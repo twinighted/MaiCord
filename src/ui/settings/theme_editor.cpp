@@ -19,7 +19,7 @@ u32 effect_index(UiThemeEditorElement e) noexcept {
                : kBackgroundEffectCount;
 }
 bool package_element(UiThemeEditorElement e) noexcept {
-    return e >= UiThemeEditorElement::effect_previous && e <= UiThemeEditorElement::effect_knobs;
+    return e >= UiThemeEditorElement::effect_previous && e <= UiThemeEditorElement::effect_next;
 }
 // Same primitive and tokens as the Settings buttons; Apply and the selected
 // segment use the primary (emphasis) variant.
@@ -133,9 +133,8 @@ bool tree(UiThemeEditorScene& s) noexcept {
     s.packages_laid_out = s.package_count != 0;
     const float package_y = 562 + static_cast<float>((kBackgroundEffectCount + 1) / 2) * 40.f;
     rectangles[at(UiThemeEditorElement::effect_previous)] = {0, package_y, 32, package_y + 32};
-    rectangles[at(UiThemeEditorElement::effect_installed)] = {40, package_y, bw - 128, package_y + 32};
-    rectangles[at(UiThemeEditorElement::effect_next)] = {bw - 120, package_y, bw - 88, package_y + 32};
-    rectangles[at(UiThemeEditorElement::effect_knobs)] = {bw - 80, package_y, bw, package_y + 32};
+    rectangles[at(UiThemeEditorElement::effect_installed)] = {40, package_y, bw - 40, package_y + 32};
+    rectangles[at(UiThemeEditorElement::effect_next)] = {bw - 32, package_y, bw, package_y + 32};
     // The fixed offsets below leave room for three rows of effect controls.
     const float effect_extra_height =
         (static_cast<float>((kBackgroundEffectCount + 1) / 2 + (s.packages_laid_out ? 1 : 0)) - 3.f) * 40.f;
@@ -210,7 +209,6 @@ void enabled(UiThemeEditorScene& s) noexcept {
     set_interactive(s, UiThemeEditorElement::effect_previous, packages);
     set_interactive(s, UiThemeEditorElement::effect_installed, packages);
     set_interactive(s, UiThemeEditorElement::effect_next, packages);
-    set_interactive(s, UiThemeEditorElement::effect_knobs, packages && s.package_knobs && s.package_name.bytes);
 }
 UiRect track(UiRect r) noexcept { return {r.left + 8, r.bottom - 18, r.right - 8, r.bottom - 10}; }
 bool publish(UiThemeEditorScene& s, BackgroundTheme next, BackgroundTheme* output) noexcept {
@@ -332,7 +330,6 @@ bool ui_theme_editor_move_focus(UiThemeEditorScene* s, bool reverse) noexcept {
                                            UiThemeEditorElement::effect_previous,
                                            UiThemeEditorElement::effect_installed,
                                            UiThemeEditorElement::effect_next,
-                                           UiThemeEditorElement::effect_knobs,
                                            UiThemeEditorElement::speed,
                                            UiThemeEditorElement::strength,
                                            UiThemeEditorElement::density,
@@ -615,7 +612,6 @@ Utf8View caption(const UiThemeEditorScene& s, UiThemeEditorElement e) noexcept {
         {E::effect_both, utf8_literal("Stars and comets")}, {E::speed, utf8_literal("Speed")},
         {E::strength, utf8_literal("Strength")},     {E::density, utf8_literal("Density")},
         {E::surprise, utf8_literal("Surprise me")},  {E::reset, utf8_literal("Reset")},
-        {E::effect_knobs, utf8_literal("Knobs")},
     };
     if (package_element(e) && !s.packages_laid_out) return {};
     for (const auto& entry : kCaptions)

@@ -102,7 +102,7 @@ extern SignedOutSession g_signed_out;
 bool settings_allowed() noexcept;
 bool page_allowed(const UiPageKey& page) noexcept;
 
-// Appearance's "Your themes" palette shows up to this many installed themes, then its Browse themes tile
+// Appearance's "Your themes" palette shows up to this many installed themes.
 // (the palette control holds 12 options).
 constexpr u32 kInstalledThemeTiles = 11;
 // The installed theme a tile shows: the first ones by file name, with the active theme always among them.

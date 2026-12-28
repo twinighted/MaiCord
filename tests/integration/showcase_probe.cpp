@@ -1170,7 +1170,6 @@ bool palette(void*, u64 id, u32 choice, BackgroundTheme* output) noexcept {
 }
 constexpr Utf8View kDevices[]{utf8_literal("Default"), utf8_literal("Speakers (Synthetic Audio)")};
 constexpr Utf8View kGames[]{utf8_literal("Lumen Drift")};
-constexpr Utf8View kBrowseThemes[]{utf8_literal("Browse")};
 u32 project_panel(u32 panel, UiSettingsControl* out, UiSettingsControlPresentation* looks) noexcept {
     const auto& nodes = settings_catalog_panel(static_cast<SettingsPanel>(panel)).nodes;
     u32 count = 0;
@@ -1204,13 +1203,6 @@ u32 project_panel(u32 panel, UiSettingsControl* out, UiSettingsControlPresentati
         if (n.kind == UiSettingsControlKind::palette &&
             settings_store_read(g_preferences, static_cast<SettingBinding>(n.binding()), &value))
             c.selected_choice = value.choice;
-        // "Your themes" with no theme installed: the application lists only the Browse tile, drawn as an arrow,
-        // and checks none.
-        if (n.binding() == static_cast<u32>(SettingBinding::installed_themes)) {
-            c.choices = {kBrowseThemes, 1};
-            c.selected_choice = kUiSettingsNoChoice;
-            looks[count].icon_plus_one = static_cast<u8>(static_cast<u8>(UiIcon::arrow_right) + 1);
-        }
         ++count;
     }
     return count;

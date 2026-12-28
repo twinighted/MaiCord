@@ -319,6 +319,8 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
             g_theme_tiles[i] = {installed[at].name, installed[at].name_bytes};
             if (at == active) control->selected_choice = i;
         }
+        // Without an installed theme there is no tile to show: the row is left out.
+        if (!shown) return false;
         control->choices = {g_theme_tiles, shown};
         control->enabled = theme_idle;
         return true;
