@@ -7,7 +7,9 @@
   * tools/check_cbuffer_layout.py and its self-test: the cbuffers agree between HLSL packing and std140;
   * tools/generate_theme_example.py --check: assets/themes/example.maicord-theme.json matches the token tables;
   * tools/check_processor_entry.py's self-test: the image audit's processor entry check finds what it must;
-  * tools/check_jni_natives.py and its self-test: every Android native method wakes the application's loop.
+  * tools/check_jni_natives.py and its self-test: every Android native method wakes the application's loop;
+  * tools/check_windows_layout.py: the Windows renderer sources compile for the Windows x64 target, so the
+    Windows-only layout asserts (D3D11Renderer's size) are checked on a Linux build host too.
 
 The build runs it with --stamp: on success it touches FILE and writes FILE.d, a depfile that lists every file and
 directory the rules read, so the build runs it again only when one of them changes (an added or removed file changes its
@@ -29,6 +31,7 @@ import check_cbuffer_layout  # noqa: E402
 import check_jni_natives  # noqa: E402
 import check_processor_entry  # noqa: E402
 import check_shader_twins  # noqa: E402
+import check_windows_layout  # noqa: E402
 import generate_theme_example  # noqa: E402
 
 RULES = (
@@ -39,6 +42,7 @@ RULES = (
     ("processor entry self-test", check_processor_entry.self_test),
     ("jni natives", check_jni_natives.main),
     ("jni natives self-test", check_jni_natives.self_test),
+    ("windows layout", lambda: check_windows_layout.main([])),
 )
 
 
@@ -47,7 +51,8 @@ def inputs():
     shaders = ROOT / "src" / "render" / "shaders"
     theme = ROOT / "include" / "maicord" / "ui" / "theme"
     paths = [pathlib.Path(module.__file__) for module in (
-        check_cbuffer_layout, check_jni_natives, check_processor_entry, check_shader_twins, generate_theme_example)]
+        check_cbuffer_layout, check_jni_natives, check_processor_entry, check_shader_twins, check_windows_layout,
+        generate_theme_example)]
     paths += [pathlib.Path(__file__), ROOT / "rules" / "generated.txt",
               ROOT / "include" / "maicord" / "render" / "effects" / "background.hlsli",
               generate_theme_example.OUTPUT, shaders, shaders / "gles"]
@@ -56,6 +61,7 @@ def inputs():
     # A new table can come in any Android directory: each is read, and each file that holds a table.
     android = sorted(path for path in (ROOT / "src").rglob("android") if path.is_dir())
     paths += android + [path for directory in android for path in sorted(directory.glob("*.cpp"))]
+    paths += [ROOT / entry for entry in check_windows_layout.dependencies]
     return paths
 
 
