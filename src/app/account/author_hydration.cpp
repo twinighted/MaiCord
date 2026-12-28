@@ -1,9 +1,8 @@
-// The people a view shows (message authors, voice participants, member list rows, the Server Hub's members): their
+// The people a view shows (message authors, voice participants, member list rows): their
 // user and member records stay pinned, the gateway follows them, and missing ones are requested by ID.
 #include "application_account_module.hpp"
 #include "account_ui_runtime.hpp"
 #include "friends.hpp"
-#include "../guild/hub.hpp"
 #include "../shell/state.hpp"
 #include "maicord/app/account/account_module_api.hpp"
 #include "maicord/app/chat/visible_author_hydration_plan.hpp"
@@ -119,10 +118,6 @@ __declspec(noinline) static void apply_visible_author_interest(AccountUiRuntime&
             if (!duplicate) ids[count++] = rows[i];
         }
     }
-    // The Server Hub's members: pinned while it shows, asked for when their profile or member record is missing.
-    const u32 hub_begin = count;
-    if (selected)
-        count = application_guild_hub_people(selected->guild_id, ids, count, kVisibleAuthorMaximum);
     // Scrolling changes the interest key every frame, but the people shown
     // change only as rows cross the viewport. With the same people, scope,
     // revisions and pins, the pins applied last time still stand.
@@ -153,10 +148,10 @@ __declspec(noinline) static void apply_visible_author_interest(AccountUiRuntime&
                 guild_member_store_find(ui.guild_member_store, selected->guild_id, ids[i]);
             if (member) guild_member_store_pin_user(&ui.guild_member_store, selected->guild_id, ids[i]);
             user_store_pin(&ui.user_store, ids[i]);
-            // Authors need their roles (name colour), voice rows and the hub's members their profile and record;
+            // Authors need their roles (name colour), voice rows their profile and record;
             // list rows were gathered because their record is missing.
             if (i < author_count ? !member || !member->roles_known
-                : i < voice_end || i >= hub_begin
+                : i < voice_end
                     ? visible_voice_user_missing(ui.user_store, ui.guild_member_store, selected->guild_id, ids[i])
                     : true)
                 missing[missing_count++] = ids[i];

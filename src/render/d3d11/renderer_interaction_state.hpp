@@ -9,7 +9,6 @@
 #include "maicord/ui/chat/search/scene.hpp"
 #include "maicord/ui/shell/shortcuts_scene.hpp"
 #include "maicord/ui/media/download_scene.hpp"
-#include "maicord/ui/voice/go_live_scene.hpp"
 #include "maicord/ui/chat/messages/forward_scene.hpp"
 #include "maicord/ui/chat/unread_banner_scene.hpp"
 #include "maicord/ui/widgets/toast.hpp"
@@ -96,7 +95,7 @@ inline bool d3d11_renderer_escape_open(const D3D11Renderer& r) noexcept {
            d3d11_renderer_active(r.popup_scene) || d3d11_renderer_active(r.reaction_viewer) ||
            d3d11_renderer_active(r.image_viewer) || d3d11_renderer_active(r.quick_switcher_scene) ||
            d3d11_renderer_active(r.message_forward_scene) || d3d11_renderer_active(r.shortcuts_scene) ||
-           d3d11_renderer_active(r.download_scene) || (kUiGoLiveDialog && d3d11_renderer_active(r.go_live_scene)) ||
+           d3d11_renderer_active(r.download_scene) ||
            d3d11_renderer_active(r.guild_card_scene) || d3d11_renderer_active(r.stream_card_scene) ||
            d3d11_renderer_active(r.names_card_scene) || d3d11_renderer_active(r.expression_card_scene) ||
            d3d11_renderer_active(r.poll_voters_scene) || d3d11_renderer_active(r.thread_browser_scene) ||
@@ -418,12 +417,6 @@ __declspec(noinline) inline u32 d3d11_renderer_shown(const D3D11Renderer& render
             d3d11_current<ui_download_scene_current>(*renderer.download_scene))
             shown |= d3d11_surface_download;
     }
-    // The dialog takes all input while open, so the only popup over it is its own options menu, drawn above it.
-    if constexpr (kWant & d3d11_surface_go_live) {
-        if (kUiGoLiveDialog && d3d11_renderer_active(renderer.go_live_scene) &&
-            !over(page | profile | viewer | reaction | form))
-            shown |= d3d11_surface_go_live;
-    }
     if constexpr (kWant & d3d11_surface_media_picker) {
         if (d3d11_renderer_active(renderer.media_picker_scene) &&
             !over(login | settings | editor | friends | requests | viewer) && !browser_up() && !page_up() &&
@@ -478,12 +471,11 @@ __declspec(noinline) inline u32 d3d11_renderer_shown(const D3D11Renderer& render
         const bool message_modal = d3d11_renderer_active(renderer.quick_switcher_scene) ||
                                    d3d11_renderer_active(renderer.message_forward_scene) ||
                                    d3d11_renderer_active(renderer.download_scene) ||
-                                   (kUiGoLiveDialog && d3d11_renderer_active(renderer.go_live_scene)) ||
                                    d3d11_renderer_active(renderer.shortcuts_scene);
         if (message_modal) shown |= d3d11_surface_message_modal;
         if ((above & (login | settings | editor | friends | requests | profile | viewer | popup | reaction | form)) ||
             (shown & (d3d11_surfaces_content_panel | d3d11_surface_media_picker | d3d11_surface_quick_switcher |
-                      d3d11_surface_download | d3d11_surface_go_live | d3d11_surface_media_page)))
+                      d3d11_surface_download | d3d11_surface_media_page)))
             shown |= d3d11_surface_inline_covered;
         const bool voters_active = d3d11_renderer_active(renderer.poll_voters_scene);
         // Inline controls have one host-owned scene and disappear beneath front surfaces.
@@ -578,12 +570,6 @@ __declspec(noinline) inline const UiWidgetManager* d3d11_renderer_visible_focus_
     if (shown & d3d11_surface_shortcuts)
         return owner == &renderer.shortcuts_scene->widgets ? owner : nullptr;
     if (shown & d3d11_surface_download) return owner == &renderer.download_scene->widgets ? owner : nullptr;
-    // The screen share dialog yields only to its own options menu (the popup layer above it).
-    if (shown & d3d11_surface_go_live)
-        return owner == &renderer.go_live_scene->widgets ||
-                       (d3d11_renderer_active(renderer.popup_scene) && owner == &renderer.popup_scene->widgets)
-                   ? owner
-                   : nullptr;
     // Inline results never take focus: the composer (and its popup) keep it.
     if ((shown & d3d11_surface_media_picker) &&
         renderer.media_picker_scene->variant != UiMediaPickerVariant::inline_results)

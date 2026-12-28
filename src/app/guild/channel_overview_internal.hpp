@@ -12,7 +12,6 @@
 #include "../chat/game_profile.hpp"
 #include "../notifications/guild_page.hpp"
 #include "community.hpp"
-#include "hub.hpp"
 #include "../account/custom_status.hpp"
 #include "../settings/modal.hpp"
 #include "../account/account_presentation.hpp"
@@ -175,7 +174,6 @@ constexpr HostedModal kModals[] = {
 #endif
     {MAICORD_HOSTED_VIEW(custom_status, nullptr)},
     {MAICORD_HOSTED_VIEW(game_profile, nullptr)},
-    {MAICORD_HOSTED_VIEW(guild_hub_sharing, nullptr)},
 #if defined(MAICORD_TOUCH_SHELL)
     {MAICORD_HOSTED_VIEW(guild_notifications, nullptr)},
 #endif

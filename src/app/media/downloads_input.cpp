@@ -1,5 +1,4 @@
 #include "downloads_internal.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "maicord/ui/media/download_scene.hpp"
 #include "../shell/content_input.hpp"
 #include "../shell/input.hpp"
@@ -266,18 +265,6 @@ bool application_downloads_input(UiInputKind kind, u32 key, bool repeated) noexc
         ((g_app.downloads_held_key == 'J' && key == 10) || (g_app.downloads_held_key == 'S' && key == 19)))
         return true;
     if (ui_input_consume_key_tail(&g_app.downloads_held_key, {kind, key, repeated})) return true;
-    if (kind == UiInputKind::key_down && shortcut_matches(ShortcutAction::downloads, shortcut_chord_from_keyboard(key))) {
-        g_app.downloads_held_key = key;
-        if (!repeated) application_downloads_open();
-        return true;
-    }
-    if (!application_downloads_active() && kind == UiInputKind::key_down &&
-        g_app.context_focus == &g_app.message_scene.widgets &&
-        shortcut_matches(ShortcutAction::save_attachment, shortcut_chord_from_keyboard(key)) &&
-        application_downloads_save_focused()) {
-        g_app.downloads_held_key = key;
-        return true;
-    }
     auto* q = g_app.downloads;
     if (!q || !q->active) return false;
     if (!scene_current(q)) {

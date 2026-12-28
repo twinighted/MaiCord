@@ -15,13 +15,12 @@ options -masm=intel FILES src/core/runtime_x64.cpp
 if windows
 # The account module, linked into MaiCord.exe (and through the account host into every test that drives it).
 library maicord_account_module
-    src/app/ chat/polls/account_message_poll guild/account_guild_invite settings/account_settings_rest
+    src/app/ chat/polls/account_message_poll settings/account_settings_rest
     account/account_module account/account_module_login account/account_module_requests account/spotify_activity
     chat/search/account_message_search media/account_media_catalog guild/account_guild_assets media/guild_image
     media/profile_image account/account_profile_edit
-    # Go Live producers: capture, stream audio and the GPU encoder on the renderer's device; the call's camera producers
-    # (MAICORD_CAMERA_SEND: the tests here; empty in the client).
-    gateway/go_live_devices voice/camera_devices
+    # The call's camera producers (MAICORD_CAMERA_SEND: the tests here; empty in the client).
+    voice/camera_devices
 # The linker map of every client link, in the tree (the audit's processor entry check reads it). The DLLs the device
 # prestart does not need map on first use (maicord_core's __delayLoadHelper2 resolves them through ResolveDelayLoadedAPI
 # and fails fast when one is missing; the audit checks the list).
@@ -45,8 +44,8 @@ set client_sources
     shell/build_identity
     shell/startup_gpu chat/unread_banner chat/messages/intro guild/folders shell/navigation_drag guild/lifecycle
     account/profile_editor account/profile_editor_preview account/profile_editor_images guild/menu guild/community
-    guild/community_projection guild/hub guild/channels_roles guild/guide guild/servers_page guild/invite_page
-    guild/card guild/banner guild/invite guild/hidden_channel notifications/taskbar_attention notifications/desktop
+    guild/community_projection guild/channels_roles guild/guide
+    guild/card guild/banner guild/hidden_channel notifications/taskbar_attention notifications/desktop
     notifications/desktop_settings shell/surface_motion shell/surface_motion_owner chat/composer/text_form
     chat/composer/text_input account/login/auth account/login/auth_recovery account/login/input account/login/ui
     shell/ui_runtime guild/account_permission_storage media/media media/video media/video_sources media/video_input
@@ -57,7 +56,7 @@ set client_sources
     chat/threads/creation chat/threads/forum_post chat/threads/forum_form chat/threads/forum_attachments
     chat/threads/forum_preview chat/composer/preview media/local_preview media/attachment_probe
     media/attachment_media_probe chat/threads/header_activation chat/threads/header shell/quick_switcher
-    chat/messages/forward media/downloads media/downloads_input shell/shortcuts settings/keybinds_settings
+    chat/messages/forward media/downloads media/downloads_input
     chat/messages/pinned_messages media/picker media/picker_projection media/picker_stickers media/picker_input
     media/gif_favorites media/gif_favorite_star settings/frecency_settings settings/emoji_preferences
     account/login/action_captcha guild/channel_overview guild/channel_overview_projection settings/layer settings/modal
@@ -79,9 +78,9 @@ set client_sources
     accessibility/accessibility_describe accessibility/accessibility_actions accessibility/accessibility_status
     # Voice calls: soundboard, voice messages, preferences, voice card, mute/deafen, the voice user menu, the call view,
     # stage channels and Go Live.
-    voice/soundboard voice/application_voice_message voice/voice voice/settings voice/settings_binding voice/call
+    voice/soundboard voice/voice voice/settings voice/settings_binding voice/call
     voice/stage voice/channels chat/messages/components chat/application_channel_memory shell/startup_history
-    shell/application_startup_shell guild/invite_cards voice/stream voice/go_live account/profile_card
+    shell/application_startup_shell voice/stream account/profile_card
     chat/channel_topic
 set client_libs maicord_core maicord_text maicord_ui maicord_model maicord_client_preferences maicord_packages
     maicord_notification_sound_assets maicord_ui_input

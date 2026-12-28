@@ -175,6 +175,8 @@ bool application_media_picker_open_gallery() noexcept {
 #endif
 
 bool application_media_picker_open(UiMediaPickerKind kind) noexcept {
+    // Only the emoji picker remains: the GIF and sticker tabs are removed.
+    if (kind != UiMediaPickerKind::emoji) return false;
 #if defined(__ANDROID__)
     const bool sheet = g_app.media_picker && g_app.media_picker->gallery;
     if (sheet) application_media_picker_close();
@@ -211,16 +213,9 @@ bool application_media_picker_open(UiMediaPickerKind kind) noexcept {
     application_media_picker_close();
     return false;
 }
-bool application_media_picker_open_sticker_pack(u64 pack_id) noexcept {
-    if (!pack_id) return false;
-    // Already on the Stickers tab: stay open (a reopen would toggle it shut).
-    auto* p = g_app.media_picker;
-    const bool shown = p && p->active && p->scene.active && owns_current(*p) && p->kind == UiMediaPickerKind::sticker &&
-                       !p->reaction_message_id && !p->field_mode;
-    if (!shown && !application_media_picker_open(UiMediaPickerKind::sticker)) return false;
-    if (!g_app.media_picker) return false;
-    g_app.media_picker->jump_section = pack_id;
-    return repaint();
+bool application_media_picker_open_sticker_pack(u64) noexcept {
+    // Stickers are removed.
+    return false;
 }
 // Keeps the composer picker's tab and query for its next open, then starts `kind` with an empty query.
 static void replace_composer_view(ApplicationMediaPicker& p, UiMediaPickerKind kind) noexcept {
@@ -233,49 +228,10 @@ static void replace_composer_view(ApplicationMediaPicker& p, UiMediaPickerKind k
     p.favorites_view = p.wanted = false;
     p.due_at = 0;
 }
-bool application_media_picker_inline(UiMediaPickerKind kind, Utf8View query, UiRect anchor, bool autocomplete) noexcept {
-    auto* open = g_app.media_picker;
-    if (open && open->active && !open->inline_mode) return true;
-    if (!query.bytes || kind == UiMediaPickerKind::emoji || !ui_rect_valid(anchor) || !available()) {
-        application_media_picker_inline_close();
-        return true;
-    }
-    auto* owner = ensure_owner();
-    if (!owner) return false;
-    auto& p = *owner;
-    rebind(p);
-    const bool fresh = !p.active || !p.inline_mode || p.kind != kind || p.inline_autocomplete != autocomplete;
-    if (fresh) {
-        if (p.active) application_media_picker_close();
-        replace_composer_view(p, kind);
-        p.inline_mode = p.active = true;
-    }
-    p.inline_anchor = anchor;
-    p.inline_autocomplete = autocomplete;
-    char bounded[kMediaCatalogMaximumQueryBytes];
-    query = {bounded, utf8_copy_truncated(bounded, sizeof(bounded), query)};
-    if (fresh || !utf8_equal(message_composer_text(p.edit), query)) {
-        p.enter_pending = false;
-        if (!message_composer_restore(&p.edit, 0, query, query.bytes, query.bytes)) return false;
-        const Utf8View lead = kind == UiMediaPickerKind::gif ? utf8_literal("Gif content matching ")
-                                                             : utf8_literal("Stickers matching ");
-        p.inline_heading_plain = utf8_copy_truncated(p.inline_heading, sizeof(p.inline_heading), lead);
-        p.inline_heading_bytes =
-            p.inline_heading_plain + utf8_copy_truncated(p.inline_heading + p.inline_heading_plain,
-                                                         sizeof(p.inline_heading) - p.inline_heading_plain, query);
-        if (kind == UiMediaPickerKind::gif) {
-            request(p, MediaCatalogOperation::gif_search, true);
-            // A query answered this session shows at once without asking again.
-            if (auto* cached = inline_cache_take(p, query)) {
-                p.wanted = false;
-                p.due_at = 0;
-                if (!show_bank(p, &p.gif, cached)) return false;
-            }
-        } else if (!inline_sticker_search(p)) {
-            return false;
-        }
-    }
-    return application_request_frame();
+bool application_media_picker_inline(UiMediaPickerKind, Utf8View, UiRect, bool) noexcept {
+    // Inline GIF and sticker results are removed.
+    application_media_picker_inline_close();
+    return true;
 }
 void application_media_picker_inline_close() noexcept {
     if (g_app.media_picker && g_app.media_picker->inline_mode) application_media_picker_close();
@@ -471,21 +427,8 @@ void application_media_picker_release() noexcept {
     pages_release(p);
     sticker_store_clear();
 }
-void application_media_picker_gateway(const GatewayClientEvent& event, Utf8View body) noexcept {
-    if (event.kind == GatewayClientEventKind::ready) {
-        sticker_store_clear();
-        return;
-    }
-    if (event.kind != GatewayClientEventKind::dispatch) return;
-    if (event.dispatch_kind == GatewayClientDispatchKind::guild_delete) sticker_list_remove(event.state.id);
-    else if (event.dispatch_kind == GatewayClientDispatchKind::guild_stickers_update) {
-        // An update without its list (too large) leaves the server to REST.
-        if (!body.bytes || body.bytes != event.dispatch_payload_bytes ||
-            !sticker_list_put(event.member_list.guild_id, body))
-            sticker_list_remove(event.member_list.guild_id);
-    } else return;
-    const auto* p = g_app.media_picker;
-    if (p && p->active && p->kind == UiMediaPickerKind::sticker) application_request_frame();
+void application_media_picker_gateway(const GatewayClientEvent&, Utf8View) noexcept {
+    // Sticker lists are no longer kept.
 }
 bool application_media_picker_active() noexcept {
     return shown(g_app.media_picker) && !g_app.media_picker->inline_mode;
@@ -593,9 +536,7 @@ bool application_media_picker_synchronize() noexcept {
         return true;
     }
     const bool popout = reaction || p->field_mode;
-    content.available_tabs = popout ? ui_media_picker_tab_bit(UiMediaPickerKind::emoji)
-                             : p->inline_mode ? ui_media_picker_tab_bit(p->kind)
-                                              : 7;
+    content.available_tabs = ui_media_picker_tab_bit(UiMediaPickerKind::emoji);
     content.variant = popout           ? UiMediaPickerVariant::reaction
                       : p->inline_mode ? UiMediaPickerVariant::inline_results
                                        : UiMediaPickerVariant::expression;

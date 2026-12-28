@@ -45,10 +45,6 @@ bool activate_composer_control(MessageComposerControl control) noexcept {
     if (control == MessageComposerControl::add_attachment) return application_attachment_add_menu();
     if (control == MessageComposerControl::attachments) return application_manage_attachments();
     if (control == MessageComposerControl::send) return queue_message_send() && pump_message_history();
-    if (control == MessageComposerControl::gif)
-        return application_media_picker_open(UiMediaPickerKind::gif);
-    if (control == MessageComposerControl::sticker)
-        return application_media_picker_open(UiMediaPickerKind::sticker);
     if (control == MessageComposerControl::emoji)
         return application_media_picker_open(UiMediaPickerKind::emoji);
     if (control == MessageComposerControl::reply_mention || control == MessageComposerControl::cancel_reply)

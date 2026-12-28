@@ -23,10 +23,6 @@ void application_android_call_broadcast(JniScope& jni, jobject intent, const cha
 void application_android_call_permissions() noexcept;
 // A call holds the foreground service and its notification (Stay connected leaves both alone meanwhile).
 bool application_android_call_active() noexcept;
-// Screen share's part of the call's foreground service: on adds the media projection type and the service starts again
-// with it; `ready` runs on the main thread once the service is in the foreground with it. Off drops the type. False
-// without a call (Go Live needs one).
-bool application_android_call_share(bool on, void (*ready)()) noexcept;
 // The call page (src/app/voice/call.cpp on touch): where the audio goes now, the route sheet over `anchor`, and a pick
 // on it (the sheet's row).
 CallRoute application_android_call_route() noexcept;

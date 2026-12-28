@@ -56,7 +56,6 @@ bool favorite_contains(Utf8View text, Utf8View query) noexcept {
     return false;
 }
 
-constexpr u32 kStickerStoreMaximumBytes = 8 * 1024 * 1024;
 constexpr Utf8View kNitroNote = utf8_literal("Use it everywhere with Nitro.");
 
 // Whether this account needs Nitro to use the custom emoji result `index` in the picker's channel. The result holds its
@@ -92,25 +91,9 @@ void sticker_list_remove(u64 guild_id) noexcept {
             return;
         }
 }
-bool sticker_list_put(u64 guild_id, const Utf8View& json) noexcept {
-    auto& store = g_sticker_store;
-    if (!guild_id || !json.bytes || json.bytes > kMediaCatalogMaximumStickerResponseBytes) return false;
-    sticker_list_remove(guild_id);
-    if (store.count == kStickerServerCapacity || json.bytes > kStickerStoreMaximumBytes - store.bytes)
-        return false;
-    // Most servers have none; their "[]" stays a known empty list without a copy.
-    const bool empty = json.bytes == 2 && json.data[0] == '[' && json.data[1] == ']';
-    char* copy = nullptr;
-    if (!empty) {
-        copy = static_cast<char*>(heap_allocate(json.bytes));
-        if (!copy) return false;
-        copy_bytes(copy, json.data, json.bytes);
-    }
-    const u32 bytes = copy ? json.bytes : 0;
-    store.lists[store.count++] = {guild_id, copy, bytes};
-    store.bytes += bytes;
-    ++store.revision;
-    return true;
+bool sticker_list_put(u64, const Utf8View&) noexcept {
+    // Stickers and their per-server lists are removed.
+    return false;
 }
 void sticker_store_clear() noexcept {
     auto& store = g_sticker_store;

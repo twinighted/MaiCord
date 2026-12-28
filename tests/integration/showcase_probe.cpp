@@ -2184,7 +2184,7 @@ bool setup(Fixture& f, D3D11Renderer& r, MessageTextPresentation& presentation) 
     build_folders(f);
     // The rows that lead MaiCord Lab's list: the Server Hub and Channels & Roles, as the hub and community modules
     // set them for a community server with a published hub.
-    f.view.hub_row = f.view.channels_roles_row = !g_gallery;
+    f.view.channels_roles_row = !g_gallery;
     ++f.view.events_revision;
     // The application always binds its voice view: the account panel shows the microphone and deafen buttons, and
     // the connection card stays hidden while no call is up.

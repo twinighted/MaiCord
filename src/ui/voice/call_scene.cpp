@@ -22,8 +22,7 @@ constexpr float kTileRadius = 8, kPillHeight = 24,
                 kPillInset = 8, kHoverButton = 28, kLiveWidth = 40, kLiveHeight = 20, kNameEm = 6.8f,
                 kFullscreenButton = 40, kIndicator = 16, kStopWidth = 136, kWatchWidth = 136, kWatchHeight = 36,
                 kViewerHeight = 20, kSpinner = 32;
-constexpr UiCallControl kBarOrder[]{UiCallControl::mute, UiCallControl::deafen, UiCallControl::camera,
-                                    UiCallControl::screen_share, UiCallControl::disconnect};
+constexpr UiCallControl kBarOrder[]{UiCallControl::mute, UiCallControl::camera, UiCallControl::disconnect};
 constexpr UiMotionStyle kMorphStyle{kUiCallMorphMs, UiMotionCurve::spring};
 constexpr u64 kMorphOwner = 0xca11'5ce4'e000'0001ull;
 
@@ -495,7 +494,6 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     s->chat_open = content.chat_available && content.chat_open;
     s->soundboard_available = content.soundboard_available;
     s->soundboard_open = content.soundboard_available && content.soundboard_open;
-    s->share = content.share;
 #if defined(MAICORD_CAMERA_SEND)
     s->camera = content.camera;
 #endif
@@ -639,8 +637,7 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     hash = hash64_mix(hash, (u64{s->fullscreen} << 0) | (u64{s->connected} << 1) | (u64{s->self_mute} << 2) |
                                 (u64{s->self_deaf} << 3) | (u64{s->server_mute} << 4) | (u64{s->server_deaf} << 5) |
                                 (u64{s->chat_available} << 6) | (u64{s->chat_open} << 7) |
-                                (u64{s->soundboard_available} << 8) | (u64{s->soundboard_open} << 9) |
-                                (u64{static_cast<u8>(s->share)} << 10));
+                                (u64{s->soundboard_available} << 8) | (u64{s->soundboard_open} << 9));
 #if defined(MAICORD_CAMERA_SEND)
     hash = hash64_mix(hash, static_cast<u8>(s->camera));
 #endif
@@ -778,10 +775,8 @@ bool ui_call_scene_scroll(UiCallScene* s, float x, float y, float delta) noexcep
 
 u32 ui_call_control_group(UiCallControl control) noexcept {
     switch (control) {
-    case UiCallControl::mute:
-    case UiCallControl::deafen: return 1;
+    case UiCallControl::mute: return 1;
     case UiCallControl::camera:
-    case UiCallControl::screen_share:
     case UiCallControl::soundboard: return 2;
     case UiCallControl::stage_hand:
     case UiCallControl::stage_become:
@@ -827,8 +822,7 @@ Color ui_call_tile_tint(const Theme& theme, Color identity) noexcept {
 }
 
 bool ui_call_control_enabled(const UiCallScene& s, UiCallControl control) noexcept {
-    if (control == UiCallControl::screen_share)
-        return s.share == UiCallShare::available || s.share == UiCallShare::live;
+    (void)s;
 #if defined(MAICORD_CAMERA_SEND)
     if (control == UiCallControl::camera) return s.camera != UiCallCamera::unavailable;
 #endif
@@ -838,12 +832,10 @@ bool ui_call_control_enabled(const UiCallScene& s, UiCallControl control) noexce
 bool ui_call_control_active(const UiCallScene& s, UiCallControl control) noexcept {
     switch (control) {
     case UiCallControl::mute: return s.self_mute || s.self_deaf || s.server_mute;
-    case UiCallControl::deafen: return s.self_deaf || s.server_deaf;
     case UiCallControl::fullscreen: return s.fullscreen;
     case UiCallControl::stage_hand: return s.stage_hand;
     case UiCallControl::chat: return s.chat_open;
     case UiCallControl::soundboard: return s.soundboard_open;
-    case UiCallControl::screen_share: return s.share == UiCallShare::live;
 #if defined(MAICORD_CAMERA_SEND)
     case UiCallControl::camera: return s.camera == UiCallCamera::on;
 #endif
@@ -859,17 +851,12 @@ Utf8View ui_call_control_label(const UiCallScene& s, UiCallControl control) noex
         return s.server_mute                ? utf8_literal("Server muted")
                : s.self_mute || s.self_deaf ? utf8_literal("Unmute")
                                             : utf8_literal("Mute");
-    case UiCallControl::deafen:
-        return s.server_deaf ? utf8_literal("Server deafened")
-               : s.self_deaf ? utf8_literal("Undeafen")
-                             : utf8_literal("Deafen");
     case UiCallControl::camera:
 #if defined(MAICORD_CAMERA_SEND)
         if (s.camera != UiCallCamera::unavailable)
             return s.camera == UiCallCamera::on ? utf8_literal("Turn Off Camera") : utf8_literal("Turn On Camera");
 #endif
         return utf8_literal("Camera isn't available yet");
-    case UiCallControl::screen_share: return ui_call_share_label(s.share);
     case UiCallControl::disconnect: return utf8_literal("Disconnect");
     case UiCallControl::fullscreen:
         return s.fullscreen ? utf8_literal("Exit full screen") : utf8_literal("Full screen");
@@ -889,7 +876,6 @@ Utf8View ui_call_control_label(const UiCallScene& s, UiCallControl control) noex
     case UiCallControl::channel: return utf8_literal("Channel details");
     case UiCallControl::drawer: return utf8_literal("More controls");
     case UiCallControl::drawer_chat:
-    case UiCallControl::drawer_deafen:
     case UiCallControl::drawer_output:
     case UiCallControl::drawer_videos:
     case UiCallControl::drawer_camera:
@@ -902,13 +888,6 @@ Utf8View ui_call_control_label(const UiCallScene& s, UiCallControl control) noex
 #endif
     default: return call_stage::label(s, control);
     }
-}
-
-Utf8View ui_call_share_label(UiCallShare share) noexcept {
-    return share == UiCallShare::live          ? utf8_literal("Stop Streaming")
-           : share == UiCallShare::available   ? utf8_literal("Share Your Screen")
-           : share == UiCallShare::not_allowed ? utf8_literal("You can\xE2\x80\x99t stream into this channel.")
-                                               : utf8_literal("Screen Sharing Unavailable");
 }
 
 Utf8View ui_call_stream_notice_text(UiCallStreamNotice notice) noexcept {
@@ -1182,18 +1161,12 @@ bool ui_call_scene_paint_foreground(const UiCallScene& s, const Theme& theme, Pa
         case UiCallControl::mute:
             icon = active ? UiIcon::mic_off : UiIcon::mic;
             break;
-        case UiCallControl::deafen:
-            icon = active ? UiIcon::headphones_off : UiIcon::headphones;
-            break;
         case UiCallControl::camera:
 #if defined(MAICORD_CAMERA_SEND)
             icon = active ? UiIcon::video : UiIcon::video_off;
 #else
             icon = UiIcon::video_off;
 #endif
-            break;
-        case UiCallControl::screen_share:
-            icon = UiIcon::screen_share;
             break;
         case UiCallControl::disconnect:
             icon = UiIcon::phone_off;
@@ -1242,9 +1215,9 @@ bool ui_call_scene_paint_foreground(const UiCallScene& s, const Theme& theme, Pa
                 const bool brand = control == UiCallControl::stage_hand || control == UiCallControl::soundboard;
 #if defined(MAICORD_CAMERA_SEND)
                 // A camera that sends is live, as a stream is.
-                const bool live = control == UiCallControl::screen_share || control == UiCallControl::camera;
+                const bool live = control == UiCallControl::camera;
 #else
-                const bool live = control == UiCallControl::screen_share;
+                const bool live = false;
 #endif
                 tint = live ? theme.tokens.accent.success : brand ? theme.tokens.accent.brand : danger;
                 tint.alpha = pressed ? .38f : hovered ? .30f : .22f;

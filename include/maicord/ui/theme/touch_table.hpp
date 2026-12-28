@@ -90,17 +90,15 @@ struct UiTouchTableColors {
     Color sheet, card, tile, divider, label, muted, handle, scrim, danger, segment, pressed;
 };
 constexpr UiTouchTableColors ui_touch_table_colors(const Theme& theme) noexcept {
-    const bool gradient = theme.background.color_count != 0, light = theme.appearance == ThemeAppearance::light;
     constexpr Color neutral{151 / 255.f, 151 / 255.f, 159 / 255.f, 1};
     const auto over = [&](float alpha) noexcept {
-        if (gradient) return Color{neutral.red, neutral.green, neutral.blue, alpha};
         const Color& s = theme.surface;
         return Color{s.red + (neutral.red - s.red) * alpha, s.green + (neutral.green - s.green) * alpha,
                      s.blue + (neutral.blue - s.blue) * alpha, 1};
     };
     return {theme.surface,
-            over(gradient ? (light ? .16f : .122f) : light ? .122f : .078f),
-            over(gradient ? (light ? .22f : .161f) : .122f),
+            over(.078f),
+            over(.122f),
             theme.tokens.border.subtle,
             theme.tokens.text.normal,
             theme.tokens.text.muted,

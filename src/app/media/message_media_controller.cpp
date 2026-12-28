@@ -199,7 +199,7 @@ bool request_avatar(const MessageMediaControllerCallbacks& callbacks, const User
            callbacks.avatar(callbacks.context, user, force_request, stopped);
 }
 
-constexpr u64 kEmojiMemoAnimated = 1ull << 63, kEmojiMemoFlag = 1ull << 62;
+constexpr u64 kEmojiMemoFlag = 1ull << 62;
 
 // The memo slot for this text: its items when *hit, else a slot to fill.
 inline MessageMediaEmojiMemo* emoji_memo_slot(MessageMediaController* controller, u64 message_id, u32 revision,
@@ -218,17 +218,15 @@ bool visit_inline_emojis(const MessageMediaControllerCallbacks& callbacks, Utf8V
                          AnimationTimeline* animations, MediaAtlas* atlas,
                          MessageMediaController* controller, u64 now_us, bool* stopped, bool play = true,
                          u64 message_id = 0, u32 revision = 0, u8 scope = 0) noexcept {
+    (void)play;
     bool hit = false;
     MessageMediaEmojiMemo* memo = emoji_memo_slot(controller, message_id, revision, content, scope, &hit);
     if (hit) {
         for (u32 i = 0; i < memo->count; ++i) {
             const u64 item = memo->items[i];
-            const bool flag = (item & kEmojiMemoFlag) != 0, animated = (item & kEmojiMemoAnimated) != 0;
-            const MediaAssetKey key =
-                flag ? media_asset_regional_flag(static_cast<u16>(item))
-                     : media_asset_custom_emoji(item & ~(kEmojiMemoAnimated | kEmojiMemoFlag), animated);
-            if (!request_asset(callbacks, key, animated, controller, animations, atlas, now_us, stopped,
-                               flag || play))
+            if ((item & kEmojiMemoFlag) == 0) continue;
+            if (!request_asset(callbacks, media_asset_regional_flag(static_cast<u16>(item)), false, controller,
+                               animations, atlas, now_us, stopped))
                 return false;
             if (*stopped) return true;
         }
@@ -250,42 +248,6 @@ bool visit_inline_emojis(const MessageMediaControllerCallbacks& callbacks, Utf8V
                            animations, atlas, now_us, stopped))
             return false;
         if (*stopped) return true;
-    }
-    for (u32 begin = 0; begin < content.bytes; ++begin) {
-        if (content.data[begin] != '<') continue;
-        u32 cursor = begin + 1u;
-        bool animated = false;
-        if (cursor < content.bytes && content.data[cursor] == 'a') {
-            animated = true;
-            ++cursor;
-        }
-        if (cursor >= content.bytes || content.data[cursor++] != ':') continue;
-        const u32 name_begin = cursor;
-        while (cursor < content.bytes && content.data[cursor] != ':' && content.data[cursor] != '\r' &&
-               content.data[cursor] != '\n' && content.data[cursor] != '>')
-            ++cursor;
-        if (cursor == name_begin || cursor >= content.bytes || content.data[cursor++] != ':') continue;
-        u64 id = 0;
-        u32 digits = 0;
-        bool overflow = false;
-        while (cursor < content.bytes && content.data[cursor] >= '0' && content.data[cursor] <= '9') {
-            const u32 digit = static_cast<u32>(content.data[cursor] - '0');
-            if (id > (~0ull - digit) / 10ull) {
-                overflow = true;
-            } else {
-                id = id * 10ull + digit;
-            }
-            ++digits;
-            ++cursor;
-        }
-        if (overflow || digits == 0 || id == 0 || cursor >= content.bytes || content.data[cursor] != '>')
-            continue;
-        record(id | (animated ? kEmojiMemoAnimated : 0));
-        if (!request_asset(callbacks, media_asset_custom_emoji(id, animated), animated, controller,
-                           animations, atlas, now_us, stopped, play))
-            return false;
-        if (*stopped) return true;
-        begin = cursor;
     }
     if (memo) {
         *memo = MessageMediaEmojiMemo{message_id, revision, content.bytes, scope,
@@ -339,6 +301,22 @@ void message_media_controller_begin_pump(MessageMediaController* controller) noe
     controller->scan_inputs_valid = false;
     controller->row_count = 0;
     message_media_controller_begin_asset_scan(controller);
+}
+
+void message_media_controller_clear_channel(MessageMediaController* controller) noexcept {
+    if (!controller_valid(controller)) return;
+    controller->row_count = 0;
+    controller->asset_mark_count = 0;
+    ++controller->asset_mark_epoch;
+    if (controller->asset_mark_epoch == 0) controller->asset_mark_epoch = 1;
+    controller->scan_inputs_valid = false;
+    controller->scan_pending = false;
+    controller->retry_at_ms = 0;
+    controller->interacting_message_id = 0;
+    controller->avatar_message_id = 0;
+    controller->avatar_hover_message_id = 0;
+    if (controller->emoji_memo)
+        reset_value<MessageMediaEmojiMemoBank>(controller->emoji_memo);
 }
 
 bool message_media_controller_animation_plays(const MessageMediaController& controller, MediaAssetKind kind,

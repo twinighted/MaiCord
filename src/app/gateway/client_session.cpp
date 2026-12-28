@@ -330,9 +330,7 @@ static PlaintextDrive process_session(GatewayClient* client, GatewayClientRuntim
                 }
             }
             // STREAM_* carry the stream token: consumed here, never mailboxed.
-            // Each control takes the events of its own key (watched / ours).
-            if (gateway_stream_dispatch(&runtime->stream.control, event.envelope, index, 64, now_ms) &&
-                gateway_stream_dispatch(&runtime->go_live.control, event.envelope, index, 64, now_ms)) {
+            if (gateway_stream_dispatch(&runtime->stream.control, event.envelope, index, 64, now_ms)) {
                 publish_voice_snapshot(runtime);
                 checkpoint_resume_sequence(runtime);
                 continue;
@@ -618,7 +616,6 @@ static NetworkWorkerStep handle_completion(GatewayClient* client, GatewayClientR
     const NetworkCompletion& completion = event.poll.completion;
     if (voice_completion(&runtime->voice_connection, runtime->voice.setup, loop, event) ||
         voice_completion(&runtime->stream.connection, runtime->stream.control.setup, loop, event) ||
-        voice_completion(&runtime->go_live.connection, runtime->go_live.control.setup, loop, event) ||
         (completion.kind == NetworkOperationKind::signal && completion.signal == &runtime->voice_send_signal))
         return {next_worker_wait(client, runtime, event.now_ms), runtime->stopping && shutdown_drained(runtime)};
     if (((completion.kind == NetworkOperationKind::connect ||
@@ -905,11 +902,9 @@ static NetworkWorkerStep gateway_worker_handler(void* opaque, NetworkLoop* loop,
     if (watching)
         gateway_stream_session_drive(&runtime->stream, runtime->voice, loop, runtime->voice_send.applied,
                                      event.now_ms);
-    const bool live = gateway_go_live_busy(runtime->go_live);
-    if (live) gateway_go_live_drive(&runtime->go_live, runtime->voice, loop, event.now_ms);
-    // One snapshot for the three drives of this event. A published `transmitting` always gets its end (the wake of
+    // One snapshot for the drives of this event. A published `transmitting` always gets its end (the wake of
     // transmit_check comes here).
-    if (voice || watching || live || runtime->voice_snapshot.transmitting) publish_voice_snapshot(runtime);
+    if (voice || watching || runtime->voice_snapshot.transmitting) publish_voice_snapshot(runtime);
     drive_client_activity(runtime, event.now_ms);
     notify_consumer(client, runtime);
     return {next_worker_wait(client, runtime, event.now_ms),

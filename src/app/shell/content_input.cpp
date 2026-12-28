@@ -6,14 +6,11 @@
 #include "../chat/application_channel_memory.hpp"
 #include "../guild/channels_roles.hpp"
 #include "../guild/community.hpp"
-#include "../guild/hub.hpp"
 #include "../guild/guide.hpp"
-#include "../guild/servers_page.hpp"
 #include "../guild/settings/settings.hpp"
 #include "../guild/channel_overview.hpp"
 #include "../guild/menu.hpp"
 #include "../chat/private_channel.hpp"
-#include "../guild/invite.hpp"
 #include "../guild/folders.hpp"
 #include "../guild/hidden_channel.hpp"
 #include "../media/downloads.hpp"
@@ -49,7 +46,6 @@
 #endif
 #include "../chat/messages/components.hpp"
 #include "maicord/ui/chat/messages/component_layout.hpp"
-#include "../guild/invite_cards.hpp"
 #include "../chat/messages/pinned_messages.hpp"
 #include "../chat/messages/reaction.hpp"
 #include "scrolling.hpp"
@@ -66,7 +62,6 @@
 #include "maicord/core/log.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/core/hash.hpp"
-#include "maicord/app/shell/navigation_shortcuts.hpp"
 #include "maicord/app/media/received_attachment_open.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/chat/messages/action_bar.hpp"
@@ -148,7 +143,6 @@ bool select_content_channel(u64 channel_id) noexcept {
     if (!selected.ok()) return false;
     application_thread_browser_close();
     application_content_page_close();
-    application_guild_hub_forget(g_app.account_ui->chat_state.selected_guild_id);
     application_guild_channels_roles_forget(g_app.account_ui->chat_state.selected_guild_id);
     application_friends_hide();
     application_tabs_note_navigation();
@@ -237,7 +231,6 @@ inline bool navigate_content_message_link(const Utf8View& url) noexcept {
 bool open_content_url_impl(const Utf8View& url, const ReceivedAttachmentOpenIdentity* attachment = nullptr,
                            u64 attachment_source_fingerprint = 0, bool trusted_text = false) noexcept {
     if (navigate_content_message_link(url)) return true;
-    if (!attachment && application_guild_invite_open_url(url)) return true;
     if (!message_markdown_url_valid(url) || url.bytes > 2'047) return true;
     // A deferred attachment opens only while its message still carries the
     // source it was resolved from (no switched account, edit or delete).
@@ -396,13 +389,6 @@ bool select_navigation(bool guild, u64 id, bool reveal, bool home = false) noexc
     if (home && g_app.preferences.folders_close_on_home) application_guild_folders_close_all();
     if (home && (!home_shows_conversation || !g_app.account_ui->chat_state.last_private_channel_id))
         return application_friends_show();
-    if (!guild && navigation_events_row(id))
-        return application_guild_community_open_events(g_app.account_ui->chat_state.selected_guild_id) || true;
-    // MaiCord has no boost panel for the Boost Goal row to open.
-    if (!guild && (id == kNavigationHubRowId || id == kNavigationBoostRowId))
-        return (id == kNavigationHubRowId &&
-                application_guild_hub_open(g_app.account_ui->chat_state.selected_guild_id)) ||
-               true;
     if (!guild && id == kNavigationGuideRowId)
         return application_guild_guide_open(g_app.account_ui->chat_state.selected_guild_id) || true;
     if (!guild && id == kNavigationChannelsRolesRowId)
@@ -445,10 +431,7 @@ bool select_navigation(bool guild, u64 id, bool reveal, bool home = false) noexc
     if (leaving_home) home_shows_conversation = !was_friends;
     application_thread_browser_close();
     application_content_page_close();
-    if (!guild && !home) {
-        application_guild_hub_forget(state.selected_guild_id);
-        application_guild_channels_roles_forget(state.selected_guild_id);
-    }
+    if (!guild && !home) application_guild_channels_roles_forget(state.selected_guild_id);
     application_friends_hide();
     application_tabs_note_navigation();
     const u64 selected_channel_id = g_app.account_ui->chat_state.selected_channel_id;
@@ -489,9 +472,8 @@ bool select_navigation(bool guild, u64 id, bool reveal, bool home = false) noexc
     g_app.context_focus = home    ? &g_app.shell_scene.widgets
                           : guild ? &g_app.guild_rail_scene.widgets
                                   : &g_app.shell_navigation_scene.widgets;
-    // A server whose hub or Channels & Roles was its last view shows it again.
-    if (guild && application_guild_hub_remembered(id)) application_guild_hub_open(id);
-    else if (guild && application_guild_channels_roles_remembered(id))
+    // A server whose Channels & Roles was its last view shows it again.
+    if (guild && application_guild_channels_roles_remembered(id))
         application_guild_channels_roles_open(id);
     return true;
 }
@@ -566,8 +548,6 @@ inline static bool activate_channel_row_control(u64 channel_id, float x, float y
             return (shown & control) &&
                    ui_rect_contains(shell_navigation_control_rectangle(layout->rectangle, row.view, control), x, y);
         };
-        if (under(channel_row_invite))
-            return application_guild_lifecycle_open_invite(channel->guild_id, channel_id) || true;
         if (under(channel_row_settings)) return application_channel_overview_open(channel_id) || true;
         if (under(channel_row_create))
             return application_guild_settings_create_channel(0, channel_id, 0) || true;
@@ -586,13 +566,6 @@ bool activate_navigation_press(const WindowEvent& event) noexcept {
     const POINT point{static_cast<short>(event.pointer.x), static_cast<short>(event.pointer.y)};
     if (renderer_guild_rail_hit_test(g_app.renderer, point.x, point.y)) {
         const auto rail = guild_rail_scene_hit_test(g_app.guild_rail_scene, client_dip_x(event), client_dip_y(event));
-        if (rail.add_server) {
-#if defined(MAICORD_TOUCH_SHELL)
-            // A phone shows the Servers page instead of the create dialog.
-            if (g_app.popup_scene.sheets) return application_guild_servers_open() || true;
-#endif
-            return application_guild_lifecycle_open_create() || true;
-        }
         if (rail.folder) {
             guild_rail_scene_focus_guild(&g_app.guild_rail_scene, rail.id);
             g_app.context_focus = &g_app.guild_rail_scene.widgets;
@@ -618,13 +591,8 @@ bool activate_navigation_press(const WindowEvent& event) noexcept {
     if (g_app.account_ui && hit.kind == RendererNavigationHitKind::channel &&
         activate_channel_row_control(hit.id, client_dip_x(event), client_dip_y(event)))
         return true;
-    if (g_app.account_ui && hit.kind == RendererNavigationHitKind::channel && navigation_events_row(hit.id)) {
-        shell_navigation_scene_focus_channel(&g_app.shell_navigation_scene, hit.id);
-        return application_guild_community_open_events(g_app.account_ui->chat_state.selected_guild_id) || true;
-    }
     if (g_app.account_ui && hit.kind == RendererNavigationHitKind::channel &&
-        (hit.id == kNavigationHubRowId || hit.id == kNavigationBoostRowId ||
-         hit.id == kNavigationChannelsRolesRowId || hit.id == kNavigationGuideRowId)) {
+        (hit.id == kNavigationChannelsRolesRowId || hit.id == kNavigationGuideRowId)) {
         shell_navigation_scene_focus_channel(&g_app.shell_navigation_scene, hit.id);
         return select_navigation(false, hit.id, false);
     }
@@ -678,15 +646,6 @@ bool activate_focused_navigation() noexcept {
     if (guild && guild_folder_row_id(id)) return application_guild_folders_toggle(id) || true;
     const bool conversation = guild && id && chat_state_store_find_channel(g_app.account_ui->chat_state, id);
     return !id || select_navigation(guild && !conversation, id, conversation);
-}
-
-bool handle_navigation_shortcut(NavigationShortcut shortcut) noexcept {
-    if (!g_app.account_ui || g_app.login.visible || shortcut.mode == NavigationMode::none) return false;
-    const auto target = navigation_target(g_app.account_ui->navigation_view, shortcut);
-    if (!target.id && !target.home) return true;
-    if (g_app.popup_scene.active && g_app.popup_scene.kind == PopupKind::autocomplete && !dismiss_popup())
-        return true;
-    return select_navigation(target.guild, target.id, true, target.home);
 }
 
 bool handle_message_action_bar_click(const WindowEvent& event) noexcept {
@@ -777,10 +736,6 @@ bool handle_message_click(const WindowEvent& event) noexcept {
     }
     if (row && record && record->channel_id == g_app.account_ui->active_channel_id && hit.widget.generation) {
         const auto* node = message_scene_layout_node(g_app.message_scene, hit.widget);
-        if (application_invite_card_click(record->id, hit.widget, x, y)) {
-            window_focus(g_app.window);
-            return true;
-        }
         if (application_message_component_click(record->id, hit.widget,
                                                 node ? node->rectangle : UiRect{x, y, x + 1, y + 1})) {
             window_focus(g_app.window);
@@ -970,12 +925,13 @@ bool application_message_media_reveal_at(float x, float y) noexcept {
             return ui_widget_handle_matches(widget, hit.widget);
         };
         u64 key = 0;
-        bool spoiler = false, explicit_media = false;
+        bool spoiler = false, explicit_media = false, video = false;
         for (u32 i = 0; !key && i < rich->attachment_count && i < row->attachment_item_count; ++i)
             if (same(MessageSceneRichItemKind::attachment, i)) {
                 key = message_media_reveal_key(record->id, MessageMediaSource::attachment, i, scope != 0);
                 spoiler = message_rich_attachment_spoiler(store, rich->attachments[i]);
                 explicit_media = message_rich_attachment_explicit(rich->attachments[i]);
+                video = message_rich_attachment_format(store, rich->attachments[i]) == MediaAttachmentFormat::mp4;
             }
         for (u32 i = 0; !key && i < rich->embed_count && i < row->embed_item_count; ++i)
             if (same(MessageSceneRichItemKind::embed, i)) {
@@ -1002,6 +958,9 @@ bool application_message_media_reveal_at(float x, float y) noexcept {
                 }
                 key = message_media_reveal_key(record->id, MessageMediaSource::embed, member, scope != 0);
                 explicit_media = message_rich_embed_explicit(rich->embeds[member]);
+                MessageRichEmbedMediaSelection selection{};
+                video = message_rich_embed_media_select(store, rich->embeds[member], &selection) &&
+                        selection.format == MediaAttachmentFormat::mp4;
             }
         for (u32 i = 0; !key && i < rich->component_count && i < row->component_item_count; ++i)
             if (same(MessageSceneRichItemKind::component, i)) {
@@ -1019,7 +978,7 @@ bool application_message_media_reveal_at(float x, float y) noexcept {
             }
         if (key)
             return application_media_activation_consumed(scene, message_media_owner(*record, outer_rich), key,
-                                                         spoiler, explicit_media);
+                                                         spoiler, explicit_media, true, video);
     }
     return false;
 }

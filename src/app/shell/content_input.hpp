@@ -3,7 +3,6 @@
 #include "maicord/core/base.hpp"
 #include "maicord/ui/chat/messages/text_presentation.hpp"
 #include "maicord/ui/core/cursor.hpp"
-#include "maicord/app/shell/navigation_shortcuts.hpp"
 #include "maicord/platform/window/event.hpp"
 
 namespace maicord {
@@ -39,7 +38,6 @@ bool handle_navigation_click(const WindowEvent& event) noexcept;
 bool activate_navigation_press(const WindowEvent& event) noexcept;
 // A middle press on a channel or conversation row opens it as a background tab (title bar tabs on).
 bool application_navigation_middle_click(const WindowEvent& event) noexcept;
-bool handle_navigation_shortcut(NavigationShortcut shortcut) noexcept;
 bool activate_focused_navigation() noexcept;
 // Frame time: turns the chevron of the category collapsed or expanded last (100 ms linear, the official
 // client's) and publishes it on the navigation scene.

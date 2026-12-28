@@ -58,10 +58,6 @@ UiCaptionTitle ui_caption_title(const UiCaptionTitleInput& in) noexcept {
     case UiConnectionStatus::stopped: return {in.connection_text, UiIcon::signal_zero, {}};
     case UiConnectionStatus::hidden: break;
     }
-    if (!in.home && !in.friends && in.guild_id && in.guild_name.bytes)
-        return {in.guild_name, UiIcon::guild,
-                in.guild_icon_variant ? media_asset_guild_icon(in.guild_id, in.guild_icon_variant, false)
-                                      : MediaAssetKey{}};
     if (!in.friends && in.home && (in.private_type == 1 || in.private_type == 3))
         return {utf8_literal("Direct Messages"), UiIcon::direct_message, {}};
     if (in.friends) return {utf8_literal("Friends"), UiIcon::members, {}};

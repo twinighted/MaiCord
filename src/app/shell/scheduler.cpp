@@ -2,7 +2,6 @@
 #include "../account/activity.hpp"
 #include "../chat/application_channel_memory.hpp"
 #include "../guild/banner.hpp"
-#include "../guild/invite_cards.hpp"
 #include "../chat/messages/components.hpp"
 #include "../account/login/action_captcha.hpp"
 #include "../settings/frecency_settings.hpp"
@@ -97,7 +96,7 @@ constexpr WakeSource kWakeSources[]{
     application_action_captcha_next_wake, application_user_settings_next_wake,
     application_custom_status_next_wake, application_activity_next_wake,
     application_notification_controls_next_wake, application_message_components_next_wake,
-    application_invite_cards_next_wake,  application_channel_overview_next_wake, application_read_state_next_wake,
+    application_channel_overview_next_wake, application_read_state_next_wake,
     application_scoped_read_next_wake,   application_voice_next_wake,         application_presence_next_wake,
     application_account_reconnect_next_wake, application_message_reaction_next_wake,
     application_thread_actions_next_wake, application_search_navigation_next_wake,

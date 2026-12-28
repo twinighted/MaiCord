@@ -5,6 +5,7 @@
 #include "maicord/ui/media/avatar_media.hpp"
 namespace maicord {
 struct MemberListScene;
+struct UiBadgeWidget;
 struct ProfileMedia {
     u64 playback_epoch;
     MediaAssetKey key;

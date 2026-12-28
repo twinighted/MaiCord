@@ -12,9 +12,8 @@ namespace {
 
 inline constexpr u32 kGuildRailRootWidgetId = 1;
 inline constexpr u32 kGuildRailSpacerWidgetId = 2;
-// Row widgets use source index + 3; the add button sits above any row ID.
-inline constexpr u32 kGuildRailAddWidgetId = 0x7FFF0000u;
-// Rows: the theme's tiles one gap apart, or in the touch shell's rail Discord's 48-DIP tiles 12 apart
+// Row widgets use source index + 3.
+// Rows: the small tiles (kGuildRailSmallTileExtent) one gap apart, or in the touch shell's rail Discord's 48-DIP tiles 12 apart
 // (GuildRailScene::touch_tile). The list starts one gap below the separator.
 #if defined(MAICORD_TOUCH_SHELL)
 float row_extent(const GuildRailScene& scene) noexcept {
@@ -24,7 +23,7 @@ float row_gap(const GuildRailScene& scene) noexcept {
     return scene.touch_tile > 0 ? kUiTouchGuildRailGap : kGuildRailRowGapDips;
 }
 #else
-constexpr float row_extent(const GuildRailScene&) noexcept { return kUiGuildRailTileExtent; }
+constexpr float row_extent(const GuildRailScene&) noexcept { return kGuildRailSmallTileExtent; }
 constexpr float row_gap(const GuildRailScene&) noexcept { return kGuildRailRowGapDips; }
 #endif
 float row_stride(const GuildRailScene& scene) noexcept { return row_extent(scene) + row_gap(scene); }
@@ -101,7 +100,7 @@ float content_height(const GuildRailScene& scene, const NavigationView* view) no
     float height = row_gap(scene);
     for (u32 i = 0; i < view->guild_count; ++i)
         height += reveal_of(scene, view->guild_rows[i]) * row_stride(scene);
-    return height + row_stride(scene); // "Add a server"
+    return height;
 }
 
 // Content-space top of a source row, plus its stride.
@@ -115,15 +114,14 @@ float row_top(const GuildRailScene& scene, const NavigationView& view, u32 index
 struct VisibleRange {
     u32 first, count;
     float spacer;
-    bool add; // the trailing add button intersects the overscanned viewport
 };
 VisibleRange visible_range(const GuildRailScene& scene, const NavigationView& view, float scroll,
                            float height) noexcept {
     const float stride = row_stride(scene), inset = row_gap(scene);
-    VisibleRange range{0, 0, inset, false};
+    VisibleRange range{0, 0, inset};
     const float low = scroll - 2 * stride, high = scroll + height + 2 * stride;
     float top = inset;
-    bool started = false, below = true; // below: the rows end inside the window, so the add button may too
+    bool started = false;
     for (u32 i = 0; i < view.guild_count; ++i) {
         const float row = reveal_of(scene, view.guild_rows[i]) * stride;
         if (row > 0 && top + row > low && top < high) {
@@ -134,18 +132,9 @@ VisibleRange visible_range(const GuildRailScene& scene, const NavigationView& vi
             }
             ++range.count;
         } else if (started && top >= high) {
-            below = false;
             break;
         }
         top += row;
-    }
-    if (below) {
-        range.add = top + stride > low && top < high;
-        if (range.add && !started) {
-            // No row is visible: the spacer reaches the button itself.
-            range.first = view.guild_count;
-            range.spacer = top;
-        }
     }
     return range;
 }
@@ -180,7 +169,7 @@ u64 focused_guild(const GuildRailScene& scene) noexcept {
 bool materialization_matches(const GuildRailScene& scene, const NavigationView& view,
                              VisibleRange range) noexcept {
     if (!scene.active || scene.first != range.first || scene.count != range.count ||
-        scene.spacer_height != range.spacer || (scene.add_button.generation != 0) != range.add)
+        scene.spacer_height != range.spacer)
         return false;
     bool matches = true;
     each_visible(scene, view, range, [&](u32 local, u32 index) noexcept {
@@ -198,12 +187,27 @@ u16 row_flags(const GuildViewRow& source) noexcept {
                             (!source.unavailable ? ui_widget_focusable : 0));
 }
 
-void update_retained_rows(GuildRailScene* scene, const NavigationView& view, VisibleRange range) noexcept {
+bool view_row_equal(const GuildViewRow& a, const GuildViewRow& b) noexcept {
+    return a.id == b.id && a.revision == b.revision && a.mention_count == b.mention_count &&
+           a.generation == b.generation && a.selected == b.selected && a.unavailable == b.unavailable &&
+           a.unread == b.unread && a.has_icon == b.has_icon && a.muted == b.muted && a.folder_id == b.folder_id &&
+           a.folder_color == b.folder_color && a.folder_size == b.folder_size && a.folder_index == b.folder_index &&
+           a.folder_role == b.folder_role && a.folder_expanded == b.folder_expanded && a.avatar_shape == b.avatar_shape;
+}
+
+// Copies the rows whose source changed; true when any materialized row changed (a redraw is due).
+bool update_retained_rows(GuildRailScene* scene, const NavigationView& view, VisibleRange range) noexcept {
+    bool changed = false;
     each_visible(*scene, view, range, [&](u32 local, u32 index) noexcept {
         GuildRailRowWidget& retained = scene->rows[local];
         const GuildViewRow& source = view.guild_rows[index];
+        const float reveal = reveal_of(*scene, source);
+        if (retained.source_index == index && retained.reveal == reveal && view_row_equal(retained.view, source))
+            return;
+        changed = true;
         retained.view = source;
         retained.source_index = index;
+        retained.reveal = reveal;
         UiWidget* widget = ui_widget_manager_resolve(&scene->widgets, retained.widget);
         if (widget) widget->flags = row_flags(source);
         if (source.unavailable && ui_widget_handle_equal(scene->widgets.focused, retained.widget)) {
@@ -211,6 +215,7 @@ void update_retained_rows(GuildRailScene* scene, const NavigationView& view, Vis
             scene->focused_guild_id = 0;
         }
     });
+    return changed;
 }
 
 GuildRailHit hit_of(const GuildRailRowWidget& row) noexcept {
@@ -279,14 +284,8 @@ __declspec(noinline) GuildRailSceneResult materialize(GuildRailScene* scene, con
         scene->rows[local] = GuildRailRowWidget{source, added.handle, index, indicator, reveal};
     });
     if (!added_all) return rebuild_failed(scene, GuildRailSceneError::widget);
+    // No "Add a server" tile: server creation is gone.
     scene->add_button = ui_widget_invalid_handle();
-    if (range.add) {
-        const UiWidgetResult add = ui_widget_manager_add_keyed(
-            &scene->widgets, root.handle, kGuildRailAddWidgetId, UiWidgetKind::button,
-            static_cast<u16>(ui_widget_enabled | ui_widget_hit_test), "AddServer", row_style(*scene, 1.0f));
-        if (!add.ok()) return rebuild_failed(scene, GuildRailSceneError::widget);
-        scene->add_button = add.handle;
-    }
     if (!ui_widget_manager_set_scroll(&scene->widgets, root.handle, scroll_point(*scene, scroll)) ||
         !ui_widget_manager_layout_rectangle(&scene->widgets, viewport).ok())
         return rebuild_failed(scene, GuildRailSceneError::layout);
@@ -345,14 +344,13 @@ GuildRailSceneResult guild_rail_scene_update(GuildRailScene* scene, const Naviga
         return scene_error(scene, GuildRailSceneError::capacity);
     if (scene->row_storage)
         scene->rows = ui_virtual_row_storage_rows<GuildRailRowWidget>(*scene->row_storage);
-    // Rows come first: storage sized only for them leaves out the add button.
-    if (range.add && !ui_widget_manager_reserve(&scene->widgets, 3 + range.count)) range.add = false;
+    // The root, its spacer and one button a row.
     if (range.count > scene->rows.count || !ui_widget_manager_reserve(&scene->widgets, 2 + range.count))
         return scene_error(scene, GuildRailSceneError::capacity);
 
     if (materialization_matches(*scene, *view, range)) {
         const bool geometry_changed = !ui_rect_equal(scene->viewport, viewport) || scene->scroll_dips != scroll;
-        update_retained_rows(scene, *view, range);
+        const bool data_changed = update_retained_rows(scene, *view, range);
         if (geometry_changed) {
             // Only materialize() writes layout specifications, so the measured sizes are current.
             if (!ui_widget_manager_set_scroll(&scene->widgets, scene->root, scroll_point(*scene, scroll)) ||
@@ -366,8 +364,10 @@ GuildRailSceneResult guild_rail_scene_update(GuildRailScene* scene, const Naviga
         scene->source_count = view->guild_count;
         scene->content_height = height;
         scene->scroll_dips = scroll;
-        saturating_increment_if(source_changed, scene->data_updates);
-        return GuildRailSceneResult{GuildRailSceneError::none, range.first, range.count, scroll, true};
+        saturating_increment_if(data_changed, scene->data_updates);
+        // Redraw only on a visible change: an off-screen server's data or selection changing needs no frame.
+        return GuildRailSceneResult{GuildRailSceneError::none, range.first, range.count, scroll,
+                                    data_changed || geometry_changed};
     }
 
     return materialize(scene, view, viewport, scroll, height, range);

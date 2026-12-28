@@ -224,16 +224,6 @@ constexpr float kAnnotationLineHeight = 20.0f;
 } // namespace
 // The row or section showing this message's failed component error, or
 // kMessageComponentNone when the failure has no control of its own.
-u32 failed_component_host(const MessageScene& scene, const MessageRecord& record) noexcept {
-    if (!scene.interaction.failed || scene.interaction.message_id != record.id || !scene.timeline ||
-        !scene.timeline->rich_store)
-        return kMessageComponentNone;
-    const MessageRichRecord* rich = message_rich_store_find(*scene.timeline->rich_store, record.id);
-    return rich && rich->message_revision == record.revision
-               ? message_component_error_host(*rich, scene.interaction.component_index)
-               : kMessageComponentNone;
-}
-
 bool append_annotations(MessageTextPresentation* presentation, const MessageScene& scene,
                         const MessageSceneRowWidget& row, const MessageRecord& record, const Theme& theme,
                         const UiRect& row_clip, u16 measurement_index, bool forwarded, float offset) noexcept {
@@ -242,9 +232,8 @@ bool append_annotations(MessageTextPresentation* presentation, const MessageScen
     // instead of the row keeping the height its previous pass measured.
     auto& measured = presentation->measurements[measurement_index];
     if (forwarded) return true;
-    // A failure on a control shows under its action row instead.
-    const bool failed = scene.interaction.failed && scene.interaction.message_id == record.id &&
-                        failed_component_host(scene, record) == kMessageComponentNone;
+    // Application interaction failures never show: the controls are removed.
+    const bool failed = false;
     const bool ephemeral = (record.flags & kMessageFlagEphemeral) != 0;
     if (!failed && !ephemeral) {
         measured.items->heights[kMessageRichNoticeItemOffset] = offset;
@@ -256,15 +245,6 @@ bool append_annotations(MessageTextPresentation* presentation, const MessageScen
     const UiRect region = notice->content_rectangle;
     float top = region.top + offset;
     const UiWidgetReference owner{&scene.widgets, row.notice};
-    if (failed) {
-        const UiRect line{region.left, top, maximum(region.left + 1.0f, region.right), top + kAnnotationLineHeight};
-        if (ui_rect_has_area(ui_rect_intersection(line, row_clip)) &&
-            !append_command(presentation, utf8_literal("This interaction failed"), kNoStyles, kNoSemantics, owner, line, row_clip,
-                            theme.tokens.text.danger, &record, kInvalidMessageTextMeasurement,
-                            kLookMiddle))
-            return false;
-        top += kAnnotationLineHeight;
-    }
     if (ephemeral) {
         // Two measured commands: the muted notice after its eye icon, then the dismiss link placed after the
         // notice's shaped width ("Only you can see this \u2022 Dismiss message"). The icon cell is an EM SPACE, a
@@ -644,7 +624,8 @@ bool append_rich_media_text(BuildContext& context, const MessageScene& scene,
                 const MessageMediaObscure obscure = message_scene_media_obscure(
                     scene, media_policy, reveal_key,
                     message_rich_attachment_spoiler(*rich_store, attachment),
-                    message_rich_attachment_explicit(attachment));
+                    message_rich_attachment_explicit(attachment), true,
+                    message_rich_attachment_format(*rich_store, attachment) == MediaAttachmentFormat::mp4);
                 const UiRect media{item_left, item_layout->rectangle.top, item_left + preview.width,
                                    item_layout->rectangle.top + preview.height};
                 if (!append_obscure_label(presentation, obscure, media, owner, attachment_clip, theme, *record,
@@ -836,9 +817,14 @@ bool append_rich_media_text(BuildContext& context, const MessageScene& scene,
                     const u32 member = gallery.count ? gallery.members[tile] : index;
                     const u64 reveal_key =
                         message_media_reveal_key(record->id, MessageMediaSource::embed, member, row.forwarded_snapshot);
+                    MessageRichEmbedMediaSelection probe{};
+                    const bool video = (gallery.count ? message_rich_embed_gallery_select(*rich_store, rich->embeds[member], &probe)
+                                                      : message_rich_embed_media_select(*rich_store, rich->embeds[member], &probe)) &&
+                                       probe.format == MediaAttachmentFormat::mp4;
                     const auto obscure = message_scene_media_obscure(scene, media_policy, reveal_key,
                                                                      false,
-                                                                     message_rich_embed_explicit(rich->embeds[member]));
+                                                                     message_rich_embed_explicit(rich->embeds[member]),
+                                                                     true, video);
                     const UiRect cell = gallery.count
                                             ? message_rich_embed_gallery_tile(media_box, gallery.count, tile)
                                             : media_box;

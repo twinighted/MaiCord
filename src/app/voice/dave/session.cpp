@@ -593,7 +593,7 @@ DaveSealResult dave_session_encrypt(DaveSession* session, ConstSlice<u8> opus, S
 }
 DaveSealResult dave_session_encrypt_video(DaveSession* session, DaveVideoCodec codec, ConstSlice<u8> frame,
                                           Slice<u8> prepared, Slice<u8> output) noexcept {
-    // The caller (go_live_stream.cpp) queues only nonempty units of at most kGoLiveFrameBytes, its output's size.
+    // The caller queues only nonempty units of at most kGoLiveFrameBytes, its output's size.
     if (session->passthrough_until_ms == kDavePassthroughForever) {
         copy_bytes(output.data, frame.data, frame.count);
         return {frame.count, DaveSealError::none};

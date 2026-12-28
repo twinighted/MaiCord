@@ -29,9 +29,8 @@ bool ui_swatch_paint(PaintStream* paint, const UiSettingsTokens& tokens, const U
     const auto& m = tokens.metric;
     const float radius = m.control_radius;
     const float alpha = state.enabled ? 1.f : tokens.disabled_alpha;
-    bool ok = gradient && background_theme_valid(*gradient)
-                  ? paint_stream_push_palette_gradient(paint, swatch, *gradient, radius)
-                  : paint_stream_push_rounded(paint, swatch, ui_settings_color_alpha(fill, alpha), radius);
+    (void)gradient;
+    bool ok = paint_stream_push_rounded(paint, swatch, ui_settings_color_alpha(fill, alpha), radius);
     const Color edge = state.hovered && !selected ? c.text_subtle : ui_settings_color_alpha(c.text_subtle, .5f);
     ok = ok && paint_stream_push_rounded_border(paint, swatch, {}, ui_settings_color_alpha(edge, alpha), radius, 1);
     // Selection is a brand ring around the tile; keyboard focus rings the

@@ -81,19 +81,8 @@ bool ui_guild_card_banner_media(u64 guild_id, Utf8View custom_banner, bool disco
     return finish(w, MediaAttachmentFormat::jpeg, false, output);
 }
 
-bool ui_guild_tag_badge_media(u64 guild_id, const Utf8View& hash, u32 size_dips, u32 dpi,
-                              UiGuildImageMedia* output) noexcept {
-    if (!hash_valid(hash)) return false;
-    reset_value(output);
-    TextWriter w{{output->url, kUiGuildImageUrlBytes}};
-    w.add("https://cdn.discordapp.com/clan-badges/");
-    w.number(guild_id);
-    w.add("/");
-    w.add(hash);
-    w.add(".png?size=");
-    w.number(ui_guild_image_request_size(size_dips, dpi));
-    return finish(w, MediaAttachmentFormat::png, false, output);
-}
+// Server tag badges are removed: no clan-badge URL is built or fetched.
+bool ui_guild_tag_badge_media(u64, const Utf8View&, u32, u32, UiGuildImageMedia*) noexcept { return false; }
 
 UiGuildBannerGeometry ui_guild_banner_geometry(const UiRect& sidebar, const UiRect& header, float scroll,
                                                bool header_hovered) noexcept {

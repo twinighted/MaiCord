@@ -3,7 +3,6 @@
 #include "maicord/core/time.hpp"
 #include "maicord/app/chat/threads/account_thread_actions.hpp"
 #include "maicord/app/chat/polls/account_message_poll.hpp"
-#include "maicord/app/guild/account_guild_invite.hpp"
 #include "maicord/app/settings/account_settings_rest.hpp"
 #include "maicord/app/gateway/stream_control.hpp"
 #include "maicord/protocol/media/attachment_refresh.hpp"
@@ -67,6 +66,9 @@ void account_module_gateway_wake(void* instance) noexcept {
 #endif
 void account_module_media_release_videos(void* instance) noexcept {
     account_media_worker_release_videos(&static_cast<AccountModuleRuntime*>(instance)->media);
+}
+u32 account_module_media_clear_caches(void* instance) noexcept {
+    return account_media_worker_clear_caches(&static_cast<AccountModuleRuntime*>(instance)->media);
 }
 void account_module_media_vp8_cpu(void* instance, bool on_cpu) noexcept {
     account_media_worker_set_vp8_cpu(&static_cast<AccountModuleRuntime*>(instance)->media, on_cpu);
@@ -139,8 +141,6 @@ void bind_video_keyframes(void* context, VideoKeyframeRequester requester) noexc
 // session allocates a new runtime that starts without a sink).
 void ensure_video_frames(AccountModuleRuntime* runtime, GatewayClient* gateway) noexcept {
     if (!gateway) return;
-    if (!gateway_client_has_go_live_backend(gateway))
-        gateway_client_set_go_live_backend(gateway, &runtime->go_live);
 #if defined(MAICORD_CAMERA_SEND)
     if (!gateway_client_has_camera(gateway))
         gateway_client_set_camera(gateway, &kCameraDevicesProducer, &runtime->camera);
@@ -177,7 +177,6 @@ bool account_module_voice_video_snapshot(void* instance, GatewayClientVoiceVideo
 bool account_module_voice_video_device(void* instance, GpuDevice* device) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
     video_stream_decoders_set_device(&runtime->video, device);
-    go_live_devices_set_device(&runtime->go_live, device);
 #if defined(MAICORD_CAMERA_SEND)
     camera_devices_set_device(&runtime->camera, device);
 #endif
@@ -200,33 +199,6 @@ bool account_module_stream_watch(void* instance, const GatewayStreamKey* key) no
     // Stream video goes to the same decoders as call video.
     ensure_video_frames(runtime, gateway);
     return gateway_client_stream_watch(gateway, key ? *key : GatewayStreamKey{});
-}
-bool account_module_go_live(void* instance, const GoLiveCommand* command) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    if (!gateway || !command) return false;
-    ensure_video_frames(runtime, gateway);
-    return gateway_client_go_live(gateway, *command);
-}
-bool account_module_go_live_snapshot(void* instance, GoLiveSnapshot* output) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    ensure_video_frames(runtime, gateway);
-    return gateway && gateway_client_go_live_snapshot(gateway, output);
-}
-// The self-preview: the encoder's newest NV12 picture, as a remote stream's.
-bool account_module_go_live_preview(void* instance, VideoStreamFrame* output) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    if (!output) return false;
-    GpuVideoFrame frame{};
-    u32 sequence = 0;
-    if (!go_live_producer_preview(&runtime->go_live, &frame, &sequence)) return false;
-    reset_value(output);
-    output->gpu = frame;
-    output->sequence = sequence;
-    output->display_width = static_cast<u16>(frame.width);
-    output->display_height = static_cast<u16>(frame.height);
-    return true;
 }
 #if defined(MAICORD_CAMERA_SEND)
 // The UI's thread: the camera's on/off/flip, its state and its self-view (as the Go Live self-preview).
@@ -285,15 +257,9 @@ RestClientSubmitResult account_module_stream_preview(void* instance, const Gatew
         request_id, false);
 }
 namespace account_module_detail {
-// The Gateway session id rides a lurking join and an invite accept, as in the official client.
+// The Gateway session id rides a lurking join, as in the official client.
 bool joins_guild(const GuildCommunityRequest& request) noexcept {
     return request.operation == GuildCommunityOperation::guild_join;
-}
-bool accepts_invite(const GuildInviteRequest& request) noexcept {
-    return request.operation == GuildInviteOperation::accept;
-}
-bool admit_invite(AccountModuleRuntime&, const GuildInviteRequest& request) noexcept {
-    return guild_invite_request_valid(request);
 }
 }
 
@@ -302,7 +268,6 @@ bool account_module_voice_audio_configure(void* instance, const VoiceAudioSettin
     auto* gateway = user_account_coordinator_gateway(&runtime->coordinator);
     if (settings) {
         account_soundboard_output(&runtime->soundboard, *settings);
-        account_voice_message_configure(&runtime->voice_message, *settings);
     }
     return gateway && settings && gateway_client_voice_audio_configure(gateway, *settings);
 }
@@ -318,11 +283,6 @@ bool account_module_soundboard_audio(void* instance, const SoundboardAudioComman
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
     return account_soundboard_command(&runtime->soundboard, user_account_coordinator_gateway(&runtime->coordinator),
                                       command, clock_monotonic_milliseconds());
-}
-bool account_module_voice_message(void* instance, const VoiceMessageCommand* command,
-                                  VoiceMessageStatus* status) noexcept {
-    return account_voice_message_command(&static_cast<AccountModuleRuntime*>(instance)->voice_message, command,
-                                         status);
 }
 
 CaptchaBridgeStatus account_module_action_captcha(void* instance, const AccountActionCaptchaRequest* request) noexcept {
@@ -474,7 +434,6 @@ AccountModuleStatus account_module_stop(void** instance, u32 timeout_ms) noexcep
     runtime->upload_id = 0;
     if (!spotify_activity_stop(&runtime->spotify, timeout_ms))
         return stop_failure(runtime, AccountModuleError::spotify);
-    account_voice_message_release(&runtime->voice_message);
     if (!account_soundboard_stop(&runtime->soundboard, user_account_coordinator_gateway(&runtime->coordinator),
                                  timeout_ms))
         return stop_failure(runtime, AccountModuleError::media);
@@ -501,7 +460,6 @@ AccountModuleStatus account_module_stop(void** instance, u32 timeout_ms) noexcep
     }
     status.profile_id = snapshot.profile_id;
     status.error = final_session_saved ? AccountModuleError::none : AccountModuleError::session_store;
-    go_live_devices_release(&runtime->go_live);
 #if defined(MAICORD_CAMERA_SEND)
     camera_devices_release(&runtime->camera);
 #endif

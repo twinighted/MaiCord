@@ -124,9 +124,6 @@ enum class SettingBinding : u16 {
     animate_stickers,
     render_spoilers,
     convert_emoticons,
-    keybinds_custom,
-    keybinds_add,
-    keybinds_defaults,
     // System (application_desktop): startup entry and protocol handler live
     // in the Windows registry (os backend); tray and spellcheck are local.
     open_on_startup,
@@ -210,6 +207,11 @@ enum class SettingBinding : u16 {
     server_list,
     // Appearance > Hide typing indicator (ClientPreferences::hide_typing).
     hide_typing,
+    // System > Performance: Clear cache (an action), Deep Sleep mode and "Don't check server messages" (local
+    // toggles of ClientPreferences::deep_sleep and ClientPreferences::pause_server_messages).
+    cache_clear,
+    deep_sleep,
+    pause_server_messages,
 #if defined(__ANDROID__)
     // Android's Stay connected (src/app/android/stay_connected.cpp), in the row of taskbar flashing (catalog.cpp).
     stay_connected,
@@ -251,7 +253,6 @@ enum class SettingBackend : u8 {
     os,
     voice, // Voice preferences (voice.bin), applied to the account module.
     account, // REST-backed account pages (application_account_settings).
-    keybinds // Custom keybinds and the shortcut registry (application_keybinds_settings).
 };
 SettingBackend settings_binding_backend(SettingBinding) noexcept;
 #if !defined(_WIN32)
@@ -275,7 +276,6 @@ enum class SettingsPanel : u8 {
     authorized_apps,
     language_time,
     registered_games,
-    keybinds,
     system,
     activity_privacy,
     // Settings > Game status: a desktop page (catalog_data.inc game_status_nodes), in the catalog data of every build.
@@ -309,7 +309,6 @@ constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
     case SettingsPanel::accessibility:
     case SettingsPanel::voice:
     case SettingsPanel::system:
-    case SettingsPanel::keybinds:
     case SettingsPanel::language_time:
 #if defined(MAICORD_TOUCH_SHELL)
     case SettingsPanel::web_browser:
@@ -324,7 +323,7 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_signed_out() noexcept
 // desktop's processes; a phone shows an app none of the others), nor Keybinds (Android has no global shortcuts).
 constexpr bool settings_panel_touch(SettingsPanel panel) noexcept {
     return panel != SettingsPanel::system && panel != SettingsPanel::registered_games &&
-           panel != SettingsPanel::game_status && panel != SettingsPanel::keybinds;
+           panel != SettingsPanel::game_status;
 }
 // The rows a touch screen shows: not the desktop's (ui_settings_schema_desktop, which Android's catalog leaves out) nor
 // Appearance's rows that the Chat page holds.

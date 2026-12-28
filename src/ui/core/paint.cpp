@@ -237,29 +237,11 @@ bool paint_stream_push_hue_strip(PaintStream* stream, const UiRect& rectangle, f
     return push_kind(stream, rectangle, {1, 1, 1, 1}, {1, 1, 1, 1}, radius, -5);
 }
 
+// Theme gradients are removed: a palette swatch paints its first colour flat.
 bool paint_stream_push_palette_gradient(PaintStream* stream, const UiRect& rectangle, const BackgroundTheme& theme,
                                         float radius) noexcept {
     if (!background_theme_valid(theme)) return false;
-    Color from = color_from_rgb24(theme.colors[0]);
-    if (theme.color_count == 1) return paint_stream_push_rounded(stream, rectangle, from, radius);
-    float direction_x{}, direction_y{};
-    if (!ui_background_direction(theme.angle_degrees, &direction_x, &direction_y)) return false;
-    const u32 before = stream->count, batches = stream->batch_count;
-    const u32 tail_count = batches ? stream->batches[batches - 1].quad_count : 0;
-    const float last = static_cast<float>(theme.color_count - 1);
-    for (u32 i = 0; i + 1 < theme.color_count; ++i) {
-        const Color to = color_from_rgb24(theme.colors[i + 1]);
-        if (!push_kind(stream, rectangle, {from.red, from.green, from.blue, static_cast<float>(i) / last},
-                       {to.red, to.green, to.blue, static_cast<float>(i + 1) / last}, radius, -6, direction_x,
-                       direction_y)) {
-            stream->count = before;
-            stream->batch_count = batches;
-            if (batches) stream->batches[batches - 1].quad_count = tail_count;
-            return false;
-        }
-        from = to;
-    }
-    return true;
+    return paint_stream_push_rounded(stream, rectangle, color_from_rgb24(theme.colors[0]), radius);
 }
 
 bool paint_stream_push_gradient(PaintStream* stream, const UiRect& rectangle, const Color& first, const Color& last,

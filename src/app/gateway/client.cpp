@@ -48,7 +48,6 @@ GatewayClientResult gateway_client_stop_return_user_profile(GatewayClient* clien
         runtime->video_frames.bind_keyframes(runtime->video_frames.context, {});
     gateway_voice_release(&runtime->voice);
     gateway_stream_session_release(&runtime->stream);
-    gateway_go_live_release(&runtime->go_live);
 #if defined(MAICORD_CAMERA_SEND)
     camera_send_stop(&runtime->camera_send);
 #endif
@@ -514,40 +513,6 @@ void gateway_client_set_video_frames(GatewayClient* client, const GatewayVideoFr
 bool gateway_client_has_video_frames(const GatewayClient* client, const void* context) noexcept {
     return client && client->runtime &&
            static_cast<GatewayClientRuntime*>(client->runtime)->video_frames.context == context;
-}
-
-bool gateway_client_go_live(GatewayClient* client, const GoLiveCommand& command) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || !client->worker.thread || load_phase(client) != GatewayClientPhase::ready) return false;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    const auto& voice = runtime->voice_snapshot;
-    // Streaming needs the local call in the stream's channel; the worker re-checks.
-    const bool allowed = command.kind != GoLiveCommandKind::start ||
-                         (voice.phase != VoiceSetupPhase::idle && voice.channel_id == command.channel_id);
-    const bool queued = allowed && runtime->go_live_command_count != kGatewayGoLiveCommands;
-    if (queued) runtime->go_live_commands[runtime->go_live_command_count++] = command;
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    if (queued) wake_worker(client, &runtime->voice_signal);
-    return queued;
-}
-
-bool gateway_client_go_live_snapshot(const GatewayClient* client, GoLiveSnapshot* output) noexcept {
-    return copy_snapshot(client, &GatewayClientRuntime::go_live_snapshot, output);
-}
-
-bool gateway_client_set_go_live_backend(GatewayClient* client, void* context) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || !client->worker.thread) return false;
-    AcquireSRWLockExclusive(&runtime->voice_lock);
-    runtime->go_live_backend = context;
-    runtime->go_live_backend_dirty = true;
-    ReleaseSRWLockExclusive(&runtime->voice_lock);
-    wake_worker(client, &runtime->voice_signal);
-    return true;
-}
-
-bool gateway_client_has_go_live_backend(const GatewayClient* client) noexcept {
-    return client && client->runtime && static_cast<GatewayClientRuntime*>(client->runtime)->go_live_backend;
 }
 
 #if defined(MAICORD_CAMERA_SEND)

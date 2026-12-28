@@ -103,7 +103,6 @@ constexpr u8 kNavigation[]{
     page(SettingsPanel::appearance),
     page(SettingsPanel::accessibility),
     page(SettingsPanel::system),
-    page(SettingsPanel::keybinds),
     page(SettingsPanel::language_time),
     header(2),
     page(SettingsPanel::registered_games),
@@ -118,7 +117,6 @@ constexpr u8 kSignedOutNavigation[]{
     page(SettingsPanel::appearance),
     page(SettingsPanel::accessibility),
     page(SettingsPanel::system),
-    page(SettingsPanel::keybinds),
     page(SettingsPanel::language_time),
 };
 constexpr u32 kNavigationCount = sizeof(kNavigation), kSignedOutNavigationCount = sizeof(kSignedOutNavigation);
@@ -575,6 +573,8 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::game_detection, &ClientPreferences::game_detection},
     {SettingBinding::game_status, &ClientPreferences::game_status_on},
     {SettingBinding::hide_typing, &ClientPreferences::hide_typing},
+    {SettingBinding::deep_sleep, &ClientPreferences::deep_sleep},
+    {SettingBinding::pause_server_messages, &ClientPreferences::pause_server_messages},
     {SettingBinding::underline_links, &ClientPreferences::underline_links},
     {SettingBinding::display_name_styles, &ClientPreferences::display_name_styles},
     {SettingBinding::profile_decorations, &ClientPreferences::profile_decorations},
@@ -664,6 +664,8 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::streamer_hide_window:
     case SettingBinding::speak_messages:
     case SettingBinding::server_list:
+    case SettingBinding::deep_sleep:
+    case SettingBinding::pause_server_messages:
 #if defined(__ANDROID__)
     case SettingBinding::data_saving:
     case SettingBinding::video_uploads:
@@ -793,9 +795,6 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::voice_gain_control:
 #endif
         return SettingBackend::voice;
-    case SettingBinding::keybinds_custom:
-    case SettingBinding::keybinds_add:
-    case SettingBinding::keybinds_defaults: return SettingBackend::keybinds;
     default: return SettingBackend::action;
     }
 }

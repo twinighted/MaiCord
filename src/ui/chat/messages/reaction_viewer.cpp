@@ -197,7 +197,7 @@ ReactionViewerResult reaction_viewer_open(ReactionViewer* viewer, u64 guild_id, 
             return reject(ReactionViewerError::capacity);
         copy_bytes(candidate.aggregate_names + name_used, name.data, name.bytes);
         ReactionViewerAggregate& aggregate = candidate.aggregates[index];
-        aggregate.emoji_id = source.emoji_id;
+        aggregate.emoji_id = 0; // custom emoji pictures are removed; the name shows as text
         aggregate.name_offset = name_used;
         aggregate.name_bytes = static_cast<u16>(name.bytes);
         aggregate.count = source.count;

@@ -1056,8 +1056,6 @@ void build_overlays(UiAccessTree* tree, bool settings) noexcept {
             ui_access_add_media_picker(tree, 0, *renderer.media_picker_scene, surface_picker);
         if (shown & d3d11_surface_quick_switcher)
             ui_access_add_quick_switcher(tree, 0, *renderer.quick_switcher_scene, surface_quick);
-        if (kUiGoLiveDialog && (shown & d3d11_surface_go_live))
-            ui_access_add_go_live(tree, 0, *renderer.go_live_scene, surface_go_live);
         if ((shown & d3d11_surface_content_page) && renderer.content_page)
             ui_access_add_store(tree, 0, *renderer.content_page, surface_store);
         if (g_app.image_viewer.scene.active)

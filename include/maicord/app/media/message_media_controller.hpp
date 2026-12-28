@@ -120,6 +120,8 @@ bool message_media_controller_initialize_owned(MessageMediaController* controlle
                                                u32 asset_mark_capacity) noexcept;
 void message_media_controller_release(MessageMediaController* controller) noexcept;
 void message_media_controller_begin_pump(MessageMediaController* controller) noexcept;
+// Channel switch / Cache Clear: forgets every parsed emoji and asset visit mark of the left channel.
+void message_media_controller_clear_channel(MessageMediaController* controller) noexcept;
 // A complete visibility pass and the later bounded admission pass have
 // independent duplicate suppression, while sharing the existing mark bank.
 void message_media_controller_begin_asset_scan(MessageMediaController* controller) noexcept;

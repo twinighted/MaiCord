@@ -890,6 +890,9 @@ bool renderer_device_lost(D3D11Renderer* renderer) noexcept;
 bool renderer_recover_device(D3D11Renderer* renderer) noexcept;
 // Drops every media surface and all media residency (the owners request what is visible again).
 void renderer_release_media_surfaces(D3D11Renderer* renderer) noexcept;
+// Channel switch / Cache Clear: evicts every media atlas entry and animation frame and decommits the atlas pages.
+// The atlas textures and shaders stay for the pictures the next channel requests.
+void renderer_channel_media_release(D3D11Renderer* renderer) noexcept;
 // Resize keeps an acquired swap-chain slot. Only a successful Present consumes it.
 bool renderer_finish_resize(D3D11Renderer* renderer, u32 width, u32 height) noexcept;
 void renderer_set_live_resize(D3D11Renderer* renderer, bool live_resize) noexcept;

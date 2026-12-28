@@ -5,7 +5,6 @@
 #include "../../guild/lifecycle.hpp"
 #include "../../guild/menu.hpp"
 #include "../../voice/stream.hpp"
-#include "../../voice/go_live.hpp"
 #include "../../voice/soundboard.hpp"
 #include "../../account/friends.hpp"
 #include "../../guild/member_moderation.hpp"
@@ -35,7 +34,6 @@ namespace maicord::app_detail {
 static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
     if (application_profile_menu_action(action)) return application_profile_menu_activate(action);
     if (application_voice_menu_action(action)) return application_voice_menu_activate(action);
-    if (application_go_live_menu_action(action)) return application_go_live_menu_activate(action);
     if (application_stream_menu_action(action)) return application_stream_menu_activate(action);
     if (application_soundboard_menu_action(action))
         return application_soundboard_menu_activate(action, shift_pressed);
@@ -216,15 +214,9 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
     } else if (action == popup_action_edit_channel && g_app.popup_owner_kind == PopupOwnerKind::channel) {
         dismiss_popup();
         return application_channel_overview_open(owner_id);
-    } else if (action == popup_action_invite_people && g_app.popup_owner_kind == PopupOwnerKind::guild) {
-        dismiss_popup();
-        return application_guild_lifecycle_open_invite(owner_id) || true;
     } else if (action == popup_action_guild_onboarding && g_app.popup_owner_kind == PopupOwnerKind::guild) {
         dismiss_popup();
         return application_guild_channels_roles_open(owner_id) || true;
-    } else if (action == popup_action_create_event && g_app.popup_owner_kind == PopupOwnerKind::guild) {
-        dismiss_popup();
-        return application_guild_community_open_create(owner_id) || true;
     } else if (action == popup_action_leave_guild && g_app.popup_owner_kind == PopupOwnerKind::guild) {
         dismiss_popup();
         return application_guild_lifecycle_leave(owner_id) || true;

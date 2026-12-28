@@ -62,17 +62,9 @@ inline Color ui_surface_foreground(const Theme& theme, const Color& fill) noexce
 }
 // Preserve semantic hue while keeping authored role colors readable on the
 // admitted gradient canvas. This runs when text is published, not on hover.
-__declspec(noinline) inline Color ui_foreground_color(const Theme& theme, const Color& color) noexcept {
-    const bool light = theme.appearance == ThemeAppearance::light;
-    if (!light && !ui_background_active(theme)) return color;
-    const float luminance = ui_background_luminance(color);
-    if ((light && luminance <= .10f) || (!light && luminance >= .50f)) return color;
-    return foreground_color_detail::readable_blend(color, light);
+__declspec(noinline) inline Color ui_foreground_color(const Theme&, const Color& color) noexcept {
+    return color;
 }
-// The theme's accent as text, a selected tab's label: the emphasis outline (the gradient's accent on a gradient theme,
-// where it is kept readable on the canvas); flat themes keep the outline as it is.
-inline Color ui_emphasis_ink(const Theme& theme) noexcept {
-    return ui_background_active(theme) ? ui_foreground_color(theme, theme.tokens.emphasis.outline)
-                                       : theme.tokens.emphasis.outline;
-}
+// The theme's accent as text, a selected tab's label.
+inline Color ui_emphasis_ink(const Theme& theme) noexcept { return theme.tokens.emphasis.outline; }
 } // namespace maicord

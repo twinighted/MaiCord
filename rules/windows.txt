@@ -47,7 +47,7 @@ library maicord_app_core
     src/app/ chat/polls/controller chat/polls/draft gateway/state_dispatch gateway/state_dispatch_objects
     gateway/state_dispatch_records gateway/payload_writer gateway/user_payload account/login/browser_login
     account/login/browser_sign_in_receiver account/login/captcha_bridge account/login/loopback_server
-    account/login/continuations shell/input_layers shell/navigation_shortcuts shell/shortcut_registry
+    account/login/continuations shell/input_layers shell/navigation_shortcuts
     account/account_profile account/login/account_credential_forget account/login/account_credential_forget_io
     account/account_logout account/account_profile_promotion account/account_session_store
     account/login/captcha_challenge net/cdn_client media/progressive_video_fetch net/https_file_upload
@@ -78,11 +78,10 @@ library maicord_app_core
     voice/playback voice/receive gateway/stream_session voice/video_rtp_receive voice/video_sink
     # Voice send: capture, gating, encoding and RTP. Executables pull the encoder only when they reference the send path
     # (the account module and voice tests).
-    voice/transmit voice/send voice/soundboard_audio voice/account_soundboard voice/message_flow voice/message_recorder
-    voice/account_voice_message voice/stream_preview_cache
+    voice/transmit voice/send voice/soundboard_audio voice/account_soundboard voice/stream_preview_cache
     # Go Live sending: the session, RTP/RTCP sender and bandwidth estimation; the call's camera stream on the same
     # sender (MAICORD_CAMERA_SEND: the tests here; empty in the client).
-    gateway/go_live_stream voice/go_live_send voice/camera_send
+    voice/go_live_send voice/camera_send
     gateway/guild_details guild/account_guild_moderation guild/account_guild_automation
     media/embed_resolver media/embed_exchange media/segmented_video_fetch
     account/client_session_metadata

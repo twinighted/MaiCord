@@ -169,16 +169,6 @@ void place(ProfileScene* s, UiWidgetHandle handle, const UiRect& r) noexcept {
     node->spec.style.margin.top = r.top;
 }
 namespace {
-// The chip `part` draws: a slot of the scene's badge list.
-UiBadgeWidget& attach_badge(ProfileScene* s, ProfilePart* part) noexcept {
-    auto& l = labels(s);
-    if (l.badge_count >= kBadges) {
-        l.failed = true;
-        return l.badges[0];
-    }
-    part->badge = static_cast<u8>(l.badge_count + 1);
-    return l.badges[l.badge_count++];
-}
 template <u32 N> bool append_number(ProfileString<N>* s, u64 n) noexcept {
     if (s->bytes + decimal_digits(n) > N) return false;
     s->bytes += static_cast<u16>(decimal_write(s->data + s->bytes, n));
@@ -217,27 +207,14 @@ const NameStyle* name_style(const ProfileScene& s) noexcept {
     const auto* a = appearance(s, appearance_name);
     return a ? &a->name : nullptr;
 }
-// The editor preview's member-list row while a nameplate is drafted, as the member list draws it: the nameplate
-// behind a 32 DIP avatar and the name in its style. Returns the section height (0 without one).
+// Nameplates are removed: the profile editor preview shows no nameplate row.
 float nameplate_row(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
-    const auto& p = *s->profile;
-    const auto& server = p.guild_appearance;
-    const auto& a = p.guild_id && (server.fields & appearance_nameplate) ? server : p.user_appearance;
-    if (s->presentation != ProfilePresentation::preview || !(a.fields & appearance_nameplate) || !a.nameplate_sku)
-        return 0;
-    caption(s, owner, {left, top, left + width, top + 16}, utf8_literal("Nameplate"), kXs | text_style_bold,
-            ProfileTone::subtle);
-    const float row = top + 24;
-    blank(s, owner, {left, row, left + width, row + 42})->media = ProfileMediaKind::nameplate;
-    blank(s, owner, {left + 8, row + 5, left + 40, row + 37})->media = ProfileMediaKind::avatar;
-    const auto display = p.nickname.bytes ? p.nickname.view() : p.display_name.view();
-    const auto* style = name_style(*s);
-    const float name_width =
-        text_width(s, display, width - 60, kMd,
-                   style ? profile_name_face(style->font_id, s->presentation == ProfilePresentation::preview)
-                         : UiTextFace::normal);
-    s->row_name_widget = caption(s, owner, {left + 52, row + 11, left + 52 + name_width, row + 31}, display, kMd)->widget;
-    return 24 + 42;
+    (void)s;
+    (void)owner;
+    (void)left;
+    (void)top;
+    (void)width;
+    return 0;
 }
 bool bot(const ProfileScene& s) noexcept { return s.profile->user_appearance.bot; }
 bool self(const ProfileScene& s) noexcept { return s.profile->user_id == s.self_id; }
@@ -438,50 +415,29 @@ float roles(ProfileScene* s, UiWidgetHandle owner, float left, float top, float 
     return y + 24;
 }
 
-// Display name row, then username, pronouns, guild tag and badges in one
-// wrapping row. Returns the block height.
+// Display name row, then the username and pronouns. Badges, bot tags and
+// server tags are removed. Returns the block height.
 float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, bool large) noexcept {
     const auto& p = *s->profile;
     const auto display = p.nickname.bytes ? p.nickname.view() : p.display_name.view();
     const float line = large ? 30.f : 24.f;
     const u32 name_flags = (large ? kXl : kLg) | text_style_bold;
     const bool note = !large && interactive(*s) && s->note_visible && !self(*s);
-    UiBadgeWidget app{};
-    float tag = 0;
-    if (bot(*s)) {
-        ui_app_badge(&app, p.user_appearance.public_flags);
-        tag = ui_rect_width(ui_badge_widget_layout(s->measure, app, {0, 0, 96, 16}).outer) + 4;
-    }
     // Measured in the face it is drawn in: a custom name font is wider than the default one.
     const auto* style = name_style(*s);
     const UiTextFace name_face =
         style ? profile_name_face(style->font_id, s->presentation == ProfilePresentation::preview) : UiTextFace::normal;
     const float name_width =
-        maximum(24.f, text_width(s, display, width - tag - (note ? 28.f : 0.f), name_flags, name_face));
+        maximum(24.f, text_width(s, display, width - (note ? 28.f : 0.f), name_flags, name_face));
     auto* name = add(s, owner, {left, top, left + name_width, top + line}, display,
                      large ? ProfileAction::none : ProfileAction::expand, name_flags);
     s->name_widget = name->widget;
-    float x = left + name_width + 4;
-    if (tag) {
-        auto* badge = blank(s, owner, {x, top + (line - 16) * .5f, x + tag - 4, top + (line + 16) * .5f});
-        app.owner = badge->widget;
-        attach_badge(s, badge) = app;
-        // The client wraps only the verified check in its "Verified App" tooltip.
-        if (app.leading) {
-            auto* check = blank(s, owner,
-                                ui_app_badge_check_rectangle({x, top + (line - 16) * .5f, x + tag - 4,
-                                                              top + (line + 16) * .5f}),
-                                ProfileAction::hint);
-            check->hint = kUiAppBadgeVerifiedHint;
-            unfocusable(s, check);
-        }
-        x += tag;
-    }
-    if (note) icon(s, owner, {x, top, x + 24, top + 24}, UiIcon::file_text, ProfileAction::open_note);
+    if (note) icon(s, owner, {left + name_width + 4, top, left + name_width + 28, top + 24}, UiIcon::file_text,
+                  ProfileAction::open_note);
     float y = top + line;
-    // Username row wraps; column gap is 6 with pronouns or a bot tag, else 9.33.
+    // Username row wraps; column gap is 6 with pronouns, else 9.33.
     const auto pronouns = p.guild_pronouns.bytes ? p.guild_pronouns.view() : p.pronouns.view();
-    const float gap = pronouns.bytes || bot(*s) ? 6.f : 9.33f;
+    const float gap = pronouns.bytes ? 6.f : 9.33f;
     float cx = 0, row_top = y, row_height = 0;
     const auto slot = [&](float w, float h) noexcept {
         if (cx > 0 && cx + w > width) {
@@ -521,62 +477,6 @@ float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
         blank(s, owner, {dot.left + 1, dot.top + 7, dot.left + 5, dot.top + 11}, ProfileAction::none,
               ProfileLook::dot);
         caption(s, owner, slot(text_width(s, pronouns, width, kSm) + 2, 18), pronouns, kSm, ProfileTone::strong);
-    }
-    const auto& a = p.user_appearance;
-    if (a.primary_enabled && a.primary_tag.bytes) {
-        const auto measured = ui_badge_layout(s->measure, a.primary_tag.view(), {0, 0, width, 20}, true,
-                                              text_style_subtext);
-        const auto r = slot(ui_rect_width(measured.outer), 20);
-        // The chip opens the server tag popout (live cards only).
-        const auto tag_action = interactive(*s) && a.primary_guild_id ? ProfileAction::guild_tag : ProfileAction::none;
-        auto* tag_part = blank(s, owner, r, tag_action);
-        attach_badge(s, tag_part) = {
-            .owner = tag_part->widget, .style = text_style_subtext, .label = a.primary_tag.view(), .leading = true};
-        tag_part->target = a.primary_guild_id;
-        const auto layout = ui_badge_layout(s->measure, a.primary_tag.view(), r, true, text_style_subtext);
-        auto* glyph = blank(s, owner, layout.icon, tag_action);
-        glyph->media = ProfileMediaKind::guild_icon;
-        glyph->target = a.primary_guild_id;
-    }
-    // A badge's 20 DIP image at (bx, by); its description is the tooltip.
-    const auto badge = [&](float bx, float by, u32 i) noexcept {
-        auto* b = blank(s, owner, {bx, by, bx + 20, by + 20}, ProfileAction::badge);
-        b->media = ProfileMediaKind::badge;
-        b->source = static_cast<u16>(i);
-        b->hint = p.badges[i].description.view();
-    };
-    if (p.badge_count && !bot(*s)) {
-        // The boxed badge list: the first six 20 DIP badges 2 apart, then "+N" for the rest, padded 1x3 in a box
-        // whose edge sits 1 DIP outside the padding (the row keeps 1 DIP above and below for it).
-        const u32 shown = minimum<u32>(p.badge_count, 6), hidden = p.badge_count - shown;
-        const auto more = hidden ? plus_count(&labels(s).badges_more, hidden) : Utf8View{};
-        const float more_w = hidden ? maximum(20.f, text_width(s, more, width, kSm) + 4) : 0;
-        const float content = shown * 22.f - 2 + (hidden ? 2 + more_w : 0);
-        const auto row = slot(minimum(content + 6, width), 24);
-        blank(s, owner, {row.left - 1, row.top, row.right + 1, row.bottom}, ProfileAction::none,
-              ProfileLook::badge_box);
-        for (u32 i = 0; i < shown; ++i) {
-            const float bx = row.left + 3 + i * 22.f;
-            if (bx + 20 > left + width) break;
-            badge(bx, row.top + 2, i);
-        }
-        if (hidden) {
-            const float mx = row.left + 3 + shown * 22.f;
-            caption(s, owner, {mx, row.top + 2, mx + more_w, row.top + 22}, more, kSm)->centered = true;
-        }
-    } else if (p.badge_count) {
-        // A bot's bare badges: popouts chunk 12 a row; the modal keeps one row.
-        const u32 per_row = large ? p.badge_count : 12;
-        const u32 shown = minimum<u32>(p.badge_count, 24);
-        const u32 rows = (shown + per_row - 1) / per_row;
-        const u32 first_row = minimum(shown, per_row);
-        const float block_w = first_row * 22.f - 2, block_h = rows * 22.f;
-        const auto block = slot(minimum(block_w, width), block_h);
-        for (u32 i = 0; i < shown; ++i) {
-            const float bx = block.left + (i % per_row) * 22.f, by = block.top + 1 + (i / per_row) * 22.f;
-            if (bx + 20 > left + width) continue;
-            badge(bx, by, i);
-        }
     }
     return row_top + row_height - top;
 }
@@ -803,14 +703,10 @@ void header_geometry(ProfileScene* s, const UiRect& banner, float avatar_left, f
     const float at = size - status - offset;
     s->status = {avatar_left + at, avatar_top + at, avatar_left + at + status, avatar_top + at + status};
 }
-// Banner, avatar and decoration parts (relative to the card's panel).
+// Banner and avatar parts (relative to the card's panel). Avatar decorations are removed.
 void header_parts(ProfileScene* s, ProfileAction avatar_action) noexcept {
     blank(s, s->panel, s->banner)->media = ProfileMediaKind::banner;
     blank(s, s->panel, s->avatar, avatar_action)->media = ProfileMediaKind::avatar;
-    // Profile Decorations off leaves the avatar bare, as on a profile without one; the editor's preview keeps it.
-    if ((!s->decorations_hidden || s->presentation == ProfilePresentation::preview) &&
-        profile_display(*s->profile).decoration.bytes)
-        blank(s, s->panel, s->decoration)->media = ProfileMediaKind::decoration;
 }
 void resolve_theme(ProfileScene* s) noexcept {
     const auto d = profile_display(*s->profile, s->presentation == ProfilePresentation::preview);

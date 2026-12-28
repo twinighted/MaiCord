@@ -22,7 +22,6 @@
 #include "maicord/ui/text/timestamp_format.hpp"
 #include "maicord/core/deadline.hpp"
 #include "maicord/core/time.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "../../account/account_access.hpp"
 
 #include "maicord/core/virtual_memory.hpp"
@@ -1256,9 +1255,6 @@ bool application_thread_browser_input(UiInputKind kind, u32 code, bool repeated)
     if (!front() || g_app.context_focus != &value->scene.widgets) return false;
     if (kind == UiInputKind::character || kind == UiInputKind::system_character) return true;
     if (kind != UiInputKind::key_down && kind != UiInputKind::system_key_down) return false;
-    // The search shortcut belongs to the header search bar, which scopes
-    // itself to this panel while it is open.
-    if (shortcut_matches(ShortcutAction::search, shortcut_chord_from_keyboard(code))) return false;
     if (code == key::escape) { value->held_key = code; application_thread_browser_close(); repaint(); return true; }
     if (code == key::tab) {
         ui_thread_browser_scene_move_focus(&value->scene, application_shift_down());

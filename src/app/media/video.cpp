@@ -355,12 +355,21 @@ bool inline_media_activation_consumed(const InlineMediaSource& source, InlineMed
     const bool explicit_media = source.embed
                                     ? message_rich_embed_explicit(rich->embeds[source.index])
                                     : message_rich_attachment_explicit(rich->attachments[source.index]);
+    const bool video = source.embed
+                           ? [&]() noexcept {
+                                 MessageRichEmbedMediaSelection selection{};
+                                 return message_rich_embed_media_select(*store, rich->embeds[source.index], &selection) &&
+                                        selection.format == MediaAttachmentFormat::mp4;
+                             }()
+                           : message_rich_attachment_format(*store, rich->attachments[source.index]) ==
+                                 MediaAttachmentFormat::mp4;
     if (use != InlineMediaPolicyUse::activate) {
-        const auto obscure = message_scene_media_obscure(*scene, owner, key, spoiler, explicit_media);
+        const auto obscure =
+            message_scene_media_obscure(*scene, owner, key, spoiler, explicit_media, !search, video);
         return use == InlineMediaPolicyUse::retain ? obscure != MessageMediaObscure::none
                                                    : message_media_obscure_notice(obscure);
     }
-    return application_media_activation_consumed(*scene, owner, key, spoiler, explicit_media);
+    return application_media_activation_consumed(*scene, owner, key, spoiler, explicit_media, !search, video);
 }
 bool activate_inline_source(const InlineMediaSource& source) noexcept {
     if (inline_media_activation_consumed(source)) return true;

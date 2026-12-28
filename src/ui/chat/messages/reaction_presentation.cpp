@@ -10,10 +10,11 @@ namespace {
 bool append_label(const MessageRichStore& store, const MessageRichReaction& reaction, Slice<char> output,
                   u32* cursor, Utf8View* label) noexcept {
     TextWriter writer{{output.data + *cursor, output.count - *cursor}};
-    if (reaction.emoji_id == 0 && !regional_flag_sequence(message_rich_store_string(store, reaction.name))) {
-        const Utf8View name = message_rich_store_string(store, reaction.name);
-        writer.add(name);
-        if (name.bytes != 0) writer.add(" ");
+    // Custom emoji reactions show their name as text (no custom emoji pictures).
+    const Utf8View reaction_name = message_rich_store_string(store, reaction.name);
+    if (!regional_flag_sequence(reaction_name)) {
+        writer.add(reaction_name);
+        if (reaction_name.bytes != 0) writer.add(" ");
     }
     writer.number(reaction.count);
     if (!writer.ok) return false;
@@ -44,8 +45,7 @@ bool message_reaction_presentation_resolve(const MessageScene& scene, const Mess
         return false;
     const MessageRichReaction& reaction = rich.reactions[index];
     const auto* store = scene.timeline ? scene.timeline->rich_store : nullptr;
-    const u16 flag = reaction.emoji_id == 0 && store
-        ? regional_flag_sequence(message_rich_store_string(*store, reaction.name)) : 0;
+    const u16 flag = store ? regional_flag_sequence(message_rich_store_string(*store, reaction.name)) : 0;
     UiRect text = layout->content_rectangle;
     // The 24-DIP reaction pill lifts the emoji cell and the 14-DIP count by one
     // DIP: geometric centering looks low because both glyph sets carry more
@@ -55,7 +55,7 @@ bool message_reaction_presentation_resolve(const MessageScene& scene, const Mess
     text.bottom -= optical_lift;
     UiRect emoji{};
     const MessageReactionLayoutMetrics& metrics = message_reaction_metrics();
-    if (reaction.emoji_id != 0 || flag) {
+    if (flag) {
         emoji.left = layout->content_rectangle.left;
         emoji.right = emoji.left + metrics.emoji_extent;
         emoji.top = layout->rectangle.top + (ui_rect_height(layout->rectangle) - metrics.emoji_extent) * 0.5f -
@@ -75,7 +75,7 @@ bool message_reaction_presentation_resolve(const MessageScene& scene, const Mess
                                       layout->rectangle,
                                       text,
                                       emoji,
-                                      reaction.emoji_id,
+                                      0,
                                       (reaction.flags & 1u) != 0,
                                       (reaction.flags & 4u) != 0};
     item->regional_flag = flag;

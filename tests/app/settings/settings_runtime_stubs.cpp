@@ -327,7 +327,6 @@ void application_packages_drop_enable(bool) noexcept {
 }
 // app/shell/input.cpp opens the server header popout, and its Invite People button the invite dialog.
 bool application_guild_menu_toggle(bool) noexcept { return false; }
-bool application_guild_lifecycle_open_invite(u64, u64) noexcept { return false; }
 } // namespace app_detail
 
 // The signed-out settings measure through the renderer's text backend; the runtime test has none, so every

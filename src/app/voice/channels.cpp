@@ -285,8 +285,6 @@ bool application_voice_channels_click(float x, float y) noexcept {
         if (ui_voice_invite_dismiss(&vc.invite)) hide_invite();
         return true;
     case Target::invite:
-        if (const auto* channel = voice_channel(target.channel_id))
-            application_guild_lifecycle_open_invite(channel->guild_id, channel->id);
         return true;
     default: return false;
     }

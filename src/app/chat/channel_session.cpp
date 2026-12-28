@@ -8,9 +8,13 @@
 #include "composer/text_input.hpp"
 #include "composer/input.hpp"
 #include "messages/edit.hpp"
+#include "messages/history_decode.hpp"
 #include "../shell/state.hpp"
 #include "../shell/quick_switcher.hpp"
 #include "../media/video.hpp"
+#include "../media/image_viewer.hpp"
+#include "maicord/core/heap.hpp"
+#include "maicord/render/d3d11/renderer.hpp"
 #include "../voice/application_voice_message.hpp"
 
 #include "maicord/app/guild/member_list_channel_binding.hpp"
@@ -20,8 +24,78 @@
 #include "maicord/core/log.hpp"
 #include "maicord/core/time.hpp"
 #include "../account/account_ui_runtime.hpp"
+#include "../settings/settings.hpp"
+#include "../settings/settings_internal.hpp"
 
 namespace maicord::app_detail {
+
+bool application_channel_messages_paused() noexcept {
+    if (!g_app.preferences.pause_server_messages || !g_app.account_ui) return false;
+    const ChatStateStore& state = g_app.account_ui->chat_state;
+    if (!state.selected_channel_id) return false;
+    const ChannelRecord* channel = chat_state_store_find_channel(state, state.selected_channel_id);
+    // DMs and group DMs (no guild) always load; a server channel does not unless the user turns the setting off.
+    return channel && channel->guild_id != 0;
+}
+
+void application_cache_clear() noexcept {
+    // Same owners a channel switch releases: retained snapshots, decode pages, cached pictures and emoji memos,
+    // media failure records, animation frames, account media caches, decoded videos, GPU media atlases and pages.
+    application_channel_snapshots_begin_switch(0);
+    application_channel_snapshots_reset();
+    if (g_app.account_ui) application_history_decode_storage_trim(*g_app.account_ui);
+    reset_value<MessageHistoryCatchup>(&g_app.message_catchup);
+    reset_value<MessageHistoryOlder>(&g_app.message_older);
+    reset_value<AttachmentRefresh>(&g_app.attachment_refresh);
+    reset_value<ReplyReferenceRefresh>(&g_app.reply_refresh);
+    message_media_controller_clear_channel(&g_app.message_media);
+    reset_value<MediaAssetFailures>(&g_app.media_failures);
+    animation_visual_runtime_reset(&g_app.animations);
+    if (g_app.account.instance && g_app.account.status.running) {
+        account_module_media_clear_caches(g_app.account.instance);
+        account_module_media_release_videos(g_app.account.instance);
+    }
+    application_image_viewer_close();
+    if (g_app.renderer_ready) renderer_channel_media_release(&g_app.renderer);
+    // Visible pictures and avatars are loaded again by the next media scan.
+    g_app.message_media.scan_pending = true;
+    heap_trim();
+    application_repaint();
+    LogEvent("cache_cleared").write(LogLevel::info, "media");
+}
+
+void application_deep_sleep_enter() noexcept {
+    if (g_app.deep_sleep_active) return;
+    if (g_app.settings) application_settings_close();
+    application_cache_clear();
+    application_video_leave_channel();
+    reset_value(&g_app.message_view.timeline);
+    reset_value(&g_app.message_pump);
+    reset_value(&g_app.message_scene);
+    heap_trim();
+    g_app.deep_sleep_active = true;
+    if (g_app.window) window_show(g_app.window, ShowMode::hide);
+    log_write(LogLevel::info, "platform", "deep_sleep_enter");
+}
+
+void application_deep_sleep_leave() noexcept {
+    if (!g_app.deep_sleep_active) return;
+    g_app.deep_sleep_active = false;
+    if (g_app.preferences.deep_sleep) {
+        g_app.preferences.deep_sleep = false;
+        application_preferences_apply();
+        settings_detail::persist();
+    }
+    // The timeline was released: reload the selected channel from the start (private state, member list, first page).
+    if (g_app.account_ui) {
+        g_app.account_ui->active_channel_id = 0;
+        ++g_app.account_ui->chat_state.selection_revision;
+    }
+    g_app.message_media.scan_pending = true;
+    application_request_frame();
+    application_repaint();
+    LogEvent("deep_sleep_leave").write(LogLevel::info, "platform");
+}
 
 bool synchronize_selected_channel() noexcept {
     if (!g_app.account_ui) return true;
@@ -75,6 +149,10 @@ bool synchronize_selected_channel() noexcept {
     }
     if (state.selected_channel_id || !state.restore_channel_id)
         g_app.member_list_scene.restore_channel_id = 0;
+    // Leaving a channel frees everything the left channel held: every other retained snapshot, media
+    // cache bytes, decoded history pools, GPU media atlas entries and animation frames, parsed emoji memos
+    // and the image popout. The selected channel's snapshot (when prefetched) stays until the restore.
+    application_channel_snapshots_begin_switch(state.selected_channel_id);
     application_channel_snapshot_capture(ui.active_channel_id);
     reset_value<MessageHistoryCatchup>(&g_app.message_catchup);
     reset_value<MessageHistoryOlder>(&g_app.message_older);
@@ -86,9 +164,25 @@ bool synchronize_selected_channel() noexcept {
         return false;
     }
     const bool restored = application_channel_snapshot_restore(state.selected_channel_id);
-    g_app.message_pump.catchup_required = state.selected_channel_id != 0;
-    g_app.message_view.timeline.newer_refetch_required = state.selected_channel_id != 0;
-    if (state.selected_channel_id != 0 &&
+    // Restore consumed the selected channel's entry: release the snapshot pool so the freed pages return.
+    application_channel_snapshots_reset();
+    application_history_decode_storage_trim(ui);
+    message_media_controller_clear_channel(&g_app.message_media);
+    reset_value<MediaAssetFailures>(&g_app.media_failures);
+    animation_visual_runtime_reset(&g_app.animations);
+    if (g_app.account.instance && g_app.account.status.running) {
+        account_module_media_clear_caches(g_app.account.instance);
+        account_module_media_release_videos(g_app.account.instance);
+    }
+    application_image_viewer_close();
+    if (g_app.renderer_ready) renderer_channel_media_release(&g_app.renderer);
+    heap_trim();
+    application_repaint();
+    // "Don't check server messages" (on by default): a server channel gets no catch-up or history request.
+    const bool paused = application_channel_messages_paused();
+    g_app.message_pump.catchup_required = state.selected_channel_id != 0 && !paused;
+    g_app.message_view.timeline.newer_refetch_required = state.selected_channel_id != 0 && !paused;
+    if (state.selected_channel_id != 0 && !paused &&
 #if defined(MAICORD_ACCOUNT_IMAGE)
         // Before READY or RESUMED settles the start, a retained window came from the account image (or was kept from
         // one): no Gateway session followed it, so its latest page decides it (message_timeline_reconcile_page).

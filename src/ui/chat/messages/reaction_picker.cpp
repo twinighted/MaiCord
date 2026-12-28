@@ -100,63 +100,16 @@ Utf8View section_label(const ReactionPickerModel& picker, u32 section) noexcept 
                 return {picker.guilds[i].name, picker.guilds[i].name_bytes};
     return name_list_at(kSectionNames, minimum(source.local, kReactionPickerSectionSearch));
 }
-bool custom_before(const CustomEmojiRecord& left, const CustomEmojiRecord& right) noexcept {
-    const Utf8View left_name = custom_name(left);
-    const Utf8View right_name = custom_name(right);
-    const u32 shared = minimum(left_name.bytes, right_name.bytes);
-    for (u32 index = 0; index < shared; ++index) {
-        const u8 left_value = ascii_lower(static_cast<u8>(left_name.data[index]));
-        const u8 right_value = ascii_lower(static_cast<u8>(right_name.data[index]));
-        if (left_value != right_value) return left_value < right_value;
-    }
-    return left_name.bytes != right_name.bytes ? left_name.bytes < right_name.bytes : left.id < right.id;
-}
-
 bool snapshot_custom_emojis(ReactionPickerModel* picker, const ChatStateStore* state, u64 guild_id,
                             bool external_emojis) noexcept {
+    // Server/third-party emojis are removed: only Unicode emoji remain.
+    (void)guild_id;
+    (void)external_emojis;
     picker->custom_emoji_count = picker->guild_count = 0;
     picker->state = state;
     picker->emoji_mutations = state->emoji_mutations;
-    const CustomEmojiRecord* emojis = state->emojis;
-    bool valid = true;
-    // Selected server first, followed by the account's server order; the others only with external emoji.
-    for (u32 pass = 0; valid && pass <= (external_emojis ? state->guild_count : 0u); ++pass) {
-        const auto* guild = pass == 0 ? chat_state_store_find_guild(*state, guild_id)
-                                      : &state->guilds[state->guild_order[pass - 1]];
-        if (!guild || guild->unavailable || (pass && guild->id == guild_id)) continue;
-        if (picker->guild_count == kReactionPickerGuildCapacity) break;
-        const u32 first = picker->custom_emoji_count;
-        // Each server's emoji are one run of the table.
-        for (u32 index = guild->emoji_first; index < guild->emoji_first + guild->emoji_count; ++index) {
-            const auto& source = emojis[index];
-            if (!chat_state_store_emoji_usable(*state, source)) continue;
-            const auto name = chat_state_store_emoji_name(source);
-            if (!name.bytes || name.bytes > kCustomEmojiNameMaximumBytes) {
-                valid = false;
-                break;
-            }
-            picker->custom_order[picker->custom_emoji_count++] = index;
-        }
-        const u32 count = picker->custom_emoji_count - first;
-        if (!valid || !count) continue;
-        auto& target = picker->guilds[picker->guild_count++];
-        target.id = guild->id;
-        target.icon_variant = guild->icon_variant;
-        target.custom_first = first;
-        target.custom_count = count;
-        const auto hash = chat_state_store_guild_icon_hash(*guild);
-        target.animated = hash.bytes > 2 && hash.data[0] == 'a' && hash.data[1] == '_';
-        auto name = chat_state_store_guild_name(*state, *guild);
-        if (name.bytes == 0 || name.bytes > sizeof(target.name)) name = utf8_literal("Server emoji");
-        target.name_bytes = static_cast<u16>(name.bytes);
-        copy_bytes(target.name, name.data, name.bytes);
-        heap_sort_shared(picker->custom_order + first, count, [emojis](u32 left, u32 right) noexcept {
-            return custom_before(emojis[left], emojis[right]);
-        });
-    }
-    return valid;
+    return true;
 }
-
 bool seed_preferences(ReactionPreferenceStore* preferences, ReactionPreferenceKind kind, u64 now_ms) noexcept {
     const auto* table = reaction_preferences_table(*preferences, kind);
     if (table && table->seeded) return true;
@@ -181,38 +134,11 @@ bool seed_preferences(ReactionPreferenceStore* preferences, ReactionPreferenceKi
 // Picker result values of preference identities, ~0u where this snapshot
 // cannot show one (unknown Unicode or an unavailable custom emoji). Custom
 // identities resolve in one pass over the snapshot.
-void preference_results(const ReactionPickerModel& picker, const ConstSlice<ReactionEmojiRef>& emojis, u32 catalog_count,
+void preference_results(const ReactionPickerModel&, const ConstSlice<ReactionEmojiRef>& emojis, u32 catalog_count,
                         u32* output) noexcept {
-    struct Wanted {
-        u64 id;
-        u32 slot;
-    };
-    Wanted wanted[kReactionPreferenceFavoriteCapacity];
-    u32 wanted_count = 0;
-    for (u32 i = 0; i < emojis.count; ++i) {
+    // Custom emoji are removed: only Unicode emoji from the catalog resolve.
+    for (u32 i = 0; i < emojis.count; ++i)
         output[i] = emojis[i].custom() || emojis[i].catalog_index >= catalog_count ? ~0u : emojis[i].catalog_index;
-        if (emojis[i].custom() && wanted_count < kReactionPreferenceFavoriteCapacity)
-            wanted[wanted_count++] = {emojis[i].custom_id, i};
-    }
-    if (!wanted_count) return;
-    heap_sort_shared(wanted, wanted_count, [](const Wanted& left, const Wanted& right) noexcept { return left.id < right.id; });
-    for (u32 p = 0; p < picker.custom_emoji_count; ++p) {
-        const u32 index = picker.custom_order[p];
-        const auto* emoji = custom_emoji(picker, index);
-        if (!emoji) return;
-        u32 first = 0, count = wanted_count;
-        while (count) {
-            const u32 step = count / 2;
-            if (wanted[first + step].id < emoji->id) {
-                first += step + 1;
-                count -= step + 1;
-            } else {
-                count = step;
-            }
-        }
-        for (; first < wanted_count && wanted[first].id == emoji->id; ++first)
-            output[wanted[first].slot] = kReactionPickerCustomResult | index;
-    }
 }
 
 ReactionPickerResult rebuild_results(ReactionPickerModel* picker) noexcept {
@@ -429,9 +355,7 @@ ReactionEmojiRef reaction_emoji_from_settings_key(const Utf8View& key) noexcept 
     constexpr ReactionEmojiRef none = reaction_emoji_unicode(kReactionPreferenceInvalidCatalogIndex);
     // Emoji names such as "100" and "1234" are Unicode names, not snowflakes. Digits past 64 bits name no alias,
     // so they find nothing below.
-    u64 id = 0;
-    if (decimal_parse(key, &id) && id >= (1ull << 22)) return reaction_emoji_custom(id);
-    // Any alias or catalog name, or the emoji sequence itself.
+    // Any alias or catalog name, or the emoji sequence itself. Custom emoji identities are removed.
     const bool sequence = key.bytes && static_cast<u8>(key.data[0]) >= 0x80u;
     const u32 index = emoji_catalog_find_glyph(sequence ? key : emoji_shortcode_glyph(key));
     return index <= 0xFFFEu ? reaction_emoji_unicode(static_cast<u16>(index)) : none;
@@ -458,30 +382,6 @@ u32 reaction_emoji_scan_message(Utf8View content, Slice<ReactionEmojiRef> output
                (c >= 0xE0020 && c <= 0xE007F);
     };
     for (u32 at = 0; at < limit && count < output.count;) {
-        const char c = content.data[at];
-        if (c == '<') {
-            // <:name:id> or <a:name:id>
-            u32 cursor = at + 1;
-            if (cursor < limit && content.data[cursor] == 'a') ++cursor;
-            if (cursor < limit && content.data[cursor] == ':') {
-                u32 name_end = cursor + 1;
-                while (name_end < limit && name_end - cursor <= 33 && content.data[name_end] != ':' &&
-                       content.data[name_end] != '>')
-                    ++name_end;
-                u32 id_end = name_end + 1;
-                while (id_end < limit && content.data[id_end] >= '0' && content.data[id_end] <= '9')
-                    ++id_end;
-                if (name_end < limit && content.data[name_end] == ':' && name_end > cursor + 1 &&
-                    id_end < limit && content.data[id_end] == '>' && id_end > name_end + 1) {
-                    const auto emoji = reaction_emoji_from_settings_key({content.data + name_end + 1, id_end - name_end - 1});
-                    if (emoji.custom()) add(emoji);
-                    at = id_end + 1;
-                    continue;
-                }
-            }
-            ++at;
-            continue;
-        }
         const auto decoded = utf8_decode_one(content.data + at, limit - at);
         if (!decoded.valid) {
             ++at;

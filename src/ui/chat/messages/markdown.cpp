@@ -57,24 +57,6 @@ inline bool consume_keycap(Utf8View source, u32* cursor) noexcept {
     return true;
 }
 
-inline bool consume_custom_emoji(Utf8View source, u32* cursor) noexcept {
-    if (*cursor >= source.bytes || source.data[*cursor] != '<') return false;
-    const u32 begin = *cursor;
-    u32 probe = begin + 1;
-    if (probe < source.bytes && source.data[probe] == 'a') ++probe;
-    if (probe >= source.bytes || source.data[probe++] != ':') return false;
-    // <a?:(\w+):(\d+)>: the name is ASCII letters, digits and "_".
-    const u32 name = probe;
-    while (probe < source.bytes && (ascii_is_alnum(source.data[probe]) || source.data[probe] == '_'))
-        ++probe;
-    if (probe == name || probe >= source.bytes || source.data[probe++] != ':') return false;
-    const u32 digits = probe;
-    while (probe < source.bytes && ascii_is_digit(source.data[probe])) ++probe;
-    if (probe == digits || probe >= source.bytes || source.data[probe] != '>') return false;
-    *cursor = probe + 1;
-    return true;
-}
-
 inline bool consume_unicode_emoji(Utf8View source, u32* cursor) noexcept {
     const u32 begin = *cursor;
     if (consume_keycap(source, cursor)) return true;
@@ -136,8 +118,7 @@ bool emoji_only_source(Utf8View source) noexcept {
         }
         u32 alias_end = cursor;
         if (emoji_alias_at(source, cursor, &alias_end).bytes) cursor = alias_end;
-        else if (!consume_custom_emoji(source, &cursor) && !consume_unicode_emoji(source, &cursor))
-            return false;
+        else if (!consume_unicode_emoji(source, &cursor)) return false;
         if (++count > 30u) return false;
     }
     return count != 0;

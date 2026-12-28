@@ -12,6 +12,9 @@ struct UiVirtualRowStorageOwner;
 
 // Vertical gap between rail rows (drop lines sit in its middle).
 inline constexpr float kGuildRailRowGapDips = kUiGuildRailGap;
+// The desktop rail's small tiles: 28 DIPs, centered in the theme's 40-DIP rail band, so each server's icon quad and
+// the pixels drawn for it stay small. A server without artwork keeps a letter tile.
+inline constexpr float kGuildRailSmallTileExtent = 28.0f;
 
 // Guild indicator transition: 8/20/40px, 200ms CSS ease-out.
 struct GuildRailIndicator {
@@ -21,9 +24,9 @@ bool guild_rail_indicator_tick(GuildRailIndicator* pill, UiMotionScope scope,
                                bool selected, bool hovered, bool unread,
                                u64 now_ms, bool animate) noexcept;
 u64 guild_rail_indicator_next_wake(const GuildRailIndicator& pill) noexcept;
-// Rail tiles (server icons, text tiles, Home, Add a Server, folders) are
-// rounded squares at every state; `radius` is the theme's tile radius for a
-// full-size tile and scales with a tile that a folder transition shrinks.
+// Rail tiles (server icons, text tiles, Home, folders) are rounded squares at
+// every state; `radius` is the theme's tile radius for a full-size tile and
+// scales with a tile that a folder transition shrinks.
 inline float guild_rail_tile_radius(UiRect tile, float radius) noexcept {
     const float extent = minimum(ui_rect_width(tile), ui_rect_height(tile));
     return minimum(radius * extent / kUiGuildRailTileExtent, extent * .5f);
@@ -57,7 +60,7 @@ struct GuildRailHit {
     u32 source_index;
     bool selectable;
     bool folder; // id is a folder header row id
-    bool add_server; // the "Add a server" button after the last row (id is zero)
+    bool add_server; // never set: server creation is gone (kept for the callers that still read the field)
     bool conversation; // id is a pinned conversation's channel
 };
 
@@ -85,7 +88,7 @@ struct GuildRailScene {
     float spacer_height;
     // Drag-and-drop reorder: the dimmed source and the drop line or ring.
     NavigationDragVisual drag;
-    // "Add a server" button after the last row (list coordinates).
+    // Never materialized (server creation is gone); the add rectangle stays empty.
     UiWidgetHandle add_button;
 #if defined(MAICORD_TOUCH_SHELL)
     // Host-set where the touch shell lays the rail out (its scene's ui_shell_layout_touch): Discord's 48-DIP tiles,
@@ -118,7 +121,7 @@ constexpr float guild_rail_scene_viewport_extent(const GuildRailScene& scene) no
 void guild_rail_scene_set_horizontal(GuildRailScene* scene, bool horizontal) noexcept;
 #endif
 
-// The add button's laid-out rectangle; empty while it is not materialized.
+// Empty: the rail has no add button any more.
 UiRect guild_rail_scene_add_rectangle(const GuildRailScene& scene) noexcept;
 bool guild_rail_scene_initialize(GuildRailScene* scene, Slice<GuildRailRowWidget> row_storage,
                                  Slice<UiWidget> widget_storage,

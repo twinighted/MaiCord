@@ -1,6 +1,5 @@
 #pragma once
 #include "maicord/app/voice/account_soundboard.hpp"
-#include "maicord/app/voice/account_voice_message.hpp"
 #include "maicord/app/account/account_module_api.hpp"
 #include "maicord/app/chat/polls/account_poll_create.hpp"
 
@@ -15,7 +14,6 @@
 #include "maicord/app/media/account_download.hpp"
 #include "maicord/app/media/account_upload.hpp"
 #include "maicord/app/voice/video_stream_decoders.hpp"
-#include "maicord/app/gateway/go_live_devices.hpp"
 #include "maicord/app/voice/camera_devices.hpp"
 #include "maicord/core/win32_kernel.hpp"
 
@@ -61,15 +59,11 @@ struct AccountModuleRuntime {
     AccountActionCaptcha action_captcha;
     // Call video decoders; installed into the current gateway runtime.
     VideoStreamDecoders video;
-    // Go Live producers (capture, encoder, stream audio) on the renderer's
-    // device; installed into the current gateway runtime.
-    GoLiveDevices go_live;
 #if defined(MAICORD_CAMERA_SEND)
     // The call's camera and its encoder; installed into the current gateway runtime.
     CameraDevices camera;
 #endif
     AccountSoundboard soundboard;
-    AccountVoiceMessage voice_message;
     // Views point into this stable owner. REST and replacement Gateway workers
     // share the same launch identity until the authenticated account stops.
     UserClientConfigurationStorage client_configuration;

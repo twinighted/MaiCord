@@ -48,10 +48,17 @@ enum class MessageMediaObscure : u8 {
     spoiler,          // blurred behind "Spoiler" until clicked
     explicit_content, // blurred behind "Explicit content" until clicked
     blocked,          // replaced by a notice; never revealed
+    unloaded_image,   // not downloaded: the box shows "Show image" until clicked
+    unloaded_video,   // not downloaded: the box shows "Show video" until clicked
 };
 // Notice boxes replace the preview entirely.
 constexpr bool message_media_obscure_notice(MessageMediaObscure obscure) noexcept {
     return obscure == MessageMediaObscure::blocked;
+}
+// Pictures and videos in messages are not downloaded until the user asks: the item shows a small label
+// (message_media_obscure_label) and the first click reveals it, so the media pump requests it then.
+constexpr bool message_media_obscure_deferred(MessageMediaObscure obscure) noexcept {
+    return obscure == MessageMediaObscure::unloaded_image || obscure == MessageMediaObscure::unloaded_video;
 }
 
 enum class MessageMediaSource : u8 { attachment, embed, component };
@@ -79,10 +86,11 @@ bool message_media_reveal(MessageMediaReveals* reveals, u64 key) noexcept;
 
 // spoilers_always mirrors the "show spoilers" chat setting (render_spoilers
 // ALWAYS). Explicit filtering wins over a spoiler: blocked media stays hidden.
+// `unloaded` hides a picture or video that has not been downloaded yet (deferred); `video` picks its label.
 MessageMediaObscure message_media_obscure(const MessageMediaReveals& reveals, u64 key, bool spoiler,
                                           bool explicit_media, MessageExplicitFilter filter,
-                                          bool spoilers_always,
-                                          bool explicit_reveal_allowed = true) noexcept;
+                                          bool spoilers_always, bool explicit_reveal_allowed = true,
+                                          bool unloaded = false, bool video = false) noexcept;
 
 // Spoiler bit: attachment flags IS_SPOILER or the SPOILER_ filename prefix.
 bool message_rich_attachment_spoiler(const MessageRichStore& store,

@@ -117,12 +117,8 @@ enum class UserAuthTransitionError : u8;
 struct UserGuildSettingsPatch;
 struct UserSocialRequest;
 struct VideoStreamFrame;
-struct GoLiveCommand;
-struct GoLiveSnapshot;
 struct VoiceAudioSettings;
 struct VoiceAudioStatus;
-struct VoiceMessageCommand;
-struct VoiceMessageStatus;
 }
 
 namespace maicord {
@@ -557,10 +553,6 @@ RestClientSubmitResult account_module_soundboard(void*, const SoundboardRequest*
 // previews and stop. Sounds are fetched from the CDN, decoded and mixed into
 // the call output (or a preview output outside calls).
 bool account_module_soundboard_audio(void*, const SoundboardAudioCommand*) noexcept;
-// recorded voice messages: microphone capture (the voice input
-// settings), Opus/Ogg encoding and the preview player run in the module;
-// the client copies the finished stream out to upload it. Null command: status.
-bool account_module_voice_message(void*, const VoiceMessageCommand*, VoiceMessageStatus*) noexcept;
 // the profile editor's saves (PATCH /users/@me, /users/@me/profile
 // and their per-server forms; image data URIs take the large-body path),
 // its profile load and owned collectibles on DETAILS. A null request
@@ -595,6 +587,8 @@ void account_module_gateway_wake(void*) noexcept;
 // The window has been hidden a while: the media lanes let the decoders of their looping videos go
 // (account_media_worker_release_videos).
 void account_module_media_release_videos(void*) noexcept;
+// Drops cached encoded media bytes shared by the decode lanes (Cache Clear, Deep Sleep).
+u32 account_module_media_clear_caches(void*) noexcept;
 // an auto-reset event set after any remote video stream publishes a
 // new picture for voice_video_frame. Owned by the module; valid until stop.
 HANDLE account_module_voice_video_notification(void*) noexcept;
@@ -609,12 +603,6 @@ RestClientSubmitResult account_module_guild_automation(void* instance, const Gui
 // and a token a REST response handed out (password change, MFA on or off) replaces the session's: REST
 // switches at once, the Gateway from its next IDENTIFY or RESUME, and the saved profile keeps it.
 bool account_module_credential_replace(void*, const u8* token, u32 bytes) noexcept;
-// Go Live sending (app/voice/go_live_session.hpp): commands (start, stop, settings, source, pause), the
-// stream's snapshot and its self-preview picture (voice_video_frame's contract; voice_video_notification is set on
-// a new one).
-bool account_module_go_live(void*, const GoLiveCommand*) noexcept;
-bool account_module_go_live_snapshot(void*, GoLiveSnapshot*) noexcept;
-bool account_module_go_live_preview(void*, VideoStreamFrame*) noexcept;
 #if defined(MAICORD_CAMERA_SEND)
 // The call's camera (app/voice/camera_send.hpp; MAICORD_CAMERA_SEND): on with a facing, off, or the other camera; its
 // state (kAccountCamera* bits) and its self-view picture (voice_video_frame's contract).

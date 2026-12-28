@@ -1,7 +1,6 @@
 #include "community_internal.hpp"
 #include "../shell/toast.hpp"
 #include "card.hpp"
-#include "hub.hpp"
 #include "../account/login/action_captcha.hpp"
 #include "../account/account_presentation.hpp"
 #include "channel_overview.hpp"
@@ -381,57 +380,16 @@ void request_failed(const Request& request, Utf8View text) noexcept {
 
 }
 
-void application_guild_community_gateway(const GatewayClientEvent& event, ConstSlice<u8> payload) noexcept {
-    if (event.kind == GatewayClientEventKind::ready) {
-        if (events) scheduled_event_store_reset(events);
-        return;
-    }
-    if (event.kind != GatewayClientEventKind::dispatch) return;
-    const auto kind = event.dispatch_kind;
-    if (kind == GatewayClientDispatchKind::guild_delete) {
-        if (events && scheduled_event_store_clear_guild(events, event.state.id))
-            application_request_frame();
-        return;
-    }
-    if (kind < GatewayClientDispatchKind::guild_scheduled_event_snapshot ||
-        kind > GatewayClientDispatchKind::guild_scheduled_event_user_remove || !payload.data || !payload.count ||
-        !g_app.account_ui)
-        return;
-    const Utf8View json{reinterpret_cast<const char*>(payload.data), static_cast<u32>(payload.count)};
-    if (kind == GatewayClientDispatchKind::guild_scheduled_event_snapshot) {
-        // Nothing allocated for servers without events.
-        if (!events && json.bytes <= 2) return;
-        if (!ensure_events()) return;
-        scheduled_event_store_clear_guild(events, event.voice_states.guild_id);
-        scheduled_event_decode_list(json, json_scratch(), upsert_listed, nullptr);
-        application_request_frame();
-        return;
-    }
-    if (kind == GatewayClientDispatchKind::guild_scheduled_event_user_add ||
-        kind == GatewayClientDispatchKind::guild_scheduled_event_user_remove) {
-        ScheduledEventUser user{};
-        if (events && scheduled_event_decode_user(json, json_scratch(), &user) &&
-            scheduled_event_store_user(events, user.event_id, user.user_id, state().self_user_id,
-                                       kind == GatewayClientDispatchKind::guild_scheduled_event_user_add))
-            application_request_frame();
-        return;
-    }
-    ScheduledEvent decoded; // written in full by a successful decode, read only after one
-    if (!scheduled_event_decode(json, json_scratch(), &decoded) || !ensure_events()) return;
-    const bool changed = kind == GatewayClientDispatchKind::guild_scheduled_event_delete
-                             ? scheduled_event_store_remove(events, decoded.id)
-                             : scheduled_event_store_upsert(events, decoded);
-    if (changed) application_request_frame();
-}
+void application_guild_community_gateway(const GatewayClientEvent&, ConstSlice<u8>) noexcept {}
 
-const ScheduledEventStore* application_guild_community_events() noexcept { return events; }
+const ScheduledEventStore* application_guild_community_events() noexcept { return nullptr; }
 
 void application_guild_community_navigation(NavigationView* view) noexcept {
     if (!g_app.account_ui) return;
     const auto& s = state();
     const u64 guild_id = s.home_selected ? 0 : s.selected_guild_id;
-    const u32 count = guild_id && events ? scheduled_event_store_guild_count(*events, guild_id) : 0;
-    const bool row = guild_id && (count || can_manage_events(guild_id));
+    const u32 count = 0;
+    const bool row = false;
     // The official client lists Channels & Roles on a community server, named Browse Channels without questions.
     const auto* g = guild_id ? guild(guild_id) : nullptr;
     const u32 features = g ? g->upload_features : 0;
@@ -519,63 +477,10 @@ bool application_guild_community_open_onboarding(u64 guild_id) noexcept {
     return repaint();
 }
 
-bool application_guild_community_open_events(u64 guild_id) noexcept {
-    if (!openable(guild_id)) return false;
-    owner->from_list = false;
-    owner->phase = Phase::loading;
-    if (!open_modal(Mode::events, guild_id, utf8_literal("Events"), 0)) return false;
-    enqueue(GuildCommunityOperation::events_list, guild_id);
-    return repaint();
-}
-
-bool application_guild_community_open_event(u64 guild_id, u64 event_id) noexcept {
-    if (!event_id || !openable(guild_id)) return false;
-    owner->event_id = event_id;
-    owner->from_list = false;
-    const bool known = events && scheduled_event_store_find(*events, event_id);
-    owner->phase = known ? Phase::ready : Phase::loading;
-    if (!open_modal(Mode::event, guild_id, utf8_literal("Event"), control_interested)) return false;
-    if (!known) enqueue(GuildCommunityOperation::event_get, guild_id, event_id);
-    enqueue(GuildCommunityOperation::event_rsvps, guild_id);
-    return repaint();
-}
-
-bool application_guild_community_open_create(u64 guild_id) noexcept {
-    if (!can_manage_events(guild_id) || !can_open()) return false;
-    const bool switching = application_guild_community_active();
-    auto& p = *owner;
-    p.where = 1;
-    p.duration = 0;
-    p.channel_index = 0;
-    p.created_event_id = 0;
-    p.guild_id = guild_id;
-    build_channels();
-    if (!p.channel_count) {
-        p.where = 2;
-        p.duration = 2;
-    }
-    build_calendar();
-    if (switching) {
-        const auto* g = guild(guild_id);
-        if (!g) return false;
-        discard_modal_submissions();
-        p.lifetime = ++lifetime_serial;
-        p.guild_generation = g->generation;
-        clear_editors();
-        set_title(utf8_literal("Create event"));
-    }
-    if (!switching && !open_modal(Mode::create, guild_id, utf8_literal("Create event"), control_name))
-        return false;
-    bind_editor(0, control_name, {}, kScheduledEventNameMaximum, false);
-    bind_editor(1, control_description, {}, kScheduledEventDescriptionMaximum, true);
-    bind_editor(2, control_location, {}, kScheduledEventLocationMaximum, false);
-    p.phase = Phase::ready;
-    if (switching) return switch_mode(Mode::create, control_name);
-    settings_layer_focus(&p.layer, {UiSettingsTargetKind::control, kPage, control_name});
-    return repaint();
-}
-
-bool application_guild_community_can_create(u64 guild_id) noexcept { return can_manage_events(guild_id); }
+bool application_guild_community_open_events(u64) noexcept { return false; }
+bool application_guild_community_open_event(u64, u64) noexcept { return false; }
+bool application_guild_community_open_create(u64) noexcept { return false; }
+bool application_guild_community_can_create(u64) noexcept { return false; }
 
 u32 application_guild_community_menu_items(u64 guild_id, u32 onboarding_action, u32 create_event_action,
                                            const Slice<PopupItem>& output) noexcept {
@@ -584,23 +489,11 @@ u32 application_guild_community_menu_items(u64 guild_id, u32 onboarding_action, 
     u32 used = 0;
     if (onboarding_action && used < output.count && (g->upload_features & guild_record_onboarding))
         popup_item_set(&output[used++], utf8_literal("Channels & Roles"), onboarding_action, popup_item_enabled);
-    if (create_event_action && used < output.count && can_manage_events(guild_id))
-        popup_item_set(&output[used++], utf8_literal("Create event"), create_event_action, popup_item_enabled);
+    (void)create_event_action;
     return used;
 }
 
-void application_guild_community_want_event(u64 guild_id, u64 event_id) noexcept {
-    if (!guild_id || !event_id || !guild(guild_id) || !ensure_background()) return;
-    if (events && scheduled_event_store_find(*events, event_id)) return;
-    auto& b = *background;
-    for (u32 i = 0; i < b.wanted_count; ++i)
-        if (b.wanted_events[i] == event_id) return;
-    for (u32 i = 0; i < b.missing_count; ++i)
-        if (b.missing_events[i] == event_id) return;
-    if (b.wanted_count >= 8) return;
-    b.wanted_events[b.wanted_count++] = event_id;
-    enqueue(GuildCommunityOperation::event_get, guild_id, event_id);
-}
+void application_guild_community_want_event(u64, u64) noexcept {}
 
 void application_guild_community_frame() noexcept {
     if (!g_app.account_ui) return;
@@ -718,7 +611,6 @@ bool application_guild_community_submit(u64 now) noexcept {
     wire.guild_id = request.guild_id;
     wire.event_id = request.event_id;
     wire.operation = request.op;
-    if (request.op == GuildCommunityOperation::space_hydrate) wire.code = application_guild_hub_query();
     if (guild_community_operation_has_body(request.op)) {
         const u32 bytes = build_body(request);
         if (!bytes) {
@@ -761,10 +653,6 @@ bool application_guild_community_join(u64 guild_id) noexcept {
     return application_account_available() && enqueue(GuildCommunityOperation::guild_join, guild_id);
 }
 
-bool application_guild_community_hub(GuildCommunityOperation op, u64 guild_id) noexcept {
-    return application_account_available() && enqueue(op, guild_id);
-}
-
 bool application_guild_community_owns_response(u64 request_id) noexcept {
     return request_id && background && background->request_id == request_id;
 }
@@ -802,15 +690,8 @@ bool application_guild_community_response(const RestClientResponse& response, Ut
         guide_response(request.op, request.guild_id, request.event_id, ok, body);
         return true;
     }
-    // The Server Hub reads its answers itself (404: a server without a hub).
-    if (request.op >= GuildCommunityOperation::space_get) {
-        application_guild_hub_response(request.op, request.guild_id, ok, response.status_code, body);
-        return true;
-    }
-    // The server tag popout reads every answer itself (50001: private); the Server Hub takes a profile's brand colour.
+    // The server tag popout reads every answer itself (50001: private).
     if (request.op == GuildCommunityOperation::guild_profile_get || request.op == GuildCommunityOperation::guild_join) {
-        if (request.op == GuildCommunityOperation::guild_profile_get)
-            application_guild_hub_profile(request.guild_id, ok, body);
         application_guild_card_response(request.guild_id, request.op == GuildCommunityOperation::guild_join, response,
                                         body);
         return true;

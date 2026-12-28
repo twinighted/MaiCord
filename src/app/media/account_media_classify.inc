@@ -7,13 +7,14 @@ bool supported_key(const MediaAssetKey& key) noexcept {
     }
     case MediaAssetKind::catalog_preview:
     case MediaAssetKind::guild_icon:
-    case MediaAssetKind::sticker:
-    case MediaAssetKind::custom_emoji:
     case MediaAssetKind::user_avatar:
     case MediaAssetKind::channel_icon:
     case MediaAssetKind::attachment:
     case MediaAssetKind::embed:
-    case MediaAssetKind::profile_image: return true;
+    case MediaAssetKind::profile_image: return !gif_asset(key);
+    // Stickers, third-party emojis and GIFs are removed from the client.
+    case MediaAssetKind::sticker:
+    case MediaAssetKind::custom_emoji:
     default: return false;
     }
 }

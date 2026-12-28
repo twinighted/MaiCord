@@ -2,7 +2,6 @@
 #include "../../shell/input.hpp"
 #include "../../shell/window_events.hpp"
 #include "pinned_messages.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "../../shell/state.hpp"
 #include "../../account/account_presentation.hpp"
 #include "../composer/text_input.hpp"
@@ -605,7 +604,6 @@ bool application_pinned_messages_input(UiInputKind kind, u32 code, bool repeated
     if (kind != UiInputKind::key_down && kind != UiInputKind::system_key_down)
         return (kind == UiInputKind::character || kind == UiInputKind::system_character) &&
             g_app.context_focus == &value->scene.widgets;
-    if (shortcut_matches(ShortcutAction::search, shortcut_chord_from_keyboard(code))) { application_pinned_messages_close(); return false; }
     if (code == key::escape) { value->held_key = code; application_pinned_messages_close(); repaint(); return true; }
     if (application_control_down() || application_alt_down()) return false;
     if (g_app.context_focus != &value->scene.widgets) return false;

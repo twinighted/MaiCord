@@ -388,10 +388,13 @@ bool message_scene_bind_invite_cards(MessageScene* scene, const InviteCardCache*
 bool message_scene_bind_scheduled_events(MessageScene* scene, const ScheduledEventStore* events) noexcept;
 MessageMediaPolicyResult message_scene_media_policy(const MessageScene&, const MessageMediaOwner&) noexcept;
 bool message_scene_set_media_policy(MessageScene*, const MessageMediaPolicy&) noexcept;
+// `unloaded`: the picture or video has not been downloaded yet (click to show); `video` picks its label.
 MessageMediaObscure message_scene_media_obscure(const MessageScene&, const MessageMediaOwner&, u64 reveal_key,
-                                                bool spoiler, bool explicit_media) noexcept;
+                                                bool spoiler, bool explicit_media, bool unloaded = false,
+                                                bool video = false) noexcept;
 MessageMediaObscure message_scene_media_obscure(const MessageScene&, MessageMediaPolicyResult, u64 reveal_key,
-                                                bool spoiler, bool explicit_media) noexcept;
+                                                bool spoiler, bool explicit_media, bool unloaded = false,
+                                                bool video = false) noexcept;
 // Returns true when the item was newly revealed; the host repaints.
 bool message_scene_reveal_media(MessageScene* scene, u64 reveal_key) noexcept;
 // Returns true when the item was newly marked; the scene paints and labels it again.

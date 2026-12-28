@@ -414,23 +414,7 @@ bool build_shell(UiScene* scene, UiShellView view, const UiShellLayoutMetrics& m
         UiLayoutStyle header_style = fixed_height(metrics.navigation_header_height);
         header_style.padding = metrics.navigation_header_padding;
         const bool guild_header = view == UiShellView::guild_channel;
-        const float touch_name =
-            kUiTouchGuildName + (shell_flag(metrics, ui_shell_layout_guild_members) ? kUiTouchGuildMembers : 0.f);
-        if (guild_header) {
-            // The header pads 8 DIP around a 32-DIP dropdown whose own 8-DIP
-            // inline padding keeps the name at a 16-DIP inset.
-            const float vertical = maximum(0.f, (metrics.navigation_header_height - 32.f) * .5f);
-            header_style.padding = {8.f, vertical, 8.f, vertical};
-            if constexpr (kTouch) {
-                header_style.height =
-                    ui_layout_fixed(2 * kUiTouchGuildHeaderPadding + touch_name + 8 + kUiTouchGuildSearch);
-                header_style.padding = {kUiTouchGuildHeaderPadding, kUiTouchGuildHeaderPadding,
-                                        kUiTouchGuildHeaderPadding, kUiTouchGuildHeaderPadding};
-                // A server's banner spans the panel above it at Discord's 2.609:1 (ui_guild_banner_geometry).
-                if (shell_flag(metrics, ui_shell_layout_guild_banner))
-                    header_style.margin.top = (home_width - rail_width()) / kUiTouchGuildBannerAspect;
-            }
-        }
+        (void)guild_header;
 #if defined(MAICORD_TOUCH_SHELL)
         // Touch Home: Discord's Messages header (the title over the search, Add Friends and New Message buttons).
         if constexpr (kTouch) {
@@ -442,33 +426,6 @@ bool build_shell(UiScene* scene, UiShellView view, const UiShellLayoutMetrics& m
         }
 #endif
         if (!add_node(scene, UiSemantic::channel_header, channels, header_style)) return false;
-        if (guild_header) {
-            // Invite People ends the header, 4 DIPs after the dropdown. On touch the name and the members line (the
-            // server sheet's button) lead it, and the search pill and the invite button end it.
-            const bool invite = kTouch ? shell_flag(metrics, ui_shell_layout_guild_invite) : (variant & 128u) != 0;
-            UiLayoutStyle menu_style = fixed_height(kTouch ? touch_name : 32.f);
-            menu_style.vertical_alignment = kTouch ? UiLayoutAlignment::start : UiLayoutAlignment::center;
-            menu_style.padding = {kTouch ? 0.f : 8.f, 0, kTouch ? 0.f : 8.f, 0};
-            menu_style.margin.right = invite && !kTouch ? kUiShellGuildInvite + 4.f : 0.f;
-            const UiWidgetHandle header = scene->semantics[static_cast<u32>(UiSemantic::channel_header)];
-            if (!add_node(scene, UiSemantic::guild_menu, header, menu_style)) return false;
-            const float invite_extent = kTouch ? kUiTouchGuildSearch : kUiShellGuildInvite;
-            if constexpr (kTouch) {
-                UiLayoutStyle search = fixed_height(kUiTouchGuildSearch);
-                search.vertical_alignment = UiLayoutAlignment::end;
-                search.margin.right = invite ? invite_extent + 12.f : 0.f;
-                search.flags |= ui_layout_node_allow_overlap;
-                if (!add_node(scene, UiSemantic::private_search, header, search)) return false;
-            }
-            if (invite) {
-                UiLayoutStyle invite_style = fixed_width(invite_extent);
-                invite_style.height = ui_layout_fixed(invite_extent);
-                invite_style.horizontal_alignment = UiLayoutAlignment::end;
-                invite_style.vertical_alignment = kTouch ? UiLayoutAlignment::end : UiLayoutAlignment::center;
-                invite_style.flags |= ui_layout_node_allow_overlap;
-                if (!add_node(scene, UiSemantic::guild_invite, header, invite_style)) return false;
-            }
-        }
 #if defined(MAICORD_TOUCH_SHELL)
         if (kTouch && (view == UiShellView::friends || view == UiShellView::private_channels)) {
             // The header's button row: search and New Message squares at its ends, Add Friends between them.

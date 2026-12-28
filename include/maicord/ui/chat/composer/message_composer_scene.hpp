@@ -10,8 +10,6 @@
 #include "maicord/ui/chat/messages/typing_indicator.hpp"
 
 namespace maicord {
-enum class UiComposerVoiceMode : u8;
-struct UiComposerVoiceView;
 struct UserStore;
 struct GameStore;
 
@@ -130,8 +128,6 @@ enum class MessageComposerControl : u8 {
     cancel_reply,
     typing_indicator,
     attachments,
-    gif,
-    sticker,
     reply_mention,
     // The option bar's close button: ends the selected command.
     command_close,
@@ -234,7 +230,6 @@ struct MessageComposerScene {
     UiWidgetHandle add_attachment;
     UiWidgetHandle edit;
     UiWidgetHandle emoji;
-    UiWidgetHandle gif, sticker;
     UiWidgetHandle send;
     UiWidgetHandle typing_indicator;
     UiRect viewport;
@@ -311,9 +306,6 @@ struct MessageComposerScene {
 #endif
     // The Follow notice of an announcement channel, from the last projection.
     MessageComposerFollow follow;
-    // Voice message presentation (borrowed from the host until the next set).
-    UiComposerVoiceMode voice_mode;
-    const UiComposerVoiceView* voice;
 #if defined(MAICORD_TOUCH_SHELL)
     // The expression keyboard shows in the soft keyboard's place: the emoji button shows the keyboard, which it brings
     // back (the host sets it).
@@ -372,11 +364,6 @@ MessageComposerSceneResult message_composer_scene_update(
     bool mention_reply_author = true, bool reply_mention_visible = true, bool status_is_error = false,
     bool reply_sendable = true) noexcept;
 bool message_composer_scene_can_send(const MessageComposerScene& scene) noexcept;
-// Voice message mode. available turns Send into the microphone; the recording
-// modes turn the editor into the recording bar, Add into Delete and Emoji into
-// Stop or Play/Pause, and fold GIF and stickers away (the next update relayouts as needed).
-void message_composer_scene_set_voice(MessageComposerScene* scene, const UiComposerVoiceView* view) noexcept;
-UiComposerVoiceMode message_composer_scene_voice_mode(const MessageComposerScene& scene) noexcept;
 Utf8View message_composer_scene_attachment_label(const MessageComposerScene& scene) noexcept;
 u8 message_composer_scene_attachment_row(const MessageComposerScene& scene) noexcept;
 ConstSlice<UiComposerAttachmentTile> message_composer_scene_attachment_tiles(const MessageComposerScene& scene) noexcept;
@@ -432,14 +419,14 @@ struct MessageComposerChipRange {
 u32 message_composer_scene_chip_ranges(const MessageComposerScene& scene,
                                        const Slice<MessageComposerChipRange>& output) noexcept;
 
-// Size budget: 512 bytes plus the spelling slice and its revision, the voice
-// view, the status tone (one aligned word) and the widget manager's hit filter
-// (function and context). Selected command identity adds exactly one 16-byte
-// inline record, without another allocation, and its option bar two widget
-// handles, its text pointer and one aligned word.
+// Size budget: 512 bytes plus the spelling slice and its revision, the status
+// tone (one aligned word) and the widget manager's hit filter (function and
+// context). Selected command identity adds exactly one 16-byte inline record,
+// without another allocation, and its option bar two widget handles, its text
+// pointer and one aligned word.
 static_assert(sizeof(MessageComposerScene) < 512 + 8 +
                                                  sizeof(ConstSlice<TextCompositionSpan>) + 8 +
-                                                 sizeof(const UiComposerVoiceView*) + 8 + 2 * sizeof(void*) +
+                                                 8 + 2 * sizeof(void*) +
                                                  sizeof(MessageComposerCommand) + 2 * sizeof(UiWidgetHandle) +
                                                  sizeof(char*) + 8);
 

@@ -249,8 +249,6 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
         return application_user_settings_project(binding, control, presentation);
     if (backend == SettingBackend::account)
         return application_account_settings_project(binding, control, presentation);
-    if (!kUiTouchShell && backend == SettingBackend::keybinds)
-        return application_keybinds_settings_project(binding, control);
     auto preferences = g_app.preferences;
     if (theme_binding(binding)) preferences.gradient = gradient_edit_base();
     SettingValue value{};
@@ -384,10 +382,6 @@ static u32 project_panel(ApplicationSettings& settings, u32 panel, bool* changed
                 binding == SettingBinding::blocked_list || binding == SettingBinding::ignored_list)
                 count += application_account_settings_list(binding, {controls + count, capacity - count},
                                                            {presentation + count, capacity - count});
-            if (!kUiTouchShell &&
-                (binding == SettingBinding::keybinds_custom || binding == SettingBinding::keybinds_defaults))
-                count += application_keybinds_settings_list(binding, {controls + count, capacity - count},
-                                                            {presentation + count, capacity - count});
             if (binding == SettingBinding::registered_games)
                 count += application_activity_settings_list({controls + count, capacity - count},
                                                             {presentation + count, capacity - count});
@@ -533,8 +527,6 @@ void project(ApplicationSettings& settings) noexcept {
         }
         settings.native_page = native;
         application_voice_settings_visible(native == static_cast<u32>(SettingsPanel::voice) + 1);
-        if (!kUiTouchShell)
-            application_keybinds_settings_visible(native == static_cast<u32>(SettingsPanel::keybinds) + 1);
         application_account_settings_visible(native >= 1 && native <= kSettingsPanelCount
                                                  ? static_cast<SettingsPanel>(native - 1)
                                                  : SettingsPanel::count);
@@ -549,12 +541,9 @@ void project(ApplicationSettings& settings) noexcept {
         UiSettingsControl* controls = settings.controls;
         UiSettingsControlPresentation* presentation = settings.presentation;
         u32 capacity = kSettingsControlCapacity;
-        if (!kUiTouchShell && native == static_cast<u32>(SettingsPanel::keybinds) + 1) {
-            application_keybinds_settings_bank(&controls, &presentation);
-            capacity = kKeybindsSettingsBankCapacity;
-        } else if ((native == static_cast<u32>(SettingsPanel::authorized_apps) + 1 ||
-                    native == static_cast<u32>(SettingsPanel::content_social) + 1) &&
-                   application_account_settings_bank(&controls, &presentation))
+        if ((native == static_cast<u32>(SettingsPanel::authorized_apps) + 1 ||
+             native == static_cast<u32>(SettingsPanel::content_social) + 1) &&
+            application_account_settings_bank(&controls, &presentation))
             capacity = kAccountSettingsBankRows;
         const u32 count = native == kSettingsSearchPage
                               ? project_search(settings, &page)

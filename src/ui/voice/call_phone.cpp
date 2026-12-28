@@ -36,7 +36,6 @@ struct DrawerRow {
 };
 constexpr DrawerRow kRows[kUiCallDrawerRows]{
     {utf8_literal("Show Chat"), {}, UiIcon::message_text, true, false, false},
-    {utf8_literal("Deafen"), utf8_literal("Disables all sound"), UiIcon::headphones_off, true, true, false},
     {utf8_literal("Change Audio Output"), {}, UiIcon::speaker, true, false, true},
     {utf8_literal("Only Show Videos"), utf8_literal("Participants without video are hidden"), UiIcon::video,
      true, true, false},
@@ -47,9 +46,9 @@ constexpr DrawerRow kRows[kUiCallDrawerRows]{
     {utf8_literal("Voice & Video Settings"), utf8_literal("Your voice and video settings"),
      UiIcon::settings, true, false, true},
 };
-// The card of each row: Show Chat; Deafen to Invite a friend (under the group title); Noise Suppression; Voice & Video
-// Settings.
-constexpr u8 kRowCard[kUiCallDrawerRows]{0, 1, 1, 1, 1, 1, 2, 3};
+// The card of each row: Show Chat; Change Audio Output to Invite a friend (under the group title); Noise Suppression;
+// Voice & Video Settings.
+constexpr u8 kRowCard[kUiCallDrawerRows]{0, 1, 1, 1, 1, 2, 3};
 constexpr Utf8View kGroupTitle = utf8_literal("Voice & Video Settings");
 
 inline float lerp(float a, float b, float t) noexcept { return a + (b - a) * t; }
@@ -173,7 +172,6 @@ u32 drawer_order(const UiCallScene& s, UiCallControl (&order)[5]) noexcept {
     u32 count = 0;
     order[count++] = UiCallControl::camera;
     order[count++] = UiCallControl::mute;
-    order[count++] = UiCallControl::screen_share;
     if (s.soundboard_available) order[count++] = UiCallControl::soundboard;
     order[count++] = UiCallControl::disconnect;
     return count;
@@ -200,13 +198,6 @@ UiRect nudge(const UiCallScene& s) noexcept {
 
 // Discord's hang-up: the handset lying on its back (the call glyph turned three eighths of a turn).
 inline constexpr float kHangUpTurn = 2.3561945f;
-// Discord's mobile screen share: a phone with an arrow leaving it at its top right.
-bool paint_share(UiPaint& p, const UiRect& glyph, const Color& color) noexcept {
-    const float x = (glyph.left + glyph.right) * .5f, y = (glyph.top + glyph.bottom) * .5f;
-    p.icon(UiIcon::smartphone, centered(x - 2, y, 24, 24), color)
-        .use<ui_icon_paint_turned>(UiIcon::arrow_right, centered(x + 5, y - 4, 12, 12), color, -kHangUpTurn / 3);
-    return p.ok();
-}
 // Your camera's zoom pill (UiCallZoom): on your own tile while it shows your camera's picture, centred 8 over its name
 // pill (none where the name pill does not show or the pill does not fit), its stops kUiCallZoomStop wide after its pad.
 inline bool zoom_shown(const UiCallScene& s, const UiCallParticipant& p) noexcept {
@@ -658,7 +649,7 @@ bool paint_foreground(const UiCallScene& s, const Theme& theme, PaintStream* str
     if (preview(s))
         for (const auto c : kPreviewDrawn)
             places[static_cast<u32>(c)] = control(s, c);
-    constexpr UiCallControl kDrawn[]{UiCallControl::camera,     UiCallControl::mute, UiCallControl::screen_share,
+    constexpr UiCallControl kDrawn[]{UiCallControl::camera,     UiCallControl::mute,
                                      UiCallControl::soundboard, UiCallControl::disconnect, UiCallControl::join,
                                      UiCallControl::chat};
     for (const auto c : kDrawn) {
@@ -682,13 +673,6 @@ bool paint_foreground(const UiCallScene& s, const Theme& theme, PaintStream* str
                 color = faded(danger, alpha);
             }
             break;
-        case UiCallControl::screen_share:
-            if (pressed(c))
-                p.rounded(r, faded(theme.tokens.state.pressed, alpha), kUiCallPhoneButtonRadius);
-            if (!paint_share(p, glyph,
-                             active ? faded(ui_icon_role_color(theme, UiIconRole::success), alpha) : color))
-                return false;
-            continue;
         case UiCallControl::soundboard:
             icon = UiIcon::megaphone;
             if (active) color = faded(ui_icon_role_color(theme, UiIconRole::accent), alpha);

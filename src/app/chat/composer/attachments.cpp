@@ -9,7 +9,6 @@
 #include "preview.hpp"
 #include "../../media/attachment_probe.hpp"
 #include "maicord/app/chat/composer/message_attachment_drafts.hpp"
-#include "maicord/app/voice/voice_message.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/core/scratch_pages.hpp"
@@ -874,7 +873,8 @@ bool application_attachment_add_voice(u64 channel_id, UploadSource content, Utf8
                                       u64* id) noexcept {
     auto* state = ensure();
     if (!state) return false;
-    const ConstSlice<wchar_t> filename{kVoiceMessageFilenameWide, sizeof(kVoiceMessageFilenameWide) / sizeof(wchar_t) - 1};
+    constexpr wchar_t kVoiceFilename[] = L"voice-message.ogg";
+    const ConstSlice<wchar_t> filename{kVoiceFilename, sizeof(kVoiceFilename) / sizeof(wchar_t) - 1};
     return message_attachment_drafts_add_voice(&state->drafts, channel_id, filename, content, waveform, duration_ms,
                                                id) == MessageAttachmentDraftError::none;
 }

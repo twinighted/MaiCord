@@ -12,7 +12,7 @@
 //   on the phone's own speaker or earpiece watch the proximity sensor (the earpiece when held to the ear), and while
 //   the activity is visible a proximity wake lock turns the screen off at the ear.
 // - The foreground service (StayService) with the ongoing CallStyle notification (hang up, mute, deafen) replaces Stay
-//   connected's for the call: microphone (and camera, media projection for screen share) types, started while visible
+//   connected's for the call: microphone and camera types, started while visible
 //   (Android 14 refuses them from the background); the microphone permission is asked for at the call's start.
 // - An incoming DM or group call rings with a CallStyle notification (answer, decline) and a full-screen intent,
 //   allowed on Android 14+ to apps with calling (fsi-limits); Answer opens the activity, which joins the call.
@@ -67,7 +67,7 @@ constexpr jint kImmutable = 0x04000000;             // PendingIntent.FLAG_IMMUTA
 constexpr jint kModeNormal = 0, kModeCommunication = 3; // AudioManager.MODE_*
 constexpr jint kFocusGain = 1, kFocusLossTransient = -2, kFocusLossTransientDuck = -3; // AudioManager.AUDIOFOCUS_*
 constexpr jint kUsageVoiceCommunication = 2, kContentSpeech = 1; // AudioAttributes
-constexpr jint kTypeMediaProjection = 0x20, kTypeCamera = 0x40, kTypeMicrophone = 0x80, kTypeSpecialUse = 0x40000000;
+constexpr jint kTypeCamera = 0x40, kTypeMicrophone = 0x80, kTypeSpecialUse = 0x40000000;
 constexpr jint kProximitySensor = 8;          // Sensor.TYPE_PROXIMITY
 constexpr jint kProximityScreenOff = 32;      // PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK
 constexpr jint kWaitForNoProximity = 1;       // PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY
@@ -95,13 +95,12 @@ struct Call {
     u64 telecom_channel;   // the channel Telecom's call (or its pending addCall) is for
     u64 started_ms;        // the ongoing notification's chronometer
     u32 types;             // the service's foreground types as last started
-    void (*share_ready)();
     float proximity_range, pip_width, pip_height;
     // Telecom checked (and usable); the session on Telecom, the routes Telecom's endpoints, the ring Telecom's
     // incoming call; the audio path without Telecom; the sensor covered and watched; the activity visible; the call
-    // held (and deafened for it); the ring declined here; the screen shared; picture-in-picture's auto-enter, and in it.
+    // held (and deafened for it); the ring declined here; picture-in-picture's auto-enter, and in it.
     bool checked, telecom_ok, telecom, endpoints, incoming, audio_mode, near, sensing, visible, held, held_deaf,
-        declined, sharing, pip_auto, pip;
+        declined, pip_auto, pip;
 };
 Call g;
 
@@ -284,12 +283,11 @@ void update_notification() noexcept {
 }
 
 // The service with the call's notification and the foreground types it may hold: the microphone once its permission
-// is granted, the camera likewise, media projection while sharing the screen; else the special use Stay connected
-// declares (the call then still keeps the process in the foreground).
+// is granted, the camera likewise; else the special use Stay connected declares (the call then still keeps the
+// process in the foreground).
 void post_service(JniScope& jni) noexcept {
     jint types = (android_permission_granted(jni, "android.permission.RECORD_AUDIO") ? kTypeMicrophone : 0) |
-                 (android_permission_granted(jni, "android.permission.CAMERA") ? kTypeCamera : 0) |
-                 (g.sharing ? kTypeMediaProjection : 0);
+                 (android_permission_granted(jni, "android.permission.CAMERA") ? kTypeCamera : 0);
     if (!types) types = kTypeSpecialUse;
     jobject intent = jni_own_intent(jni, "io.github.maj113.MaiCord.StayService");
     jni.call<jobject>(intent, kIntent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;",
@@ -815,9 +813,8 @@ void begin(JniScope& jni, const CallFacts& call) noexcept {
 void end(JniScope& jni) noexcept {
     if (g.telecom) telecom_end(jni, kDisconnectLocal);
     else audio_end(jni);
-    g.telecom = g.sharing = false;
+    g.telecom = false;
     g.types = 0;
-    g.share_ready = nullptr;
     jni_drop(jni.env, &g.routes);
     g.route_count = 0;
     g.routing = {0, CallRoute::none, CallRoute::none};
@@ -941,11 +938,6 @@ void application_android_call_natives(JNIEnv* env, jclass activity) noexcept {
 void application_android_call_foreground(JNIEnv*, jclass, jint types) {
     g.types = static_cast<u32>(types);
     LogEvent("foreground").field("types", static_cast<u64>(g.types)).write(LogLevel::info, "call");
-    if ((types & kTypeMediaProjection) && g.share_ready) {
-        auto* ready = g.share_ready;
-        g.share_ready = nullptr;
-        ready();
-    }
 }
 
 void application_android_call_broadcast(JniScope& jni, jobject intent, const char* action) noexcept {
@@ -982,15 +974,6 @@ void application_android_call_permissions() noexcept {
 }
 
 bool application_android_call_active() noexcept { return g.session.shown.channel != 0; }
-
-bool application_android_call_share(bool on, void (*ready)()) noexcept {
-    if (!g.session.shown.channel) return false;
-    g.sharing = on;
-    g.share_ready = on ? ready : nullptr;
-    JniScope jni;
-    if (jni.ok()) post_service(jni);
-    return jni.ok();
-}
 
 CallRoute application_android_call_route() noexcept { return g.routing.current; }
 

@@ -6,25 +6,21 @@ namespace maicord {
 struct PaintStream;
 
 // Voice connection card floating above the account panel, plus the account
-// panel's microphone and deafen buttons. Geometry here is shared by paint,
-// text emission and input so all three agree.
+// panel's microphone button. Geometry here is shared by paint, text emission
+// and input so all three agree.
 enum class UiVoicePanelState : u8 { hidden, connecting, connected, failed };
 enum class UiVoiceSignal : u8 { unknown, good, fair, poor };
 enum class UiVoiceControl : u8 {
     none,
     mute,
-    deafen,
     disconnect,
-    channel,
-    screen_share // "Share Your Screen", or the stream menu while live.
+    channel
 };
 struct UiVoicePanelView {
     u64 guild_id, channel_id;
     UiVoicePanelState state;
     UiVoiceSignal signal;
     bool self_mute, self_deaf, server_mute, server_deaf, speaking;
-    // Connected card: the screen-share button (enabled when this call can stream) and its live state.
-    bool share_enabled, share_live;
     UiVoiceControl hovered, pressed;
 };
 inline constexpr float kUiVoicePanelHeight = 52, kUiVoicePanelGap = 8;
@@ -34,14 +30,12 @@ constexpr float ui_voice_panel_reserve(const UiVoicePanelView* view) noexcept {
 }
 UiRect ui_voice_panel_rectangle(const UiRect& footer) noexcept;
 UiRect ui_voice_panel_disconnect(const UiRect& panel) noexcept;
-// Left of disconnect while connected; empty otherwise.
-UiRect ui_voice_panel_screen_share(const UiRect& panel, const UiVoicePanelView& view) noexcept;
 UiRect ui_voice_panel_status_text(const UiRect& panel) noexcept;
 UiRect ui_voice_panel_channel_text(const UiRect& panel) noexcept;
-// Microphone and deafen buttons left of the settings button in the account panel.
+// Microphone button left of the settings button in the account panel.
 UiRect ui_voice_account_button(const UiRect& footer, UiVoiceControl control) noexcept;
 // Right edge reserved by the account panel buttons (settings included).
-inline constexpr float kUiVoiceAccountButtonsWidth = 108;
+inline constexpr float kUiVoiceAccountButtonsWidth = 72;
 UiVoiceControl ui_voice_hit(const UiRect& footer, const UiVoicePanelView& view, float x, float y) noexcept;
 Color ui_voice_panel_status_color(const UiVoicePanelView& view, const Theme& theme) noexcept;
 bool ui_voice_panel_paint(PaintStream* stream, const UiVoicePanelView& view, const UiRect& footer,

@@ -1,7 +1,6 @@
 #include "maicord/ui/theme/surface_elevation.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/ui/account/profile_activity.hpp"
-#include "maicord/ui/widgets/badge.hpp"
 #include "maicord/ui/accessibility/accessibility.hpp"
 #include "maicord/ui/widgets/icon.hpp"
 #include "maicord/model/guild/role_policy.hpp"
@@ -123,21 +122,11 @@ Theme card_theme(const Theme& theme, const TextPalette& c) noexcept {
     return local;
 }
 // Each helper owns the 2 KB themed copy, so the paint and text entry points
-// carry none and a card without badges or an edit field never makes one.
-__declspec(noinline) bool paint_badge(const ProfileScene& s, const ProfilePart& p, const UiBadgeWidget& badge,
-                                      const Theme& theme, const TextPalette& c, PaintStream* paint) noexcept {
-    (void)p;
-    const Theme local = card_theme(theme, c);
-    return ui_badge_paint(badge, s.widgets, local, paint);
-}
+// carry none and a card without an edit field never makes one.
 __declspec(noinline) bool paint_edit(const ProfileScene& s, const Theme& theme, const TextPalette& c,
                                      const UiEditGeometry* edit, u32 dpi, PaintStream* paint) noexcept {
     return ui_edit_field_paint(paint, s.edit_rectangle, s.edit_content, s.edit, edit, Color{}, card_theme(theme, c),
                                dpi, theme.scale.radius_md);
-}
-__declspec(noinline) bool text_badge(const ProfileScene& s, const UiBadgeWidget& badge, const Theme& theme,
-                                     const TextPalette& c, UiTextOutput* text) noexcept {
-    return ui_badge_text_output(badge, s.widgets, card_theme(theme, c), text);
 }
 Color tone_color(const TextPalette& c, const Theme& theme, const ProfilePart& p) noexcept {
     switch (p.tone) {
@@ -170,9 +159,6 @@ const ProfilePart* profile_scene_part(const ProfileScene& scene, UiWidgetHandle 
     const auto& part = scene.parts[widget->id - 2];
     return ui_widget_handle_equal(part.widget, handle) ? &part : nullptr;
 }
-const UiBadgeWidget* profile_scene_badge(const ProfileScene& scene, const ProfilePart& part) noexcept {
-    return part.badge ? &labels(scene).badges[part.badge - 1] : nullptr;
-}
 float profile_scene_intro_offset(const ProfileScene& s, u64 now) noexcept {
     if (s.presentation != ProfilePresentation::popout || s.reduced_motion || !s.opened_ms || now < s.opened_ms)
         return 0;
@@ -180,12 +166,9 @@ float profile_scene_intro_offset(const ProfileScene& s, u64 now) noexcept {
     return t >= 1 ? 0.f : 10.f * (1.f - ui_motion_curve_sample(UiMotionCurve::css_ease_out, t));
 }
 float profile_scene_effect_opacity(const ProfileScene& s, u64 now) noexcept {
-    // The effect dims to .35 over 600 ms while the card is hovered.
-    float t = 1;
-    if (!s.reduced_motion && s.hover_changed_ms && now < s.hover_changed_ms + 600)
-        t = static_cast<float>(now - minimum(now, s.hover_changed_ms)) / 600.f;
-    const float from = s.hovered ? 1.f : .35f, to = s.hovered ? .35f : 1.f;
-    return from + (to - from) * ui_motion_curve_sample(UiMotionCurve::linear, t);
+    (void)s;
+    (void)now;
+    return 1.f;
 }
 bool profile_scene_open(ProfileScene* s, const UserProfile* p, const ChatStateStore* state, const UserStore* users,
                         u64 self_id, const UiRect& anchor, const UiRect& viewport) noexcept {
@@ -243,7 +226,6 @@ bool profile_scene_layout(ProfileScene* s, const UiRect& viewport_view, bool for
     s->viewport = viewport;
     s->part_count = 0;
     labels(s).failed = false;
-    labels(s).badge_count = 0;
     s->text_hit_count = 0;
     ui_widget_manager_reset(&s->widgets);
     s->bio_widget = s->name_widget = s->row_name_widget = s->message_field = s->note_field = ui_widget_invalid_handle();
@@ -640,8 +622,7 @@ bool profile_scene_paint(const ProfileScene& s, const Theme& theme, PaintStream*
     s.game_icon_radius = theme.scale.radius_sm;
     for (u32 i = 0; ok && i < s.part_count; ++i) {
         const auto& p = s.parts[i];
-        const auto* badge = profile_scene_badge(s, p);
-        if (p.look == ProfileLook::plain && !badge && p.media != ProfileMediaKind::activity_large &&
+        if (p.look == ProfileLook::plain && p.media != ProfileMediaKind::activity_large &&
             p.media != ProfileMediaKind::activity_progress)
             continue;
         if (p.look == ProfileLook::header_button || p.look == ProfileLook::icon) continue;
@@ -650,10 +631,6 @@ bool profile_scene_paint(const ProfileScene& s, const Theme& theme, PaintStream*
         const auto r = n->rectangle;
         const auto visible = ui_rect_intersection(n->clip_rectangle, s.rectangle);
         if (!ui_rect_intersects(r, visible)) continue;
-        if (badge) {
-            ok = paint_badge(s, p, *badge, theme, c, paint);
-            continue;
-        }
         if (!paint_stream_push_clip(paint, visible)) return false;
         const bool hot = hovered(s, p);
         Color fill{}, border{};
@@ -747,16 +724,6 @@ bool profile_scene_paint(const ProfileScene& s, const Theme& theme, PaintStream*
             fill = c.card;
             border = c.border;
             break;
-        case ProfileLook::badge_box: {
-            const auto* hover = profile_scene_part(s, s.widgets.hovered);
-            const auto* node = hover && hover->media == ProfileMediaKind::badge
-                                   ? ui_widget_manager_layout_node(s.widgets, hover->widget)
-                                   : nullptr;
-            plate = bordered;
-            fill = node && ui_rect_intersects(node->rectangle, r) ? c.badge_box_hover : c.badge_box;
-            border = c.badge_box_border;
-            break;
-        }
         case ProfileLook::game_plate:
             fill = c.game_plate;
             radius = theme.scale.radius_sm;
@@ -987,10 +954,6 @@ bool profile_scene_text_output(const ProfileScene& s, const Theme& theme, UiText
     const auto c = text_palette(s, theme);
     for (u32 i = 0; i < s.part_count; ++i) {
         const auto& p = s.parts[i];
-        if (const auto* badge = profile_scene_badge(s, p)) {
-            if (!text_badge(s, *badge, theme, c, text)) return false;
-            continue;
-        }
         if (!p.text.bytes) continue;
         const auto* n = ui_widget_manager_layout_node(s.widgets, p.widget);
         if (!n) return false;
@@ -1069,9 +1032,7 @@ void describe_access(void* context, const UiWidgetManager& manager, UiWidgetHand
         return;
     }
     if (part->media != ProfileMediaKind::badge) return;
-    const bool link = s.profile && part->source < s.profile->badge_count && s.profile->badges[part->source].link.bytes;
-    info->role = link ? UiAccessRole::link : UiAccessRole::image;
-    info->actions = ui_access_default_actions(info->role);
+    info->role = UiAccessRole::image;
 }
 } // namespace
 u32 profile_scene_access(UiAccessTree* tree, u32 parent, const ProfileScene& s, u8 surface,
@@ -1080,17 +1041,10 @@ u32 profile_scene_access(UiAccessTree* tree, u32 parent, const ProfileScene& s, 
     return ui_access_add_widgets(tree, parent, s.widgets,
                                  {describe_access, const_cast<ProfileScene*>(&s), surface, focus_owner});
 }
+// Profile effects are removed: nothing on a card animates on its own.
 bool profile_scene_animating(const ProfileScene* scene, u64 now) noexcept {
-    if (!scene || !scene->active || !scene->effect || !scene->effect->sku) return false;
-    // An effect plays only once the media pump found every layer resident and started it. Until
-    // then (or when a layer never loads) the card draws no effect, and a looping layer must not
-    // keep the frame loop running on its own: a failed or pending asset never holds frames hot.
-    if (scene->reduced_motion || scene->effect_started_ms == 0) return false;
-    if (scene->hover_changed_ms && now < scene->hover_changed_ms + 600) return true;
-    for (u32 i = 0; i < scene->effect->count; ++i) {
-        const auto& layer = scene->effect->layers[i];
-        if (layer.loop || now < scene->effect_started_ms + layer.start_ms + layer.duration_ms) return true;
-    }
+    (void)scene;
+    (void)now;
     return false;
 }
 

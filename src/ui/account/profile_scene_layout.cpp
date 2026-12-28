@@ -130,7 +130,6 @@ bool layout_popout(ProfileScene* s, const UiRect& viewport) noexcept {
     // A bot popout lists its Commands after the bio, before roles.
     section(commands_section(s, s->body, x0, y, content));
     section(roles(s, s->body, x0, y, content, true));
-    section(nameplate_row(s, s->body, x0, y, content));
     const float body_content = y > 4 ? y - 12 + 8 : 12;
     // Footer: Message @name for others, Edit Profile for self.
     const bool self_card = self(*s);
@@ -227,55 +226,7 @@ float heading(ProfileScene* s, UiWidgetHandle owner, float left, float top, floa
     caption(s, owner, {left, top, left + width, top + 16}, text, kXs | text_style_bold, tone);
     return 24.f;
 }
-// The account's creation date under "Member Since" ("Created On" for a bot);
-// in a server the Discord date gets a mark and the server's join date follows.
-float member_since(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width,
-                   ProfileTone tone = ProfileTone::subtle) noexcept {
-    const auto& p = *s->profile;
-    const float h = heading(s, owner, left, top, width, bot(*s) ? utf8_literal("Created On") : utf8_literal("Member Since"),
-                            tone);
-    auto& l = labels(s);
-    const float y = top + h;
-    float x = left;
-    u64 joined = 0;
-    const auto* guild = s->state && p.guild_id ? chat_state_store_find_guild(*s->state, p.guild_id) : nullptr;
-    const bool member = guild && p.joined_at.bytes && parse_iso_timestamp({p.joined_at.view(), 0, false}, &joined);
-    // A generic calendar icon marks the account date; no brand asset is shipped.
-    if (member) {
-        icon(s, owner, {x, y + 1, x + 16, y + 17}, UiIcon::calendar, ProfileAction::hint)->hint =
-            utf8_literal("Discord");
-        x += 20;
-    }
-    l.member_since[0].bytes = 0;
-    append_date(&l.member_since[0], ((p.user_id >> 22) + 1420070400000ull) / 1000);
-    const float first = text_width(s, l.member_since[0].view(), width - (x - left), kSm);
-    caption(s, owner, {x, y, x + first, y + 18}, l.member_since[0].view(), kSm);
-    x += first;
-    if (member) {
-        x += 8;
-        blank(s, owner, {x, y + 7, x + 4, y + 11}, ProfileAction::none, ProfileLook::dot);
-        x += 12;
-        auto* mark = blank(s, owner, {x, y + 1, x + 16, y + 17}, ProfileAction::hint);
-        mark->media = ProfileMediaKind::member_guild;
-        mark->hint = chat_state_store_guild_name(*s->state, *guild);
-        x += 20;
-        l.member_since[1].bytes = 0;
-        append_date(&l.member_since[1], joined / 1000);
-        if (left + width > x)
-            caption(s, owner, {x, y, left + width, y + 18}, l.member_since[1].view(), kSm);
-    }
-    return h + 18;
-}
-// "Friends Since" and the day the friendship began (friends only).
-float friends_since(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
-    if (s->relation != 1 || !s->friends_since_ms) return 0;
-    const float h = heading(s, owner, left, top, width, utf8_literal("Friends Since"));
-    auto& line = labels(s).friends_since;
-    line.bytes = 0;
-    append_date(&line, s->friends_since_ms / 1000);
-    caption(s, owner, {left, top + h, left + width, top + h + 18}, line.view(), kSm);
-    return h + 18;
-}
+// Member Since, Created On and Friends Since are removed from every profile surface.
 // Parts one connected account's row can add at most: the tile, the name, its arrow and mark, the date line and
 // four statistics with their pictures, with room for wrapped lines.
 constexpr u32 kConnectionParts = 24;
@@ -764,8 +715,6 @@ bool layout_modal(ProfileScene* s, const UiRect& viewport) noexcept {
     section(s->hide_personal ? 0.f : biography(s, s->body, cp, y, content, false));
     // Bot info: the bio, its Commands, then Created On.
     section(commands_section(s, s->body, cp, y, content));
-    section(member_since(s, s->body, cp, y, content));
-    section(friends_since(s, s->body, cp, y, content));
     if (roles_shown(*s)) {
         const float h = heading(s, s->body, cp, y, content, utf8_literal("Roles"));
         y += h + roles(s, s->body, cp, y + h, content, false) + 24;
@@ -864,7 +813,6 @@ bool layout_panel(ProfileScene* s, const UiRect& viewport) noexcept {
     // way to the rest), the account date, then the cards (a bot's commands).
     section(biography(s, s->body, x0, y, content, true, false));
     section(game_collection(s, s->body, x0, y, content));
-    section(member_since(s, s->body, x0, y, content, ProfileTone::strong));
     section(commands_section(s, s->body, x0, y, content));
     // Streamer Mode hides the connections here as in the full profile.
     section(s->hide_personal ? 0.f : connections(s, s->body, x0, y, content));
@@ -936,20 +884,9 @@ float note_card(ProfileScene* s, UiWidgetHandle owner, float left, float top, fl
          ProfileAction::none, ProfileTone::strong);
     return height;
 }
-// The Main tab: Member Since with the account's date, the Friends card (their faces and a chevron) and the Note card.
+// The Main tab: the Friends card (their faces and a chevron) and the Note card.
 float main_tab(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
-    const auto& p = *s->profile;
     float y = top;
-    caption(s, owner, {left, y, left + width, y + kUiTouchLabelLine}, utf8_literal("Member Since"), kMd,
-            ProfileTone::strong);
-    y += kUiTouchLabelLine + kUiTouchGroupGap;
-    auto& date = labels(s).member_since[0];
-    date.bytes = 0;
-    append_date(&date, ((p.user_id >> 22) + 1420070400000ull) / 1000);
-    const float line = kUiTouchLabelLine, date_left = left + line + kUiTouchGroupGap;
-    icon(s, owner, {left, y, left + line, y + line}, UiIcon::calendar, ProfileAction::none);
-    caption(s, owner, {date_left, y, left + width, y + line}, date.view(), kMd);
-    y += kUiTouchLabelLine + kUiTouchCardGap;
     // Friends: the faces 2 apart, then the chevron's 24 box centred in the square at the row's end.
     const float glyph = kUiTouchRowIconGlyph, card_right = left + width;
     const float chevron = card_right - ui_touch_row_inset(kUiTouchRowHeight, glyph) - glyph;
@@ -980,16 +917,8 @@ float sheet_title(ProfileScene* s, UiWidgetHandle owner, float left, float top, 
     caption(s, owner, {left, top, left + width, top + kUiTouchSubLabelLine}, title, kSm | text_style_bold);
     return kUiTouchSubLabelLine + kUiTouchGroupGap;
 }
-// A date line: MaiCord's calendar glyph (none for Friends Since) and the date.
-float sheet_date(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, Utf8View date,
-                 bool glyph) noexcept {
-    const float line = kUiTouchLabelLine, text_left = glyph ? left + line + kUiTouchGroupGap : left;
-    if (glyph) icon(s, owner, {left, top, left + line, top + line}, UiIcon::calendar, ProfileAction::none);
-    caption(s, owner, {text_left, top, left + width, top + line}, date, kMd);
-    return line;
-}
-// The sheet's Main tab (another user's profile): Bio, Member Since, Friends Since (friends only) and Connections, a
-// card of rows (the service's tile, the name and its verified mark, the arrow to its page), 16 apart.
+// The sheet's Main tab (another user's profile): Bio and Connections, a card of rows (the service's tile, the name
+// and its verified mark, the arrow to its page), 16 apart. Member Since and Friends Since are removed.
 float sheet_main(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
     const auto& p = *s->profile;
     float y = top;
@@ -1000,21 +929,8 @@ float sheet_main(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
         const float title = sheet_title(s, owner, left, y, width, utf8_literal("Bio"));
         gap(title + biography(s, owner, left, y + title, width, false, false));
     }
-    auto& l = labels(s);
-    l.member_since[0].bytes = 0;
-    append_date(&l.member_since[0], ((p.user_id >> 22) + 1420070400000ull) / 1000);
-    float title =
-        sheet_title(s, owner, left, y, width, bot(*s) ? utf8_literal("Created On") : utf8_literal("Member Since"));
-    gap(title + sheet_date(s, owner, left, y + title, width, l.member_since[0].view(), true));
-    if (s->relation == 1 && s->friends_since_ms) {
-        auto& line = l.friends_since;
-        line.bytes = 0;
-        append_date(&line, s->friends_since_ms / 1000);
-        title = sheet_title(s, owner, left, y, width, utf8_literal("Friends Since"));
-        gap(title + sheet_date(s, owner, left, y + title, width, line.view(), false));
-    }
     if (p.connection_count) {
-        title = sheet_title(s, owner, left, y, width, utf8_literal("Connections"));
+        const float title = sheet_title(s, owner, left, y, width, utf8_literal("Connections"));
         // The card first (its parts paint in order), sized once its rows are laid out.
         auto* card = blank(s, owner, {left, y + title, left + width, y + title + 1}, ProfileAction::none,
                            ProfileLook::card);

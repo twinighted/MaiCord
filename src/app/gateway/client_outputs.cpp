@@ -302,11 +302,9 @@ OutboundDrive drive_voice_output(GatewayClientRuntime* runtime, u64 now_ms) noex
     return result;
 }
 
-// Go Live commands (ops 18-22): the watched stream's, then our own stream's.
-// UI requests apply here, after the voice request, so a join and a watch or
-// start posted together see the joined channel.
-OutboundDrive drive_stream_output(GatewayClient* client, GatewayClientRuntime* runtime, u64 now_ms) noexcept {
-    apply_go_live(client, runtime, now_ms);
+// Stream watch commands: the watched stream's (STREAM_WATCH / STREAM_DELETE / STREAM_PING).
+// UI requests apply here, after the voice request, so a join and a watch posted together see the joined channel.
+OutboundDrive drive_stream_output(GatewayClient*, GatewayClientRuntime* runtime, u64 now_ms) noexcept {
     auto* control = &runtime->stream.control;
     bool requested = false, volume = false;
     GatewayStreamKey desired{};
@@ -335,10 +333,7 @@ OutboundDrive drive_stream_output(GatewayClient* client, GatewayClientRuntime* r
         publish_voice_snapshot(runtime);
     }
     GatewayStreamCommand command;
-    if (!gateway_stream_next(*control, &command)) {
-        control = &runtime->go_live.control;
-        if (!gateway_stream_next(*control, &command)) return OutboundDrive::idle;
-    }
+    if (!gateway_stream_next(*control, &command)) return OutboundDrive::idle;
     if (!acquire_send(runtime, now_ms)) return OutboundDrive::rate_limited;
     const auto written =
         gateway_stream_write(command, {runtime->gateway_payload, static_cast<u32>(sizeof(runtime->gateway_payload))});

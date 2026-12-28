@@ -36,7 +36,6 @@ MediaAttachmentFormat media_format_from_url(Utf8View url) noexcept {
     const Utf8View path = url_path(url);
     if (ascii_ends_with_case(path, ".png")) return MediaAttachmentFormat::png;
     if (ascii_ends_with_case(path, ".webp")) return MediaAttachmentFormat::webp;
-    if (ascii_ends_with_case(path, ".gif")) return MediaAttachmentFormat::gif;
     if (ascii_ends_with_case(path, ".jpg") || ascii_ends_with_case(path, ".jpeg"))
         return MediaAttachmentFormat::jpeg;
     if (ascii_ends_with_case(path, ".mp4")) return MediaAttachmentFormat::mp4;
@@ -183,8 +182,6 @@ MediaAttachmentFormat message_rich_attachment_format(const MessageRichStore& sto
         return MediaAttachmentFormat::png;
     if (ascii_equal_case(content_type, "image/webp") || ascii_ends_with_case(filename, ".webp"))
         return MediaAttachmentFormat::webp;
-    if (ascii_equal_case(content_type, "image/gif") || ascii_ends_with_case(filename, ".gif"))
-        return MediaAttachmentFormat::gif;
     if (ascii_equal_case(content_type, "image/jpeg") || ascii_ends_with_case(filename, ".jpg") ||
         ascii_ends_with_case(filename, ".jpeg"))
         return MediaAttachmentFormat::jpeg;
@@ -197,26 +194,14 @@ MediaAttachmentFormat message_rich_attachment_format(const MessageRichStore& sto
 
 // The official client's animated-image URL test: a .gif, or an IS_ANIMATED
 // (1 << 5) .webp/.avif; the extension ends the path.
-static bool gif_favorite_url(Utf8View url, u32 flags) noexcept {
-    const Utf8View path = url_path(url);
-    return ascii_ends_with_case(path, ".gif") ||
-           ((flags & kGatewayMediaAnimatedFlag) != 0 &&
-            (ascii_ends_with_case(path, ".webp") || ascii_ends_with_case(path, ".avif")));
+bool message_rich_attachment_gif_favorite(const MessageRichStore&, const MessageRichAttachment&) noexcept {
+    // GIF favorites are removed with GIFs.
+    return false;
 }
 
-bool message_rich_attachment_gif_favorite(const MessageRichStore& store,
-                                          const MessageRichAttachment& attachment) noexcept {
-    return attachment.width && attachment.height &&
-           gif_favorite_url(message_rich_store_string(store, attachment.url), attachment.flags);
-}
-
-bool message_rich_embed_gif_favorite(const MessageRichStore& store, const MessageRichEmbed& embed,
-                                     const MessageRichEmbedMediaSelection& selected) noexcept {
-    if (embed.type == GatewayMessageEmbedType::gifv) return true;
-    if (selected.media != &embed.image) return false;
-    const Utf8View url = message_rich_store_string(store, embed.image.url);
-    return gif_favorite_url(url.bytes ? url : message_rich_store_string(store, embed.image.proxy_url),
-                            embed.image.flags);
+bool message_rich_embed_gif_favorite(const MessageRichStore&, const MessageRichEmbed&,
+                                     const MessageRichEmbedMediaSelection&) noexcept {
+    return false;
 }
 
 UiSize message_rich_attachment_preview_extent(const MessageRichStore& store, const MessageRichAttachment& attachment,
@@ -241,7 +226,6 @@ static MediaAttachmentFormat embed_media_format(const MessageRichStore& store,
     const Utf8View original = message_rich_store_string(store, media.url);
     if (ascii_equal_case(content_type, "image/png")) return MediaAttachmentFormat::png;
     if (ascii_equal_case(content_type, "image/webp")) return MediaAttachmentFormat::webp;
-    if (ascii_equal_case(content_type, "image/gif")) return MediaAttachmentFormat::gif;
     if (ascii_equal_case(content_type, "image/jpeg") || ascii_equal_case(content_type, "image/jpg"))
         return MediaAttachmentFormat::jpeg;
     if (ascii_equal_case(content_type, "video/mp4") || ascii_equal_case(content_type, "video/quicktime"))
@@ -267,7 +251,8 @@ static bool select_embed_media_candidate(const MessageRichStore& store, const Me
         source = original;
     }
     const MediaAttachmentFormat format = embed_media_format(store, media);
-    if (source.bytes == 0 || format == MediaAttachmentFormat::unknown) return false;
+    if (source.bytes == 0 || format == MediaAttachmentFormat::unknown || format == MediaAttachmentFormat::gif)
+        return false;
     *selection = MessageRichEmbedMediaSelection{
         &media,
         source,
@@ -369,14 +354,11 @@ Utf8View message_rich_embed_provider_label(const MessageRichStore& store, const 
 bool message_rich_embed_media_select(const MessageRichStore& store, const MessageRichEmbed& embed,
                                      MessageRichEmbedMediaSelection* selection) noexcept {
     reset_value<MessageRichEmbedMediaSelection>(selection);
-    if (!g_display.embed_media) return false;
-    // Media order: gifv plays its video; any other embed with a
+    if (!g_display.embed_media || embed.type == GatewayMessageEmbedType::gifv) return false;
+    // Media order: any embed with a
     // video shows the video, whose thumbnail is its poster (and the fallback
     // when the video itself cannot be presented); then the image, including a
     // normalized article/image thumbnail.
-    if (embed.type == GatewayMessageEmbedType::gifv &&
-        select_embed_media_candidate(store, embed.video, MediaEmbedResource::video, true, selection))
-        return true;
     const EmbedPages urls = embed_pages(store, embed);
     if (live_channel_video(urls).bytes || page_or_player(urls, soundcloud_audio).bytes ||
         page_or_player(urls, apple_collection).bytes || page_or_player(urls, youtube_queue).bytes)
@@ -516,7 +498,7 @@ UiRect message_rich_embed_thumbnail_rect(UiRect card, float width, float height,
 bool message_rich_embed_resource_select(const MessageRichStore& store, const MessageRichEmbed& embed,
                                         MediaEmbedResource resource,
                                         MessageRichEmbedMediaSelection* out) noexcept {
-    if (!g_display.embed_media) return false;
+    if (!g_display.embed_media || embed.type == GatewayMessageEmbedType::gifv) return false;
     switch (resource) {
     case MediaEmbedResource::image:
         return select_embed_media_candidate(store, embed.image, resource, false, out);
@@ -561,10 +543,10 @@ bool message_rich_embed_media_only(const MessageRichEmbed& embed) noexcept {
         embed_media_valid(embed.image) || embed_media_valid(embed.video) ||
         ((embed.type == GatewayMessageEmbedType::image || embed.type == GatewayMessageEmbedType::article) &&
          embed_media_valid(embed.thumbnail));
-    return media && (embed.type == GatewayMessageEmbedType::gifv ||
-                     (embed.type != GatewayMessageEmbedType::rich &&
-                      embed.type != GatewayMessageEmbedType::components && !embed.has_author &&
-                      !embed.has_title && embed.author_name.bytes == 0 && embed.title.bytes == 0));
+    // GIFV embeds are removed: they render as ordinary cards without their GIF.
+    return media && embed.type != GatewayMessageEmbedType::gifv && embed.type != GatewayMessageEmbedType::rich &&
+           embed.type != GatewayMessageEmbedType::components && !embed.has_author && !embed.has_title &&
+           embed.author_name.bytes == 0 && embed.title.bytes == 0;
 }
 
 u32 message_rich_embed_merge_host(const MessageRichStore& store, const MessageRichRecord& rich,
@@ -803,19 +785,6 @@ void message_rich_fill_item_layout(const MessageRichStore* store, const MessageR
         }
         result.heights[kMessageRichEmbedItemOffset + index] = height + (media_only ? 0.0f : kMessageEmbedItemGap);
     }
-    for (u32 index = 0; index < rich->sticker_count; ++index)
-        result.heights[kMessageRichStickerItemOffset + index] = kDefaultMessageStickerLayoutMetrics.extent;
-    for (u32 index = 0; index < rich->component_count; ++index) {
-        result.heights[kMessageRichComponentItemOffset + index] =
-            message_component_leaf_height(rich->components[index]);
-        result.component_widths[index] = message_component_leaf_width(
-            rich->components[index], minimum(available_width, kMessageComponentMaximumWidth) -
-                                         2 * kMessageComponentPadding);
-    }
-    // Button widths are placeholders until shaped: rows wrap in the text pass. A section's accessory leaves its text
-    // a column from the first layout on, so that the text pass can measure the text.
-    message_component_limit_accessories(*rich, &result, available_width);
-    message_component_measure_tree(*rich, &result);
     if (rich->truncations != 0) result.heights[kMessageRichNoticeItemOffset] = 22.0f;
 }
 
@@ -836,21 +805,6 @@ MessageRichLayout message_rich_aggregate_layout(const MessageRichRecord& rich,
         result.attachments += items.heights[kMessageRichAttachmentItemOffset + index];
     for (u32 index = 0; index < rich.embed_count; ++index)
         result.embeds += items.heights[kMessageRichEmbedItemOffset + index];
-    for (u32 index = 0; index < rich.sticker_count; ++index)
-        result.stickers += items.heights[kMessageRichStickerItemOffset + index];
-    // Stickers stack with the accessories' gap and end in their padding.
-    if (rich.sticker_count)
-        result.stickers += kDefaultMessageStickerLayoutMetrics.group_height(rich.sticker_count) -
-                           static_cast<float>(rich.sticker_count) * kDefaultMessageStickerLayoutMetrics.extent;
-    u32 component_roots = 0;
-    for (u32 index = 0; index < rich.component_count; ++index) {
-        if (rich.components[index].parent == 0xFFFFu) {
-            result.components += items.heights[kMessageRichComponentItemOffset + index];
-            ++component_roots;
-        }
-    }
-    if (component_roots > 1)
-        result.components += static_cast<float>(component_roots - 1) * message_component_root_gap(&rich);
     result.reactions = message_rich_reaction_layout_height(rich, available_width, reaction_widths);
     // Truncation notices and message annotations (ephemeral footer, failed
     // interaction) share the notice item; the estimate seeds only truncation.

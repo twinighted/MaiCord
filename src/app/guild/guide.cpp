@@ -1,7 +1,6 @@
 #include "guide.hpp"
 #include "channels_roles.hpp"
 #include "community_internal.hpp"
-#include "hub.hpp"
 #include "../account/account_presentation.hpp"
 #include "../account/account_ui_runtime.hpp"
 #include "../chat/threads/browser.hpp"
@@ -358,7 +357,6 @@ void application_guild_guide_navigation(NavigationView* view) noexcept {
 bool application_guild_guide_open(u64 guild_id) noexcept {
     if (!guild(guild_id) || !application_account_available() || !g_app.renderer_ready || !ensure_page())
         return false;
-    application_guild_hub_forget(guild_id);
     application_guild_channels_roles_forget(guild_id);
     if (state().home_selected || state().selected_guild_id != guild_id)
         return select_content_guild(guild_id);

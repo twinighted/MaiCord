@@ -284,8 +284,8 @@ inline bool message_rich_has_interaction(const MessageRichRecord& rich) noexcept
 inline bool message_rich_has_header(const MessageRichRecord& rich) noexcept {
     // System rows use their references as actions (pins, threads, polls).
     if (rich.forwarded_snapshot_child || message_type_is_system(rich.system.message_type)) return false;
-    return (rich.reference.type != 1 && rich.reference.state != GatewayMessageReferenceState::none) ||
-           message_rich_has_interaction(rich);
+    // Application interaction headers ("used /command") never show.
+    return rich.reference.type != 1 && rich.reference.state != GatewayMessageReferenceState::none;
 }
 
 inline u64 message_rich_header_user(const MessageRichRecord& rich) noexcept {

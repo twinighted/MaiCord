@@ -5,6 +5,17 @@
 #include "maicord/app/media/embed_resolver.hpp"
 
 namespace maicord {
+u32 account_media_worker_clear_caches(AccountMediaWorker* worker) noexcept {
+    if (!worker->initialized) return 0;
+    u32 freed = encoded_media_cache_clear(&worker->lanes[0].media.cache);
+    for (u32 index = 0; index < kAccountMediaDecodeLaneCount; ++index) {
+        AccountMediaWorkerLane& lane = worker->lanes[index];
+        if (lane.index != 0 && lane.media.owns_cache)
+            freed += encoded_media_cache_clear(&lane.media.cache);
+    }
+    return freed;
+}
+
 namespace account_media_worker_detail {
 
 AccountMediaRequestResult request_result(AccountMediaRequestState state,

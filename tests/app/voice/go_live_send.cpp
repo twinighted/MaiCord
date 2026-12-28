@@ -432,23 +432,7 @@ void bandwidth(Check check) noexcept {
 
 void signaling(Check check) noexcept {
     u8 out[512];
-    const auto key = gateway_stream_key_for(1001, 2002, 3003);
-    auto written = gateway_write_stream_create(key, {out, sizeof(out)});
-    check(written.ok() && bytes_equal(out,
-                                      R"({"op":18,"d":{"type":"guild","guild_id":"1001","channel_id":"2002","preferred_region":null}})",
-                                      written.bytes),
-          "Go Live gateway: STREAM_CREATE (op 18) for a guild channel");
-    written = gateway_write_stream_create(gateway_stream_key_for(0, 2002, 3003), {out, sizeof(out)});
-    check(written.ok() &&
-              bytes_equal(out, R"({"op":18,"d":{"type":"call","guild_id":null,"channel_id":"2002","preferred_region":null}})",
-                          written.bytes),
-          "Go Live gateway: STREAM_CREATE for a private call");
-    written = gateway_write_stream_set_paused(key, true, {out, sizeof(out)});
-    check(written.ok() && bytes_equal(out, R"({"op":22,"d":{"stream_key":"guild:1001:2002:3003","paused":true}})",
-                                      written.bytes),
-          "Go Live gateway: STREAM_SET_PAUSED (op 22)");
-    const VoiceVideoState video{11, {12, 13, 9'000'000, 0, 0, 60, 100, true}};
-    written = voice_gateway_write_video(video, {out, sizeof(out)});
+    auto written = voice_gateway_write_video({11, {12, 13, 9'000'000, 0, 0, 60, 100, true}}, {out, sizeof(out)});
     check(written.ok() &&
               bytes_equal(out,
                           R"({"op":12,"d":{"audio_ssrc":11,"video_ssrc":12,"rtx_ssrc":13,"streams":[{"type":"video","rid":"100","ssrc":12,"active":true,"quality":100,"rtx_ssrc":13,"max_bitrate":9000000,"max_framerate":60,"max_resolution":{"type":"source","width":0,"height":0}}]}})",
@@ -473,40 +457,6 @@ void signaling(Check check) noexcept {
         voice_decode_ready({{ready, sizeof(ready) - 1}, 0, JsonValueKind::object}, {scratch, 512}, 16, &decoded).ok();
     check(parsed && decoded.video_ssrc == 9 && decoded.video_rtx_ssrc == 10,
           "Go Live voice: Ready's full-quality stream gives the video SSRC (RTX SSRC + 1 when omitted)");
-}
-
-void own_stream(Check check) noexcept {
-    static GatewayStreamControl control;
-    reset_value(&control);
-    const char session[] = "session-1";
-    gateway_stream_bind(&control, 3003, {session, sizeof(session) - 1});
-    const auto key = gateway_stream_key_for(1001, 2002, 3003);
-    GatewayStreamCommand command{};
-    u8 out[256];
-    const bool created = gateway_stream_create_own(&control, key, 0) && gateway_stream_next(control, &command) &&
-                         command.kind == GatewayStreamCommandKind::create &&
-                         gateway_stream_write(command, {out, sizeof(out)}).ok() &&
-                         gateway_stream_submitted(&control, command);
-    check(created && !gateway_stream_create_own(&control, gateway_stream_key_for(1001, 2002, 4004), 0),
-          "Go Live control: our own stream starts with STREAM_CREATE; another user's key is refused");
-    GatewayStreamCreate event{};
-    event.key = key;
-    event.rtc_server_id = 5005;
-    event.viewer_count = 2;
-    event.viewer_ids[0] = 7;
-    event.viewer_ids[1] = 8;
-    gateway_stream_create(&control, event, 0);
-    check(control.phase == GatewayStreamPhase::awaiting_server && control.viewer_count == 2 &&
-              control.viewer_ids[1] == 8 && control.setup.stream,
-          "Go Live control: STREAM_CREATE keeps the viewer IDs and opens the stream server setup");
-    const bool paused = gateway_stream_set_paused(&control, true) && gateway_stream_set_paused(&control, false) &&
-                        gateway_stream_next(control, &command) && command.kind == GatewayStreamCommandKind::resume &&
-                        control.queue_count == 1;
-    gateway_stream_submitted(&control, command);
-    gateway_stream_stop(&control, GatewayStreamEnd::stopped);
-    check(paused && gateway_stream_next(control, &command) && command.kind == GatewayStreamCommandKind::remove,
-          "Go Live control: a pause then resume not yet sent collapses to the latest; stop sends STREAM_DELETE");
-    gateway_stream_release(&control);
 }
 
 // The keyframe storm: while a keyframe is awaited, every delta unit and every PLI wants one, and each keyframe is
@@ -581,7 +531,6 @@ void test_go_live_send(Check check) noexcept {
     transport_feedback(check);
     bandwidth(check);
     signaling(check);
-    own_stream(check);
     keyframe_pacing(check);
     unit_queue(check);
 }

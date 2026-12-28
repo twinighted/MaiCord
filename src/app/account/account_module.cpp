@@ -19,7 +19,6 @@
 #include "maicord/app/chat/account_preload_messages.hpp"
 #include "maicord/app/chat/account_saved_messages.hpp"
 #endif
-#include "maicord/app/guild/account_guild_invite.hpp"
 #include "maicord/core/data_path.hpp"
 #include "maicord/core/decimal.hpp"
 #include "maicord/core/scratch_pages.hpp"
@@ -192,9 +191,7 @@ AccountModuleStartResult account_module_start(const wchar_t* profile_path, const
         return result;
     }
     video_stream_decoders_initialize(&runtime->video);
-    runtime->go_live.picture_event = runtime->video.frame_event;
     account_soundboard_initialize(&runtime->soundboard);
-    account_voice_message_initialize(&runtime->voice_message);
     if (!copy_path(session_path, runtime->session_path) || !copy_path(profile_path, runtime->profile_path)) {
         discard_runtime(runtime);
         result.error = AccountModuleError::invalid_input;
@@ -1064,7 +1061,6 @@ MAICORD_LANE_ENTRY(account_module_thread_creation, account_thread_creation_submi
 MAICORD_LANE_ENTRY(account_module_forum_post, account_forum_post_submit, admit_published_identity<ForumPostRequest>)
 MAICORD_LANE_ENTRY(account_module_poll, account_message_poll_submit, admit_published_identity<PollRequest>)
 MAICORD_LANE_ENTRY(account_module_guild_admin, account_guild_admin_submit)
-MAICORD_LANE_ENTRY(account_module_guild_invite, account_guild_invite_submit, admit_invite, accepts_invite)
 MAICORD_LANE_ENTRY(account_module_private_channel, account_private_channel_submit)
 MAICORD_LANE_ENTRY(account_module_guild_settings, account_guild_settings_submit)
 MAICORD_LANE_ENTRY(account_module_mentions, account_mentions_submit)

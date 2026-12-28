@@ -102,8 +102,8 @@ void load_profile(const Utf8View& body) noexcept {
     copy_bytes(p.base_profile, &p.preview_profile, sizeof(p.base_profile));
     p.load_failed = false;
     discard();
-    const u64 effect = p.base.effect_sku;
-    if (effect && p.effect.sku != effect) p.effect_wanted = effect;
+    // Profile effects are removed: no effect product is fetched for the preview.
+    p.effect_wanted = 0;
 }
 
 }
@@ -276,7 +276,7 @@ void dialog_action(UiProfileDialogAction action, u32 source) noexcept {
     case UiProfileDialogAction::item:
         if (source < p.item_count) {
             p.item_selected = source;
-            if (p.dialog_kind == Dialog::effect) p.effect_wanted = p.items[source].sku;
+
         }
         break;
     default: return;

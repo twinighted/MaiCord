@@ -62,9 +62,6 @@ ObservedSurface observe(RendererLayerSurface surface, bool allowed) noexcept {
     // The dialog keeps the layer while its options menu is open over it: the menu does not fade the dialog again.
     if (surface == RendererLayerSurface::popup) {
         const u32 shown = d3d11_renderer_shown<d3d11_surfaces_popup>(renderer);
-        if (shown & d3d11_surface_go_live)
-            return {{reinterpret_cast<u64>(renderer.go_live_scene), g_app.account.status.profile_id,
-                     renderer.go_live_scene->opens, 0x474c4956u}, allowed && !form};
         if (shown & d3d11_surface_message_forward)
             return {{reinterpret_cast<u64>(renderer.message_forward_scene), g_app.account.status.profile_id,
                      g_app.message_forward_lifetime_serial, 0x465744u}, allowed && !form};

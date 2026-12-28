@@ -177,6 +177,7 @@ void encoded_media_cache_initialize(EncodedMediaCache* cache, Slice<EncodedMedia
     cache->page_capacity = pages;
     cache->storage = storage.data;
     cache->committed_pages = storage_reserved ? 0 : pages;
+    cache->storage_reserved = storage_reserved;
     cache->index_buckets = index_buckets.data;
     cache->index_bucket_capacity = index_buckets.count;
     for (u32 index = 0; index < entries.count; ++index)
@@ -404,6 +405,29 @@ bool encoded_media_cache_retire(EncodedMediaCache* cache, const MediaAssetKey& k
     }
     ReleaseSRWLockExclusive(cache->lock.native());
     return true;
+}
+
+u32 encoded_media_cache_clear(EncodedMediaCache* cache) noexcept {
+    if (!cache || !cache->entries || !cache->page_owners || !cache->storage) return 0;
+    AcquireSRWLockExclusive(cache->lock.native());
+    u32 freed = 0;
+    for (u32 index = 0; index < cache->entry_capacity; ++index) {
+        EncodedMediaCacheEntry& entry = cache->entries[index];
+        if (!entry.occupied) continue;
+        entry.retiring = true;
+        if (entry.leases == 0) {
+            release_entry_locked(cache, index);
+            ++freed;
+        }
+    }
+    rebuild_index_locked(cache);
+    if (cache->entry_count == 0 && cache->storage_reserved && cache->committed_pages != 0) {
+        if (pages_decommit(cache->storage,
+                           static_cast<usize>(cache->committed_pages) * kEncodedMediaCachePageBytes))
+            cache->committed_pages = 0;
+    }
+    ReleaseSRWLockExclusive(cache->lock.native());
+    return freed;
 }
 
 } // namespace maicord

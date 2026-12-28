@@ -7,7 +7,6 @@
 #include "window_events.hpp"
 #include "window_state.hpp"
 #include "../chat/composer/text_edit_keys.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "quick_switcher.hpp"
 #include "cursor.hpp"
 #include "maicord/ui/chat/messages/forward_scene.hpp"
@@ -556,10 +555,6 @@ void application_quick_switcher_relayout() noexcept {
     application_request_frame();
 }
 #endif
-inline static bool application_quick_switcher_toggle() noexcept {
-    if (application_quick_switcher_active()) { application_quick_switcher_close(); return true; }
-    return application_quick_switcher_open();
-}
 bool application_quick_switcher_edit_changed() noexcept {
     auto* q = g_app.quick_switcher;
     if (!application_quick_switcher_active()) return true;
@@ -568,11 +563,6 @@ bool application_quick_switcher_edit_changed() noexcept {
 }
 bool application_quick_switcher_input(UiInputKind kind, u32 key, bool repeated) noexcept {
     if (key_tail(kind, key, repeated)) return true;
-    if (kind == UiInputKind::key_down && shortcut_matches(ShortcutAction::quick_switcher, shortcut_chord_from_keyboard(key)) &&
-        available()) {
-        if (!repeated) { g_app.quick_switcher_held_key = key; application_quick_switcher_toggle(); }
-        return true;
-    }
     auto* q = g_app.quick_switcher;
     if (!q || !q->active) return false;
     if (!application_quick_switcher_active()) { application_quick_switcher_close(); return true; }
@@ -621,9 +611,6 @@ bool application_quick_switcher_filter(const WindowEvent& event) noexcept {
     const bool repeated = input_key_was_down(event);
     const u32 key = event.key.key;
     if (key_tail(kind, key, repeated)) return true;
-    if (event.type == EventType::key_down &&
-        shortcut_matches(ShortcutAction::quick_switcher, shortcut_chord_from_keyboard(key)) && available())
-        return application_quick_switcher_input(kind, key, repeated);
     return false;
 }
 bool application_quick_switcher_window_event(const WindowEvent& event) noexcept {

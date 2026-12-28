@@ -22,8 +22,7 @@ constexpr float background_fx_intensity(const Theme& theme) noexcept {
     const u8 strength = background.effect != BackgroundEffect::none || background.strength
                             ? background.strength
                             : background_effect_settings_defaults(BackgroundEffect::none).strength;
-    const float value = (strength > 100 ? 100 : strength) / 100.f;
-    return theme.appearance == ThemeAppearance::light ? value * .75f : value;
+    return (strength > 100 ? 100 : strength) / 100.f;
 }
 
 // The frame's rows of the Stars/Comets constants (background_fx_canvas fills the rest for each canvas): the phase in
@@ -40,7 +39,7 @@ constexpr u32 background_fx_pack(BackgroundFxConstants* output, const Theme& the
     output->strength = background.strength / 100.f;
     output->window[0] = window_width;
     output->window[1] = window_height;
-    output->dark = theme.appearance == ThemeAppearance::light ? 0.f : 1.f;
+    output->dark = 1.f;
     return mask;
 }
 

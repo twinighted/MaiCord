@@ -1370,29 +1370,10 @@ bool try_emit_entity_tag(Parser* parser, bool* matched) noexcept {
             ++separator;
         if (separator > name_begin && separator < end && parser->input.data[separator] == ':' &&
             decimal_u64(parser->input, separator + 1, end, &id) && id != 0) {
+            // Third-party/server custom emojis are removed: the token shows as its plain text.
             *matched = true;
-            const u32 display_begin = parser->output_bytes;
-            if (parser->options->profile_bio) {
-                if (!emit_byte(parser, ':') || !emit_range(parser, name_begin, separator) ||
-                    !emit_byte(parser, ':'))
-                    return false;
-                parser->input_offset = end + 1;
-                return true;
-            }
-            if (parser->options->preserve_entities) {
-                parser->input_offset = end + 1;
-                return emit_range(parser, begin, end + 1);
-            }
-            // U+FFFC reserves one shaped inline-object cell.  The renderer
-            // suppresses its glyph and places the atlas emoji in this semantic
-            // cell, so the raw <:name:id> token is never exposed visually.
-            if (!emit_view(parser, utf8_literal("\xEF\xBF\xBC"), text_style_custom_emoji)) return false;
-            const bool animated = parser->input.data[begin + 1] == 'a';
-            if (!append_semantic(parser, MessageMarkdownSemanticKind::custom_emoji, id, display_begin,
-                                 3, begin, end + 1 - begin, animated ? 1u : 0u))
-                return false;
             parser->input_offset = end + 1;
-            return true;
+            return emit_range(parser, begin, end + 1);
         }
     }
     if (begin + 4 < end && parser->input.data[begin + 1] == '/') {

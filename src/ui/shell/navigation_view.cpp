@@ -252,7 +252,8 @@ const GuildViewRow& publish_guild(NavigationView* view, u32 index, const ChatSta
     row.selected = guild.id == state.selected_guild_id;
     row.unavailable = guild.unavailable;
     row.unread = guild.unread_channels != 0;
-    row.has_icon = guild.icon_variant != 0 && guild.icon_hash_bytes != 0;
+    // Server icons are removed: the rail always shows the server's letters.
+    row.has_icon = false;
     row.muted = guild.notification_muted;
     row.folder_id = folder.folder_id;
     row.folder_color = folder.folder_color;
@@ -545,11 +546,11 @@ NavigationViewResult navigation_view_rebuild(NavigationView* view,
     const bool requests_lead = view->requests_row && state.home_selected;
     const bool guild_lead = !state.home_selected && state.selected_guild_id;
     const bool events_lead = view->events_row && guild_lead;
-    const bool lead_shown[]{view->guide_row && guild_lead, view->boost_row && guild_lead, view->hub_row && guild_lead,
+    const bool lead_shown[]{view->guide_row && guild_lead, view->boost_row && guild_lead,
                             events_lead, view->channels_roles_row && guild_lead};
-    static constexpr u64 kLeadIds[]{kNavigationGuideRowId, kNavigationBoostRowId, kNavigationHubRowId,
+    static constexpr u64 kLeadIds[]{kNavigationGuideRowId, kNavigationBoostRowId,
                                     kNavigationEventsRowId, kNavigationChannelsRolesRowId};
-    static constexpr u8 kLeadTypes[]{kNavigationGuideRowType, kNavigationBoostRowType, kNavigationHubRowType,
+    static constexpr u8 kLeadTypes[]{kNavigationGuideRowType, kNavigationBoostRowType,
                                      kNavigationEventsRowType, kNavigationChannelsRolesRowType};
     u32 lead = requests_lead;
     for (const bool shown : lead_shown) lead += shown;

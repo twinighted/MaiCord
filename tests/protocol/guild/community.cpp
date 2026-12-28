@@ -1132,7 +1132,7 @@ void test_space() noexcept {
     view = {};
     navigation_view_initialize(&view, {guild_rows, 2}, {channel_rows, 5}, {channel_scratch, 5}, {visibility, 5},
                                {keys, 5});
-    view.boost_row = view.hub_row = view.events_row = true;
+    view.boost_row = view.events_row = true;
     view.boost_count = 2;
     view.boost_goal = 33;
     ++view.events_revision;
@@ -1146,7 +1146,7 @@ void test_space() noexcept {
     ++view.events_revision;
     navigation_view_rebuild(&view, state);
     const bool hub_last = view.channel_count == 3 && r[1].id == kNavigationHubRowId && r[1].collapsed;
-    view.boost_row = view.hub_row = false;
+    view.boost_row = false;
     ++view.events_revision;
     navigation_view_rebuild(&view, state);
     check(ordered && hub_last && view.channel_count == 1 && r[0].id == 20,

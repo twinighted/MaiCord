@@ -302,13 +302,6 @@ RendererPresentationStamp renderer_capture_presentation_stamp(const D3D11Rendere
             .widgets(downloads.widgets)
             .span(downloads.viewport, downloads.panel);
     }
-    if (shown & d3d11_surface_go_live) {
-        const auto& go_live = *renderer.go_live_scene;
-        s.push(renderer.go_live_scene, go_live.revision, go_live.content_revision,
-               renderer.interaction_text_go_live_revision, go_live.scroll)
-            .widgets(go_live.widgets)
-            .bytes(&go_live.panel, sizeof(go_live.panel));
-    }
     if (shown & d3d11_surface_unread_banner)
         s.push(renderer.unread_banner_scene, renderer.unread_banner_scene->revision);
 #if defined(MAICORD_TOUCH_SHELL)

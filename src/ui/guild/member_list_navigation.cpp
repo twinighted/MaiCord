@@ -11,6 +11,8 @@ bool eligible(void* context, u32 index) noexcept {
     const auto* resolved = member_list_view_row(*scene.source, index);
     if (!resolved) return false;
     const auto& row = *resolved;
+    // Offline members are not listed until the user opens the Offline group.
+    if (row.group_role_id == kMemberListOfflineGroup && !scene.offline_open) return false;
     return row.kind == MemberListRowKind::member && row.user_id &&
         ((scene.source->thread_mode && row.member_slot == ~0u && scene.users &&
           user_store_find(*scene.users, row.user_id)) ||
@@ -24,7 +26,8 @@ u32 focused_index(const MemberListScene& scene) noexcept {
     if (scene.focused_user_id) {
         const u32 resident = scene.source->authoritative ? scene.source->resident_count : scene.source->count;
         for (u32 i = 0; i < resident; ++i)
-            if (scene.source->rows[i].user_id == scene.focused_user_id)
+            if (scene.source->rows[i].user_id == scene.focused_user_id &&
+                (scene.source->rows[i].group_role_id != kMemberListOfflineGroup || scene.offline_open))
                 return scene.source->authoritative ? scene.source->rows[i].logical_index : i;
     }
     if (scene.source->authoritative && scene.focused_source_index < scene.source_count)
@@ -65,7 +68,7 @@ bool reveal_index(MemberListScene* scene, u32 index) noexcept {
     const u64 offset = static_cast<u64>(static_cast<double>(scene->scroll_dips) * kUiExtentUnitsPerDip);
     u64 revealed = 0;
     if (!ui_scroll_reveal_units(above + index * extent, extent,
-        above + scene->source->count * extent + tail_units(*scene), offset,
+        above + scene->source_count * extent + tail_units(*scene), offset,
         ui_extent_units(ui_rect_height(scene->viewport)), &revealed)) return false;
     const float scroll = static_cast<float>(static_cast<double>(revealed) / kUiExtentUnitsPerDip);
     return member_list_scene_update(scene, scene->source, scene->members, scene->users, scene->state,
@@ -79,7 +82,14 @@ bool member_list_scene_reveal_user(MemberListScene* scene, u64 user_id) noexcept
     for (u32 i = 0; i < resident; ++i) {
         const auto& row = scene->source->rows[i];
         const u32 index = scene->source->authoritative ? row.logical_index : i;
-        if (row.user_id == user_id && eligible(scene, index)) return reveal_index(scene, index);
+        if (row.user_id != user_id) continue;
+        // Revealing an offline member opens the Offline group first (the rebuild lists its rows).
+        if (row.group_role_id == kMemberListOfflineGroup && !scene->offline_open) {
+            scene->offline_open = true;
+            if (!member_list_scene_update(scene, scene->source, scene->members, scene->users, scene->state,
+                                          scene->viewport, scene->scroll_dips).ok()) return false;
+        }
+        if (eligible(scene, index)) return reveal_index(scene, index);
     }
     return false;
 }
@@ -108,7 +118,7 @@ MemberListHit member_list_scene_navigate(MemberListScene* scene, UiListMove move
         if (!reveal_index(scene, index)) return {};
         return {scene->focused_user_id, scene->widgets.focused, index};
     }
-    const u32 index = ui_list_move(scene->source->count, current, move, eligible, scene);
+    const u32 index = ui_list_move(scene->source_count, current, move, eligible, scene);
     if (index == kUiListNoSelection || !reveal_index(scene, index)) return {};
     return {scene->focused_user_id, scene->widgets.focused, index};
 }
@@ -133,10 +143,10 @@ MemberListHit member_list_scene_page(MemberListScene* scene, bool reverse) noexc
         return {id, scene->widgets.focused, index};
     }
     const u64 extent = ui_extent_units(member_list_scene_row_height(*scene)), above = lead_units(*scene);
-    const auto target = ui_list_page(scene->source->count, focused_index(*scene),
+    const auto target = ui_list_page(scene->source_count, focused_index(*scene),
         static_cast<u64>(static_cast<double>(scene->scroll_dips) * kUiExtentUnitsPerDip),
         ui_extent_units(ui_rect_height(scene->viewport)),
-        above + scene->source->count * extent + tail_units(*scene), reverse,
+        above + scene->source_count * extent + tail_units(*scene), reverse,
         [](void* context, u32 index) noexcept {
             const auto& list = *static_cast<const MemberListScene*>(context);
             const u64 stride = ui_extent_units(member_list_scene_row_height(list)), top = lead_units(list);

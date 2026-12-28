@@ -34,6 +34,6 @@ inline bool application_streamer_disable_notifications() noexcept {
 // refreshes what Streamer Mode hides when it turns on or off. The main loop calls it after the activity tick; a
 // Streamer Mode setting's change calls it too.
 void application_streamer_mode_synchronize() noexcept;
-// Flips Streamer Mode as its keybind does (Settings > Keybinds "Toggle Streamer Mode"), saving the choice.
+// Flips Streamer Mode, saving the choice.
 bool application_streamer_mode_toggle() noexcept;
 }

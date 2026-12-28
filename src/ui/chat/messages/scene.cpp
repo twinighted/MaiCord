@@ -63,16 +63,19 @@ bool message_scene_set_media_policy(MessageScene* scene, const MessageMediaPolic
 }
 
 MessageMediaObscure message_scene_media_obscure(const MessageScene& scene, const MessageMediaOwner& owner,
-                                                u64 reveal_key, bool spoiler, bool explicit_media) noexcept {
+                                                u64 reveal_key, bool spoiler, bool explicit_media, bool unloaded,
+                                                bool video) noexcept {
     return message_scene_media_obscure(scene, message_scene_media_policy(scene, owner), reveal_key, spoiler,
-                                       explicit_media);
+                                       explicit_media, unloaded, video);
 }
 
 MessageMediaObscure message_scene_media_obscure(const MessageScene& scene, MessageMediaPolicyResult policy,
-                                                u64 reveal_key, bool spoiler, bool explicit_media) noexcept {
+                                                u64 reveal_key, bool spoiler, bool explicit_media, bool unloaded,
+                                                bool video) noexcept {
     return message_media_obscure(
         scene.media_reveals, reveal_key, spoiler, explicit_media, policy.filter,
-        message_rich_display().spoilers == MessageSpoilerReveal::always, policy.explicit_reveal_allowed);
+        message_rich_display().spoilers == MessageSpoilerReveal::always, policy.explicit_reveal_allowed, unloaded,
+        video);
 }
 
 bool message_scene_reveal_media(MessageScene* scene, u64 reveal_key) noexcept {

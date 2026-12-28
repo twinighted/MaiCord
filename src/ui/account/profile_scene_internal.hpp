@@ -3,7 +3,6 @@
 #include "maicord/ui/account/profile_scene.hpp"
 #include "maicord/model/user/profile_connection.hpp"
 #include "maicord/ui/account/activity_card.hpp"
-#include "maicord/ui/widgets/badge.hpp"
 
 namespace maicord::profile_scene_detail {
 
@@ -13,8 +12,6 @@ constexpr u32 capacity = 448;
 constexpr u32 kWidgets = capacity + 1;
 // Connected accounts a card lists (the profile model keeps as many).
 constexpr u32 kConnectionMaximum = 16;
-// Chips a card holds: the bot tag and the server tag.
-constexpr u32 kBadges = 12;
 // Text variants as size codes (1rem = the body size).
 constexpr u32 kXs = kTextStyleSizeCodeXs, kSm = kTextStyleSizeCodeSm, kMd = kTextStyleSizeCodeMd,
               kLg = text_style_heading_2, kXl = text_style_heading_1;
@@ -54,15 +51,15 @@ struct Storage {
     UiLayoutNode nodes[kWidgets];
     ProfilePart parts[capacity];
     // Owned labels; other parts borrow profile text.
-    ProfileString<64> mutual_text[2], tab_text[2], member_since[2], friends_since;
+    ProfileString<64> mutual_text[2], tab_text[2];
     // An empty tab's heading ("Name has no activity to show").
     ProfileString<192> empty_heading;
     // The Board's game tag rows' "+N".
     ProfileString<8> tags_more[kProfileWidgetGameMaximum];
     // The username line: a bot's "name#1234".
     ProfileString<136> username_tag;
-    // The badge box's "+N" (badges past the first six); the game collection's "+N"; the roles' "+N".
-    ProfileString<8> badges_more, games_more, roles_more;
+    // The game collection's "+N"; the roles' "+N".
+    ProfileString<8> games_more, roles_more;
     // The panel's command chips: "/name".
     ProfileString<132> command_label[kProfileCommandMaximum];
     ConnectionLabels connection[kConnectionMaximum];
@@ -81,9 +78,6 @@ struct Storage {
     u64 tick_ms;
     // Set when a part cannot be added; the layout reports it once, at its end.
     bool failed;
-    // The chips of parts that draw one (ProfilePart::badge indexes it).
-    UiBadgeWidget badges[kBadges];
-    u32 badge_count;
     struct {
         u32 words[1024];
         TextStyleSpan spans[128];

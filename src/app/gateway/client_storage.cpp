@@ -687,17 +687,14 @@ void publish_voice_snapshot(GatewayClientRuntime* runtime) noexcept {
     for (u32 i = 0; i != video.count; ++i)
         video.users[i] = {users[i].user_id, users[i].ssrc, users[i].kind, users[i].quality, {}};
     const auto stream = gateway_stream_session_snapshot(runtime->stream, runtime->self_user_id);
-    GoLiveSnapshot live{};
-    const bool live_changed = gateway_go_live_publish(&runtime->go_live, &live);
-    // Only the worker writes the four snapshots: it compares them without the lock and takes it for a change.
+    // Only the worker writes the three snapshots: it compares them without the lock and takes it for a change.
     if (snapshot == runtime->voice_snapshot && video == runtime->voice_video_snapshot &&
-        stream == runtime->stream_snapshot && !live_changed)
+        stream == runtime->stream_snapshot)
         return;
     AcquireSRWLockExclusive(&runtime->voice_lock);
     copy_value(&runtime->voice_snapshot, snapshot);
     copy_value(&runtime->voice_video_snapshot, video);
     copy_value(&runtime->stream_snapshot, stream);
-    copy_value(&runtime->go_live_snapshot, live);
     // The count is one for the process: a new runtime never repeats a value that a reader holds from an old one.
     static volatile LONG publications;
     write_release(&runtime->voice_revision, InterlockedIncrement(&publications));
@@ -714,12 +711,9 @@ void reset_voice(GatewayClientRuntime* runtime) noexcept {
     // The stream connection is bound to this Gateway session; nothing is sent.
     gateway_stream_session_reset(&runtime->stream, GatewayStreamEnd::session);
     voice_setup_release(&runtime->stream.control.setup);
-    gateway_go_live_reset(&runtime->go_live, GatewayStreamEnd::session);
-    voice_setup_release(&runtime->go_live.control.setup);
     AcquireSRWLockExclusive(&runtime->voice_lock);
     runtime->voice_request_pending = false;
     runtime->stream_request_pending = false;
-    runtime->go_live_command_count = 0;
     reset_value(&runtime->desired_voice);
     runtime->video_unwanted_count = 0;
     runtime->video_unwanted_dirty = false;
@@ -809,33 +803,6 @@ void apply_user_audio(GatewayClientRuntime* runtime) noexcept {
     voice_playback_set_users(&runtime->voice_receive.playback, {users, count});
 }
 
-void apply_go_live(GatewayClient* client, GatewayClientRuntime* runtime, u64 now_ms) noexcept {
-    GoLiveCommand commands[kGatewayGoLiveCommands];
-    u32 count = 0;
-    // The UI thread queues a command or sets the backend under voice_lock and then wakes the worker. A change that
-    // these reads miss came after them, and its wake drives again. So only a change needs the lock.
-    if (static_cast<const volatile u32&>(runtime->go_live_command_count) ||
-        static_cast<const volatile bool&>(runtime->go_live_backend_dirty)) {
-        AcquireSRWLockExclusive(&runtime->voice_lock);
-        if (runtime->go_live_backend_dirty) {
-            runtime->go_live.backend_context = runtime->go_live_backend;
-            runtime->go_live_backend_dirty = false;
-        }
-        count = runtime->go_live_command_count;
-        copy_bytes(commands, runtime->go_live_commands, count * static_cast<u32>(sizeof(GoLiveCommand)));
-        runtime->go_live_command_count = 0;
-        ReleaseSRWLockExclusive(&runtime->voice_lock);
-    }
-    auto& live = runtime->go_live;
-    live.wake = wake_voice_worker;
-    live.wake_context = client;
-    live.decodable = voice_video_sink_decodable(runtime->voice_receive.video);
-    for (u32 i = 0; i != count; ++i)
-        gateway_go_live_command(&live, commands[i], runtime->self_user_id,
-                                {runtime->resume.session_id, runtime->resume.session_id_bytes}, now_ms);
-    if (count) publish_voice_snapshot(runtime);
-}
-
 bool ready_projection_work(void* opaque) noexcept {
     const auto& runtime = *static_cast<ReadyProjectionBinding*>(opaque)->runtime;
     return !runtime.stopping && runtime.mailbox_deadline_ms &&
@@ -870,9 +837,7 @@ u32 next_worker_wait(const GatewayClient* client, const GatewayClientRuntime* ru
         const u64 deadline = earliest_deadline(
             earliest_deadline(earliest_deadline(main_deadline, voice_connection_deadline(runtime->voice_connection)),
                               voice_receive_deadline(runtime->voice_receive)),
-            earliest_deadline(earliest_deadline(gateway_stream_session_deadline(runtime->stream),
-                                                gateway_go_live_deadline(runtime->go_live)),
-                              transmit_check(runtime, now_ms)));
+            earliest_deadline(gateway_stream_session_deadline(runtime->stream), transmit_check(runtime, now_ms)));
         return deadline ? wait_milliseconds_until(now_ms, deadline) : INFINITE;
     }
     u64 deadline = runtime->deadline_ms;
@@ -881,7 +846,6 @@ u32 next_worker_wait(const GatewayClient* client, const GatewayClientRuntime* ru
     deadline = earliest_deadline(deadline, voice_connection_deadline(runtime->voice_connection));
     deadline = earliest_deadline(deadline, voice_receive_deadline(runtime->voice_receive));
     deadline = earliest_deadline(deadline, gateway_stream_session_deadline(runtime->stream));
-    deadline = earliest_deadline(deadline, gateway_go_live_deadline(runtime->go_live));
     deadline = earliest_deadline(deadline, transmit_check(runtime, now_ms));
     if (runtime->session.lifecycle.heartbeat_interval_ms != 0)
         deadline = earliest_deadline(deadline, runtime->session.lifecycle.next_heartbeat_ms);
@@ -899,8 +863,7 @@ u32 next_worker_wait(const GatewayClient* client, const GatewayClientRuntime* ru
     if (runtime->send_purpose == SendPurpose::none && !runtime->rate_deadline_ms &&
         runtime->session.lifecycle.phase == GatewayLifecyclePhase::ready &&
         (gateway_voice_next(runtime->voice, &voice_command) ||
-         gateway_stream_next(runtime->stream.control, &stream_command) ||
-         gateway_stream_next(runtime->go_live.control, &stream_command)))
+         gateway_stream_next(runtime->stream.control, &stream_command)))
         return 0;
     return deadline == 0 ? INFINITE : wait_milliseconds_until(now_ms, deadline);
 }

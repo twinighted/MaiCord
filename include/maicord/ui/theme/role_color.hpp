@@ -26,27 +26,9 @@ inline bool ui_role_gradient(const ChatStateStore& state, const RoleRecord& role
     return guild && guild->enhanced_role_colors;
 }
 
-inline UiTextEffect ui_role_gradient_effect(const Theme& theme, const ChatStateStore& state, const RoleRecord& role,
-                                            bool animate = false, u64 started_ms = 0) noexcept {
-    UiTextEffect effect{};
-    if (!ui_role_gradient(state, role)) return effect;
-    const u32 colors[]{role.color, role.secondary_color, role.tertiary_color};
-    const u8 count = role_color_present(role.tertiary_color) ? 3 : 2;
-    const bool light = theme.appearance == ThemeAppearance::light;
-    for (u8 i = 0; i < count; ++i) {
-        u32 rgb = colors[i] & 0xFFFFFFu;
-        if (light) {
-            // Light themes dim the gradient name to 85% brightness.
-            const u32 r = ((rgb >> 16u) & 0xFFu) * 85u / 100u, g = ((rgb >> 8u) & 0xFFu) * 85u / 100u,
-                      b = (rgb & 0xFFu) * 85u / 100u;
-            rgb = (r << 16u) | (g << 8u) | b;
-        }
-        effect.colors[i] = rgb;
-    }
-    effect.kind = kUiTextEffectRoleGradient;
-    effect.count = count;
-    effect.animate = animate;
-    effect.started_ms = started_ms;
-    return effect;
+// Gradient role names are removed: every role keeps its plain colour.
+inline UiTextEffect ui_role_gradient_effect(const Theme&, const ChatStateStore&, const RoleRecord&,
+                                            bool = false, u64 = 0) noexcept {
+    return {};
 }
 } // namespace maicord

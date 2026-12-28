@@ -12,7 +12,6 @@
 #include "../voice/call.hpp"
 #include "../voice/stream.hpp"
 #include "../chat/private_header.hpp"
-#include "../voice/go_live.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../guild/banner.hpp"
@@ -312,7 +311,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
         if (application_settings_window_event(content)) return consumed();
         if (application_shortcuts_overlay_window_event(content)) return consumed();
         if (application_downloads_window_event(content)) return consumed();
-        if (application_go_live_modal_window_event(content)) return consumed();
         if (application_image_viewer_event(content)) return consumed();
         if (application_message_forward_window_event(content)) return consumed();
         if (application_quick_switcher_window_event(content)) return consumed();

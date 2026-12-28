@@ -1,6 +1,5 @@
 #pragma once
 
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "maicord/core/base.hpp"
 #include "maicord/ui/shell/tab_strip.hpp"
 
@@ -26,7 +25,6 @@ inline bool application_tabs_open_media(const MediaPageSource&) noexcept { retur
 inline bool application_tabs_close_page(u8) noexcept { return false; }
 inline void application_tabs_note_navigation() noexcept {}
 inline bool application_tabs_activate(u32) noexcept { return false; }
-inline bool application_tabs_shortcut(ShortcutAction, bool) noexcept { return false; }
 inline bool application_tabs_contains(u64) noexcept { return false; }
 inline u32 application_tabs_count() noexcept { return 0; }
 inline u64 application_tabs_key(u32) noexcept { return 0; }
@@ -74,9 +72,6 @@ void application_tabs_drag_to(float left) noexcept;
 void application_tabs_drag_end() noexcept;
 // Closes every tab and forgets which account's they were (sign out, account switch).
 void application_tabs_reset() noexcept;
-
-// A tab shortcut (ShortcutAction::tab_next .. tab_last); false while the strip is hidden.
-bool application_tabs_shortcut(ShortcutAction action, bool repeated) noexcept;
 
 // Whether the channel has a tab (false while the strip is hidden).
 bool application_tabs_contains(u64 channel_id) noexcept;

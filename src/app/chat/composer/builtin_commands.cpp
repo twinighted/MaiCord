@@ -45,8 +45,6 @@ enum Builtin : u64 {
     timeout = 13,
     msg = 14,
     leave = 15,
-    gif = 16,
-    sticker = 17,
 };
 // The index (builtin_commands.json) ships as a zlib stream, inflated on first use into pages kept for the process
 // lifetime: the decoded index keeps views into it.
@@ -271,15 +269,6 @@ BuiltinCommandRun builtin_command_run(const ApplicationCommand& command, Utf8Vie
     case spoiler:
         *text = ascii_trim(join(text_storage, utf8_literal("||"), message, utf8_literal("||")));
         return text->bytes ? BuiltinCommandRun::text : BuiltinCommandRun::failed;
-    case gif:
-    case sticker: {
-        // The client's integration commands send only a result; Enter on the
-        // query sends the selected one (the first by default), waiting for
-        // results still loading. With none to send the command is refused.
-        bool handled = false;
-        if (!application_media_picker_inline_key(key::enter, &handled)) return BuiltinCommandRun::failed;
-        return handled ? BuiltinCommandRun::results : BuiltinCommandRun::rejected;
-    }
     case leave: {
         bool silent = false;
         json_value_to_bool(option(options, utf8_literal("silent")), &silent);
@@ -509,14 +498,8 @@ void builtin_commands_release() noexcept {
     reset_value(&g_builtins);
 }
 
-bool builtin_command_results(const ApplicationCommand* command, const Utf8View& query,
-                             const UiRect& anchor) noexcept {
-    if (!command || command->application_id != kBuiltinCommandApplication ||
-        (command->id != gif && command->id != sticker)) {
-        application_media_picker_inline_close();
-        return true;
-    }
-    return application_media_picker_inline(command->id == gif ? UiMediaPickerKind::gif : UiMediaPickerKind::sticker,
-                                           ascii_trim(query), anchor);
+bool builtin_command_results(const ApplicationCommand*, const Utf8View&, const UiRect&) noexcept {
+    application_media_picker_inline_close();
+    return true;
 }
 }

@@ -17,14 +17,12 @@
 #include "maicord/app/chat/threads/account_thread_actions.hpp"
 #include "maicord/app/chat/threads/account_thread_browser.hpp"
 #include "maicord/app/chat/threads/account_thread_creation.hpp"
-#include "maicord/app/gateway/go_live_devices.hpp"
 #include "maicord/app/gateway/stream_control.hpp"
 #include "maicord/app/guild/account_channel_overview.hpp"
 #include "maicord/app/guild/account_guild_admin.hpp"
 #include "maicord/app/guild/account_guild_assets.hpp"
 #include "maicord/app/guild/account_guild_automation.hpp"
 #include "maicord/app/guild/account_guild_community.hpp"
-#include "maicord/app/guild/account_guild_invite.hpp"
 #include "maicord/app/guild/account_guild_moderation.hpp"
 #include "maicord/app/media/account_download.hpp"
 #include "maicord/app/media/account_gif_favorites.hpp"
@@ -35,7 +33,6 @@
 #include "maicord/app/settings/account_settings_rest.hpp"
 #include "maicord/app/voice/account_soundboard.hpp"
 #include "maicord/app/voice/account_stage.hpp"
-#include "maicord/app/voice/account_voice_message.hpp"
 #include "maicord/app/voice/video_stream_decoders.hpp"
 #include "maicord/protocol/messages/interaction.hpp"
 #include "maicord/protocol/messages/interaction_data.hpp"
@@ -462,10 +459,6 @@ bool account_module_voice_audio_configure(void* instance, const VoiceAudioSettin
 bool account_module_voice_audio_status(void* instance, VoiceAudioStatus* status) noexcept {
     return run<bool>(g_account_fake.voice_audio_status, instance, status);
 }
-RestClientSubmitResult account_module_guild_invite(void* instance, const GuildInviteRequest* request,
-                                                   u64 request_id) noexcept {
-    return run<RestClientSubmitResult>(g_account_fake.guild_invite, instance, request, request_id);
-}
 RestClientSubmitResult account_module_account_settings(void* instance, const AccountSettingsRequest* request,
                                                        u64 request_id) noexcept {
     return run<RestClientSubmitResult>(g_account_fake.account_settings, instance, request, request_id);
@@ -559,10 +552,6 @@ RestClientSubmitResult account_module_soundboard(void* instance, const Soundboar
 bool account_module_soundboard_audio(void* instance, const SoundboardAudioCommand* command) noexcept {
     return run<bool>(g_account_fake.soundboard_audio, instance, command);
 }
-bool account_module_voice_message(void* instance, const VoiceMessageCommand* command,
-                                  VoiceMessageStatus* status) noexcept {
-    return run<bool>(g_account_fake.voice_message, instance, command, status);
-}
 RestClientSubmitResult account_module_profile_edit(void* instance, const ProfileEditRequest* request,
                                                    u64 request_id) noexcept {
     return run<RestClientSubmitResult>(g_account_fake.profile_edit, instance, request, request_id);
@@ -597,21 +586,13 @@ void account_module_media_vp8_cpu(void* instance, bool on_cpu) noexcept {
 void account_module_media_release_videos(void* instance) noexcept {
     if (g_account_fake.media_release_videos) g_account_fake.media_release_videos(instance);
 }
+u32 account_module_media_clear_caches(void*) noexcept { return 0; }
 RestClientSubmitResult account_module_guild_automation(void* instance, const GuildAutomationRequest* request,
                                                        u64 request_id) noexcept {
     return run<RestClientSubmitResult>(g_account_fake.guild_automation, instance, request, request_id);
 }
 bool account_module_credential_replace(void* instance, const u8* token, u32 bytes) noexcept {
     return run<bool>(g_account_fake.credential_replace, instance, token, bytes);
-}
-bool account_module_go_live(void* instance, const GoLiveCommand* command) noexcept {
-    return run<bool>(g_account_fake.go_live, instance, command);
-}
-bool account_module_go_live_snapshot(void* instance, GoLiveSnapshot* snapshot) noexcept {
-    return run<bool>(g_account_fake.go_live_snapshot, instance, snapshot);
-}
-bool account_module_go_live_preview(void* instance, VideoStreamFrame* frame) noexcept {
-    return run<bool>(g_account_fake.go_live_preview, instance, frame);
 }
 #if defined(MAICORD_CAMERA_SEND)
 bool account_module_camera(void* instance, AccountCamera command) noexcept {

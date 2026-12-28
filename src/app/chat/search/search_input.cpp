@@ -3,7 +3,6 @@
 #include "../../shell/input.hpp"
 #include "../../shell/window_events.hpp"
 #include "../../shell/click_count.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "maicord/ui/chat/search/scene.hpp"
 #include "../composer/text_input.hpp"
 #include "../composer/text_edit_keys.hpp"
@@ -18,40 +17,6 @@ bool application_search_input(UiInputKind kind, u32 key, bool repeated) noexcept
     if (!front()) return false;
     const bool raw = application_control_down(), alt = application_alt_down(),
                control = raw && !alt, shift = application_shift_down();
-    if (kind == UiInputKind::key_down && shortcut_matches(ShortcutAction::search, shortcut_chord_from_keyboard(key))) {
-        if (!s) {
-            if (!application_search_synchronize()) return true;
-            s = g_app.search;
-        }
-        current_scope(*s);
-        ApplicationThreadBrowserSearchScope threads{};
-        if (application_thread_browser_search_scope(&threads)) {
-            // The open thread browser is the focused pane: the shortcut
-            // scopes the field to its threads and selects the last query so
-            // typing replaces it. Shift widens this session to the server.
-            s->widened_thread_session = shift ? threads.session : 0;
-            if (shift) message_composer_clear(&s->edit);
-            else message_composer_select_all(&s->edit);
-            s->suggestions = shift;
-            s->filters = s->sort_menu = false;
-            focus(*s, true);
-            s->held_key = key;
-            repaint();
-            return true;
-        }
-        if (!shift && s->scope == MessageSearchScope::guild) {
-            char prefill[32] = {'i', 'n', ':'};
-            const auto n = decimal_write(prefill + 3, g_app.account_ui->active_channel_id);
-            prefill[n + 3] = ' ';
-            message_composer_restore(&s->edit, 0, {prefill, n + 4}, n + 4, n + 4);
-        } else if (shift) message_composer_clear(&s->edit);
-        s->panel = true;
-        suggestions_open(*s);
-        focus(*s, true);
-        s->held_key = key;
-        repaint();
-        return true;
-    }
     auto* rich_scene = s ? ui_search_scene_message_scene(&s->scene) : nullptr;
     const bool rich_focused = rich_scene && g_app.context_focus == &rich_scene->widgets;
     if (!s || (!s->focused && g_app.context_focus != &s->scene.widgets && !rich_focused)) return false;

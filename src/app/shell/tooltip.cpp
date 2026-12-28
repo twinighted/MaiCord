@@ -23,7 +23,6 @@
 #include "maicord/ui/text/timestamp_format.hpp"
 #include "maicord/ui/widgets/tooltip.hpp"
 #include "maicord/ui/voice/call_scene.hpp"
-#include "maicord/ui/chat/composer/voice_bar.hpp"
 #include "maicord/ui/settings/theme_editor.hpp"
 #include "maicord/ui/settings/scene.hpp"
 #include "maicord/ui/chat/pinned_messages_scene.hpp"
@@ -201,34 +200,18 @@ bool composer_target(UiPoint point, bool keyboard, u64 scope, UiTooltipTarget* t
                                   : message_composer_scene_hit_test(scene, point.x, point.y);
     Utf8View label{};
     UiWidgetHandle handle{};
-    const UiComposerVoiceMode voice = message_composer_scene_voice_mode(scene);
-    const bool voice_bar = ui_composer_voice_bar_visible(voice);
     switch (control) {
     case MessageComposerControl::add_attachment:
-        label = voice_bar ? utf8_literal("Delete voice message") : utf8_literal("Upload or create");
+        label = utf8_literal("Upload or create");
         handle = scene.add_attachment;
         break;
-    case MessageComposerControl::gif:
-        label = utf8_literal("GIFs");
-        handle = scene.gif;
-        break;
-    case MessageComposerControl::sticker:
-        label = utf8_literal("Stickers");
-        handle = scene.sticker;
-        break;
     case MessageComposerControl::emoji:
-        label = !voice_bar                                ? utf8_literal("Emoji")
-                : voice == UiComposerVoiceMode::recording ? utf8_literal("Stop recording")
-                : scene.voice && scene.voice->playing     ? utf8_literal("Pause voice message")
-                                                          : utf8_literal("Play voice message");
+        label = utf8_literal("Emoji");
         handle = scene.emoji;
         break;
     case MessageComposerControl::send:
         if (scene.follow != MessageComposerFollow::none) return false;
-        label = g_app.message_edit.editor_active          ? utf8_literal("Save edit")
-                : voice == UiComposerVoiceMode::available ? utf8_literal("Record Voice Message")
-                : voice_bar                               ? utf8_literal("Send Voice Message")
-                                                          : utf8_literal("Send message");
+        label = g_app.message_edit.editor_active ? utf8_literal("Save edit") : utf8_literal("Send message");
         handle = scene.send;
         break;
     case MessageComposerControl::cancel_reply:

@@ -680,9 +680,7 @@ bool application_media_picker_window_event(const WindowEvent& event) noexcept {
             // The launcher activates on release. Keep the current picker alive
             // until then so its own same-kind toggle can close it, or a different
             // launcher can switch tabs without a close/reopen cycle.
-            if (control == MessageComposerControl::gif || control == MessageComposerControl::sticker ||
-                control == MessageComposerControl::emoji)
-                return false;
+            if (control == MessageComposerControl::emoji) return false;
             // The expression keyboard stays under the chat and the composer: its host closes it (or gives way to the
             // soft keyboard) as Discord's does.
             if (!keyboard) application_media_picker_close();

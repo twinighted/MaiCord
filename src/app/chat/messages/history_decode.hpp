@@ -267,6 +267,20 @@ inline void application_message_decode_release_large(AccountUiRuntime& ui) noexc
     }
 }
 
+// Channel switch, Cache Clear, Deep Sleep: returns every pool's committed pages to the system. The scratch
+// commits what the next decode needs again.
+inline void application_history_decode_storage_trim(AccountUiRuntime& ui) noexcept {
+    HistoryDecodeStorage& storage = ui.history_decode_storage;
+    if (!storage.base) return;
+    for (u32 pool = 0; pool < kHistoryDecodePoolCount; ++pool) {
+        const u32 bytes = storage.committed[pool];
+        if (!bytes) continue;
+        pages_decommit(storage.base + history_decode_pool_offset(pool), bytes);
+        arena_account_add(ArenaTag::storage, 0, 0, -i64{bytes});
+        storage.committed[pool] = 0;
+    }
+}
+
 // Publishes the polls of one decoded history page. A poll that the Gateway changed after the request stays.
 // The message pool bounds a page to kMessageHistoryRequestLimit messages.
 inline bool application_message_history_publish_polls(AccountUiRuntime& ui,

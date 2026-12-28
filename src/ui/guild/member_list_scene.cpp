@@ -109,11 +109,37 @@ MemberListSceneResult failure(const MemberListScene* scene, MemberListSceneError
     return MemberListSceneResult{error, scene->first, scene->count, scene->scroll_dips, false};
 }
 
-float clamp_scroll(const MemberListView& source, const UiRect& viewport,
-                   float requested, float row_height) noexcept {
-    const float content = static_cast<float>(member_list_view_count(source)) * row_height;
+float clamp_scroll(u32 count, const UiRect& viewport, float requested, float row_height) noexcept {
+    const float content = static_cast<float>(count) * row_height;
     const float maximum_scroll = maximum(0.0f, content - ui_rect_height(viewport));
     return minimum(maximum(requested, 0.0f), maximum_scroll);
+}
+
+// The rows the scene lists: the Offline group's members follow its heading and stay out while the group is closed.
+// The group is last in the sorted order, so the listed rows are the source's prefix up to its first offline member.
+u32 listed_source_count(const MemberListView& source, bool offline_open) noexcept {
+    const u32 total = member_list_view_count(source);
+    if (offline_open || !total) return total;
+    if (!source.authoritative) {
+        const u32 rows = minimum(total, source.rows.count);
+        for (u32 i = 0; i < rows; ++i)
+            if (source.rows[i].kind == MemberListRowKind::member &&
+                source.rows[i].group_role_id == kMemberListOfflineGroup)
+                return i;
+        return total;
+    }
+    // An authoritative list is sparse at logical indexes: its first offline member, else its Offline heading, ends
+    // the listed rows. Without either the offline position is unknown and every row stays listed.
+    u32 listed = total;
+    const u32 resident = minimum(source.resident_count, source.rows.count);
+    for (u32 i = 0; i < resident; ++i) {
+        const MemberListRow& row = source.rows[i];
+        if (row.kind == MemberListRowKind::member && row.group_role_id == kMemberListOfflineGroup)
+            listed = minimum(listed, row.logical_index);
+        else if (row.kind == MemberListRowKind::group && row.group_role_id == kMemberListOfflineGroup)
+            listed = minimum(listed, row.logical_index + 1);
+    }
+    return listed;
 }
 
 UiVirtualRange member_virtual_range(u32 count, float scroll, float viewport_height, float row_height) noexcept {
@@ -135,6 +161,9 @@ void clear_materialization(MemberListScene* scene) noexcept {
     scene->state = nullptr;
     scene->source_revision = 0;
     scene->source_count = 0;
+    scene->selected_user_id = 0;
+    scene->materialized_selected_user_id = 0;
+    scene->offline_open = false;
     scene->first = 0;
     scene->count = 0;
     scene->active = false;
@@ -194,21 +223,22 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
         return MemberListSceneResult{MemberListSceneError::none, 0, 0, 0.0f, true};
     }
     const float row_height = member_list_scene_row_height(*scene);
+    const u32 listed = listed_source_count(*source, scene->offline_open);
 #if defined(MAICORD_TOUCH_SHELL)
     // The details page's lead scrolls above the rows and a card's gap follows them; the rows scroll by the page's
     // offset less the lead, and the first materialized row follows a spacer as tall as the lead.
     const MemberListRow* head = scene->details ? member_list_view_row(*source, 0) : nullptr;
     const float lead = scene->details ? ui_channel_details_lead(*scene->details, !head || head->kind == MemberListRowKind::member) : 0.f;
     const float tail = scene->details ? kUiTouchCardGap : 0.f;
-    const float scroll = clamp_scroll(*source, {viewport.left, viewport.top, viewport.right, viewport.bottom - lead - tail},
+    const float scroll = clamp_scroll(listed, {viewport.left, viewport.top, viewport.right, viewport.bottom - lead - tail},
                                       requested_scroll_dips, row_height);
-    const UiVirtualRange range = member_virtual_range(member_list_view_count(*source), maximum(0.f, scroll - lead),
+    const UiVirtualRange range = member_virtual_range(listed, maximum(0.f, scroll - lead),
                                                       ui_rect_height(viewport), row_height);
     const float spacer = range.first ? 0.f : lead;
 #else
-    const float scroll = clamp_scroll(*source, viewport, requested_scroll_dips, row_height);
+    const float scroll = clamp_scroll(listed, viewport, requested_scroll_dips, row_height);
     const UiVirtualRange range =
-        member_virtual_range(member_list_view_count(*source), scroll, ui_rect_height(viewport), row_height);
+        member_virtual_range(listed, scroll, ui_rect_height(viewport), row_height);
     constexpr float spacer = 0.f;
 #endif
     const u32 required_widgets = 1 + (spacer > 0) + range.count * kMemberListWidgetsPerRow;
@@ -225,7 +255,8 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
                           scene->members == members && scene->users == users && scene->state == state &&
                           scene->source_revision == source->revision && scene->first == range.first &&
                           scene->materialized_self_status == self_status &&
-                          scene->count == range.count && scene->source_count == member_list_view_count(*source) &&
+                          scene->materialized_selected_user_id == scene->selected_user_id &&
+                          scene->count == range.count && scene->source_count == listed &&
                           source_current(source, members, users, state) &&
                           (!source->authoritative || !source->source_members ||
                            source->source_member_revision == source->source_members->revision)
@@ -320,12 +351,15 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
             source_row.user_id && source_row.user_id == state->self_user_id)
             source_row.status = self_status;
         const bool member_row = resident && source_row.kind == MemberListRowKind::member;
+        // The Offline group's heading is a button: clicking it opens or closes its members.
+        const bool offline_toggle = resident && source_row.kind == MemberListRowKind::group &&
+                                    source_row.group_role_id == kMemberListOfflineGroup;
 
         const u32 id = 2u + source_index * kMemberListWidgetsPerRow;
         const UiWidgetResult row = ui_widget_manager_add_keyed(
             &scene->widgets, root.handle, id, UiWidgetKind::button,
             member_row ? static_cast<u16>(ui_widget_enabled | ui_widget_hit_test | ui_widget_focusable)
-                       : static_cast<u16>(ui_widget_enabled),
+                       : static_cast<u16>(ui_widget_enabled | (offline_toggle ? ui_widget_hit_test : 0)),
             "MemberRow", row_layout);
         const UiWidgetResult avatar =
             row.ok() ? ui_widget_manager_add_keyed(&scene->widgets, row.handle, id + 1, UiWidgetKind::image,
@@ -360,7 +394,7 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
     scene->state = state;
     scene->viewport = viewport;
     scene->focused_user_id = restore_focus;
-    scene->content_height = static_cast<float>(member_list_view_count(*source)) * row_height;
+    scene->content_height = static_cast<float>(listed) * row_height;
 #if defined(MAICORD_TOUCH_SHELL)
     scene->content_height += lead + tail;
     scene->lead = lead;
@@ -368,11 +402,12 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
 #endif
     scene->scroll_dips = scroll;
     scene->source_revision = source->revision;
-    scene->source_count = member_list_view_count(*source);
+    scene->source_count = listed;
     scene->first = range.first;
     scene->count = range.count;
     scene->active = true;
     scene->materialized_self_status = self_status;
+    scene->materialized_selected_user_id = scene->selected_user_id;
     ++scene->rebuilds;
     ++scene->layout_passes;
     if (restore_focus != 0) member_list_scene_focus_user(scene, restore_focus);
@@ -401,10 +436,12 @@ const UiLayoutNode* member_list_scene_layout_node(const MemberListScene& scene,
 
 MemberListHit member_list_scene_hit(const MemberListScene& scene, UiWidgetHandle hit) noexcept {
     const MemberListRowWidget* row = member_list_scene_resolve(scene, hit);
-    return row && member_list_scene_row_resident(scene, static_cast<u32>(row - scene.rows.data)) &&
-                   row->kind == MemberListRowKind::member
-               ? MemberListHit{row->user_id, row->widget, row->source_index}
-               : MemberListHit{};
+    if (!row || !member_list_scene_row_resident(scene, static_cast<u32>(row - scene.rows.data))) return {};
+    if (row->kind == MemberListRowKind::member && row->user_id)
+        return MemberListHit{row->user_id, row->widget, row->source_index, false};
+    if (row->kind == MemberListRowKind::group && row->source_row.group_role_id == kMemberListOfflineGroup)
+        return MemberListHit{0, row->widget, row->source_index, true};
+    return MemberListHit{};
 }
 
 MemberListHit member_list_scene_hit_test(const MemberListScene& scene, float x, float y) noexcept {
@@ -436,6 +473,17 @@ bool member_list_scene_focus_user(MemberListScene* scene, u64 user_id) noexcept 
     return true;
 }
 
+void member_list_scene_select_user(MemberListScene* scene, u64 user_id) noexcept {
+    if (!scene || scene->selected_user_id == user_id) return;
+    scene->selected_user_id = user_id;
+}
+
+bool member_list_scene_toggle_offline(MemberListScene* scene) noexcept {
+    if (!scene) return false;
+    scene->offline_open = !scene->offline_open;
+    return scene->offline_open;
+}
+
 bool member_list_row_status(const MemberListScene& s, u32 index, const Slice<char>& storage,
                             UiActivityStatus* output) noexcept {
     reset_value(output);
@@ -443,6 +491,8 @@ bool member_list_row_status(const MemberListScene& s, u32 index, const Slice<cha
     const auto& row = s.rows[index];
     if (row.kind != MemberListRowKind::member || row.source_row.status == GuildMemberStatus::offline)
         return false;
+    // Activity text shows only for the member the user clicked: never for the whole list.
+    if (!s.selected_user_id || row.user_id != s.selected_user_id) return false;
     const auto* global = user_appearance_find(s.users->appearance, row.user_id);
     const auto* guild = user_appearance_find(s.users->appearance, row.user_id, s.source->guild_id);
     return ui_user_activity_status(*s.users, row.user_id,
@@ -541,40 +591,10 @@ float member_name_width(const MemberListScene& s, u32 index, float room) noexcep
 } // namespace
 
 UiBadgeWidget member_list_badge_resolve(const MemberListScene& s, u32 index) noexcept {
-    if (index >= s.count) return {};
-    const auto& row = s.rows[index];
-    if (!member_list_scene_row_resident(s, index) || row.kind != MemberListRowKind::member) return {};
-    const auto* a = user_appearance_find(s.users->appearance, row.user_id);
-    if (!a || (!a->bot && (!a->primary_enabled || !a->primary_tag.bytes))) return {};
-    const auto* label = member_list_scene_layout_node(s, row.label);
-    if (!label) return {};
-    auto line = member_name_line(s, index, label->content_rectangle);
-    UiBadgeWidget b{};
-    b.owner = row.label;
-    if (a->bot) ui_app_badge(&b, a->public_flags);
-    else {
-        b.leading = true;
-        b.style = text_style_subtext | text_style_bold;
-        b.label = a->primary_tag.view();
-    }
-    const bool hovered = ui_widget_handle_equal(s.widgets.hovered, row.widget);
-    b.opacity = row.source_row.status == GuildMemberStatus::offline && !hovered
-                    ? .4f
-                    : 1.f;
-    const auto natural = ui_badge_widget_layout(s.measure, b, line);
-    const float width = ui_rect_width(natural.outer);
-    // "Next to names": the role dot's 12-DIP slot leads the name (shell_text_presentation_member_output).
-    if (row.source_row.role_color && s.role_style == kMessageRoleColorsDot) line.left += 12;
-    // The group owner's crown comes between the name and the tag (member_list_crown_rectangle).
-    const u64 owner = member_list_group_owner(s);
-    const float crown = owner && row.user_id == owner ? kUiMemberCrownGap + kUiMemberCrownExtent : 0;
-    const float maximum_name = maximum(1.f, ui_rect_width(line) - width - kUiMemberTagGap - crown);
-    const float end = member_name_width(s, index, maximum_name) + crown + kUiMemberTagGap;
-    // The server tag ends there plus its width, the APP tag starts there.
-    if (b.compact) line.left += end;
-    else line.right = minimum(line.right, line.left + end + width);
-    b.rectangle = ui_badge_widget_layout(s.measure, b, line).outer;
-    return b;
+    // Server tags and APP badges are removed: rows show the name only.
+    static_cast<void>(s);
+    static_cast<void>(index);
+    return {};
 }
 UiRect member_list_crown_rectangle(const MemberListScene& s, u32 index) noexcept {
     if (index >= s.count) return {};

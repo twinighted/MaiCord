@@ -42,11 +42,6 @@ bool active_token(const MessageComposer& composer, Utf8View* token, u32* begin) 
     return true;
 }
 
-u32 decimal_u64(u64 value, const Slice<char>& output) noexcept {
-    const u32 digits = decimal_digits(value);
-    return digits > output.count ? 0 : decimal_write(output.data, value);
-}
-
 // "<marker id> " with the marker "@", "@&" or "#": the insertion holds the longest (kComposerAutocompleteInsertionBytes).
 void set_snowflake_insertion(ComposerAutocompleteSuggestion* suggestion, const Utf8View& marker, u64 id) noexcept {
     u32 cursor = 0;
@@ -552,43 +547,16 @@ void append_emoji_suggestions(ComposerAutocomplete* autocomplete, const ChatStat
     ranking.prepare(preferences ? reaction_preferences_table(*preferences, ReactionPreferenceKind::message) : nullptr);
     const Utf8View search{key, key_bytes};
     emoji_catalog_search(search, offer_unicode_emoji, &ranking);
-    const u64 channel_guild_id = channel ? channel->guild_id : 0;
-    const auto guild_emojis =
-        state.selected_guild_id == channel_guild_id || chat_state_store_external_emoji_allowed(channel)
-            ? chat_state_store_guild_emojis(state, state.selected_guild_id)
-            : ConstSlice<CustomEmojiRecord>{};
-    for (u32 i = 0; i < guild_emojis.count; ++i) {
-        const auto& emoji = guild_emojis[i];
-        if (!chat_state_store_emoji_usable(state, emoji) ||
-            chat_state_store_emoji_needs_nitro(state, emoji, channel_guild_id))
-            continue;
-        const auto name = chat_state_store_emoji_name(emoji);
-        if (emoji_search_name_matches(name, search))
-            ranking.offer(name, {}, reaction_emoji_custom(emoji.id), &emoji);
-    }
+    // Server/third-party custom emojis are removed: only Unicode emoji are suggested.
+    (void)state;
+    (void)channel;
     for (u32 rank = 0; rank < ranking.count; ++rank) {
         const EmojiCandidate& candidate = ranking.best[rank];
         auto* suggestion = append(autocomplete, candidate.name);
         if (!suggestion) continue;
-        if (!candidate.custom) {
-            if (!set_emoji_label(suggestion, candidate.name, candidate.glyph) ||
-                !set_emoji_insertion(suggestion, candidate.glyph))
-                --autocomplete->count;
-            continue;
-        }
-        const auto& emoji = *candidate.custom;
-        const auto name = candidate.name;
-        suggestion->emoji_id = emoji.id;
-        suggestion->animated_emoji = (emoji.flags & custom_emoji_animated) != 0;
-        u32 used = 0;
-        suggestion->insertion[used++] = '<';
-        if (suggestion->animated_emoji) suggestion->insertion[used++] = 'a';
-        suggestion->insertion[used++] = ':';
-        copy_bytes(suggestion->insertion + used, name.data, name.bytes); used += name.bytes;
-        suggestion->insertion[used++] = ':';
-        used += decimal_u64(emoji.id, {suggestion->insertion + used, kComposerAutocompleteInsertionBytes - used - 2});
-        suggestion->insertion[used++] = '>'; suggestion->insertion[used++] = ' ';
-        suggestion->insertion_bytes = static_cast<u16>(used);
+        if (!set_emoji_label(suggestion, candidate.name, candidate.glyph) ||
+            !set_emoji_insertion(suggestion, candidate.glyph))
+            --autocomplete->count;
     }
 }
 

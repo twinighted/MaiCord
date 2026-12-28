@@ -1,7 +1,7 @@
 #pragma once
 
 #include "maicord/core/slice.hpp"
-#include "maicord/platform/capture/screen_capture.hpp"
+#include "maicord/platform/capture/capture_target.hpp"
 #include "maicord/platform/decode/gpu_stream_decoder.hpp"
 
 namespace maicord {

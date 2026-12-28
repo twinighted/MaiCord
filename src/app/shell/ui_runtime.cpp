@@ -2,12 +2,10 @@
 #include "../chat/game_lookup.hpp"
 #include "../chat/game_profile.hpp"
 #include "maicord/core/memory.hpp"
-#include "../guild/invite_cards.hpp"
 #include "../chat/messages/components.hpp"
 #include "shortcuts.hpp"
 #include "../voice/call.hpp"
 #include "../voice/stream.hpp"
-#include "../voice/go_live.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../voice/stage.hpp"
@@ -145,14 +143,12 @@ void release_overlay_owners() noexcept {
     application_shortcuts_overlay_release();
     application_call_release();
     application_stream_release();
-    application_go_live_release();
     application_guild_card_release();
     application_expression_card_release();
     application_stage_release();
     application_voice_channels_release();
     application_soundboard_release();
     application_message_components_release();
-    application_invite_cards_release();
     application_message_forward_release();
     application_quick_switcher_release();
 }

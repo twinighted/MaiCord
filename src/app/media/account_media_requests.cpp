@@ -363,6 +363,9 @@ AccountMediaRequestResult request_url_media(AccountMedia* media,
           request.key.kind != MediaAssetKind::catalog_preview))) {
         return result(AccountMediaRequestState::invalid, AccountMediaError::invalid_input);
     }
+    // GIFs are removed: no GIF source is fetched or decoded.
+    if (request.image_type == CdnImageType::gif || gif_asset(request.key))
+        return result(AccountMediaRequestState::unsupported);
     media->video_device = request.video_device;
     const MediaAttachmentFormat expected_format =
         request.image_type == CdnImageType::png           ? MediaAttachmentFormat::png

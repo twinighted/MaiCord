@@ -35,9 +35,6 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Screen share (src/platform/capture/android): the call's service runs with the mediaProjection type while the
-         screen is shared. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- The call's camera (src/platform/capture/android/camera.cpp), asked for at its first use (also by the media
          sheet's camera tile); a device without a camera still installs MaiCord. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -108,7 +105,7 @@
         </activity>
         <!-- The service and the provider have no intent filter, so they are not exported (the default). -->
         <service android:name=".StayService"
-            android:foregroundServiceType="specialUse|microphone|camera|mediaProjection">
+            android:foregroundServiceType="specialUse|microphone|camera">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Stay connected: keeps the user's own chat session open while the app is in the background, so that direct messages and mentions are notified at once. The chat service gives this app no push messaging (FCM) channel. The user turns it off in Settings, Notifications." />
         </service>

@@ -99,8 +99,6 @@ bool sync_games(ApplicationProfile& p) noexcept {
 }
 // Visible: the window is shown and not minimized (tests run without one).
 bool window_shown() noexcept { return !g_app.window || application_window_shown(); }
-// The profile effect's request goes out only while Profile Decorations is on; off, it waits (no network, no wakes).
-bool effect_due(const ApplicationProfile& p) noexcept { return p.effect_pending && !g_ui_profile_decorations_off; }
 bool submit_activity_request(ApplicationProfile& p, u64 now) noexcept {
     const bool metadata = p.metadata_pending;
     if (!metadata && !profile_application_missing(p.applications, p.scene)) return false;
@@ -399,16 +397,6 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
         sync_relation(s, p->data.user_id);
         break;
     case ProfileAction::relationship: return open_friend_menu(*p, part_rectangle(*p, target));
-    case ProfileAction::guild_tag:
-#if defined(MAICORD_TOUCH_SHELL)
-        if (part && part->target && g_app.popup_scene.sheets) {
-            const u64 guild = part->target;
-            application_profile_close();
-            return application_guild_card_open_from_profile(guild) || true;
-        }
-#endif
-        return !part || !part->target || application_guild_card_open(part->target, part_rectangle(*p, target)) ||
-               true;
     case ProfileAction::more:
         if (g_app.popup_scene.active || g_app.text_form) return true;
         return application_user_menu_open(p->data.user_id, part_rectangle(*p, target), p->data.guild_id,
@@ -472,11 +460,6 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
         if (!part || !part->target) return true;
         application_profile_close();
         return select_content_guild(part->target);
-    case ProfileAction::badge:
-        // Through the link rules: Discord's own hosts open at once, others warn.
-        if (part && part->source < p->data.badge_count && p->data.badges[part->source].link.bytes)
-            application_open_content_url(p->data.badges[part->source].link.view());
-        return true;
     case ProfileAction::connection:
         // A known service's page opens at once; a domain asks first (the official client's rule).
         if (part && part->source < p->data.connection_count) {
@@ -616,7 +599,7 @@ bool application_profile_open(u64 user, const UiRect& anchor, ProfileAnchor kind
         p->mutation = ProfileRoleChange::none;
         p->mutation_role = 0;
         p->scene.roles_busy = false;
-        // Every effect reader stops at a zero SKU or count.
+        // Profile effects are removed.
         p->effect.sku = p->effect.count = 0;
         p->effect_pending = false;
         application_profile_seed(&p->data, user, guild);
@@ -625,8 +608,8 @@ bool application_profile_open(u64 user, const UiRect& anchor, ProfileAnchor kind
         p->pending = true;
         p->retry_at = 0;
     } else p->scene.phase = ProfilePhase::ready;
-    // Profile Decorations off: no effect drawn (application_profile_submit leaves its request for when it is on).
-    p->scene.effect = g_ui_profile_decorations_off ? nullptr : &p->effect;
+    // Profile effects are removed: the card never draws or fetches one.
+    p->scene.effect = nullptr;
     p->scene.effect_started_ms = 0;
     // The profile GET goes out first: its bio and mutuals fill the card, the note only its Note field.
     load_note(*p, !p->pending);
@@ -1053,7 +1036,7 @@ static void fail_pending_request(ApplicationProfile& p) noexcept {
 bool application_profile_submit(u64 now) noexcept {
     auto* p = g_app.profile;
     if (!p || !p->scene.active || p->retry_at > now) return false;
-    if (!p->pending && !effect_due(*p)) return submit_activity_request(*p, now);
+    if (!p->pending) return submit_activity_request(*p, now);
     auto& host = g_app.account;
     auto& ui = *g_app.account_ui;
     const bool roles = p->mutation != ProfileRoleChange::none;
@@ -1062,11 +1045,8 @@ bool application_profile_submit(u64 now) noexcept {
         return true;
     }
     if (++ui.message_history_request_id == 0) ++ui.message_history_request_id;
-    const bool effect = effect_due(*p) && !p->pending;
-    const auto effect_id =
-        p->data.guild_effect_sku_id ? p->data.guild_effect_sku_id : p->data.effect_sku_id;
     RestClientSubmitResult result{RestClientSubmitError::invalid_input};
-    if (roles && !effect) {
+    if (roles) {
         MemberPatch patch{};
         patch.fields = member_patch_roles;
         patch.role_ids = {&p->mutation_role, 1};
@@ -1078,21 +1058,18 @@ bool application_profile_submit(u64 now) noexcept {
         request.member = &patch;
         result = account_module_guild_admin(host.instance, &request, ui.message_history_request_id);
     } else {
-        result = account_module_profile_get(host.instance, effect ? effect_id : p->data.user_id, p->data.guild_id,
-                                    ui.message_history_request_id, effect ? 4 : 0, {});
+        result = account_module_profile_get(host.instance, p->data.user_id, p->data.guild_id,
+                                    ui.message_history_request_id, 0, {});
     }
     if (submit_busy(result, p->retry_at, now, 100)) return true;
     // The note a newly opened card held back (application_profile_open) follows its profile GET on the lane.
-    if (!roles && !effect) load_note(*p);
+    if (!roles) load_note(*p);
     if (!result.ok()) {
         fail_pending_request(*p);
         return true;
     }
-    p->requested_effect = effect ? effect_id : 0;
-    if (effect) p->effect_pending = false;
-    p->submitted_request = effect  ? ProfileRequest::effect
-                           : roles ? ProfileRequest::roles
-                                   : ProfileRequest::profile;
+    p->requested_effect = 0;
+    p->submitted_request = roles ? ProfileRequest::roles : ProfileRequest::profile;
     p->requested_user = p->data.user_id;
     p->requested_guild = p->data.guild_id;
     p->pending = false;
@@ -1107,15 +1084,6 @@ bool application_profile_response(const RestClientResponse& response, Utf8View b
               p->submitted_request == ProfileRequest::metadata))
         return activity_response(*p, response, body);
     if (!p || p->requested_user != p->data.user_id || p->requested_guild != p->data.guild_id) return true;
-    if (p->submitted_request == ProfileRequest::effect) {
-        p->submitted_request = ProfileRequest::profile;
-        if (response.error == RestClientError::none && response.status_code == 200) {
-            profile_effect_decode(body, {g_app.account_ui->profile_decode.structurals, 16384},
-                                          p->requested_effect, &p->effect);
-            p->scene.effect_started_ms = 0;
-        }
-        return repaint();
-    }
     if (p->submitted_request == ProfileRequest::roles) {
         const bool saved = response.succeeded();
         p->submitted_request = ProfileRequest::profile;
@@ -1142,7 +1110,7 @@ bool application_profile_response(const RestClientResponse& response, Utf8View b
     p->scene.phase = parsed ? ProfilePhase::ready : ProfilePhase::failed;
     p->scene.http_status = response.status_code;
     if (parsed) {
-        p->effect_pending = (p->data.guild_effect_sku_id || p->data.effect_sku_id) != 0;
+        p->effect_pending = false;
         p->loaded_at = clock_monotonic_milliseconds();
         auto& users = g_app.account_ui->user_store;
         user_store_upsert(&users, p->data.user_id, p->data.display_name.view(),
@@ -1189,7 +1157,7 @@ u64 application_profile_next_wake() noexcept {
     const auto blink = g_app.profile && g_app.profile->scene.active ? g_app.profile->message_blink_at : 0;
     const auto network = g_app.details_request_owner == MessageHistoryRequestOwner::none &&
                                  g_app.profile && g_app.profile->scene.active &&
-                                 (g_app.profile->pending || effect_due(*g_app.profile) ||
+                                 (g_app.profile->pending ||
                                   g_app.profile->metadata_pending ||
                                   profile_application_missing(g_app.profile->applications, g_app.profile->scene))
                              ? maximum<u64>(1, g_app.profile->retry_at)

@@ -1,10 +1,8 @@
 #include "../../account/dm_profile.hpp"
 #include "../game_lookup.hpp"
-#include "../../guild/invite_cards.hpp"
 #include "components.hpp"
 #include "../../account/login/action_captcha.hpp"
 #include "../../settings/frecency_settings.hpp"
-#include "../../guild/invite.hpp"
 #include "../composer/commands.hpp"
 #include "history.hpp"
 #include "../../account/profile.hpp"
@@ -70,6 +68,7 @@
 namespace maicord::app_detail {
 
 inline static bool catchup_wanted() noexcept {
+    if (application_channel_messages_paused()) return false;
     const auto& catchup = g_app.message_catchup;
     const bool inactive =
         catchup.state == MessageHistoryCatchupState::idle || message_history_browsing_ready(catchup.state) ||
@@ -229,8 +228,6 @@ static constexpr RequestLane kDetailsLanes[] = {
     {application_poll_pending, application_poll_submit, MessageHistoryRequestOwner::poll},
     {application_member_moderation_pending, application_member_moderation_submit,
      MessageHistoryRequestOwner::member_moderation},
-    {application_guild_invite_pending, application_guild_invite_submit,
-     MessageHistoryRequestOwner::guild_invite},
     {application_account_settings_pending, application_account_settings_submit,
      MessageHistoryRequestOwner::account_settings},
     {application_private_channel_pending, application_private_channel_submit,
@@ -243,8 +240,6 @@ static constexpr RequestLane kDetailsLanes[] = {
     {application_stage_pending, application_stage_submit, MessageHistoryRequestOwner::stage},
     {application_message_components_pending, application_message_components_submit,
      MessageHistoryRequestOwner::message_components},
-    {application_invite_cards_pending, application_invite_cards_submit,
-     MessageHistoryRequestOwner::invite_cards},
     {application_soundboard_pending, application_soundboard_submit, MessageHistoryRequestOwner::soundboard},
     {application_dm_profile_pending, application_dm_profile_submit, MessageHistoryRequestOwner::dm_profile},
     {application_game_lookup_pending, application_game_lookup_submit, MessageHistoryRequestOwner::game_lookup},
@@ -706,7 +701,6 @@ static constexpr ResponseRoute kResponseRoutes[] = {
     {MessageHistoryRequestOwner::thread_browser, application_thread_browser_response},
     {MessageHistoryRequestOwner::poll, application_poll_response},
     {MessageHistoryRequestOwner::member_moderation, application_member_moderation_response},
-    {MessageHistoryRequestOwner::guild_invite, application_guild_invite_response},
     {MessageHistoryRequestOwner::thread_actions, application_thread_actions_response},
     {MessageHistoryRequestOwner::search_navigation, application_search_navigation_response},
     {MessageHistoryRequestOwner::channel_overview, application_channel_overview_response},
@@ -718,7 +712,6 @@ static constexpr ResponseRoute kResponseRoutes[] = {
     {MessageHistoryRequestOwner::stage, application_stage_response},
     {MessageHistoryRequestOwner::soundboard, application_soundboard_response},
     {MessageHistoryRequestOwner::message_components, application_message_components_response},
-    {MessageHistoryRequestOwner::invite_cards, application_invite_cards_response},
     {MessageHistoryRequestOwner::account_settings, application_account_settings_response},
     {MessageHistoryRequestOwner::private_channel, application_private_channel_response},
     {MessageHistoryRequestOwner::media_catalog, application_media_picker_response},

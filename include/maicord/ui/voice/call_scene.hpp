@@ -56,9 +56,7 @@ enum class UiCallControl : u8 {
     none,
     close,      // Header: back to the chat view.
     mute,
-    deafen,
     camera,       // Disabled: camera send is not implemented.
-    screen_share, // Go Live: the screen share picker, or the stream menu while live (UiCallShare).
     disconnect,
     fullscreen,      // Control bar: toggles borderless fullscreen.
     tile_fullscreen, // Hover button on a tile: focus it and enter fullscreen.
@@ -87,10 +85,9 @@ enum class UiCallControl : u8 {
     invite,
     channel,
     drawer,
-    // The raised drawer's rows (UiCallDrawerRow, in its order): Show Chat, Deafen, Change Audio Output, Only Show
-    // Videos, Show My Own Camera, Invite a friend, Noise Suppression, Voice & Video Settings.
+    // The raised drawer's rows (UiCallDrawerRow, in its order): Show Chat, Change Audio Output, Only Show Videos,
+    // Show My Own Camera, Invite a friend, Noise Suppression, Voice & Video Settings.
     drawer_chat,
-    drawer_deafen,
     drawer_output,
     drawer_videos,
     drawer_camera,
@@ -104,13 +101,6 @@ enum class UiCallControl : u8 {
     zoom,
 #endif
     count
-};
-// What the screen-share button offers in this call.
-enum class UiCallShare : u8 {
-    unavailable, // Disabled: this computer cannot stream ("Screen Sharing Unavailable").
-    not_allowed, // Disabled: no Video permission in the channel.
-    available,   // "Share Your Screen".
-    live,        // Streaming: "Stop Streaming" (opens the stream menu), drawn active.
 };
 #if defined(MAICORD_CAMERA_SEND)
 // What the camera button offers (MAICORD_CAMERA_SEND; elsewhere it says the camera isn't available yet).
@@ -232,15 +222,14 @@ float ui_call_phone_preview_height(u32 count, float window) noexcept;
 // content.drawer_rows lists the rows (UiCallDrawerRow, in order); content.drawer_on holds their switches.
 enum UiCallDrawerRow : u16 {
     ui_call_row_chat = 1u << 0,
-    ui_call_row_deafen = 1u << 1,
-    ui_call_row_output = 1u << 2,
-    ui_call_row_videos = 1u << 3,
-    ui_call_row_camera = 1u << 4,
-    ui_call_row_invite = 1u << 5,
-    ui_call_row_noise = 1u << 6,
-    ui_call_row_settings = 1u << 7,
+    ui_call_row_output = 1u << 1,
+    ui_call_row_videos = 1u << 2,
+    ui_call_row_camera = 1u << 3,
+    ui_call_row_invite = 1u << 4,
+    ui_call_row_noise = 1u << 5,
+    ui_call_row_settings = 1u << 6,
 };
-inline constexpr u32 kUiCallDrawerRows = 8;
+inline constexpr u32 kUiCallDrawerRows = 7;
 // Its rests above the 80 DIP rest in a call page `viewport`: `mid` with 60% of the page under its top (Discord's start
 // detent), `top` at the page's top.
 void ui_call_phone_drawer_rests(const UiRect& viewport, float* mid, float* top) noexcept;
@@ -282,7 +271,6 @@ struct UiCallContent {
     // Width of the host's channel search field drawn in this header (zero:
     // none). The header reserves it a slot between the chat toggle and close.
     float search_width;
-    UiCallShare share;
 #if defined(MAICORD_TOUCH_SHELL)
     // A phone (touch): the bar offers the audio route (route_icon draws the one in use) instead of full screen, and
     // picture-in-picture shows the tiles alone in a small window.
@@ -366,7 +354,6 @@ struct UiCallScene {
     bool active;
     bool chat_available, chat_open;
     bool soundboard_available, soundboard_open;
-    UiCallShare share;
 #if defined(MAICORD_TOUCH_SHELL)
     UiIcon route_icon;
     bool route, picture_in_picture;
@@ -463,8 +450,6 @@ Color ui_call_tile_tint(const Theme&, Color identity) noexcept;
 bool ui_call_control_active(const UiCallScene&, UiCallControl) noexcept;
 // Tooltip text for a control at its current state.
 Utf8View ui_call_control_label(const UiCallScene&, UiCallControl) noexcept;
-// The screen-share button's label for what it offers (the call bar and the voice card).
-Utf8View ui_call_share_label(UiCallShare share) noexcept;
 Utf8View ui_call_scene_tooltip(const UiCallScene&, float x, float y, UiRect* anchor, u32* identity) noexcept;
 // A tile whose settled rectangle intersects its viewport.
 bool ui_call_scene_tile_visible(const UiCallScene&, u32 tile) noexcept;

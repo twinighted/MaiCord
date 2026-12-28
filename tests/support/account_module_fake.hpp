@@ -98,7 +98,6 @@ struct AccountFake {
     decltype(&account_module_voice_user_audio) voice_user_audio;
     decltype(&account_module_voice_audio_configure) voice_audio_configure;
     decltype(&account_module_voice_audio_status) voice_audio_status;
-    decltype(&account_module_guild_invite) guild_invite;
     decltype(&account_module_account_settings) account_settings;
     decltype(&account_module_action_captcha) action_captcha;
     decltype(&account_module_poll_create) poll_create;
@@ -126,7 +125,6 @@ struct AccountFake {
     decltype(&account_module_local_presence) local_presence;
     decltype(&account_module_soundboard) soundboard;
     decltype(&account_module_soundboard_audio) soundboard_audio;
-    decltype(&account_module_voice_message) voice_message;
     decltype(&account_module_profile_edit) profile_edit;
     decltype(&account_module_profile_image) profile_image;
     decltype(&account_module_guild_moderation) guild_moderation;
@@ -139,9 +137,6 @@ struct AccountFake {
     decltype(&account_module_media_release_videos) media_release_videos;
     decltype(&account_module_guild_automation) guild_automation;
     decltype(&account_module_credential_replace) credential_replace;
-    decltype(&account_module_go_live) go_live;
-    decltype(&account_module_go_live_snapshot) go_live_snapshot;
-    decltype(&account_module_go_live_preview) go_live_preview;
 #if defined(MAICORD_CAMERA_SEND)
     decltype(&account_module_camera) camera;
     decltype(&account_module_camera_state) camera_state;

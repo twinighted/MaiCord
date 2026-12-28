@@ -53,22 +53,11 @@ bool message_author_layout(const MessageScene& scene, const MessageTextCommand& 
     if (!name.bytes) return false;
     reset_value(out);
     out->appearance = global;
-    auto& badge = out->badge;
-    badge.owner = command.owner_handle;
-    badge.style = text_style_subtext | text_style_bold;
-    if (global && global->bot) {
-        ui_app_badge(&badge, global->public_flags);
-    } else if (global && global->primary_enabled && global->primary_tag.bytes) {
-        badge.leading = true;
-        badge.label = global->primary_tag.view();
-    }
-    const float badge_width =
-        badge.label.bytes ? ui_rect_width(ui_badge_widget_layout(cache, badge, command.rectangle).outer) : 0;
+    // Badges, APP tags and server tags are removed from author lines.
     // Accessibility's Role Colors "Next to names": an 8-DIP dot in the role colour 4 DIPs before the name, as the
     // official client's username shows it; carried as the header's inline role colour (text_presentation_row.cpp).
     const float dot_space = command.inline_role_color.alpha > 0 ? 12.f : 0.f;
-    const float name_limit = maximum(1.f, ui_rect_width(command.rectangle) - (badge_width ? badge_width + 6 : 0) -
-                                              dot_space);
+    const float name_limit = maximum(1.f, ui_rect_width(command.rectangle) - dot_space);
     UiTextMeasureValue measured{};
     const TextStyleSpan bold{0, name.bytes, text_style_bold};
     const bool have_measure =
@@ -114,14 +103,7 @@ bool message_author_layout(const MessageScene& scene, const MessageTextCommand& 
                                                        hovered && hovered->message_id == record->id,
                                                        scene.widgets.hover_started_ms);
     }
-    float tail_left = bounds.right + 8;
-    if (badge_width) {
-        auto line = command.rectangle;
-        line.left = tail_left - 2;
-        line.right = minimum(command.rectangle.right, line.left + badge_width);
-        badge.rectangle = ui_badge_widget_layout(cache, badge, line).outer;
-        tail_left = badge.rectangle.right + 8;
-    }
+    const float tail_left = bounds.right + 8;
     if (command.styles_count > 1 && tail_left < command.rectangle.right) {
         const auto& tail = command.styles_data[1];
         if (tail.byte_offset <= command.text_bytes &&

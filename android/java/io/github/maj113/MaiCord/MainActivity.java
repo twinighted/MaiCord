@@ -6,7 +6,6 @@ import android.app.NativeActivity;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Insets;
-import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -55,12 +54,9 @@ public final class MainActivity extends NativeActivity implements View.OnApplyWi
     // A notification's tap: the message its intent names opens; a share, a link from another app or an update install's
     // status goes to the client's route (src/platform/desktop/android/notifications.cpp registers this native).
     static native void onOpen(Intent intent);
-    // The answer to startActivityForResult by request code (entry.cpp): 1 = the screen-share consent, 2 = the documents
-    // and photo pickers, 5 = the media sheet's camera, 6 = the permission to install apps (an update).
+    // The answer to startActivityForResult by request code (entry.cpp): 2 = the documents and photo pickers,
+    // 5 = the media sheet's camera, 6 = the permission to install apps (an update).
     static native void onResult(int request, int result, Intent data);
-    // The shared screen's projection stopping (0, 0) or its content resizing (Projection.java;
-    // src/platform/capture/android/capture.cpp registers it).
-    static native void onProjection(int width, int height);
     // Back: started (0), progressed (1), cancelled (2) or invoked (3), at the gesture's progress.
     static native void onBack(int phase, float progress);
     // The input connection (Editor, Connection) over the client's focused text field: positions are UTF-16 units.
@@ -180,12 +176,6 @@ public final class MainActivity extends NativeActivity implements View.OnApplyWi
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         onResult(request, result, data);
-    }
-
-    // The screen-share consent dialog, which the capture asks for on the main thread (runOnUiThread).
-    @Override
-    public void run() {
-        startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), 1);
     }
 
     @Override

@@ -6,7 +6,6 @@
 namespace maicord { struct UiSettingsAvatarMedia; struct UiSettingsScene; struct SettingsTouchValues; }
 #include "maicord/core/win32_types.hpp"
 #include "maicord/platform/window/event.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 
 namespace maicord::app_detail {
 // Settings avatar rows: the cached user's avatar key and hash, or an empty
@@ -25,9 +24,6 @@ void application_preferences_initialize() noexcept;
 void application_preferences_apply() noexcept;
 // Lays the interface out again at Accessibility's Zoom level (the window's DPI scaled by it).
 void application_zoom_apply() noexcept;
-// Ctrl+= / Ctrl+- / Ctrl+0 (ShortcutAction::zoom_in, zoom_out, zoom_reset) step the Zoom level a mark or reset it
-// to 100%; false for any other chord.
-bool application_zoom_shortcut(ShortcutChord) noexcept;
 // Suspends media animations while reduced motion, a live resize, an inactive
 // or a minimized window holds them; resumes them otherwise.
 void application_animation_activity_synchronize() noexcept;

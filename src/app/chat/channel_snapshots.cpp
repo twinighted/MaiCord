@@ -30,6 +30,8 @@ MessageSnapshotCache& snapshots() noexcept {
 }
 
 bool keep_readable(u64 channel_id) noexcept { return application_channel_readable(g_app, channel_id); }
+u64 g_switch_keep_channel_id;
+bool keep_selected_only(u64 channel_id) noexcept { return channel_id == g_switch_keep_channel_id; }
 
 }
 
@@ -85,6 +87,13 @@ bool application_channel_snapshot_restore(u64 channel_id) noexcept {
         g_app.message_older.state = MessageHistoryOlderState::exhausted;
     }
     return true;
+}
+
+void application_channel_snapshots_begin_switch(u64 keep_channel_id) noexcept {
+    g_active_missed = false;
+    if (!g_snapshots.budget) return;
+    g_switch_keep_channel_id = keep_channel_id;
+    message_snapshot_cache_prune(&g_snapshots, keep_selected_only);
 }
 
 void application_channel_snapshots_reset() noexcept {

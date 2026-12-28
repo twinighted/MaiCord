@@ -32,7 +32,6 @@ struct ForumPostScene;
 struct TextFormScene;
 struct UiImageViewer;
 struct UiMediaPickerScene;
-struct UiGoLiveScene;
 struct UiVideoScene;
 struct UiAudioScene;
 
@@ -57,7 +56,6 @@ void ui_access_add_video_controls(UiAccessTree* tree, u32 parent, const UiVideoS
 void ui_access_add_audio_controls(UiAccessTree* tree, u32 parent, const UiAudioScene& scene, u8 surface) noexcept;
 u32 ui_access_add_media_picker(UiAccessTree* tree, u32 parent, const UiMediaPickerScene& scene,
                                u8 surface) noexcept;
-u32 ui_access_add_go_live(UiAccessTree* tree, u32 parent, const UiGoLiveScene& scene, u8 surface) noexcept;
 
 // Result count line ("12 results", "No matches", "Searching…") for status
 // announcements; false when the scene has nothing to report.

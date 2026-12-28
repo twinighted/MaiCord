@@ -102,6 +102,7 @@ bool application_channel_details_tap(float x, float y, bool* chat) noexcept {
     if (g_app.member_list_scene.details != &g_details || !g_app.account_ui) return false;
     const u64 id = g_app.account_ui->chat_state.selected_channel_id;
     const ChannelRecord* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, id);
+    (void)channel;
     const UiChannelDetailsTarget target = ui_channel_details_hit_test(g_details, g_app.member_list_scene.scroll_dips, x, y);
     switch (target) {
     case UiChannelDetailsTarget::search:
@@ -116,7 +117,7 @@ bool application_channel_details_tap(float x, float y, bool* chat) noexcept {
         *chat = application_thread_browser_active() || application_thread_browser_open(id);
         return true;
     case UiChannelDetailsTarget::invite:
-        return !channel || application_guild_lifecycle_open_invite(channel->guild_id, id) || true;
+        return true;
     // Members, Media, Links and Files show under the tabs; the selected one again loads its results anew.
     case UiChannelDetailsTarget::members:
     case UiChannelDetailsTarget::media:

@@ -185,6 +185,8 @@ void account_media_worker_expire_retries(AccountMediaWorker* worker, u64 now_ms)
 // The window is hidden: each idle lane lets the decoder of its looping video go. A video shown again starts from its
 // cached bytes, as after a lane took another video.
 void account_media_worker_release_videos(AccountMediaWorker* worker) noexcept;
+// Drops the encoded media cache shared by the lanes (decommits its storage when idle).
+u32 account_media_worker_clear_caches(AccountMediaWorker* worker) noexcept;
 u64 account_media_worker_next_wake_at_ms(const AccountMediaWorker* worker) noexcept;
 bool account_media_worker_stop(AccountMediaWorker* worker, u32 timeout_ms) noexcept;
 AccountVideoResult account_media_worker_video_select(AccountMediaWorker*,

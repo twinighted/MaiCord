@@ -41,6 +41,7 @@ struct EncodedMediaCache {
     // Storage pages usable now. A cache over a reservation commits page runs as stores first reach them
     // (pages are taken lowest first), so an idle cache charges no storage.
     u32 committed_pages;
+    bool storage_reserved; // pages_decommit may return committed pages to the system.
     u64 clock;
     SrwLock lock;
 };
@@ -116,6 +117,9 @@ bool encoded_media_cache_erase(EncodedMediaCache* cache, const MediaAssetKey& ke
 // remain immutable and release its pages after their final joined reader exits.
 // A nonzero generation restricts retirement to that exact entry lifetime.
 bool encoded_media_cache_retire(EncodedMediaCache*, const MediaAssetKey&, u16 expected_generation = 0) noexcept;
+// Hides every entry; unleased bytes go now, leased entries once their last lease returns. When no entry remains,
+// a reserved storage's committed pages are decommitted. Returns the entries freed now.
+u32 encoded_media_cache_clear(EncodedMediaCache* cache) noexcept;
 
 static_assert(sizeof(EncodedMediaCacheEntry) == 160);
 static_assert(sizeof(EncodedMediaCache) <= 192);

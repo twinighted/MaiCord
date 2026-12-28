@@ -335,6 +335,7 @@ __attribute__((minsize)) int start_interface() noexcept {
     application_android_share_files_clear();
 #endif
     application_request_frame();
+    if (g_app.preferences.deep_sleep) application_deep_sleep_enter();
     return 0;
 }
 
@@ -407,6 +408,43 @@ int application_run() noexcept {
     bool remote_auth_started = false;
 #endif
     for (;;) {
+        if (g_app.deep_sleep_active) {
+            // Deep Sleep: only the account host's handles (RPC and gateway), the quit signal and window messages wake
+            // this wait. Nothing is drawn, ticked, scanned or presented; the window pump serves the tray icon.
+            Waitable handles[kAccountHostNotificationHandleCapacity + 1];
+            const u32 account_count = account_host_notification_handles(&g_app.account, handles);
+            u32 count = account_count;
+            const u32 quit_i = count;
+            handles[count++] = application_platform_quit_signal();
+            u64 timeout = 60'000;
+            {
+                const u32 account_timeout = account_host_wait_timeout(&g_app.account, clock_monotonic_milliseconds());
+                if (account_timeout < timeout) timeout = account_timeout;
+            }
+            const WindowWaitResult waited =
+                window_wait(handles, count, static_cast<u32>(timeout),
+                            wake_tolerance_ms(static_cast<u32>(timeout), WakeContext::hidden));
+            if (waited.failed) {
+                log_u64(LogLevel::error, "app", "message_wait_native_error", thread_last_error());
+                exit_code = 5;
+                break;
+            }
+            if (quit_i < count && wait_ready(waited, quit_i) && application_platform_quit_requested() &&
+                g_app.window) {
+                application_desktop_request_quit();
+                window_request_close(g_app.window);
+            }
+            if (account_count && (waited.ready_mask & ((u64{1} << account_count) - 1)) != 0)
+                application_pump_account();
+            application_preferences_poll();
+            const WindowPumpHooks pump_hooks{pump_before_event, pump_key_prefilter, pump_after_event, nullptr};
+            const WindowPumpResult pumped = window_pump(32, 500, pump_hooks);
+            if (pumped.before_failed || pumped.quit) {
+                exit_code = pumped.before_failed ? 6 : pumped.exit_code;
+                break;
+            }
+            continue;
+        }
 #include "loop_wait.inc"
         const WindowWaitResult waited = window_wait(wait_handles, wait_handle_count, timeout, tolerance);
 #include "loop_turn.inc"

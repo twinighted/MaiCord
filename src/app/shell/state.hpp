@@ -503,6 +503,9 @@ struct Application {
     i32 message_text_selection_y;
     bool renderer_ready;
     bool frame_loop_active;
+    // System > Performance > Deep Sleep mode: the window is hidden and the loop runs only account work, the window
+    // pump and preferences polls until the user reveals the window or the tray icon.
+    bool deep_sleep_active;
     bool frame_pending;
     bool pane_layout_pending;
     bool keyboard_focus_visible;
@@ -615,5 +618,13 @@ bool application_synchronize_theme_consumers() noexcept;
 bool application_request_frame() noexcept;
 // Drops the retained presentation and schedules a frame.
 void application_repaint() noexcept;
+// System > Performance > Clear cache: frees retained snapshots, decode pages, cached pictures and GPU media.
+void application_cache_clear() noexcept;
+// System > Performance > Deep Sleep mode: only the account connection keeps running.
+void application_deep_sleep_enter() noexcept;
+// Leaves Deep Sleep mode; the shown channel reloads and the window repaints.
+void application_deep_sleep_leave() noexcept;
+// True while the selected server channel is not checked (System > Performance > "Don't check server messages").
+bool application_channel_messages_paused() noexcept;
 
 }

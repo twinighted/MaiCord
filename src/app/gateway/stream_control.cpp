@@ -15,14 +15,12 @@ static bool push(GatewayStreamControl* stream, GatewayStreamCommandKind kind, co
     ++stream->queue_count;
     return true;
 }
-// A watch or create that was never sent needs no delete: drop it from the queue.
+// A watch that was never sent needs no delete: drop it from the queue.
 static bool unsend_watch(GatewayStreamControl* stream, const GatewayStreamKey& key) noexcept {
     for (u32 i = 0; i != stream->queue_count; ++i) {
         const u32 at = (stream->queue_head + i) % kGatewayStreamCommandQueue;
         const auto kind = stream->queue[at].kind;
-        if ((kind != GatewayStreamCommandKind::watch && kind != GatewayStreamCommandKind::create) ||
-            !(stream->queue[at].key == key))
-            continue;
+        if (kind != GatewayStreamCommandKind::watch || !(stream->queue[at].key == key)) continue;
         for (u32 k = i; k + 1 < stream->queue_count; ++k)
             stream->queue[(stream->queue_head + k) % kGatewayStreamCommandQueue] =
                 stream->queue[(stream->queue_head + k + 1) % kGatewayStreamCommandQueue];
@@ -84,27 +82,6 @@ bool gateway_stream_watch(GatewayStreamControl* stream, const GatewayStreamKey& 
     return begin(stream, GatewayStreamCommandKind::watch, key, now_ms);
 }
 
-bool gateway_stream_create_own(GatewayStreamControl* stream, const GatewayStreamKey& key, u64 now_ms) noexcept {
-    return key.owner_id == stream->setup.user_id && begin(stream, GatewayStreamCommandKind::create, key, now_ms);
-}
-
-bool gateway_stream_set_paused(GatewayStreamControl* stream, bool paused) noexcept {
-    if (!gateway_stream_active(*stream)) return false;
-    const auto kind = paused ? GatewayStreamCommandKind::pause : GatewayStreamCommandKind::resume;
-    // A queued pause/resume not sent yet is replaced: only the latest state matters.
-    for (u32 i = 0; i != stream->queue_count; ++i) {
-        auto& queued = stream->queue[(stream->queue_head + i) % kGatewayStreamCommandQueue];
-        if (queued.kind == GatewayStreamCommandKind::pause || queued.kind == GatewayStreamCommandKind::resume) {
-            queued.kind = kind;
-            stream->paused = paused;
-            return true;
-        }
-    }
-    if (!push(stream, kind, stream->key)) return false;
-    stream->paused = paused;
-    return true;
-}
-
 void gateway_stream_stop(GatewayStreamControl* stream, GatewayStreamEnd end) noexcept {
     if (!gateway_stream_active(*stream)) return;
     // Unsent watch: the server never heard of it. Otherwise tell it we left;
@@ -134,9 +111,7 @@ GatewayCommandWriteResult gateway_stream_write(const GatewayStreamCommand& comma
     case GatewayStreamCommandKind::watch: return gateway_write_stream_watch(command.key, output);
     case GatewayStreamCommandKind::remove: return gateway_write_stream_delete(command.key, output);
     case GatewayStreamCommandKind::ping: return gateway_write_stream_ping(command.key, output);
-    case GatewayStreamCommandKind::create: return gateway_write_stream_create(command.key, output);
-    default: // pause or resume: the queue holds no other kind
-        return gateway_write_stream_set_paused(command.key, command.kind == GatewayStreamCommandKind::pause, output);
+    default: return {0, GatewayCommandError::invalid_input};
     }
 }
 

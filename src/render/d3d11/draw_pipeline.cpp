@@ -290,28 +290,15 @@ bool d3d11_draw_pipeline_update_background(D3D11DrawPipelineOwner* owner, GpuDev
                                            GpuContext* context, const Theme& theme) noexcept {
     if (!context || !device) return false;
     const auto& background = theme.background;
-    owner->background_active = ui_background_active(theme) || background_effects_active(background);
+    // AMOLED black is flat: there is no gradient palette. Only a selected background effect (none by default) uses
+    // the effect pass.
+    owner->background_active = background_effects_active(background);
     if (!owner->background_active) return true;
-    const bool light = theme.appearance == ThemeAppearance::light;
     // A recorded source has its buffer and its constants on the GPU.
-    if (owner->background_source_valid && owner->background_light == light &&
+    if (owner->background_source_valid && owner->background_light == 0 &&
         background_theme_equal(owner->background_source, background))
         return true;
-    Color colors[5]{};
-    ui_background_palette(theme, colors);
     D3D11BackgroundConstants next{};
-    // The shader's single-colour test needs the raw 0 and 1; more than five
-    // stops never fit the palette.
-    const u32 stops = minimum<u32>(background.color_count, 5);
-    for (u32 i = 0; i < stops; ++i) {
-        next.colors[i][0] = colors[i].red;
-        next.colors[i][1] = colors[i].green;
-        next.colors[i][2] = colors[i].blue;
-    }
-    next.colors[1][3] = light ? 1.f : 0.f;
-    ui_background_direction(background.angle_degrees, &next.controls[0], &next.controls[1]);
-    next.controls[2] = stops;
-    next.controls[3] = stops - 1.0f;
     if (!owner->background_buffer) {
         if (FAILED(gpu_buffer_create(device, {sizeof(next), GpuUsage::default_, gpu_bind_constant, false}, nullptr,
                                      &owner->background_buffer)))
@@ -324,7 +311,7 @@ bool d3d11_draw_pipeline_update_background(D3D11DrawPipelineOwner* owner, GpuDev
         ++owner->background_updates;
     }
     owner->background_source = background;
-    owner->background_light = light;
+    owner->background_light = 0;
     owner->background_source_valid = true;
     return true;
 }

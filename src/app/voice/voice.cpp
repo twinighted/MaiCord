@@ -5,7 +5,6 @@
 #include "voice.hpp"
 #include "channels.hpp"
 #include "call.hpp"
-#include "go_live.hpp"
 #include "stage.hpp"
 #include "../account/account_presentation.hpp"
 #include "../chat/messages/interaction.hpp"
@@ -117,7 +116,7 @@ bool same_view(const UiVoicePanelView& a, const UiVoicePanelView& b) noexcept {
     return a.guild_id == b.guild_id && a.channel_id == b.channel_id && a.state == b.state && a.signal == b.signal &&
            a.self_mute == b.self_mute && a.self_deaf == b.self_deaf && a.server_mute == b.server_mute &&
            a.server_deaf == b.server_deaf && a.speaking == b.speaking && a.hovered == b.hovered &&
-           a.pressed == b.pressed && a.share_enabled == b.share_enabled && a.share_live == b.share_live;
+           a.pressed == b.pressed;
 }
 void refresh_view() noexcept {
     UiVoicePanelView next = voice.view;
@@ -137,12 +136,8 @@ void refresh_view() noexcept {
     next.server_mute = joined && (s->flags & gateway_voice_mute);
     next.server_deaf = joined && (s->flags & gateway_voice_deaf);
     next.speaking = joined && (gateway_voice_self_speaking(*s) || s->transmitting);
-    const UiCallShare share = joined ? application_go_live_share(s->channel_id) : UiCallShare::unavailable;
-    next.share_enabled = share == UiCallShare::available || share == UiCallShare::live;
-    next.share_live = share == UiCallShare::live;
     if (next.state == UiVoicePanelState::hidden &&
-        (next.hovered == UiVoiceControl::disconnect || next.hovered == UiVoiceControl::channel ||
-         next.hovered == UiVoiceControl::screen_share))
+        (next.hovered == UiVoiceControl::disconnect || next.hovered == UiVoiceControl::channel))
         next.hovered = UiVoiceControl::none;
     // Stage channels play no connection sound, as in the official client. A sound needs a new state or channel, so
     // only then does the channel kind need a look.
@@ -225,15 +220,13 @@ void application_voice_pump() noexcept {
     application_voice_settings_tick();
     application_call_voice_pump();
     application_stage_pump();
-    application_go_live_pump();
 #if defined(__ANDROID__)
     application_android_call_pump();
 #endif
 }
 
 u64 application_voice_next_wake() noexcept {
-    const u64 go_live = application_go_live_next_wake();
-    return voice.monitor ? earliest_deadline(voice.status_at_ms ? voice.status_at_ms : 1, go_live) : go_live;
+    return voice.monitor ? (voice.status_at_ms ? voice.status_at_ms : 1) : 0;
 }
 
 void application_voice_save_tick() noexcept {
@@ -325,17 +318,10 @@ bool application_voice_shell_click(float x, float y) noexcept {
     if (application_voice_channels_click(x, y)) return true;
     switch (hit(x, y)) {
     case UiVoiceControl::mute: return application_voice_toggle_mute();
-    case UiVoiceControl::deafen: return application_voice_toggle_deafen();
     case UiVoiceControl::disconnect: return application_voice_leave();
     case UiVoiceControl::channel:
         if (const auto* s = application_voice_call()) application_call_open(s->channel_id, 0);
         return true;
-    case UiVoiceControl::screen_share: {
-        // A disabled button still takes its click (its tooltip says why).
-        if (const UiRect* rectangle = footer())
-            application_go_live_button(ui_voice_panel_screen_share(ui_voice_panel_rectangle(*rectangle), voice.view));
-        return true;
-    }
     default: return false;
     }
 }
@@ -384,20 +370,12 @@ Utf8View control_label(UiVoiceControl control, const UiRect& footer, UiRect* are
         return v.server_mute                ? utf8_literal("Server muted")
                : v.self_mute || v.self_deaf ? utf8_literal("Unmute")
                                             : utf8_literal("Mute");
-    case UiVoiceControl::deafen:
-        *area = ui_voice_account_button(footer, control);
-        return v.server_deaf ? utf8_literal("Server deafened")
-               : v.self_deaf ? utf8_literal("Undeafen")
-                             : utf8_literal("Deafen");
     case UiVoiceControl::disconnect:
         *area = ui_voice_panel_disconnect(ui_voice_panel_rectangle(footer));
         return utf8_literal("Disconnect");
     case UiVoiceControl::channel:
         *area = ui_voice_panel_channel_text(ui_voice_panel_rectangle(footer));
         return utf8_literal("Show call");
-    case UiVoiceControl::screen_share:
-        *area = ui_voice_panel_screen_share(ui_voice_panel_rectangle(footer), v);
-        return ui_call_share_label(application_go_live_share(v.channel_id));
     default:
         *area = {};
         return {};
@@ -413,24 +391,20 @@ Utf8View application_voice_tooltip(float x, float y, UiRect* anchor, u32* identi
     const Utf8View label = rectangle ? control_label(control, *rectangle, &area) : Utf8View{};
     if (!label.bytes) return {};
     *anchor = area;
-    *identity = static_cast<u32>(control) * 4 + (v.self_mute ? 1 : 0) + (v.self_deaf ? 2 : 0) +
-                (control == UiVoiceControl::screen_share ? (v.share_live ? 64u : 0u) + (v.share_enabled ? 128u : 0u)
-                                                         : 0u);
+    *identity = static_cast<u32>(control) * 4 + (v.self_mute ? 1 : 0) + (v.self_deaf ? 2 : 0);
     return label;
 }
 
 u32 application_voice_card_controls(VoiceCardControl* output, u32 capacity) noexcept {
     const UiRect* rectangle = footer();
     if (!rectangle || voice.view.state == UiVoicePanelState::hidden) return 0;
-    static constexpr UiVoiceControl kCard[]{UiVoiceControl::channel, UiVoiceControl::screen_share,
-                                            UiVoiceControl::disconnect};
+    static constexpr UiVoiceControl kCard[]{UiVoiceControl::channel, UiVoiceControl::disconnect};
     u32 count = 0;
     for (const auto control : kCard) {
         UiRect area{};
         const Utf8View label = control_label(control, *rectangle, &area);
         if (!label.bytes || !ui_rect_has_area(area) || count == capacity) continue;
-        const bool share = control == UiVoiceControl::screen_share;
-        output[count++] = {area, label, static_cast<u8>(control), !share || voice.view.share_enabled};
+        output[count++] = {area, label, static_cast<u8>(control), true};
     }
     return count;
 }

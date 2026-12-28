@@ -257,22 +257,6 @@ GatewayCommandWriteResult gateway_write_stream_ping(const GatewayStreamKey& key,
     return keyed("{\"op\":21,\"d\":{\"stream_key\":", key, output);
 }
 
-GatewayCommandWriteResult gateway_write_stream_create(const GatewayStreamKey& key, Slice<u8> output) noexcept {
-    u8 built[kCommandBytes];
-    ProtocolWriter writer{{built, sizeof(built)}, 0};
-    bool valid = gateway_stream_key_valid(key);
-    if (valid && key.type == GatewayStreamType::guild)
-        valid = protocol_write(&writer, "{\"op\":18,\"d\":{\"type\":\"guild\",\"guild_id\":\"", key.guild_id, "\"");
-    else if (valid)
-        valid = protocol_write(&writer, "{\"op\":18,\"d\":{\"type\":\"call\",\"guild_id\":null");
-    valid = valid && protocol_write(&writer, ",\"channel_id\":\"", key.channel_id, "\",\"preferred_region\":null}}");
-    return finish(built, writer.used, valid, output);
-}
-GatewayCommandWriteResult gateway_write_stream_set_paused(const GatewayStreamKey& key, bool paused,
-                                                          Slice<u8> output) noexcept {
-    return keyed("{\"op\":22,\"d\":{\"stream_key\":", key, output,
-                 paused ? ",\"paused\":true}}" : ",\"paused\":false}}");
-}
 GatewayEventDecodeResult gateway_decode_stream_create(JsonValue data, Slice<u32> scratch, u32 depth,
                                                       GatewayStreamCreate* output) noexcept {
     return decode_as(0, &StreamDecode::create, data, scratch, depth, output);

@@ -453,67 +453,12 @@ constexpr bool two_line(const UiPrivateRowSource&, const PrivateRow&, bool subti
 #endif
 bool row_chip(const UiPrivateRowSource& source, const PrivateRow& row, UiWidgetHandle owner, const UiRect& content,
               float right, bool subtitle, UiPrivateRowChip* output) noexcept {
+    // OFFICIAL, APP and server tag chips are removed: a conversation row shows its name alone.
+    (void)owner;
+    (void)source;
     reset_value(output);
     output->name = ui_private_row_name_rectangle(content, two_line(source, row, subtitle), right);
-    const u64 peer = row.peer;
-    const auto* appearance = peer ? user_appearance_find(source.users->appearance, peer) : nullptr;
-    if (!appearance) return false;
-    auto& badge = output->badge;
-    badge.owner = owner;
-    badge.style = text_style_subtext | text_style_bold;
-    if (appearance->system) {
-        badge.label = utf8_literal("OFFICIAL");
-        badge.leading = badge.accent = badge.compact = true;
-        output->kind = UiPrivateRowChipKind::official;
-    } else if (!appearance->bot && appearance->primary_enabled && appearance->primary_tag.bytes) {
-        badge.label = appearance->primary_tag.view();
-        badge.leading = true;
-        output->kind = UiPrivateRowChipKind::server_tag;
-        output->guild_id = appearance->primary_guild_id;
-#if defined(MAICORD_TOUCH_SHELL)
-        // Touch: Discord's mobile row shows the tag on a filled chip without an outline, as the APP tag's.
-        badge.compact = g_ui_touch_lists;
-#endif
-    } else {
-        return false;
-    }
-    // The name as the row draws it (shell_text_presentation), in the peer's display-name face. A peer means the row
-    // has its channel.
-    char title[256];
-    const Utf8View name = private_channel_title(*source.state, source.users, *row.channel, {title, sizeof(title)});
-    const float width = ui_rect_width(output->name);
-    float name_width = static_cast<float>(name.bytes) * 8.f;
-    UiTextMeasureValue measured{};
-    if (source.measure && name.bytes &&
-        ui_text_measure_cache_measure(source.measure,
-                                      {{peer, hash64_words(kHash64Seed, name.data, name.bytes),
-                                        appearance->name.font_id, 0x5052, 0},
-                                       name,
-                                       {},
-                                       {maximum(1.f, width), 64},
-                                       true,
-                                       profile_name_face(appearance->name.font_id)},
-                                      &measured)
-            .ok())
-        name_width = measured.size.width + 2.f;
-    const UiRect wide{0.f, output->name.top, 4096.f, output->name.bottom};
-    const float chip_width = ui_rect_width(ui_badge_widget_layout(source.measure, badge, wide).outer);
-    output->name.right =
-        output->name.left + minimum(name_width, maximum(0.f, width - chip_width - kUiPrivateRowChipGap));
-#if defined(MAICORD_TOUCH_SHELL)
-    // Discord's mobile rows drop the chip rather than cut the name to a stub: the name keeps the whole line.
-    if (g_ui_touch_lists && ui_rect_width(output->name) < minimum(name_width, kUiTouchPrivateRowNameMinimum)) {
-        const UiRect whole{output->name.left, output->name.top, right, output->name.bottom};
-        reset_value(output);
-        output->name = whole;
-        return false;
-    }
-#endif
-    UiRect line = output->name;
-    line.left = output->name.right + kUiPrivateRowChipGap;
-    line.right = minimum(right, line.left + chip_width);
-    badge.rectangle = ui_badge_widget_layout(source.measure, badge, line).outer;
-    return true;
+    return false;
 }
 } // namespace
 #if defined(MAICORD_TOUCH_SHELL)
@@ -558,14 +503,10 @@ bool ui_private_row_media(const ShellNavigationScene& scene, u32 index, const Ui
     const auto* label = ui_widget_manager_layout_node(scene.widgets, row.label);
     if (!appearance || !layout || !icon || !label) return false;
     if (layer == UiPrivateRowMedia::tag) {
-        char subtitle[192];
-        UiPrivateRowChip chip{};
-        return row_chip(source, private_row, row.label, label->content_rectangle,
-                        row_name_right(scene, index, source, row.view.id, label->content_rectangle),
-                        row_subtitle(source, private_row, {subtitle, sizeof(subtitle)}, nullptr).bytes != 0, &chip) &&
-               chip.kind == UiPrivateRowChipKind::server_tag &&
-               user_guild_badge_media(*appearance, ui_badge_geometry(chip.badge, scene.widgets).icon, scene.viewport,
-                                      output);
+        // Server tag badges are removed.
+        (void)appearance;
+        (void)output;
+        return false;
     }
     bool selected = selected_channel_id ? row.view.id == selected_channel_id : row.view.selected;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -673,8 +614,9 @@ bool ui_private_rows_overlay_paint(const ShellNavigationScene& scene, const UiRe
         const auto* appearance = row.view.type == 1
                                      ? user_appearance_find(source.users->appearance, private_row.peer)
                                      : nullptr;
-        const bool plate = appearance && appearance->nameplate_sku && !g_ui_profile_decorations_off &&
-                           ui_private_row_plate(selected, over, false, ui_private_row_menu_channel(source) == row.view.id).shown;
+        // Nameplates are removed.
+        const bool plate = false;
+        (void)appearance;
         ok = decorations(stream, source, private_row, row.view.type, icon->rectangle,
                          theme.base_lower, (selected || over) && !plate ? &highlight : nullptr, theme, true);
         // The activity glyph leads the subtitle line and the chip ends the name (shell_text_presentation).

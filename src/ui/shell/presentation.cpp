@@ -30,7 +30,6 @@
 #include "maicord/ui/guild/banner.hpp"
 #include "maicord/ui/guild/card_scene.hpp"
 #include "maicord/model/guild/member_list.hpp"
-#include "maicord/ui/chat/composer/voice_bar.hpp"
 #include "maicord/model/guild/member_store.hpp"
 #include "maicord/ui/chat/messages/typing_indicator.hpp"
 #include "maicord/ui/guild/member_list_scene.hpp"
@@ -183,12 +182,9 @@ bool paint_voice_participants(PaintStream* stream, const ShellNavigationRowWidge
             return false;
         if (!paint_stream_push_rounded(stream, user.avatar, theme.avatar_placeholder, ui_rect_width(user.avatar) * 0.5f))
             return false;
-        const UiRect indicators[]{user.muted, user.deafened};
-        const UiIcon icons[]{UiIcon::mic_off, UiIcon::headphones_off};
-        for (u32 k = 0; k < 2; ++k)
-            if (const auto& indicator = indicators[k];
-                ui_rect_has_area(indicator) && !ui_icon_paint(stream, icons[k], indicator, theme.notification))
-                return false;
+        if (ui_rect_has_area(user.muted) &&
+            !ui_icon_paint(stream, UiIcon::mic_off, user.muted, theme.notification))
+            return false;
         // Camera on; clicking the row opens the call view focused on this user.
         if (ui_rect_has_area(user.video) &&
             !ui_icon_paint(stream, UiIcon::video, user.video, ui_icon_role_color(theme, UiIconRole::muted)))
@@ -1076,8 +1072,7 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         const float middle = (line.top + line.bottom) * .5f;
         if (navigation_page_row(visual_selected_channel_id) &&
             !ui_icon_paint(stream,
-                           visual_selected_channel_id == kNavigationHubRowId     ? UiIcon::home
-                           : visual_selected_channel_id == kNavigationGuideRowId ? UiIcon::compass
+                           visual_selected_channel_id == kNavigationGuideRowId ? UiIcon::compass
                                                                                  : UiIcon::list_search,
                            {line.left, middle - 10, line.left + 20, middle + 10}, theme.text_secondary))
             return false;
@@ -1414,35 +1409,17 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         message_composer_scene_layout_node(*composer_scene, MessageComposerControl::send);
     const UiLayoutNode* typing =
         message_composer_scene_layout_node(*composer_scene, MessageComposerControl::typing_indicator);
-    // Voice messages: the microphone replaces Send on an empty draft; while a
-    // recording exists Add deletes it and Emoji stops or plays it.
-    const UiComposerVoiceMode voice_mode = message_composer_scene_voice_mode(*composer_scene);
-    const bool voice_bar = ui_composer_voice_bar_visible(voice_mode) && composer_scene->voice;
-    const UiIcon voice_secondary = voice_mode == UiComposerVoiceMode::recording ? UiIcon::stop
-                                   : voice_mode == UiComposerVoiceMode::sending ? UiIcon::sending
-                                   : composer_scene->voice && composer_scene->voice->playing ? UiIcon::pause
-                                                                                            : UiIcon::play;
 #if defined(MAICORD_TOUCH_SHELL)
     // A touch send waiting for its uploads shows the sending icon.
-    const UiIcon send_icon = composer_scene->send_waiting                     ? UiIcon::sending
-                             : voice_mode == UiComposerVoiceMode::available ? UiIcon::mic
-                             : voice_mode == UiComposerVoiceMode::sending   ? UiIcon::sending
-                                                                            : UiIcon::send;
+    const UiIcon send_icon = composer_scene->send_waiting ? UiIcon::sending : UiIcon::send;
 #else
-    const UiIcon send_icon = voice_mode == UiComposerVoiceMode::available ? UiIcon::mic
-                             : voice_mode == UiComposerVoiceMode::sending ? UiIcon::sending
-                                                                          : UiIcon::send;
+    const UiIcon send_icon = UiIcon::send;
 #endif
-    const bool send_ready = voice_mode == UiComposerVoiceMode::none ? message_composer_scene_can_send(*composer_scene)
-                            : voice_mode == UiComposerVoiceMode::available
-                                ? composer_enabled
-                                : voice_mode != UiComposerVoiceMode::sending;
+    const bool send_ready = message_composer_scene_can_send(*composer_scene);
 #if defined(MAICORD_TOUCH_SHELL)
-    // The touch shell's Send is Discord mobile's accent-filled square; the microphone at rest is a plain icon there.
+    // The touch shell's Send is Discord mobile's accent-filled square.
     const UiButtonSurface send_surface =
-        !(scene.layout_flags & ui_shell_layout_touch) ? UiButtonSurface::send
-        : voice_mode == UiComposerVoiceMode::available ? UiButtonSurface::opaque
-                                                       : UiButtonSurface::accent;
+        !(scene.layout_flags & ui_shell_layout_touch) ? UiButtonSurface::send : UiButtonSurface::accent;
     const bool send_selected = send_ready && send_surface != UiButtonSurface::opaque;
     // The open media sheet turns the box's add button into its close button.
     const UiIcon add_icon = !touch_box                    ? UiIcon::attachment
@@ -1461,23 +1438,14 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                                                           composer_enabled ? edit_fill : theme.base_low,
                                                           Color{}, ui_theme_metrics(theme.styles).control_radius,
                                                           0.0f)) ||
-        (voice_bar && !ui_composer_voice_bar_paint(*composer_scene->voice, edit->content_rectangle, theme, stream)) ||
         (composer_scene->command.avatar.kind == MediaAssetKind::none &&
          !ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->add_attachment,
-                              composer_scene->command.name_bytes ? UiIcon::command :
-                              voice_bar ? UiIcon::trash : add_icon, theme)) ||
-        (message_composer_scene_control_visible(*composer_scene, MessageComposerControl::gif) &&
-         !ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->gif, UiIcon::gif, theme)) ||
-        (message_composer_scene_control_visible(*composer_scene, MessageComposerControl::sticker) &&
-         !ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->sticker, UiIcon::sticker,
-                               theme)) ||
+                              composer_scene->command.name_bytes ? UiIcon::command : add_icon, theme)) ||
         !ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->emoji,
-                              voice_bar ? voice_secondary
 #if defined(MAICORD_TOUCH_SHELL)
-                              : composer_scene->expression_keyboard ? UiIcon::keyboard
+                              composer_scene->expression_keyboard ? UiIcon::keyboard :
 #endif
-                                        : UiIcon::emoji,
-                              theme) ||
+                              UiIcon::emoji, theme) ||
         !ui_button_icon_paint(stream, composer_scene->widgets, composer_scene->send, send_icon, theme,
                               send_selected, false, send_surface)) {
         return false;

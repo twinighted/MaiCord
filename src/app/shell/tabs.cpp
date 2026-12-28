@@ -82,13 +82,6 @@ u32 media_count() noexcept {
     return pages;
 }
 
-// The strip index of the nth tab that is not closing, kNone past the last.
-u32 live_at(u32 nth) noexcept {
-    for (u32 i = 0; i < g_tabs.count; ++i)
-        if (!closing(g_tabs.items[i]) && nth-- == 0) return i;
-    return kNone;
-}
-
 u32 private_label(const AccountUiRuntime& ui, const ChannelRecord& channel, char* label) noexcept {
     const auto& state = ui.chat_state;
     const auto* record = state.private_channels ? private_channel_store_find(*state.private_channels, channel.id) : nullptr;
@@ -517,42 +510,6 @@ void application_tabs_drag_end() noexcept {
 void application_tabs_reset() noexcept {
     clear_bytes(&g_tabs, sizeof(g_tabs));
     application_media_page_reset();
-}
-
-bool application_tabs_shortcut(ShortcutAction action, bool repeated) noexcept {
-    if (!shown()) return false;
-    using A = ShortcutAction;
-    // Only cycling repeats; the other keys act once.
-    if (repeated && action != A::tab_next && action != A::tab_previous) return true;
-    if (!g_tabs.restored || g_tabs.dragging) return true;
-    const u32 live = live_count();
-    const u64 active = active_key();
-    switch (action) {
-    case A::tab_new:
-        application_tabs_pin_current();
-        break;
-    case A::tab_close:
-        if (const u32 at = find(active); at != kNone) application_tabs_close(at);
-        break;
-    case A::tab_next:
-    case A::tab_previous: {
-        if (!live) break;
-        // Without an active tab the cycle starts at its first or last.
-        u32 position = live;
-        for (u32 n = 0; n < live; ++n)
-            if (key(g_tabs.items[live_at(n)]) == active) position = n;
-        const bool forward = action == A::tab_next;
-        application_tabs_activate(
-            live_at(position == live ? (forward ? 0 : live - 1) : (position + (forward ? 1 : live - 1)) % live));
-        break;
-    }
-    default: {
-        const u32 nth = action == A::tab_last ? live - 1 : static_cast<u32>(action) - static_cast<u32>(A::tab_first);
-        if (nth < live) application_tabs_activate(live_at(nth));
-        break;
-    }
-    }
-    return true;
 }
 
 bool application_tabs_contains(u64 channel_id) noexcept { return shown() && find(channel_id) != kNone; }

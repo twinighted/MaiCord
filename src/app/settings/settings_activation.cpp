@@ -1,6 +1,7 @@
 #include "maicord/ui/theme/background_color_math.hpp"
 #include "settings_internal.hpp"
 #include "../effects/effects.hpp"
+#include "../account/account_ui_runtime.hpp"
 #include "../account/profile_editor.hpp"
 #include "../account/activity.hpp"
 #include "../account/account_presentation.hpp"
@@ -10,7 +11,6 @@
 #include "../chat/application_link_trust.hpp"
 #include "user_settings.hpp"
 #include "account_settings.hpp"
-#include "keybinds_settings.hpp"
 #include "streamer_mode.hpp"
 #include "../account/user_actions.hpp"
 #include "../notifications/desktop.hpp"
@@ -280,9 +280,6 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
             return open_result(*settings, target.control_id);
 #endif
     if (request.kind == UiSettingsControlKind::category) return navigate_link(*settings, target.control_id);
-    if (!kUiTouchShell && application_keybinds_settings_row(target.control_id))
-        return settled(*settings, application_keybinds_settings_activate_row(target.control_id,
-                                                                              request.selected_choice));
     if (application_activity_settings_row(target.control_id))
         return settled(*settings, application_activity_settings_activate_row(target.control_id));
     if (settings_list_control(target.control_id))
@@ -322,6 +319,9 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
         if (request.selected_choice >= shown) return false;
         return settled(*settings, application_custom_theme_apply_installed(installed_theme_at(request.selected_choice), false));
     }
+    case SettingBinding::cache_clear:
+        application_cache_clear();
+        return settled(*settings, true);
     case SettingBinding::notification_setup:
         // Setup is a user action; showing status or entering the page never enrolls.
         application_notifications_setup(&g_app);
@@ -351,8 +351,6 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
         project(*settings);
         return update_scene(*settings, settings->scene.viewport) && application_request_frame() && result;
     }
-    if (!kUiTouchShell && backend == SettingBackend::keybinds)
-        return settled(*settings, application_keybinds_settings_activate(binding));
     if (backend == SettingBackend::proto1 || backend == SettingBackend::account)
         return settled_toggle(*settings, target, request,
                               backend == SettingBackend::proto1
@@ -412,7 +410,22 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
          binding == SettingBinding::saturation || binding == SettingBinding::underline_links ||
          binding == SettingBinding::display_name_styles || binding == SettingBinding::profile_decorations))
         (void)(synchronize_navigation_view() && refresh_account_text(true));
+    if (binding == SettingBinding::pause_server_messages &&
+        next.pause_server_messages != prior_preferences.pause_server_messages) {
+        // Applied at once: the shown server channel is released and stops checking, or loads again when off.
+        application_cache_clear();
+        if (g_app.account_ui) {
+            g_app.account_ui->active_channel_id = 0;
+            ++g_app.account_ui->chat_state.selection_revision;
+        }
+    }
     if (save) persist();
+    if (binding == SettingBinding::deep_sleep && next.deep_sleep && !prior_preferences.deep_sleep) {
+        project(*settings);
+        refresh();
+        application_deep_sleep_enter();
+        return true;
+    }
     project(*settings);
     // Borrowed descriptors advance their source revision immediately. Keep the
     // retained scene current for the next queued input without shaping text;

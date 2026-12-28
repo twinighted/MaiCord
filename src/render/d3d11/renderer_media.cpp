@@ -713,6 +713,23 @@ bool trim_media_atlas(D3D11Renderer* renderer, MediaAtlas* atlas, bool preview, 
 }
 } // namespace
 
+void renderer_channel_media_release(D3D11Renderer* renderer) noexcept {
+    MediaAtlas* atlases[2] = {renderer->media_atlas, renderer->preview_media_atlas};
+    for (u32 index = 0; index < 2; ++index) {
+        MediaAtlas* atlas = atlases[index];
+        if (!atlas || !atlas->entries) continue;
+        const bool preview = index == 1;
+        media_atlas_reset(atlas);
+        media_atlas_gpu_release_backup(&renderer->media_gpu, preview);
+        if ((preview ? renderer->media_gpu.preview_surface : renderer->media_gpu.surface) &&
+            !media_atlas_gpu_sync(&renderer->media_gpu, renderer->graphics.context1, *atlas, preview))
+            log_write(LogLevel::warning, "render", "media_atlas_decommit_failed");
+    }
+    animation_frame_cache_gpu_reset(&renderer->animation_gpu);
+    animation_frame_cache_gpu_reset(&renderer->preview_animation_gpu);
+    presentation_damage_invalidate_full(&renderer->presentation_damage);
+}
+
 // Drops all media surfaces and residency (as on unbind): lazy initialization
 // recreates them. Visible media is requested again by its owners.
 void renderer_release_media_surfaces(D3D11Renderer* renderer) noexcept {

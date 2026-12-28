@@ -431,107 +431,12 @@ bool ui_theme_contrast_warning(const Theme& theme, UiThemeContrastWarning* warni
     }
     return false;
 }
-namespace {
-bool readable_over(const Color& foreground, const Color& first, const Color& second, float minimum_ratio) noexcept {
-    return ui_theme_contrast_ratio(foreground, first) >= minimum_ratio &&
-           ui_theme_contrast_ratio(foreground, second) >= minimum_ratio;
+// Gradient themes are gone: there is no gradient-derived accent treatment on flat AMOLED black.
+bool ui_theme_gradient_emphasis(const Theme&, UiThemeEmphasis* output) noexcept {
+    if (output) reset_value(output);
+    return false;
 }
-} // namespace
-bool ui_theme_gradient_emphasis(const Theme& theme, UiThemeEmphasis* output) noexcept {
-    Color stops[5]{};
-    if (!ui_background_palette(theme, stops)) return false;
-    // Hue: the most chromatic stop (OKLab), so muted ramps borrow their accent
-    // from the one colour that carries it.
-    double best = -1;
-    BackgroundOklab hue{};
-    for (u32 i = 0; i < theme.background.color_count; ++i) {
-        const auto lab = background_color_oklab(stops[i]);
-        const double squared = lab.a * lab.a + lab.b * lab.b;
-        if (squared > best) {
-            best = squared;
-            hue = lab;
-        }
-    }
-    if (best < .02 * .02) return false;
-    const double chroma = background_color_root(best, 2);
-    const double target = chroma * 1.25 < .09 ? .09 : chroma * 1.25 > .18 ? .18 : chroma * 1.25;
-    const double a = hue.a / chroma * target, b = hue.b / chroma * target;
-    const bool light = theme.appearance == ThemeAppearance::light;
-    const Color floating = theme.tokens.background.floating, primary = theme.tokens.background.primary;
-    UiThemeEmphasis value{};
-    // Fill: the brightest lightness at which the accent label stays 4.5:1.
-    value.text = theme.tokens.text.on_accent;
-    bool labelled = false;
-    for (u32 step = 0; step <= 20 && !labelled; ++step) {
-        value.fill = background_color_from_oklab({.74 - step * .02, a, b});
-        labelled = ui_theme_contrast_ratio(value.text, value.fill) >= 4.5f;
-    }
-    if (!labelled) {
-        value.fill = background_color_from_oklab({light ? .5 : .62, a, b});
-        const Color white = color_from_rgb24(0xffffff), black = color_from_rgb24(0);
-        value.text = ui_theme_contrast_ratio(white, value.fill) >= ui_theme_contrast_ratio(black, value.fill)
-                         ? white
-                         : black;
-    }
-    // Outline: a non-text indicator, 3:1 against the surfaces it sits on.
-    bool visible = false;
-    for (u32 step = 0; step <= 30 && !visible; ++step) {
-        value.outline = background_color_from_oklab({light ? .56 - step * .016 : .62 + step * .012, a, b});
-        visible = readable_over(value.outline, floating, primary, 3);
-    }
-    // Selected tint: the strongest alpha that keeps normal text 4.5:1 even
-    // after the highest elevation boost.
-    value.selected = value.outline;
-    float alpha = light ? .18f : .24f;
-    for (; alpha > .04f; alpha -= .02f) {
-        Color boosted = value.outline;
-        boosted.alpha = minimum(1.f, alpha * kUiThemeEmphasisElevationBoost);
-        if (readable_over(theme.tokens.text.normal, ui_theme_color_over(boosted, floating),
-                          ui_theme_color_over(boosted, primary), 4.5f))
-            break;
-    }
-    value.selected.alpha = alpha;
-    value.tint = background_color_from_oklab({light ? .5 : .66, a, b});
-    *output = value;
-    return true;
-}
-bool ui_theme_resolve_emphasis(Theme* theme) noexcept {
-    UiThemeEmphasis derived{};
-    if (!ui_theme_gradient_emphasis(*theme, &derived)) return false;
-    // Table defaults over the current palette identify untouched values.
-    TokenResolution defaults{theme, nullptr, {}, {}, {}, {}};
-    // Neutral white/black glass leans halfway to the hue, keeping its alpha.
-    const auto glass = [&](Color neutral) noexcept {
-        return Color{(neutral.red + derived.tint.red) * .5f, (neutral.green + derived.tint.green) * .5f,
-                     (neutral.blue + derived.tint.blue) * .5f, neutral.alpha};
-    };
-    const struct {
-        UiThemeToken id;
-        Color* slot;
-        Color value;
-    } targets[]{
-        {UiThemeToken::emphasis_fill, &theme->tokens.emphasis.fill, derived.fill},
-        {UiThemeToken::emphasis_text, &theme->tokens.emphasis.text, derived.text},
-        {UiThemeToken::emphasis_outline, &theme->tokens.emphasis.outline, derived.outline},
-        {UiThemeToken::emphasis_selected, &theme->tokens.emphasis.selected, derived.selected},
-        {UiThemeToken::border_focus, &theme->tokens.border.focus, derived.outline},
-        {UiThemeToken::mention_background, &theme->tokens.mention.background,
-         ui_theme_color_alpha(derived.outline, theme->tokens.mention.background.alpha)},
-        {UiThemeToken::mention_bar, &theme->tokens.mention.bar,
-         ui_theme_color_alpha(derived.outline, theme->tokens.mention.bar.alpha)},
-        {UiThemeToken::state_tint, &theme->tokens.state.tint, derived.tint},
-        {UiThemeToken::state_hover, &theme->tokens.state.hover, glass(theme->tokens.state.hover)},
-        {UiThemeToken::state_pressed, &theme->tokens.state.pressed, glass(theme->tokens.state.pressed)},
-        {UiThemeToken::fill_subtle, &theme->tokens.fill.subtle, glass(theme->tokens.fill.subtle)},
-        {UiThemeToken::fill_muted, &theme->tokens.fill.muted, glass(theme->tokens.fill.muted)},
-    };
-    for (const auto& target : targets) {
-        const u32 id = static_cast<u32>(target.id);
-        if (resolve_token(defaults, id) && color_equal(*target.slot, defaults.values[id]))
-            *target.slot = target.value;
-    }
-    return true;
-}
+bool ui_theme_resolve_emphasis(Theme*) noexcept { return false; }
 ConstSlice<UiThemeMetricDescriptor> ui_theme_metric_descriptors() noexcept {
     return {metrics, static_cast<u32>(UiThemeMetric::count)};
 }

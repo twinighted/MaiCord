@@ -752,9 +752,6 @@ void project_controls(TextBank& bank) noexcept {
                                     guild && account_pronouns.bytes ? account_pronouns : utf8_literal("Add your pronouns"),
                                     edit);
     push_error(control_pronouns_error, ProfileEditErrorField::pronouns);
-    if (guild && !nitro())
-        row(control_nitro_note, UiSettingsControlKind::notice, true).description =
-            utf8_literal("Customize your profile for every server, from avatar decorations to bios. Only with Nitro.");
     const bool avatar_allowed = (g.enabled & profile_editor_avatar) != 0;
     const bool has_avatar = p.draft.avatar == ProfileImageEdit::replace ||
                             (p.draft.avatar == ProfileImageEdit::keep && p.base.avatar);
@@ -765,28 +762,7 @@ void project_controls(TextBank& bank) noexcept {
     avatar.label = utf8_literal("Avatar");
     avatar.description = profile_editor_gate_reason(p.tab, g, profile_editor_avatar);
     push_error(control_avatar_error, ProfileEditErrorField::avatar);
-    const bool decoration_allowed = (g.enabled & profile_editor_decoration) != 0;
-    const u64 decoration = current_sku(true);
-    p.decoration_buttons[0] = utf8_literal("Change Decoration");
-    p.decoration_buttons[1] = guild && p.saved.decoration_sku ? utf8_literal("Use Default") : utf8_literal("Remove Decoration");
-    auto& decorations = buttons(control_decoration, edit && decoration_allowed, p.decoration_buttons, decoration);
-    decorations.label = utf8_literal("Avatar Decoration");
-    decorations.description = profile_editor_gate_reason(p.tab, g, profile_editor_decoration);
-    const bool effect_allowed = (g.enabled & profile_editor_effect) != 0;
-    const u64 effect = current_sku(false);
-    p.effect_buttons[0] = utf8_literal("Change Effect");
-    p.effect_buttons[1] = guild ? utf8_literal("Use Default") : utf8_literal("Remove Effect");
-    auto& effect_row = buttons(control_effect, edit && effect_allowed, p.effect_buttons, effect);
-    effect_row.label = utf8_literal("Profile Effect");
-    effect_row.description = profile_editor_gate_reason(p.tab, g, profile_editor_effect);
-    // Nameplate: an owned collectible shown behind the name in member lists.
-    const bool nameplate_allowed = (g.enabled & profile_editor_nameplate) != 0;
-    p.nameplate_buttons[0] = utf8_literal("Change Nameplate");
-    p.nameplate_buttons[1] = guild ? utf8_literal("Use Default") : utf8_literal("Remove Nameplate");
-    auto& nameplate = buttons(control_nameplate, edit && nameplate_allowed, p.nameplate_buttons, p.draft.nameplate_sku);
-    nameplate.label = utf8_literal("Nameplate");
-    nameplate.description = profile_editor_gate_reason(p.tab, g, profile_editor_nameplate);
-    push_error(control_nameplate_error, ProfileEditErrorField::nameplate);
+    // Avatar decorations, profile effects and nameplates are removed: no rows or Nitro notes are shown.
     if (!guild && !nitro()) {
         p.accent_choices[0] = utf8_literal("Banner Color");
         auto& accent = row(control_accent, UiSettingsControlKind::colors, edit);

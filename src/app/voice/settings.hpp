@@ -16,8 +16,5 @@ void application_voice_settings_microphone_granted() noexcept;
 #endif
 // One meter entry per projected control (kUiSettingsNoMeter except the sensitivity slider).
 const u16* application_voice_settings_meters(ConstSlice<UiSettingsControl> controls) noexcept;
-bool application_voice_settings_recording() noexcept;
-// While recording a push-to-talk shortcut, takes the next key; true when consumed.
-bool application_voice_settings_capture(UiInputKind kind, u32 code) noexcept;
 void application_voice_settings_tick() noexcept;
 }

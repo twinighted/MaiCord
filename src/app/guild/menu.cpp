@@ -36,8 +36,7 @@
 namespace maicord::app_detail {
 namespace {
 enum : u32 {
-    action_invite = kGuildMenuActionFirst + 1,
-    action_settings,
+    action_settings = kGuildMenuActionFirst + 1,
     action_create_channel,
     action_create_category,
     action_create_event,
@@ -152,8 +151,8 @@ bool application_guild_menu_toggle(bool keyboard) noexcept {
     if (g_app.popup_scene.sheets) return application_guild_card_open_sheet(guild);
 #endif
     if (g_app.popup_scene.active && !dismiss_popup()) return false;
-    const GuildMenuActions actions{action_invite,  action_settings, action_create_channel,
-                                   action_create_category, action_create_event,
+    const GuildMenuActions actions{action_settings,       action_create_channel,
+                                   action_create_category,
                                    notification_settings_action(guild), action_privacy, action_profile,
                                    action_hide_muted, action_leave, action_show_all_channels};
     u16 capabilities = 0;
@@ -161,7 +160,6 @@ bool application_guild_menu_toggle(bool keyboard) noexcept {
     if (const auto opt_in = application_notification_controls_channel_opt_in(guild); opt_in.available)
         capabilities |= static_cast<u16>(guild_menu_capability_show_all |
                                          (opt_in.enabled ? 0u : guild_menu_capability_show_all_checked));
-    if (application_guild_community_can_create(guild)) capabilities |= guild_menu_capability_create_event;
     if (actions.notifications) capabilities |= guild_menu_capability_notifications;
     if (profile_allowed(guild)) capabilities |= guild_menu_capability_profile;
     // The build writes the rows it counts, and the popup reads only those.
@@ -211,9 +209,6 @@ bool application_guild_menu_activate(u32 action) noexcept {
         return true;
     }
     switch (action) {
-    case action_invite:
-        application_guild_lifecycle_open_invite(guild);
-        return true;
     case action_settings:
         application_guild_settings_open(guild);
         return true;
@@ -222,9 +217,6 @@ bool application_guild_menu_activate(u32 action) noexcept {
         return true;
     case action_create_category:
         application_guild_settings_create_channel(guild, 0, 4);
-        return true;
-    case action_create_event:
-        application_guild_community_open_create(guild);
         return true;
     case action_privacy:
         application_guild_lifecycle_open_privacy(guild);
@@ -308,7 +300,6 @@ bool application_guild_menu_sheet_content(u64 guild_id, UiGuildSheetContent* c) 
     u32 shown = bit(Target::boosts) | bit(Target::notifications) | bit(Target::mark_read) | bit(Target::hide_muted) |
                 bit(Target::allow_dms) | bit(Target::allow_requests),
         on = 0, muted = 0;
-    if (guild_context_invite_channel(s, guild_id, s.selected_channel_id)) shown |= bit(Target::invite);
     if (application_guild_settings_available(guild_id)) shown |= bit(Target::settings);
     if (!guild->unread_channels && !guild->mention_count) muted |= bit(Target::mark_read);
     const u32 features = guild->upload_features;
@@ -358,9 +349,6 @@ void application_guild_menu_sheet_activate(u64 guild_id, UiGuildSheetTarget targ
     switch (target) {
     case Target::boosts:
         if (boost_perks_allowed(guild_id)) application_guild_settings_open(guild_id, kBoostPerksPage);
-        return;
-    case Target::invite:
-        application_guild_lifecycle_open_invite(guild_id);
         return;
     case Target::notifications:
         application_guild_notifications_open(guild_id);

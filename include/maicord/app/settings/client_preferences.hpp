@@ -145,8 +145,13 @@ struct ClientPreferences {
     // the record's gap before the application id.
     bool game_status_on = false;
     u8 game_status_game = 0;
+    // System > Performance: Deep Sleep mode (only the account RPC keeps running; nothing else does). Off by
+    // default. "Don't check server messages": server channels load no messages unless the user turns this off; on
+    // by default (client_preferences_defaults). DMs and group DMs are always checked.
+    bool deep_sleep = false;
+    bool pause_server_messages = false;
     // Zero. With the members above every byte is a member.
-    u8 reserved_tail[6] = {};
+    u8 reserved_tail[4] = {};
 };
 // Every byte is a member (no padding), so two preferences are equal exactly when their bytes are.
 static_assert(sizeof(ClientPreferences) == 112 && __has_unique_object_representations(ClientPreferences));
@@ -248,6 +253,7 @@ constexpr ClientPreferences client_preferences_defaults() noexcept {
     preferences.reduced_motion_sync = preferences.display_name_styles = preferences.profile_decorations = true;
     preferences.streamer_hide_personal = preferences.streamer_hide_invites = true;
     preferences.streamer_disable_sounds = preferences.streamer_disable_notifications = true;
+    preferences.pause_server_messages = true;
 #if defined(MAICORD_TOUCH_SHELL)
     preferences.double_tap_react = true;
 #endif

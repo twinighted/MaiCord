@@ -519,8 +519,7 @@ void activate(SettingsLayer*, const SettingsLayerActivation& activation) noexcep
     // A touch page's item row (a choice row, its tap the first button): with an item set, a sheet of Change and
     // Remove (choose_option), as Discord's edit buttons do.
     if (activation.value.kind == UiSettingsControlKind::choice &&
-        (id == control_avatar || id == control_banner || id == control_decoration || id == control_effect ||
-         id == control_nameplate)) {
+        (id == control_avatar || id == control_banner)) {
         const auto* control = ui_settings_scene_control(p.scene, target);
         if (control && control->choices.count > 1) {
             const u32 base = popup_row + 1 + static_cast<u32>(id) * 2;
@@ -539,21 +538,6 @@ void activate(SettingsLayer*, const SettingsLayerActivation& activation) noexcep
     case control_banner:
         if (choice == 0) start_pick(Pick::banner);
         else remove_image(Pick::banner);
-        break;
-    case control_decoration:
-        if (choice == 0) open_picker_dialog(Dialog::decoration);
-        else {
-            p.draft.decoration_set = true;
-            p.draft.decoration_sku = 0;
-            reset_value(&p.decoration_asset);
-        }
-        break;
-    case control_effect:
-        if (choice == 0) open_picker_dialog(Dialog::effect);
-        else {
-            p.draft.effect_set = true;
-            p.draft.effect_sku = 0;
-        }
         break;
     case control_theme:
         if (choice < 2) edit_color(choice ? color_accent : color_primary);
@@ -592,14 +576,6 @@ void activate(SettingsLayer*, const SettingsLayerActivation& activation) noexcep
         else {
             p.draft.name_style_set = true;
             reset_value(&p.draft.name_style);
-        }
-        break;
-    case control_nameplate:
-        if (choice == 0) open_picker_dialog(Dialog::nameplate);
-        else {
-            p.draft.nameplate_set = true;
-            p.draft.nameplate_sku = 0;
-            reset_value(&p.nameplate_asset);
         }
         break;
     default: return;

@@ -2,7 +2,6 @@
 #include "../shell/state.hpp"
 #include "voice.hpp"
 #include "settings_binding.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/platform/audio/voice_audio_capture.hpp"
 #include "maicord/ui/settings/scene.hpp"
@@ -26,8 +25,6 @@ struct VoiceSettingsUi {
     u32 meter_index;
     u8 meter_level, threshold;
     bool visible, enumerated;
-    ShortcutRecorder recorder;
-    char key_name[64];
 };
 VoiceSettingsUi page{};
 
@@ -55,9 +52,6 @@ u32 selected_device(const DeviceList& list, const wchar_t* id) noexcept {
     for (u32 i = 0; i < list.count; ++i)
         if (voice_device_id_equal(list.devices[i].id, id)) return i + 1;
     return 0;
-}
-inline Utf8View key_name(u8 key) noexcept {
-    return {page.key_name, shortcut_key_label(key, {page.key_name, sizeof(page.key_name)})};
 }
 SettingBinding binding_of(u64 control_id) noexcept {
     UiSettingsSchemaLocation location{};
@@ -105,14 +99,9 @@ bool application_voice_settings_project(SettingBinding binding, UiSettingsContro
         return !push_to_talk;
     }
     case SettingBinding::voice_push_to_talk_key:
-        control->action_label = page.recorder.active     ? utf8_literal("Press a key…")
-                                : a.push_to_talk_key ? key_name(a.push_to_talk_key)
-                                                     : utf8_literal("Record shortcut");
-        if (page.recorder.active)
-            control->description = utf8_literal("Press Esc to cancel or Backspace to clear.");
-        else if (!a.push_to_talk_key)
-            control->description = utf8_literal("Choose a key to hold while you talk.");
-        return push_to_talk;
+        // Keybinds are removed: no key can be recorded.
+        control->action_label = utf8_literal("Unavailable");
+        return false;
     case SettingBinding::voice_push_to_talk_release: return push_to_talk;
     default: return true;
     }
@@ -132,10 +121,7 @@ bool application_voice_settings_activate(SettingBinding binding, bool checked, u
         if (choice) copy_bytes(id, list.devices[choice - 1].id, kVoiceDeviceIdCharacters * sizeof(wchar_t));
         break;
     }
-    case SettingBinding::voice_push_to_talk_key:
-        if (page.recorder.active) page.recorder.active = false;
-        else shortcut_recorder_start(&page.recorder, ShortcutRecordMode::single_key);
-        return true;
+    case SettingBinding::voice_push_to_talk_key: return false;
     case SettingBinding::voice_input_mode:
         choice = static_cast<u32>(checked ? VoiceInputMode::push_to_talk : VoiceInputMode::voice_activity);
         if (!voice_settings_write(&next, binding, {checked, choice})) return false;
@@ -156,7 +142,6 @@ bool application_voice_settings_activate(SettingBinding binding, bool checked, u
 void application_voice_settings_visible(bool visible) noexcept {
     if (page.visible == visible) return;
     page.visible = visible;
-    page.recorder.active = false;
     // Re-read endpoints each time the page opens (devices come and go).
     page.enumerated = false;
 #if defined(__ANDROID__)
@@ -186,20 +171,6 @@ const u16* application_voice_settings_meters(ConstSlice<UiSettingsControl> contr
         }
     }
     return page.meters;
-}
-
-bool application_voice_settings_recording() noexcept { return page.visible && page.recorder.active; }
-
-bool application_voice_settings_capture(UiInputKind kind, u32 code) noexcept {
-    if (!page.recorder.active || !page.visible) return false;
-    ShortcutChord chord{};
-    const auto step = shortcut_recorder_input(
-        &page.recorder, kind == UiInputKind::key_down || kind == UiInputKind::system_key_down, code, 0, &chord);
-    if (step == ShortcutRecordStep::recorded || step == ShortcutRecordStep::cleared) {
-        application_voice_preferences().audio.push_to_talk_key = step == ShortcutRecordStep::recorded ? chord.key : 0;
-        application_voice_settings_changed(true);
-    }
-    return true;
 }
 
 void application_voice_settings_tick() noexcept {

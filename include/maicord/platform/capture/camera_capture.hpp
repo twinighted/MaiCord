@@ -10,7 +10,6 @@
 
 #include "maicord/media/video/gpu_video_frame.hpp"
 #include "maicord/platform/capture/capture_target.hpp"
-#include "maicord/platform/capture/screen_capture.hpp"
 
 namespace maicord {
 

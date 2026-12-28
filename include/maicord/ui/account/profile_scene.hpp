@@ -10,7 +10,6 @@
 #include "maicord/ui/text/presentation.hpp"
 #include "maicord/ui/text/measure_cache.hpp"
 namespace maicord {
-struct UiBadgeWidget;
 struct ChatStateStore;
 struct VoiceStateStore;
 struct UiScrollBinding;
@@ -195,8 +194,6 @@ enum class ProfileLook : u8 {
     box,
     // A 1 DIP divider.
     rule,
-    // The badge list's box: lighter while one of its badges is hovered.
-    badge_box,
     // The Game Collection's 24 DIP plate behind a game icon, and the veil
     // behind its "+N".
     game_plate,
@@ -244,8 +241,6 @@ struct ProfilePart {
     ProfileLook look;
     ProfileTone tone;
     bool wrap, centered;
-    // 1-based index of the part's chip in the scene's badge list; 0 for none.
-    u8 badge;
 };
 inline constexpr u16 kProfileNoIcon = 0xFFFF;
 // A public application's icon hash (GET /applications/public); an empty hash
@@ -475,7 +470,6 @@ bool profile_scene_over_edit(const ProfileScene& scene, float x, float y) noexce
 // The part behind a widget, or null.
 const ProfilePart* profile_scene_part(const ProfileScene& scene, UiWidgetHandle widget) noexcept;
 // The chip a part draws (a tag), or null.
-const UiBadgeWidget* profile_scene_badge(const ProfileScene& scene, const ProfilePart& part) noexcept;
 UiWidgetHandle profile_scene_hit_test(const ProfileScene&, float x, float y) noexcept;
 // Adds the card's widgets beneath parent for UI Automation and returns its
 // node (kUiAccessNone when inactive or full). Hinted parts are named by their

@@ -6,7 +6,6 @@
 #include "maicord/core/memory.hpp"
 #include "maicord/core/scratch_pages.hpp"
 #include "maicord/core/hash.hpp"
-#include "maicord/app/shell/shortcut_registry.hpp"
 #include "friends.hpp"
 #include "../shell/state.hpp"
 #include "../shell/tabs.hpp"
@@ -1139,13 +1138,8 @@ bool note_fits(const ApplicationFriends& friends, const MessageComposer& model, 
         kRelationshipNoteMaximumCodepoints;
 }
 bool search_keys(ApplicationFriends& friends, UiInputKind kind, u32 key) noexcept {
-    auto* query = friends_search_document(&friends.search, friends.tab);
     const bool raw_control = application_control_down(), alt = application_alt_down();
     const bool control = raw_control && !alt, shift = application_shift_down();
-    if (kind == UiInputKind::key_down && shortcut_matches(ShortcutAction::search, shortcut_chord_from_keyboard(key)) &&
-        query) {
-        search_focus(friends, true);message_composer_select_all(query);return application_friends_search_changed(false);
-    }
     auto* model = edit_model(friends);
     if (!model || !application_friends_search_focused()) return false;
     if (kind == UiInputKind::character) {

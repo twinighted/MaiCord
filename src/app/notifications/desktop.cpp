@@ -1,7 +1,6 @@
 #include "desktop.hpp"
 #include "../account/application_account_logout.hpp"
 #include "../shell/content_input.hpp"
-#include "../guild/invite.hpp"
 #include "../shell/state.hpp"
 #include "../shell/window_state.hpp"
 #include "taskbar_attention.hpp"
@@ -142,6 +141,7 @@ inline bool tray_visible() noexcept {
 #endif
 }
 void reveal() noexcept {
+    if (g_app.deep_sleep_active) application_deep_sleep_leave();
     desktop_window_reveal(g_app.window);
     application_request_frame();
 }
@@ -159,10 +159,10 @@ inline void tray_command(u32 command) noexcept {
         reveal();
         break;
     case tray_command_mute:
-        if (!application_account_logout_blocked()) application_voice_toggle_mute();
+        if (!g_app.deep_sleep_active && !application_account_logout_blocked()) application_voice_toggle_mute();
         break;
     case tray_command_deafen:
-        if (!application_account_logout_blocked()) application_voice_toggle_deafen();
+        if (!g_app.deep_sleep_active && !application_account_logout_blocked()) application_voice_toggle_deafen();
         break;
     case tray_command_quit:
         application_desktop_request_quit();
@@ -316,9 +316,8 @@ void tick_link(u64 now_ms) noexcept {
     if (!g_desktop.link_account_ms) g_desktop.link_account_ms = now_ms;
     const bool expired = now_ms - g_desktop.link_account_ms > kLinkChannelWaitMs;
     if (link.kind == DesktopLinkKind::invite) {
-        // Another dialog may be open; the join dialog waits for it briefly.
-        if (application_guild_invite_open({link.code, link.code_bytes}) || expired)
-            g_desktop.link_pending = false;
+        // Invite links are not opened.
+        g_desktop.link_pending = false;
         return;
     }
     const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, link.channel_id);

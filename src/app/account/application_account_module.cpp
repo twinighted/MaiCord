@@ -38,7 +38,6 @@
 #include "../chat/scoped_read_menu.hpp"
 #include "../chat/threads/browser.hpp"
 #include "../shell/content_page.hpp"
-#include "../guild/hub.hpp"
 #if defined(__ANDROID__)
 #include "../android/stay_connected.hpp"
 #endif
@@ -560,7 +559,6 @@ void application_prepare_account_stop() noexcept {
     application_pinned_messages_release();
     application_thread_browser_release();
     application_content_page_close();
-    application_guild_hub_release();
     application_poll_release();
     application_member_moderation_release();
     application_thread_creation_release();

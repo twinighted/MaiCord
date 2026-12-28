@@ -29,7 +29,6 @@
 #include "../chat/search/touch_search.hpp"
 #include "../guild/card.hpp"
 #include "../guild/channels_roles.hpp"
-#include "../guild/hub.hpp"
 #include "../guild/channel_overview.hpp"
 #include "../guild/lifecycle.hpp"
 #include "../guild/menu.hpp"
@@ -247,10 +246,8 @@ bool follow_stack() noexcept {
 // A page a content row opened in the chat's place (Channels & Roles, the Server Hub, the Servers page) leaves with
 // the chat's back, as Discord's pushed pages do: the server, chosen again, shows its channel, not the page.
 void close_content_page() noexcept {
-    if (const auto* ui = g_app.account_ui; ui && !ui->chat_state.home_selected) {
-        application_guild_hub_forget(ui->chat_state.selected_guild_id);
+    if (const auto* ui = g_app.account_ui; ui && !ui->chat_state.home_selected)
         application_guild_channels_roles_forget(ui->chat_state.selected_guild_id);
-    }
     application_content_page_close();
 }
 
@@ -613,7 +610,7 @@ void tap(float x, float y, u64 now_us) noexcept {
         // or a channel's) closes alone through its cross; else the close (the section's back, or the list's cross,
         // beside the section too) pops the page, and its surface closes with it (follow_pages).
         if (target.kind == UiSettingsTargetKind::close &&
-            (application_channel_overview_touch_back(true) || application_guild_lifecycle_touch_back(true) ||
+            (application_channel_overview_touch_back(true) ||
              settings_back(true)))
             return;
         if (target.kind == UiSettingsTargetKind::close && !over_surface(before)) {
@@ -1118,7 +1115,7 @@ void application_touch_shell_back(u64 now_us) noexcept {
         // Back is the desktop's Escape: it closes the front-most overlay.
         application_android_press(key::escape);
     } else if (settings_shown() &&
-               (application_channel_overview_touch_back(true) || application_guild_lifecycle_touch_back(true) ||
+               (application_channel_overview_touch_back(true) ||
                 settings_back(true))) {
         // A channel's permissions go back to its Channel Settings page, Link Settings to the invite page, Customize
         // Theme to Appearance, in place.
@@ -1140,7 +1137,7 @@ void application_touch_shell_back_progress(float progress, u64 now_us) noexcept 
     if (viewer_front()) application_touch_viewer_back_progress(progress, now_us);
     else if (application_touch_messages_back_progress(progress, now_us) || application_call_touch_overlay()) {
     } else if (!overlay() && !application_channel_overview_touch_back(false) &&
-               !application_guild_lifecycle_touch_back(false) && !settings_back(false) &&
+               !settings_back(false) &&
                !application_inbox_for_later_shown() &&
              (g_touch_stack.dragging ||
               (g_touch_stack.top != UiTouchPage::root &&

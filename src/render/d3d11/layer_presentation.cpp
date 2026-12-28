@@ -29,7 +29,6 @@ UiRect surface_rectangle(const D3D11Renderer& renderer, RendererLayerSurface sur
         const u32 shown = d3d11_renderer_shown<d3d11_surfaces_popup>(renderer);
         if (shown & d3d11_surface_shortcuts) return renderer.shortcuts_scene->viewport;
         if (shown & d3d11_surface_download) return renderer.download_scene->viewport;
-        if (shown & d3d11_surface_go_live) return renderer.go_live_scene->viewport;
         if (shown & d3d11_surface_message_forward) return renderer.message_forward_scene->viewport;
         if (shown & d3d11_surface_quick_switcher) return renderer.quick_switcher_scene->viewport;
         if (shown & d3d11_surface_inbox) return renderer.inbox_scene->panel;

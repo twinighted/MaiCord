@@ -168,7 +168,6 @@ u32 bar_order(const UiCallScene& s, UiCallControl* output, u32 capacity) noexcep
         if (count < capacity) output[count++] = c;
     };
     add(UiCallControl::mute);
-    add(UiCallControl::deafen);
     if (s.stage_actions & (stage_action_raise_hand | stage_action_lower_hand))
         add(UiCallControl::stage_hand);
     if (s.stage_actions & stage_action_become_speaker) add(UiCallControl::stage_become);

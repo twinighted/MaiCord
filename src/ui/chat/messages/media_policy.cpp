@@ -84,7 +84,8 @@ Utf8View message_media_unplayable_label(MessageMediaUnplayable reason) noexcept 
 
 MessageMediaObscure message_media_obscure(const MessageMediaReveals& reveals, u64 key, bool spoiler,
                                           bool explicit_media, MessageExplicitFilter filter,
-                                          bool spoilers_always, bool explicit_reveal_allowed) noexcept {
+                                          bool spoilers_always, bool explicit_reveal_allowed, bool unloaded,
+                                          bool video) noexcept {
     if (explicit_media && filter == MessageExplicitFilter::block) return MessageMediaObscure::blocked;
     if (explicit_media && filter == MessageExplicitFilter::blur && !explicit_reveal_allowed)
         return MessageMediaObscure::explicit_content;
@@ -92,6 +93,7 @@ MessageMediaObscure message_media_obscure(const MessageMediaReveals& reveals, u6
     if (explicit_media && filter == MessageExplicitFilter::blur)
         return MessageMediaObscure::explicit_content;
     if (spoiler && !spoilers_always) return MessageMediaObscure::spoiler;
+    if (unloaded) return video ? MessageMediaObscure::unloaded_video : MessageMediaObscure::unloaded_image;
     return MessageMediaObscure::none;
 }
 
@@ -119,6 +121,8 @@ Utf8View message_media_obscure_label(MessageMediaObscure obscure) noexcept {
     case MessageMediaObscure::spoiler: return utf8_literal("Spoiler");
     case MessageMediaObscure::explicit_content: return utf8_literal("Explicit content");
     case MessageMediaObscure::blocked: return utf8_literal("Explicit content blocked");
+    case MessageMediaObscure::unloaded_image: return utf8_literal("Show image");
+    case MessageMediaObscure::unloaded_video: return utf8_literal("Show video");
     default: return {};
     }
 }

@@ -367,12 +367,6 @@ UiCaptionTitle caption_title() noexcept {
         in.home = state.home_selected;
         const ChannelRecord* channel = chat_state_store_find_channel(state, state.selected_channel_id);
         in.private_type = channel && channel_is_private(channel->type) ? channel->type : 0;
-        if (const GuildRecord* guild = state.home_selected ? nullptr
-                                                           : chat_state_store_find_guild(state, state.selected_guild_id)) {
-            in.guild_id = guild->id;
-            in.guild_icon_variant = guild->icon_hash_bytes ? guild->icon_variant : 0;
-            in.guild_name = chat_state_store_guild_name(state, *guild);
-        }
     }
     // The renderer copies the line before this buffer changes again.
     static char connection_text[kUiConnectionTextBytes];

@@ -20,7 +20,6 @@
 #include "../shell/state.hpp"
 #include "stream.hpp"
 #include "../chat/private_header.hpp"
-#include "go_live.hpp"
 #include "../chat/threads/browser.hpp"
 #include "../shell/content_page.hpp"
 #include "voice.hpp"
@@ -292,15 +291,6 @@ u32 project_streams(u64 channel_id) noexcept {
     auto& ui = *g_app.account_ui;
     const u64 self = ui.chat_state.self_user_id;
     u32 count = 0;
-    // Your own stream leads, with its self-preview, while it starts or runs. A phone's page shows Discord's card for
-    // it instead (call_phone.cpp), never its picture: it asks for none.
-    if (UiCallParticipant own{}; application_go_live_tile(channel_id, &own)) {
-        if (!kUiTouchShell && (own.stream == UiCallStream::live || own.stream == UiCallStream::reconnecting)) {
-            own.video_ssrc = kGoLivePreviewSsrc;
-            attach_picture(own, kGoLivePreviewSsrc);
-        }
-        view->participants[count++] = own;
-    }
     const auto& watched = application_stream_view();
     u64 watched_owner = 0;
     // A stream whose owner the channel's known voice states no longer list
@@ -453,7 +443,6 @@ u32 reduction_extent(u32 width, u32 height, u32 tile_pixels) noexcept {
 }
 // The latest picture of a stream: true with one texture reference; false may set output->undecodable.
 bool video_frame(u32 ssrc, VideoStreamFrame* output) noexcept {
-    if (!kUiTouchShell && ssrc == kGoLivePreviewSsrc) return application_go_live_preview(output);
 #if defined(MAICORD_CAMERA_SEND)
     if (ssrc == kCameraPreviewSsrc) return account_module_camera_preview(g_app.account.instance, output);
 #endif
@@ -615,10 +604,6 @@ VideoPumpResult synchronize_video(bool poll) noexcept {
     if (watched.video_ssrc && watched.key.channel_id == s->channel_id &&
         (watched.state == UiCallStream::live || watched.state == UiCallStream::reconnecting))
         add_target(gateway_stream_video_user(watched.key.owner_id), watched.video_ssrc);
-    // Your own stream's self-preview: the session's picture, never a receive want (none on a phone's page).
-    if (UiCallParticipant own{}; !kUiTouchShell && application_go_live_tile(s->channel_id, &own) &&
-                                 (own.stream == UiCallStream::live || own.stream == UiCallStream::reconnecting))
-        add_target(own.user_id, kGoLivePreviewSsrc);
 #if defined(MAICORD_CAMERA_SEND)
     if (self_camera) add_target(self_camera, kCameraPreviewSsrc);
 #endif
@@ -679,7 +664,7 @@ void pip_follow(u64 now) noexcept {
 }
 // The voice panel's sheets (PopupOwnerKind::call_panel): a row's action is popup_action_call_panel_first + its kind, a
 // participant's popup_action_call_member_first + its place in the scene.
-enum class CallPanelRow : u32 { deafen, videos, invite, settings, channel_settings };
+enum class CallPanelRow : u32 { videos, invite, settings, channel_settings };
 PopupItem panel_row(Utf8View label, CallPanelRow row, Utf8View detail, u8 trailing, bool on, bool icon,
                     UiIcon glyph = UiIcon::settings) noexcept {
     PopupItem item{};
@@ -698,7 +683,6 @@ PopupItem group_title(Utf8View label) noexcept {
     popup_item_set(&item, label, 0, static_cast<u16>(popup_item_group_title | popup_item_separator_before));
     return item;
 }
-constexpr Utf8View kDeafen = utf8_literal("Deafen"), kDeafenDetail = utf8_literal("Disables all sound");
 constexpr Utf8View kVideos = utf8_literal("Only Show Videos"),
                    kVideosDetail = utf8_literal("Participants without video are hidden");
 constexpr Utf8View kSettings = utf8_literal("Voice & Video Settings"),
@@ -867,8 +851,6 @@ bool open_details_sheet() noexcept {
                                    false, false);
     items[count++] = card_start(
         panel_row(kSettings, CallPanelRow::settings, kSettingsDetail, kPopupItemSheetChevron, false, true));
-    items[count++] = panel_row(kDeafen, CallPanelRow::deafen, kDeafenDetail, kPopupItemSheetSwitch,
-                               preferences.self_deaf, true, UiIcon::headphones_off);
     items[count++] = panel_row(kVideos, CallPanelRow::videos, kVideosDetail, kPopupItemSheetSwitch, view->videos_only,
                                true, UiIcon::video);
     u32 members = 0;
@@ -923,7 +905,6 @@ bool activate_phone(UiCallControl control) noexcept {
     case UiCallControl::invite:
     case UiCallControl::drawer_invite:
     case UiCallControl::invite_nudge:
-        application_guild_lifecycle_open_invite(channel_guild(channel), channel);
         return true;
     case UiCallControl::chat:
     case UiCallControl::drawer_chat: {
@@ -945,9 +926,6 @@ bool activate_phone(UiCallControl control) noexcept {
         raise_drawer(call_phone_drawer_toggle(view->rise_target, mid), kDrawerRise, now_us());
         return true;
     }
-    case UiCallControl::drawer_deafen:
-        application_voice_toggle_deafen();
-        return true;
     case UiCallControl::drawer_output:
         release_pointer();
         application_android_call_routes_open(view->scene.controls[static_cast<u32>(control)]);
@@ -1001,9 +979,6 @@ void activate(UiCallControl control, u64 user_id) noexcept {
     case UiCallControl::mute:
         application_voice_toggle_mute();
         break;
-    case UiCallControl::deafen:
-        application_voice_toggle_deafen();
-        break;
     case UiCallControl::disconnect:
         application_voice_leave();
         application_call_close();
@@ -1033,22 +1008,9 @@ void activate(UiCallControl control, u64 user_id) noexcept {
         break;
     }
     case UiCallControl::stream_stop:
-        if (g_app.account_ui && user_id == gateway_stream_video_user(g_app.account_ui->chat_state.self_user_id)) {
-            application_go_live_stop();
-            break;
-        }
-        [[fallthrough]];
     case UiCallControl::stream_dismiss:
         application_stream_stop();
         if (view->focus_user == user_id) view->focus_user = 0;
-        break;
-    case UiCallControl::stream_viewers:
-        release_pointer();
-        application_go_live_viewers_open(ui_call_scene_tile_control(view->scene, user_id, control));
-        break;
-    case UiCallControl::screen_share:
-        release_pointer();
-        application_go_live_button(view->scene.controls[static_cast<u32>(UiCallControl::screen_share)]);
         break;
     case UiCallControl::stream_volume:
         release_pointer();
@@ -1253,7 +1215,6 @@ void application_call_synchronize() noexcept {
     content.chat_open = view->chat_open;
     content.soundboard_available = joined && !content.stage.active && application_soundboard_available(view->channel_id);
     content.soundboard_open = content.soundboard_available && application_soundboard_picker_open();
-    content.share = joined ? application_go_live_share(view->channel_id) : UiCallShare::not_allowed;
 #if defined(__ANDROID__)
     const CallRoute route = application_android_call_route();
     content.route = true;
@@ -1311,11 +1272,11 @@ void application_call_synchronize() noexcept {
             content.drawer_scroll = view->drawer_scroll;
             // The drawer's rows: Show Chat with a text chat, Invite a friend in a server.
             content.drawer_rows = static_cast<u16>(
-                (content.chat_available ? ui_call_row_chat : 0u) | ui_call_row_deafen | ui_call_row_output |
+                (content.chat_available ? ui_call_row_chat : 0u) | ui_call_row_output |
                 ui_call_row_videos | ui_call_row_camera | (content.invite ? ui_call_row_invite : 0u) |
                 ui_call_row_noise | ui_call_row_settings);
             content.drawer_on = static_cast<u16>(
-                (preferences.self_deaf ? ui_call_row_deafen : 0u) | (view->videos_only ? ui_call_row_videos : 0u) |
+                (view->videos_only ? ui_call_row_videos : 0u) |
                 (view->hide_own_camera ? 0u : ui_call_row_camera) |
                 (preferences.audio.voice_processing ? ui_call_row_noise : 0u));
         } else if (content.phone == UiCallPhone::floating) {
@@ -1850,16 +1811,13 @@ bool application_call_panel_action(u32 action) noexcept {
     }
     auto& preferences = application_voice_preferences();
     switch (static_cast<CallPanelRow>(action - popup_action_call_panel_first)) {
-    case CallPanelRow::deafen:
-        application_voice_toggle_deafen();
-        return popup_scene_set_item_switch(&popup, index, preferences.self_deaf) || true;
     case CallPanelRow::videos:
         view->videos_only = !view->videos_only;
         application_repaint();
         return popup_scene_set_item_switch(&popup, index, view->videos_only) || true;
     case CallPanelRow::invite:
         dismiss_popup();
-        return application_guild_lifecycle_open_invite(channel_guild(channel), channel) || true;
+        return true;
     case CallPanelRow::settings:
         dismiss_popup();
         return application_settings_open_key(utf8_literal("voice")) || true;

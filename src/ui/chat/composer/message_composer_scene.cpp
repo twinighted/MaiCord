@@ -1,7 +1,6 @@
 #include "maicord/ui/chat/composer/message_composer_scene.hpp"
 #include "maicord/ui/theme/style_projection.hpp"
 #include "maicord/ui/theme/styles.hpp"
-#include "maicord/ui/chat/composer/voice_bar.hpp"
 #include "maicord/core/ascii.hpp"
 #include "maicord/core/decimal.hpp"
 #include "maicord/ui/text/regional_flag.hpp"
@@ -71,8 +70,6 @@ inline constexpr u32 kComposerSendId = 7;
 inline constexpr u32 kComposerTypingId = 8;
 inline constexpr u32 kComposerSurfaceId = 9;
 inline constexpr u32 kComposerAttachmentsId = 10;
-inline constexpr u32 kComposerGifId = 11;
-inline constexpr u32 kComposerStickerId = 12;
 inline constexpr u32 kComposerReplyMentionId = 13;
 inline constexpr u32 kComposerReplyCancelId = 14;
 inline constexpr u32 kComposerCommandBarId = 15;
@@ -188,16 +185,7 @@ UiLayoutStyle edit_style(const UiResolvedThemeStyles* styles = nullptr) noexcept
 
 // Inline text gets at least the width of the complete trailing action group.
 // Below that width the four trailing actions wrap after the editor instead.
-float full_controls_minimum_width(const UiResolvedThemeStyles* styles) noexcept {
-    const auto& metrics = ui_theme_metrics(styles);
-    const float accessory = accessory_width(styles), gap = metrics.composer_padding;
-    const float trailing_width = 4.f * accessory + 3.f * gap;
-    return gap + gap + 5.f * (accessory + gap) + trailing_width + metrics.menu_gap + metrics.menu_gap;
-}
-
-// Between the compact and the full width the GIF and sticker buttons fold
-// into the emoji picker (its tabs reach both), so attach, editor, emoji and
-// send keep one row with at least this much editable width.
+// Between the compact and the full width the actions keep one row with at least this much editable width.
 inline constexpr float kComposerCompactEditorMinimum = 120.0f;
 float compact_controls_minimum_width(const UiResolvedThemeStyles* styles) noexcept {
     const auto& metrics = ui_theme_metrics(styles);
@@ -205,17 +193,11 @@ float compact_controls_minimum_width(const UiResolvedThemeStyles* styles) noexce
            3.f * (accessory_width(styles) + metrics.composer_padding) + kComposerCompactEditorMinimum +
            metrics.menu_gap + metrics.menu_gap;
 }
-inline bool compact_controls(float composer_width, const UiResolvedThemeStyles* styles) noexcept {
-    return composer_width >= compact_controls_minimum_width(styles) &&
-           composer_width < full_controls_minimum_width(styles);
-}
-// The editable width beside the controls. Above the full width the GIF and sticker buttons show, between the compact
-// and the full width they fold away, and below the compact width the actions wrap to a toolbar.
+// The editable width beside the controls (attach, emoji, send). Below the compact width the actions wrap to a
+// toolbar.
 float controls_text_width(float composer_width, const UiResolvedThemeStyles* styles) noexcept {
     const auto& metrics = ui_theme_metrics(styles);
-    const float actions = composer_width >= full_controls_minimum_width(styles)      ? 5.f
-                          : composer_width >= compact_controls_minimum_width(styles) ? 3.f
-                                                                                      : 1.f;
+    const float actions = composer_width >= compact_controls_minimum_width(styles) ? 3.f : 1.f;
     return maximum(0.f, composer_width - metrics.composer_padding - metrics.composer_padding -
                             actions * (accessory_width(styles) + metrics.composer_padding) - metrics.menu_gap -
                             metrics.menu_gap);
@@ -265,18 +247,14 @@ void configure_controls(MessageComposerScene* scene, const UiRect& viewport, flo
 #else
     constexpr bool touch = false;
 #endif
-    // The recording bar folds the media pickers away; the touch shell folds GIF and sticker into the expression
-    // panel, as Discord's mobile app does. Follow keeps only the notice and its button.
-    const bool voice_bar = ui_composer_voice_bar_visible(scene->voice_mode);
+    // Follow keeps only the notice and its button.
     const bool follow = scene->follow != MessageComposerFollow::none;
-    const bool compact = compact_controls(width, styles) || voice_bar || touch;
-    const UiWidgetHandle accessories[]{scene->add_attachment, scene->gif, scene->sticker, scene->emoji,
-                                       scene->send};
+    const UiWidgetHandle accessories[]{scene->add_attachment, scene->emoji, scene->send};
     const UiLayoutStyle accessory = fixed_control_style(accessory_width(styles), styles);
-    for (u32 i = 0; i < 5; ++i) {
+    for (u32 i = 0; i < 3; ++i) {
         auto* node = layout(accessories[i]);
         node->spec.style = accessory;
-        if ((compact && (i == 1 || i == 2)) || (follow && i != 4)) // GIF and sticker; all but Send for Follow
+        if (follow && i != 2) // all but Send for Follow
             node->spec.style.flags = static_cast<u16>(node->spec.style.flags & ~ui_layout_node_visible);
     }
     const float toolbar = touch || follow ? 0.f : controls_toolbar_height(width, styles);
@@ -409,8 +387,6 @@ UiWidgetHandle control_handle(const MessageComposerScene& scene, MessageComposer
     case MessageComposerControl::attachments: return scene.attachments;
     case MessageComposerControl::edit: return scene.edit;
     case MessageComposerControl::emoji: return scene.emoji;
-    case MessageComposerControl::gif: return scene.gif;
-    case MessageComposerControl::sticker: return scene.sticker;
     case MessageComposerControl::send: return scene.send;
     case MessageComposerControl::cancel_reply: return scene.reply_cancel;
     case MessageComposerControl::command_close: return scene.command_close;
@@ -463,18 +439,6 @@ bool projected_token_at(const Utf8View& source, u32 first, const MessageComposer
         } else {
             kind = MessageComposerProjectionKind::user;
         }
-    } else if (source.data[cursor] == ':' || (source.data[cursor] == 'a' && cursor + 1 < source.bytes &&
-                                              source.data[cursor + 1] == ':')) {
-        kind = MessageComposerProjectionKind::emoji;
-        animated = source.data[cursor] == 'a';
-        cursor += animated ? 2 : 1;
-        const u32 name_first = cursor;
-        while (cursor < source.bytes && source.data[cursor] != ':') {
-            const char c = source.data[cursor++];
-            if (!(ascii_is_alnum(c) || c == '_')) return false;
-        }
-        if (cursor == name_first || cursor == source.bytes) return false;
-        ++cursor;
     } else {
         return false;
     }
@@ -897,10 +861,6 @@ constexpr ComposerWidgetSpec kComposerWidgets[]{
                     UiWidgetKind::button, composer_style_row, kComposerControlFlags),
     composer_widget(&Scene::edit, &Scene::controls, utf8_literal("MessageEdit"), kComposerEditId,
                     UiWidgetKind::text_field, composer_style_edit, kComposerFocusFlags),
-    composer_widget(&Scene::gif, &Scene::controls, utf8_literal("GIFs"), kComposerGifId, UiWidgetKind::button,
-                    composer_style_row, kComposerFocusFlags),
-    composer_widget(&Scene::sticker, &Scene::controls, utf8_literal("Stickers"), kComposerStickerId,
-                    UiWidgetKind::button, composer_style_row, kComposerFocusFlags),
     composer_widget(&Scene::emoji, &Scene::controls, utf8_literal("Emoji"), kComposerEmojiId, UiWidgetKind::button,
                     composer_style_row, kComposerFocusFlags),
     composer_widget(&Scene::send, &Scene::controls, utf8_literal("Send"), kComposerSendId, UiWidgetKind::button,
@@ -1098,18 +1058,11 @@ MessageComposerSceneResult message_composer_scene_update(
     UiWidget* send = ui_widget_manager_resolve(&scene->widgets, scene->send);
     UiWidget* edit = ui_widget_manager_resolve(&scene->widgets, scene->edit);
     UiWidget* emoji = ui_widget_manager_resolve(&scene->widgets, scene->emoji);
-    UiWidget* gif = ui_widget_manager_resolve(&scene->widgets, scene->gif);
-    UiWidget* sticker = ui_widget_manager_resolve(&scene->widgets, scene->sticker);
     UiWidget* add = ui_widget_manager_resolve(&scene->widgets, scene->add_attachment);
     const bool can_send = channel_allows_send && !sending_restricted;
     attachments.can_attach &= !sending_restricted;
-    const UiComposerVoiceMode voice = scene->voice_mode;
-    const bool voice_bar = ui_composer_voice_bar_visible(voice);
-    const bool voice_controls = voice_bar && voice != UiComposerVoiceMode::sending;
-    const bool send_enabled = voice == UiComposerVoiceMode::available ? can_send
-                              : voice_bar ? voice_controls
-                                          : composer_can_send(*model, can_send, attachments, scene->premium_type) &&
-                                                (!reply_message_id || !reply_mention_visible || reply_sendable);
+    const bool send_enabled = composer_can_send(*model, can_send, attachments, scene->premium_type) &&
+                              (!reply_message_id || !reply_mention_visible || reply_sendable);
     const auto enabled_if = [](bool enabled) noexcept {
         return static_cast<u16>(ui_widget_hit_test | ui_widget_focusable | (enabled ? ui_widget_enabled : 0));
     };
@@ -1118,23 +1071,11 @@ MessageComposerSceneResult message_composer_scene_update(
     const bool follow_changed = scene->follow != follow;
     scene->follow = follow;
     const bool editing = follow == MessageComposerFollow::none;
-    // While recording, Add deletes the recording and Emoji stops or plays it.
-    add->flags = (projection && projection->command.name_bytes) || !editing ? ui_widget_none :
-        enabled_if(voice_bar ? voice_controls : attachments.can_attach);
+    add->flags = (projection && projection->command.name_bytes) || !editing ? ui_widget_none
+                                                                            : enabled_if(attachments.can_attach);
     send->flags = editing ? enabled_if(send_enabled) : kComposerFocusFlags;
-    emoji->flags = !editing ? ui_widget_none : enabled_if(voice_bar ? voice_controls : channel_allows_send);
-#if defined(MAICORD_TOUCH_SHELL)
-    const bool folded = projection && projection->touch;
-#else
-    constexpr bool folded = false;
-#endif
-    gif->flags = sticker->flags =
-        compact_controls(ui_rect_width(viewport), scene->theme_styles) || voice_bar || folded || !editing
-            ? ui_widget_none
-            : enabled_if(can_send);
-    edit->flags = !editing  ? ui_widget_none
-                  : voice_bar ? static_cast<u16>(ui_widget_hit_test)
-                              : enabled_if(channel_allows_send);
+    emoji->flags = !editing ? ui_widget_none : enabled_if(channel_allows_send);
+    edit->flags = !editing ? ui_widget_none : enabled_if(channel_allows_send);
     UiWidget* reply = ui_widget_manager_resolve(&scene->widgets, scene->reply);
     UiLayoutNode* reply_layout =
         ui_widget_manager_layout_node(&scene->widgets, scene->reply);
@@ -1311,8 +1252,6 @@ MessageComposerControl message_composer_scene_hit_test(const MessageComposerScen
     case kComposerAttachmentId: return MessageComposerControl::add_attachment;
     case kComposerEditId: return MessageComposerControl::edit;
     case kComposerEmojiId: return MessageComposerControl::emoji;
-    case kComposerGifId: return MessageComposerControl::gif;
-    case kComposerStickerId: return MessageComposerControl::sticker;
     case kComposerSendId: return MessageComposerControl::send;
     case kComposerReplyCancelId: return MessageComposerControl::cancel_reply;
     case kComposerCommandCloseId: return MessageComposerControl::command_close;
@@ -1432,17 +1371,6 @@ bool message_composer_scene_can_send(const MessageComposerScene& scene) noexcept
            composer_can_send(*scene.model, scene.channel_allows_send, attachments, scene.premium_type);
 }
 
-void message_composer_scene_set_voice(MessageComposerScene* scene, const UiComposerVoiceView* view) noexcept {
-    const UiComposerVoiceMode mode = view ? view->mode : UiComposerVoiceMode::none;
-    if (ui_composer_voice_bar_visible(scene->voice_mode) != ui_composer_voice_bar_visible(mode))
-        scene->geometry_dirty = true;
-    scene->voice_mode = mode;
-    scene->voice = view;
-}
-UiComposerVoiceMode message_composer_scene_voice_mode(const MessageComposerScene& scene) noexcept {
-    return scene.voice_mode;
-}
-
 bool message_composer_scene_focus_edit(MessageComposerScene* scene) noexcept {
     return message_composer_scene_focus_control(scene, MessageComposerControl::edit);
 }
@@ -1461,8 +1389,7 @@ MessageComposerControl message_composer_scene_focused_control(const MessageCompo
     static constexpr MessageComposerControl controls[] = {
         MessageComposerControl::command_close, MessageComposerControl::cancel_reply,
         MessageComposerControl::reply_mention,
-        MessageComposerControl::edit,         MessageComposerControl::gif,
-        MessageComposerControl::sticker,      MessageComposerControl::emoji,
+        MessageComposerControl::edit,         MessageComposerControl::emoji,
         MessageComposerControl::send,         MessageComposerControl::add_attachment,
         MessageComposerControl::attachments};
     for (auto control : controls) {

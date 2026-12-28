@@ -34,45 +34,13 @@ static_assert(sizeof(kUiElevationLift) / sizeof(kUiElevationLift[0]) == kUiEleva
 
 // Largest share <= reveal at which normal text still keeps 4.5:1 over every
 // gradient stop composed onto the appearance plate (the theme contrast check).
-inline float ui_elevation_readable_reveal(const Theme& theme, float reveal) noexcept {
-    Color stops[5]{};
-    if (!ui_background_palette(theme, stops)) return 0;
-    const float plate = theme.appearance == ThemeAppearance::light ? 1.f : 0.f;
-    const auto readable = [&](float share) noexcept {
-        for (u32 i = 0; i < theme.background.color_count; ++i) {
-            const Color composed{plate + (stops[i].red - plate) * share, plate + (stops[i].green - plate) * share,
-                                 plate + (stops[i].blue - plate) * share, 1};
-            if (ui_theme_contrast_ratio(theme.tokens.text.normal, composed) < 4.5f) return false;
-        }
-        return true;
-    };
-    if (readable(reveal)) return reveal;
-    float low = 0, high = reveal;
-    for (u32 i = 0; i < 8; ++i) {
-        const float middle = (low + high) * .5f;
-        (readable(middle) ? low : high) = middle;
-    }
-    return low;
-}
-
-// Share of the gradient visible on the surface (0 on flat themes): the
-// canvas share plus the elevation's lift, capped for text contrast. Monotonic
-// non-decreasing in elevation for both appearances and every intensity.
-inline float ui_elevation_gradient_share(const Theme& theme, UiElevation elevation) noexcept {
-    if (!ui_background_active(theme)) return 0;
-    const float canvas = 1 - ui_background_tier_opacity(theme, UiBackgroundTier::chat);
-    return ui_elevation_readable_reveal(theme,
-                                        minimum(.8f, canvas + kUiElevationLift[static_cast<u32>(elevation)]));
-}
+// AMOLED black is flat: surfaces keep their fill and border with no gradient material.
+inline float ui_elevation_readable_reveal(const Theme&, float) noexcept { return 0; }
+inline float ui_elevation_gradient_share(const Theme&, UiElevation) noexcept { return 0; }
 
 inline UiSurfaceStyle ui_surface_style(const Theme& theme, UiElevation elevation) noexcept {
-    const bool gradient = ui_background_active(theme);
-    UiSurfaceStyle style{theme.base_lower,
-                         theme.interactive,
-                         1,
-                         ui_elevation_gradient_share(theme, elevation),
-                         gradient ? UiBackgroundSurfaceMode::gradient : UiBackgroundSurfaceMode::tinted,
-                         gradient ? UiBackgroundBorderTone::palette : UiBackgroundBorderTone::semantic};
+    UiSurfaceStyle style{theme.base_lower, theme.interactive, 1, 0, UiBackgroundSurfaceMode::tinted,
+                         UiBackgroundBorderTone::semantic};
     switch (elevation) {
     case UiElevation::banner:
         style.fill = theme.surface_high;
@@ -102,8 +70,7 @@ __declspec(noinline) inline bool ui_surface_paint_material(PaintStream* stream, 
     if (!ui_background_paint_surface(stream, rectangle, theme, fill, border, radius, border_width, 1, style.mode,
                                      UiBackgroundTier::highest, style.border_tone))
         return false;
-    if (style.mode == UiBackgroundSurfaceMode::gradient && stream->count != first)
-        stream->quads[first].reserved_y = style.reveal;
+    (void)first;
     return true;
 }
 
@@ -114,18 +81,15 @@ __declspec(noinline) inline bool ui_surface_paint_material(PaintStream* stream, 
 // dialogs cast one; cards, banners and tooltips stay flat.
 inline constexpr float kUiSurfaceShadowLayers = 6, kUiSurfaceShadowStep = 2, kUiSurfaceShadowOffset = 4;
 // Dark themes drop the shadow further (12:8 ratio).
-inline float ui_surface_shadow_offset(const Theme& theme) noexcept {
-    return kUiSurfaceShadowOffset * (theme.appearance == ThemeAppearance::light ? 1.f : 1.5f);
-}
+inline float ui_surface_shadow_offset(const Theme&) noexcept { return kUiSurfaceShadowOffset * 1.5f; }
 inline bool ui_surface_casts_shadow(UiElevation elevation) noexcept {
     return elevation == UiElevation::popover || elevation == UiElevation::dialog;
 }
 inline Color ui_surface_shadow_color(const Theme& theme, UiElevation elevation, float alpha = 1) noexcept {
-    const bool light = theme.appearance == ThemeAppearance::light;
     // Per-plate share; the plates stack to ~1x (popover) and ~1.4x (dialog)
     // of the token right at the surface edge.
     const float share = alpha * (elevation == UiElevation::dialog ? .24f : .17f);
-    return ui_theme_color_alpha(light ? theme.tokens.overlay.shadow_soft : theme.tokens.overlay.shadow, share);
+    return ui_theme_color_alpha(theme.tokens.overlay.shadow, share);
 }
 __declspec(noinline) inline bool ui_surface_shadow_paint(PaintStream* stream, UiRect rectangle,
                                                          const Theme& theme, UiElevation elevation,
@@ -174,13 +138,7 @@ inline bool ui_surface_paint(PaintStream* stream, const UiRect& rectangle, const
 // Selected rows/tabs/pills: the emphasis tint gains alpha with elevation on a
 // gradient theme, the way higher surfaces gain gradient contrast. The
 // resolver reserved contrast headroom for the full boost.
-inline Color ui_emphasis_selected(const Theme& theme, UiElevation elevation = UiElevation::card) noexcept {
-    Color selected = theme.tokens.emphasis.selected;
-    if (!ui_background_active(theme)) return selected;
-    const float top = ui_elevation_gradient_share(theme, UiElevation::tooltip);
-    const float share = ui_elevation_gradient_share(theme, elevation);
-    const float boost = top > 0 ? 1 + (kUiThemeEmphasisElevationBoost - 1) * (share / top) : 1;
-    selected.alpha = minimum(1.f, selected.alpha * boost);
-    return selected;
+inline Color ui_emphasis_selected(const Theme& theme, UiElevation = UiElevation::card) noexcept {
+    return theme.tokens.emphasis.selected;
 }
 } // namespace maicord

@@ -419,6 +419,13 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_attachment(
                                message_rich_attachment_spoiler(store, attachment),
                                message_rich_attachment_explicit(attachment)))
         return true;
+    // Pictures and videos are loaded only when the user asks: an item that was not revealed yet (its box shows
+    // "Show image"/"Show video") sends no request, so nothing is downloaded or cached for it in the background.
+    if (!search_store &&
+        !message_media_revealed(application.message_scene.media_reveals,
+                                message_media_reveal_key(message.id, MessageMediaSource::attachment, attachment_index,
+                                                         snapshot)))
+        return true;
     const MediaAttachmentFormat format = message_rich_attachment_format(store, attachment);
     if (format == MediaAttachmentFormat::unknown) return true;
     const bool animated = message_rich_attachment_animated(attachment);
@@ -517,6 +524,13 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_embed_media(
     if (!preview_media_allowed(application, message, store, search_store != nullptr,
                                MessageMediaSource::embed, embed_index, rich.forwarded_snapshot_child, false,
                                message_rich_embed_explicit(rich.embeds[embed_index])))
+        return true;
+    // A picture or video of an embed is loaded only after the user revealed it (see request_visible_attachment).
+    // Small corner thumbnails (thumbnail) stay automatic: they have no label of their own.
+    if (!search_store && !thumbnail &&
+        !message_media_revealed(application.message_scene.media_reveals,
+                                message_media_reveal_key(message.id, MessageMediaSource::embed, embed_index,
+                                                         rich.forwarded_snapshot_child)))
         return true;
     MessageRichEmbedGalleryPlace place{};
     const bool tile = !thumbnail && message_rich_embed_gallery_place(store, rich, embed_index, &place);

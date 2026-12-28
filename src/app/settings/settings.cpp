@@ -224,25 +224,6 @@ void application_zoom_apply() noexcept {
         log_write(LogLevel::warning, "settings", "zoom_layout_failed");
     application_request_frame();
 }
-bool application_zoom_shortcut(ShortcutChord chord) noexcept {
-    const bool in = shortcut_matches(ShortcutAction::zoom_in, chord), out = shortcut_matches(ShortcutAction::zoom_out, chord);
-    if (!in && !out && !shortcut_matches(ShortcutAction::zoom_reset, chord)) return false;
-    // The next mark up or down from the one nearest the current zoom, or 100%.
-    constexpr u32 count = sizeof(kClientPreferencesZoomScales);
-    const u32 at = client_preferences_nearest_mark(kClientPreferencesZoomScales, g_app.preferences.zoom);
-    const u8 zoom = in    ? kClientPreferencesZoomScales[at + 1 < count ? at + 1 : at]
-                    : out ? kClientPreferencesZoomScales[at ? at - 1 : 0]
-                          : u8{100};
-    if (zoom == g_app.preferences.zoom) return true;
-    g_app.preferences.zoom = zoom;
-    persist();
-    application_zoom_apply();
-    if (g_app.settings) {
-        project(*g_app.settings);
-        if (g_app.settings->scene.active) (void)update_scene(*g_app.settings, application_viewport_dips());
-    }
-    return true;
-}
 bool application_preferences_member_visibility(bool visible) noexcept {
     g_app.preferences.member_pane_visible = visible;
     g_app.member_pane_visible = visible;

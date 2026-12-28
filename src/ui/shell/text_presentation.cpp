@@ -29,7 +29,6 @@
 #include "maicord/model/guild/member_list.hpp"
 #include "maicord/model/chat/message_composer.hpp"
 #include "maicord/ui/chat/composer/attachment_strip.hpp"
-#include "maicord/ui/chat/composer/voice_bar.hpp"
 #include "maicord/ui/guild/member_list_scene.hpp"
 #include "maicord/ui/chat/channel_details_scene.hpp"
 #include "maicord/ui/chat/composer/message_composer_scene.hpp"
@@ -173,8 +172,6 @@ static __declspec(noinline) bool title_output(const UiScene& scene, const ChatSt
             ? visual_selected_channel_id : navigation.selected_channel_id);
     if (state.restore_channel_id && !visual_selected_channel_id) {
         title_text = utf8_literal("Loading…");
-    } else if (visual_selected_channel_id == kNavigationHubRowId) {
-        title_text = utf8_literal("Server Hub");
 #if defined(MAICORD_TOUCH_SHELL)
     } else if (visual_selected_channel_id == kNavigationServersRowId) {
         title_text = utf8_literal("Servers");
@@ -576,7 +573,6 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
     }
 #endif
     const UiLayoutNode* title_label = ui_scene_node(scene, UiSemantic::title_label);
-    const UiLayoutNode* channel_header = ui_scene_node(scene, UiSemantic::channel_header);
     const UiLayoutNode* channel_navigation = ui_scene_node(scene, UiSemantic::channel_navigation);
     if (!title) return reject(stream);
 
@@ -584,77 +580,6 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                       measure))
         return false;
     char private_title[512];
-
-    if (channel_header) {
-        const GuildRecord* selected_guild =
-            chat_state_store_find_guild(state, navigation.selected_guild_id);
-        if (selected_guild) {
-            const Utf8View name = chat_state_store_guild_name(state, *selected_guild);
-            // A guild header draws the bold name on its dropdown button, after the server's badge, the chevron
-            // right after it (shell_guild_header_geometry).
-            const UiLayoutNode* guild_menu = ui_scene_node(scene, UiSemantic::guild_menu);
-            const UiLayoutNode* owner = guild_menu ? guild_menu : channel_header;
-            UiRect header_text_rectangle =
-                ui_scene_content_rectangle(scene, guild_menu ? UiSemantic::guild_menu : UiSemantic::channel_header);
-            header_text_rectangle.top = channel_header->rectangle.top;
-            header_text_rectangle.bottom = channel_header->rectangle.bottom;
-            if (guild_menu) {
-                const UiRect menu = guild_menu->rectangle;
-                const bool badge = navigation.guild_badge != 0;
-                const auto geometry = shell_guild_header_geometry(
-                    menu,
-                    shell_text_width(measure, selected_guild->id, kShellMeasureGuildName, name, text_style_bold,
-                                     shell_guild_header_name_space(menu, badge)),
-                    badge);
-                header_text_rectangle.left = geometry.name.left;
-                header_text_rectangle.right = minimum(geometry.chevron.left, geometry.name.right + 1.f);
-            }
-#if defined(MAICORD_TOUCH_SHELL)
-            // Touch: the name in the heading style (shell_touch_guild_geometry), and a community or discoverable
-            // server's members line ("101,663 Members • Discoverable") under it.
-            const bool touch_name = guild_menu && (scene.layout_flags & ui_shell_layout_touch);
-            if (touch_name) {
-                const u8 traits = navigation.touch_traits;
-                const auto g = shell_touch_guild_geometry(guild_menu->rectangle, navigation.guild_badge != 0,
-                                                          ui_rect_width(guild_menu->rectangle));
-                TextLook look = kLookLine;
-                look.style_flags = kShellTouchGuildStyle;
-                char line[48];
-                u32 used = decimal_write_grouped(line, navigation.touch_members);
-                const Utf8View tail = traits & navigation_touch_discoverable
-                                          ? utf8_literal(" Members \xE2\x80\xA2 Discoverable")
-                                          : utf8_literal(" Members \xE2\x80\xA2 Community");
-                copy_bytes(line + used, tail.data, tail.bytes);
-                used += tail.bytes;
-                // The bold name's line can be taller than its 24 DIP box and a pixel grid rounds it up: the clip
-                // keeps room below for the descenders.
-                UiRect name_clip = guild_menu->rectangle;
-                name_clip.bottom = maximum(name_clip.bottom, g.name.bottom + 4.f);
-                if (!append_command(scene.widgets, ui_scene_widget(scene, UiSemantic::guild_menu), name, g.name,
-                                    name_clip, theme.text_primary, stream, look) ||
-                    (ui_rect_height(g.members) > 0 && navigation.touch_members &&
-                     !append_command(scene.widgets, ui_scene_widget(scene, UiSemantic::guild_menu), {line, used},
-                                     g.members, guild_menu->rectangle, theme.text_secondary, stream, kLookSub)))
-                    return reject(stream);
-            }
-#else
-            constexpr bool touch_name = false;
-#endif
-            // Over a server banner the name turns white with a drop shadow.
-            const bool banner = shell_presentation_guild_banner_visible(scene, &channel_scene);
-            if (banner) {
-                const UiRect shadow{header_text_rectangle.left, header_text_rectangle.top + 1,
-                                    header_text_rectangle.right, header_text_rectangle.bottom + 1};
-                if (!append_command(scene.widgets, ui_scene_widget(scene, guild_menu ? UiSemantic::guild_menu : UiSemantic::channel_header), name, shadow, owner->rectangle,
-                                    theme.tokens.overlay.shadow, stream, kLookBold))
-                    return reject(stream);
-            }
-            if (!touch_name &&
-                !append_command(scene.widgets, ui_scene_widget(scene, guild_menu ? UiSemantic::guild_menu : UiSemantic::channel_header), name, header_text_rectangle, owner->rectangle,
-                                banner ? theme.tokens.text.on_accent : theme.text_primary, stream, kLookBold))
-                return reject(stream);
-        }
-    }
 
     const auto* home = ui_scene_node(scene, UiSemantic::home_button);
     const auto* rail = ui_scene_node(scene, UiSemantic::guild_rail);
@@ -722,11 +647,8 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
             if (layout->rectangle.bottom > channel_navigation->rectangle.top &&
                 layout->rectangle.top < channel_navigation->rectangle.bottom) {
                 const ChannelRecord* channel = chat_state_store_find_channel(state, row.id);
-                const Utf8View name = row.type == kNavigationEventsRowType
-                                          ? Utf8View{navigation.events_label, navigation.events_label_bytes}
-                                      : row.type == kNavigationRequestsRowType ? utf8_literal("Message Requests")
+                const Utf8View name = row.type == kNavigationRequestsRowType ? utf8_literal("Message Requests")
                                       : row.type == kNavigationBoostRowType    ? utf8_literal("Boost Goal")
-                                      : row.type == kNavigationHubRowType      ? utf8_literal("Server Hub")
                                       : row.type == kNavigationGuideRowType    ? utf8_literal("Server Guide")
                                       : row.type == kNavigationChannelsRolesRowType
                                           ? navigation.browse_channels ? utf8_literal("Browse Channels")
@@ -1167,11 +1089,6 @@ bool shell_text_presentation_composer_output(const MessageComposerScene& compose
         !follow && composer_text_rectangle && ui_rect_has_area(*composer_text_rectangle) ? *composer_text_rectangle
                                                                                          : edit->content_rectangle;
     const UiRect edit_text_clip = ui_rect_intersection(edit->clip_rectangle, edit->content_rectangle);
-    // The recording bar replaces the draft and placeholder.
-    if (ui_composer_voice_bar_visible(message_composer_scene_voice_mode(composer_scene)) && composer_scene.voice)
-        return ui_composer_voice_bar_text(*composer_scene.voice, edit->content_rectangle, edit_text_clip,
-                                          {&composer_scene.widgets, composer_scene.edit}, theme, stream) ||
-               reject(stream);
     return (append_command(composer_scene.widgets, composer_scene.edit, edit_text, edit_text_rectangle, edit_text_clip,
                            edit_color, stream, edit_look) &&
             (!follow || append_command(composer_scene.widgets, composer_scene.send, utf8_literal("Follow"),

@@ -29,7 +29,6 @@
 #include "maicord/core/time.hpp"
 #include "maicord/gpu/api.hpp"
 #include "maicord/gpu/gles/backend.hpp"
-#include "maicord/platform/capture/screen_capture.hpp"
 #include "maicord/platform/desktop/file_picker.hpp"
 #include "maicord/platform/desktop/shell_open.hpp"
 #include "maicord/platform/window/android.hpp"
@@ -283,9 +282,6 @@ void on_low_memory(ANativeActivity*) {
 // MainActivity.onActivityResult: the answer of an activity started for a result, by its request code.
 void on_result(JNIEnv*, jclass, jint request, jint result, jobject data) {
     switch (request) {
-    case kCaptureConsentRequest:
-        capture_android_result(result, data);
-        break;
     case kNativeFilePickerRequest:
         native_file_picker_android_result(result, data);
         break;
@@ -307,8 +303,6 @@ void read_activity(ANativeActivity* activity, u32* width, u32* height) noexcept 
     application_android_call_natives(env, type);
     application_android_accessibility_start(env, type);
     application_android_system_settings_start(env, type);
-    // A screen share runs under the call's foreground service (with the mediaProjection type).
-    capture_android_set_foreground(application_android_call_share);
     const JNINativeMethod natives[] = {
         {"onResult", "(IILandroid/content/Intent;)V", jni_native<on_result>()}};
     if (env->RegisterNatives(type, natives, 1) != kJniOk) jni_exception_clear(env);

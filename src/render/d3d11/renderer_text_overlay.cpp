@@ -470,9 +470,6 @@ bool project_overlay_text(D3D11Renderer* renderer, u32 shown, const Theme& theme
     if ((shown & d3d11_surface_download) &&
         !ui_download_scene_text_output(*renderer->download_scene, theme, &output))
         return false;
-    if (kUiGoLiveDialog && (shown & d3d11_surface_go_live) &&
-        !ui_go_live_scene_text_output(*renderer->go_live_scene, theme, &output))
-        return false;
     if (shown & d3d11_surface_message_forward) {
         const auto popup_edit = d3d11_renderer_popup_edit_geometry(*renderer);
         if (!ui_message_forward_scene_text_output(*renderer->message_forward_scene, theme, &output,

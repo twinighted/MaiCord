@@ -54,6 +54,9 @@ struct MemberListHit {
     u64 user_id;
     UiWidgetHandle widget;
     u32 source_index;
+    // The Offline group's heading: a click opens or closes its members (offline members stay unmaterialized while it
+    // is closed).
+    bool offline_toggle;
 };
 
 struct MemberMediaCache;
@@ -77,7 +80,10 @@ struct MemberListScene {
     float content_height;
     float scroll_dips;
     u32 source_revision;
+    // The rows the scene lists: with the Offline group closed its members are left out.
     u32 source_count;
+    u64 selected_user_id; // The member whose activity line shows; set by a click, zero shows none.
+    u64 materialized_selected_user_id;
     u32 focused_source_index;
     u32 first;
     u32 count;
@@ -93,6 +99,8 @@ struct MemberListScene {
     u16 media_dpi;
     // The own status that the materialized rows carry: a change materializes the rows again.
     GuildMemberStatus materialized_self_status;
+    // The Offline group lists its members only after the user opens it; closed, they are not materialized.
+    bool offline_open;
     // The account's own status: the frame's NavigationView::self_presence, borrowed from the app (null or unknown: the
     // server's status stays). As in the official client, the account's own row shows it in place of the status that
     // the server reports. Its presence and member numberings match.
@@ -134,6 +142,10 @@ MemberListHit member_list_scene_hit(const MemberListScene& scene, UiWidgetHandle
 MemberListHit member_list_scene_hit_test(const MemberListScene& scene, float x, float y) noexcept;
 bool member_list_scene_focus_user(MemberListScene* scene, u64 user_id) noexcept;
 bool member_list_scene_row_resident(const MemberListScene& scene, u32 index) noexcept;
+// Selects the member whose activity line shows (zero shows none): the scene rebuilds on its next update.
+void member_list_scene_select_user(MemberListScene* scene, u64 user_id) noexcept;
+// Opens or closes the Offline group's members. Returns the new open state.
+bool member_list_scene_toggle_offline(MemberListScene* scene) noexcept;
 bool member_list_scene_reveal_user(MemberListScene* scene, u64 user_id) noexcept;
 MemberListHit member_list_scene_navigate(MemberListScene* scene, UiListMove move) noexcept;
 MemberListHit member_list_scene_page(MemberListScene* scene, bool reverse) noexcept;
@@ -163,7 +175,8 @@ inline constexpr float kUiMemberCrownExtent = 14, kUiMemberCrownGap = 4, kUiMemb
 UiRect member_list_app_check_hit(const MemberListScene&, float x, float y, u64* user_id,
                                  UiWidgetHandle* row_widget) noexcept;
 // A member row's status line (activity_status.hpp): its server's line, else
-// the global one. False for groups, offline members and rows without one.
+// the global one. False for groups, offline members, rows without one and for
+// every row but the one the user selected (a click sets it).
 // Without storage only the glyph and custom status resolve.
 bool member_list_row_status(const MemberListScene&, u32 index, const Slice<char>& storage, UiActivityStatus* output) noexcept;
 // The name and status lines of a label's content rectangle when a status shows.

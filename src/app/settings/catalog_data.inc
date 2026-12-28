@@ -5,16 +5,10 @@
 // stream.
 // Keep to what the packer reads: `[static] constexpr TYPE NAME[]{...};`
 // definitions, node(...) calls whose arguments are the forms used below, and static_assert statements.
-constexpr Utf8View base_themes[]{utf8_literal("Light"), utf8_literal("Dark"), utf8_literal("AMOLED")};
-constexpr Utf8View color_themes[]{utf8_literal("Aurora"), utf8_literal("Sunset"), utf8_literal("Ocean"),
-                                  utf8_literal("Custom"), utf8_literal("Custom light")};
 constexpr Utf8View accent_colors[]{utf8_literal("Brand"),  utf8_literal("Red"),   utf8_literal("Orange"),
                                    utf8_literal("Yellow"), utf8_literal("Green"), utf8_literal("Teal"),
                                    utf8_literal("Blue"),   utf8_literal("Violet"), utf8_literal("Pink")};
 static_assert(sizeof(accent_colors) / sizeof(accent_colors[0]) == kClientAccentCount);
-constexpr Utf8View background_effects[]{utf8_literal("None"), utf8_literal("Stars"), utf8_literal("Comets"),
-                                        utf8_literal("Stars and comets")};
-static_assert(sizeof(background_effects) / sizeof(background_effects[0]) == kBackgroundEffectCount);
 static constexpr Utf8View message_displays[]{utf8_literal("Default"), utf8_literal("Compact")};
 constexpr Utf8View group_spacings[]{utf8_literal("0px"), utf8_literal("4px"), utf8_literal("8px"),
                                     utf8_literal("16px"), utf8_literal("24px")};
@@ -93,36 +87,12 @@ static constexpr Utf8View spoiler_choices[]{utf8_literal("On click"), utf8_liter
                                             utf8_literal("On servers I moderate")};
 constexpr Utf8View server_list_positions[]{utf8_literal("Left"), utf8_literal("Top")};
 constexpr UiSettingsSchemaNode appearance[]{
-    node(utf8_literal("appearance.theme"), K::palette, utf8_literal("Theme"),
-         utf8_literal("Choose a light or dark look for MaiCord."), utf8_literal("dark mode light mode amoled black"),
-         SettingBinding::theme_base, {base_themes, 3}),
-    node(utf8_literal("appearance.color_theme"), K::palette, utf8_literal("Color themes"),
-         utf8_literal("Gradient themes tint the background behind every surface."),
-         utf8_literal("gradient colour color aurora sunset ocean"), SettingBinding::theme_color, {color_themes, 5}),
     // The accent of buttons, highlights, links, selection and badges; desktop only (a touch build has no row).
     node(utf8_literal("appearance.accent"), K::choice, utf8_literal("Accent color"),
          utf8_literal("The colour of buttons, highlights, links, selection and badges."),
          utf8_literal("accent colour color theme brand highlight link selection badge"),
          SettingBinding::accent_color, {accent_colors, 9}, 0, {}, desktop),
     // Installed, imported and edited themes after the built-ins; the last tile opens Themes.
-    node(utf8_literal("appearance.your_themes"), K::palette, utf8_literal("Your themes"),
-         utf8_literal("Themes you installed or imported. Pick one to apply it."),
-         utf8_literal("custom theme installed imported catalog store browse skin colours"),
-         SettingBinding::installed_themes),
-    node(utf8_literal("appearance.customize"), K::action, utf8_literal("Customize theme"),
-         utf8_literal("Edit the colors, gradient and background effect of the theme you're using."),
-         utf8_literal("editor colors accent"), SettingBinding::customize_theme, {}, none, utf8_literal("Customize")),
-    node(utf8_literal("appearance.background"), K::category, utf8_literal("Background"), {}, {}),
-    node(utf8_literal("appearance.background_effect"), K::choice, utf8_literal("Background effect"),
-         utf8_literal("Animated effect drawn behind gradient themes."),
-         utf8_literal("stars comets animation"), SettingBinding::background_effect,
-         {background_effects, kBackgroundEffectCount}),
-    node(utf8_literal("appearance.gradient_direction"), K::slider, utf8_literal("Gradient direction"),
-         utf8_literal("Angle of the background gradient."), utf8_literal("angle rotation degrees"),
-         SettingBinding::gradient_direction, {degree_labels.values, 361}),
-    node(utf8_literal("appearance.gradient_intensity"), K::slider, utf8_literal("Gradient intensity"),
-         utf8_literal("How strongly the gradient shows behind content."), utf8_literal("strength opacity"),
-         SettingBinding::gradient_intensity, {percent_labels.values, 101}),
     // Messages and Chat Box read text_and_images (settings-proto/1).
     node(utf8_literal("appearance.messages"), K::category, utf8_literal("Messages"),
          utf8_literal("Show images and videos..."), {}),
@@ -171,9 +141,6 @@ constexpr UiSettingsSchemaNode appearance[]{
          utf8_literal("Turn emoticons into emoji"),
          utf8_literal("For example, :) becomes 🙂"),
          utf8_literal("emoticons smiley emoji convert"), SettingBinding::convert_emoticons),
-    node(utf8_literal("appearance.sticker_autocomplete"), K::toggle,
-         utf8_literal("Suggest stickers while typing"), {},
-         utf8_literal("stickers suggestions autocomplete"), SettingBinding::sticker_autocomplete),
     node(utf8_literal("appearance.game_mentions_autocomplete"), K::toggle,
          utf8_literal("Suggest games while typing"), {}, utf8_literal("games mentions autocomplete suggestions"),
          SettingBinding::game_mentions_autocomplete),
@@ -273,14 +240,6 @@ constexpr UiSettingsSchemaNode accessibility[]{
     node(utf8_literal("accessibility.underline_links"), K::toggle, utf8_literal("Always underline links"),
          utf8_literal("Make links stand out more."), utf8_literal("links underline decoration"),
          SettingBinding::underline_links),
-    node(utf8_literal("accessibility.display_name_styles"), K::toggle, utf8_literal("Display Name Styles"),
-         utf8_literal("Enable display name styles \xE2\x80\x94 including font, effect, and color \xE2\x80\x94 across "
-                      "MaiCord."),
-         utf8_literal("display name styles font effect nameplate"), SettingBinding::display_name_styles),
-    node(utf8_literal("accessibility.profile_decorations"), K::toggle, utf8_literal("Profile Decorations"),
-         utf8_literal("Show avatar decorations, nameplates and profile effects across MaiCord."),
-         utf8_literal("avatar decorations frames nameplates profile effects collectibles"),
-         SettingBinding::profile_decorations),
     node(utf8_literal("accessibility.density"), K::category, utf8_literal("Visual Density"), {}, {}),
     node(utf8_literal("accessibility.ui_density"), K::segments, utf8_literal("UI Density"),
          utf8_literal("Adjust the space between server, channel and member lists."),
@@ -316,13 +275,8 @@ constexpr UiSettingsSchemaNode accessibility[]{
     node(utf8_literal("accessibility.smooth_scroll"), K::toggle, utf8_literal("Smooth scrolling"),
          utf8_literal("Animate mouse-wheel scrolling."), utf8_literal("scroll wheel"), SettingBinding::smooth_scroll,
          {}, none, {}, desktop),
-    node(utf8_literal("accessibility.gif_autoplay"), K::toggle, utf8_literal("Play GIFs when MaiCord is focused"), {},
-         utf8_literal("gif autoplay animation video"), SettingBinding::gif_autoplay),
     node(utf8_literal("accessibility.animate_emoji"), K::toggle, utf8_literal("Play animated emoji"), {},
          utf8_literal("emoji animation animated"), SettingBinding::animate_emoji),
-    node(utf8_literal("accessibility.animate_stickers"), K::segments, utf8_literal("Play sticker animations"),
-         utf8_literal("Animate on interaction plays a sticker while you hover or focus it."),
-         utf8_literal("stickers animation"), SettingBinding::animate_stickers, {sticker_animations, 3}, none),
     node(utf8_literal("accessibility.audio"), K::category, utf8_literal("Audio & Screen Reader"), {}, {}),
     node(utf8_literal("accessibility.speech_rate"), K::slider, utf8_literal("Text-to-Speech rate"),
          utf8_literal("Control the speed at which text is read aloud when using Speak Message or other "
@@ -353,10 +307,6 @@ static constexpr UiSettingsSchemaNode voice_nodes[]{
          utf8_literal("Volume of everyone you hear in voice channels."), utf8_literal("speakers loudness output"),
          SettingBinding::voice_output_volume, {percent_labels.values, 201}, 100),
     node(utf8_literal("voice.input"), K::category, utf8_literal("Input"), {}, {}),
-    node(utf8_literal("voice.input_mode"), K::toggle, utf8_literal("Push to Talk"),
-         utf8_literal("Activates your mic only when you hold down a designated key."),
-         utf8_literal("push to talk ptt voice activity vad input mode"), SettingBinding::voice_input_mode, {}, none,
-         {}, desktop),
     node(utf8_literal("voice.auto_sensitivity"), K::toggle, utf8_literal("Automatically Adjust Input Sensitivity"),
          utf8_literal("Follow your background noise to tell when you're speaking."),
          utf8_literal("vad threshold automatic"), SettingBinding::voice_auto_sensitivity),
@@ -364,13 +314,6 @@ static constexpr UiSettingsSchemaNode voice_nodes[]{
          utf8_literal("Sound above the marker is sent. The bar shows your microphone level."),
          utf8_literal("vad threshold level meter mic test"), SettingBinding::voice_sensitivity,
          {decibel_labels.values, 101}, none),
-    node(utf8_literal("voice.push_to_talk_key"), K::action, utf8_literal("Push to Talk Keybind"),
-         utf8_literal("Hold this key to talk, even while MaiCord is in the background."),
-         utf8_literal("ptt keybind hotkey key shortcut"), SettingBinding::voice_push_to_talk_key, {}, none,
-         utf8_literal("Record keybind"), desktop),
-    node(utf8_literal("voice.push_to_talk_release"), K::slider, utf8_literal("Push to Talk Release Delay"),
-         utf8_literal("Keep sending briefly after you let go."), utf8_literal("ptt delay"),
-         SettingBinding::voice_push_to_talk_release, {millisecond_labels.values, 201}, 2, {}, desktop),
     node(utf8_literal("voice.processing_category"), K::category, utf8_literal("Voice processing"), {}, {}),
     node(utf8_literal("voice.processing"), K::toggle, utf8_literal("Echo and noise reduction"),
          utf8_literal("Let Windows cancel echo, suppress background noise and even out your volume."),
@@ -624,21 +567,6 @@ static constexpr UiSettingsSchemaNode registered_game_nodes[]{
          desktop),
 };
 
-static constexpr UiSettingsSchemaNode keybind_nodes[]{
-    node(utf8_literal("keybinds.custom"), K::category, utf8_literal("Custom Keybinds"),
-         utf8_literal("Keybinds are custom keyboard shortcuts that let you perform specific actions in MaiCord "
-                      "without needing to click through menus. Voice keybinds also work in the background during a "
-                      "call."),
-         utf8_literal("hotkeys global keyboard"), SettingBinding::keybinds_custom, {}, none, {}, desktop),
-    node(utf8_literal("keybinds.add"), K::action, utf8_literal("Add a keybind"),
-         utf8_literal("Choose an action, then press the keys to use."),
-         utf8_literal("new hotkey shortcut push to talk ptt mute deafen streamer mode"), SettingBinding::keybinds_add, {}, none,
-         utf8_literal("Add keybind"), desktop, static_cast<u8>(UiSettingsVariant::primary)),
-    node(utf8_literal("keybinds.defaults"), K::notice, utf8_literal("Default Keybinds"),
-         utf8_literal("Built-in shortcuts can't be changed. Press Ctrl+/ anywhere to see them."),
-         utf8_literal("keyboard shortcuts hotkeys combos"), SettingBinding::keybinds_defaults, {}, none, {},
-         desktop),
-};
 
 static constexpr UiSettingsSchemaNode system_nodes[]{
     node(utf8_literal("system.startup"), K::category, utf8_literal("General"), {}, {}, SettingBinding::none, {}, none,
@@ -660,6 +588,23 @@ static constexpr UiSettingsSchemaNode system_nodes[]{
          utf8_literal("Invite and message links from your browser and other apps open here."),
          utf8_literal("protocol url handler invite browser default"), SettingBinding::protocol_handler, {}, none, {},
          desktop),
+    node(utf8_literal("system.performance"), K::category, utf8_literal("Performance"), {}, {}, SettingBinding::none,
+         {}, none, {}, desktop),
+    node(utf8_literal("system.clear_cache"), K::action, utf8_literal("Clear cache"),
+         utf8_literal("Frees cached pictures, animations, decoded media, message snapshots and decode pages from memory."),
+         utf8_literal("memory ram clear cache storage free reset"), SettingBinding::cache_clear, {}, none,
+         utf8_literal("Clear cache"), desktop),
+    node(utf8_literal("system.deep_sleep"), K::toggle, utf8_literal("Deep Sleep mode"),
+         utf8_literal("Only the account connection keeps running. MaiCord frees its caches and stops drawing, "
+                      "media and timers. Click the tray icon or the window to wake."),
+         utf8_literal("sleep low memory ram cpu idle minimal rpc"), SettingBinding::deep_sleep, {}, none, {},
+         desktop),
+    node(utf8_literal("system.pause_server_messages"), K::toggle,
+         utf8_literal("Don't check server messages"),
+         utf8_literal("Server channels do not load or check messages. Direct messages still work. Turn this off "
+                      "to load server messages again."),
+         utf8_literal("servers guild channels messages history network data"), SettingBinding::pause_server_messages,
+         {}, none, {}, desktop),
     node(utf8_literal("system.preferences_retry"), K::notice, utf8_literal("Couldn't save settings"),
          utf8_literal("Your latest changes are applied but not saved yet."), {}, SettingBinding::preferences_retry,
          {}, none, utf8_literal("Try again"), hidden, 2),
@@ -758,9 +703,6 @@ constexpr UiSettingsSchemaPanel panels[]{
      utf8_literal("games detection playing added"), UiIcon::play, 2,
      {registered_game_nodes, sizeof(registered_game_nodes) / sizeof(registered_game_nodes[0])},
      utf8_literal("Games MaiCord recognizes for your activity.")},
-    {utf8_literal("keybinds"), utf8_literal("Keybinds"), utf8_literal("keyboard shortcuts hotkeys keys"),
-     UiIcon::keyboard, 1, {keybind_nodes, sizeof(keybind_nodes) / sizeof(keybind_nodes[0])},
-     utf8_literal("Keyboard shortcuts for MaiCord.")},
     {utf8_literal("system"), utf8_literal("System"), utf8_literal("windows startup tray links protocol"),
      UiIcon::monitor, 1, {system_nodes, sizeof(system_nodes) / sizeof(system_nodes[0])},
      utf8_literal("Startup, the tray and how links open on Windows.")},

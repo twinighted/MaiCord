@@ -5,7 +5,6 @@
 #include "maicord/app/account/client_session_metadata.hpp"
 #include "maicord/app/voice/receive.hpp"
 #include "maicord/app/gateway/stream_session.hpp"
-#include "maicord/app/gateway/go_live_stream.hpp"
 #include "maicord/app/voice/send.hpp"
 
 #include "maicord/core/byte_queue.hpp"
@@ -206,14 +205,6 @@ struct GatewayClientRuntime {
     GatewayClientStreamSnapshot stream_snapshot; // Under voice_lock.
     u32 desired_stream_volume;
     bool stream_request_pending, stream_volume_pending;
-    // Go Live sending (go_live_stream.hpp). UI commands queue under voice_lock;
-    // the session is worker-owned.
-    GatewayGoLive go_live;
-    GoLiveCommand go_live_commands[kGatewayGoLiveCommands];
-    u32 go_live_command_count;
-    GoLiveSnapshot go_live_snapshot; // Under voice_lock.
-    void* go_live_backend;           // The producers' context; under voice_lock until the worker installs it.
-    bool go_live_backend_dirty;
 #if defined(MAICORD_CAMERA_SEND)
     // The call's camera stream (camera_send.hpp), worker-owned; its producers are set under voice_lock until the worker
     // installs them.
@@ -477,7 +468,6 @@ void apply_camera(GatewayClient* client, GatewayClientRuntime* runtime) noexcept
 #endif
 // Worker: copies a changed user volume table into the playback.
 void apply_user_audio(GatewayClientRuntime* runtime) noexcept;
-void apply_go_live(GatewayClient* client, GatewayClientRuntime* runtime, u64 now_ms) noexcept;
 
 struct ReadyProjectionBinding {
     GatewayClient* client;

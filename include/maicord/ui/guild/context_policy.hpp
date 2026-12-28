@@ -36,12 +36,11 @@ u32 guild_context_leave_item(const ChatStateStore&, u64 guild_id, u32 action, co
 // Server menus (the header popout under the server name and the server
 // icon's context menu) share these actions. Zero leaves a row out.
 struct GuildMenuActions {
-    u32 invite, settings, create_channel, create_category, create_event, notifications, privacy, profile,
+    u32 settings, create_channel, create_category, notifications, privacy, profile,
         hide_muted, leave, show_all_channels;
 };
 // Capabilities the host resolves outside the state cache.
 enum GuildMenuCapability : u16 {
-    guild_menu_capability_create_event = 1u << 0,  // Manage Events / Create Events
     guild_menu_capability_notifications = 1u << 1, // guild notification settings are writable
     guild_menu_capability_profile = 1u << 2,       // Change or Manage Nicknames for oneself
     // Community server with channel opt-in data: "Show all channels" (the

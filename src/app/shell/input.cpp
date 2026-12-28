@@ -192,7 +192,10 @@ bool select_client_cursor(i32 pixel_x, i32 pixel_y, UiCursor* out) noexcept {
     if (!guild.id) {
         const auto channel = shell_navigation_scene_hit_test(g_app.shell_navigation_scene, x, y);
         if (channel.selectable) return true;
-        if (!channel.id && member_list_scene_hit_test(g_app.member_list_scene, x, y).user_id) return true;
+        if (!channel.id) {
+            const MemberListHit member = member_list_scene_hit_test(g_app.member_list_scene, x, y);
+            if (member.user_id || member.offline_toggle) return true;
+        }
     }
     if (application_message_content_cursor(x, y, &cursor)) return true;
     cursor = UiCursor::hand;
@@ -317,10 +320,6 @@ bool handle_shell_click(const WindowEvent& event) noexcept {
         return application_settings_open();
     if (widget && widget->id == static_cast<u32>(UiSemantic::guild_menu) + 1u)
         return application_guild_menu_toggle(false);
-    if (widget && widget->id == static_cast<u32>(UiSemantic::guild_invite) + 1u && g_app.account_ui)
-        return application_guild_lifecycle_open_invite(g_app.account_ui->chat_state.selected_guild_id,
-                                                       g_app.account_ui->chat_state.selected_channel_id) ||
-               true;
     if (widget && widget->id == static_cast<u32>(UiSemantic::private_create) + 1u)
         return application_private_channel_picker(0);
     if (widget && widget->id == static_cast<u32>(UiSemantic::private_search) + 1u)
@@ -364,7 +363,7 @@ bool handle_member_hover(const WindowEvent& event) noexcept {
     if (changed) {
         if (!refresh_retained_projection()) return false;
     }
-    return member.user_id != 0;
+    return member.user_id != 0 || member.offline_toggle;
 }
 
 namespace {
@@ -473,11 +472,28 @@ bool handle_member_click(const WindowEvent& event) noexcept {
     const float x = client_dip_x(event);
     const float y = client_dip_y(event);
     const MemberListHit hit = member_list_scene_hit_test(g_app.member_list_scene, x, y);
-    if (hit.user_id == 0) return false;
+    if (hit.offline_toggle) {
+        // The Offline heading opens or closes its members; they materialize only while it is open.
+        member_list_scene_toggle_offline(&g_app.member_list_scene);
+        return refresh_account_text(true) && application_request_frame();
+    }
+    if (hit.user_id == 0) {
+        // A click that misses the member rows ends the previous selection and its activity line.
+        if (g_app.member_list_scene.selected_user_id) {
+            member_list_scene_select_user(&g_app.member_list_scene, 0);
+            refresh_account_text(true);
+            application_request_frame();
+        }
+        return false;
+    }
+    // A click selects the member: only their row shows an activity line.
+    member_list_scene_select_user(&g_app.member_list_scene, hit.user_id);
     member_list_scene_focus_user(&g_app.member_list_scene, hit.user_id);
+    // The anchor is read before the refresh rebuilds the rows' widgets.
     const auto* row = member_list_scene_layout_node(g_app.member_list_scene, hit.widget);
-    return application_profile_open(hit.user_id, row ? row->rectangle : g_app.member_list_scene.viewport,
-                                    ProfileAnchor::member);
+    const UiRect anchor = row ? row->rectangle : g_app.member_list_scene.viewport;
+    if (!refresh_account_text(true)) return false;
+    return application_profile_open(hit.user_id, anchor, ProfileAnchor::member);
 }
 
 }

@@ -674,45 +674,6 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
         if (primary.stopped) return true;
     }
 
-    if (application.guild_rail_scene.active) {
-        const auto& rail_view = application.account_ui->navigation_view;
-        const GuildRailRowWidget* hovered_row =
-            guild_rail_scene_resolve(application.guild_rail_scene, application.guild_rail_scene.widgets.hovered);
-        for (u32 visible = 0, preview = 0; visible < application.guild_rail_scene.count; ++visible) {
-            const GuildRailRowWidget& row = application.guild_rail_scene.rows[visible];
-            // The visibility pass asks for nothing: only the hovered row's animation is observed.
-            if (visibility_only && &row != hovered_row) continue;
-            u64 guild_id = row.view.id;
-            if (row.view.folder_role == GuildFolderRole::header) {
-                const u32 source = row.source_index + 1 + preview;
-                const bool more = !row.view.folder_expanded && preview < 4 && preview < row.view.folder_size &&
-                                  source < rail_view.guild_count;
-                guild_id = more ? rail_view.guild_rows[source].id : 0;
-                if (more) {
-                    ++preview;
-                    --visible;
-                } else preview = 0;
-            }
-            const GuildRecord* guild =
-                chat_state_store_find_guild(application.account_ui->chat_state, guild_id);
-            if (!guild || guild->icon_hash_bytes == 0 || guild->icon_variant == 0) continue;
-            // The official client's rail shows the still rendition (a non-animated
-            // icon URL: .webp?size=N, the CDN's representative frame) and
-            // swaps in the animation only while the server's own row is
-            // hovered; folder previews and other rows keep the still.
-            if (!proceed(request_visible_guild_icon(*guild, &stop, false,
-                                                    false)))
-                return outcome;
-            const bool hovered = guild_id == row.view.id && hovered_row == &row;
-            if (!hovered || !asset_hash_animated(chat_state_store_guild_icon_hash(*guild))) continue;
-            const MediaAssetKey key = media_asset_guild_icon(guild->id, guild->icon_variant, true);
-            bool force = false;
-            if (animation_resident(key, &force)) continue;
-            if (!proceed(request_visible_guild_icon(*guild, &stop, force,
-                                                    true)))
-                return outcome;
-        }
-    }
     // The avatar of a user the store holds. A held avatar (play false) keeps its current frame.
     const auto request_avatar = [&](u64 user_id, bool play) noexcept {
         const auto* user = user_store_find(application.account_ui->user_store, user_id);

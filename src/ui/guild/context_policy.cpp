@@ -169,10 +169,7 @@ u32 guild_header_menu_build(const ChatStateStore& state, u64 guild_id, u64 prefe
     const auto trailing = [&](UiIcon icon) noexcept {
         rows[count].presentation = ui_menu_row_presentation(icon, false, UiMenuIconPlacement::trailing);
     };
-    if (guild_context_invite_item(state, guild_id, preferred_channel, actions.invite, {rows + count, 1})) {
-        trailing(UiIcon::link);
-        add(1);
-    }
+    (void)preferred_channel;
     if (guild_context_settings_item(state, guild_id, actions.settings, {rows + count, 1})) {
         trailing(UiIcon::settings);
         add(1);
@@ -181,8 +178,6 @@ u32 guild_header_menu_build(const ChatStateStore& state, u64 guild_id, u64 prefe
         add(row(utf8_literal("Create channel"), actions.create_channel));
         add(guild_context_create_category_item(state, guild_id, actions.create_category, {rows + count, 1}));
     }
-    if (capabilities & guild_menu_capability_create_event)
-        add(row(utf8_literal("Create event"), actions.create_event));
     group = true;
     if (capabilities & guild_menu_capability_show_all)
         add(row(utf8_literal("Show all channels"), actions.show_all_channels, UiIcon::count,

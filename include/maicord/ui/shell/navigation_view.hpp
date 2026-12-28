@@ -45,7 +45,7 @@ constexpr bool navigation_lead_row(u8 type) noexcept {
 }
 // The rows that show a content page; the header leads with their glyph.
 constexpr bool navigation_page_row(u64 id) noexcept {
-    return id == kNavigationHubRowId || id == kNavigationChannelsRolesRowId || id == kNavigationGuideRowId;
+    return id == kNavigationChannelsRolesRowId || id == kNavigationGuideRowId;
 }
 inline constexpr u32 kGuildFolderNoColor = ~0u;
 
@@ -203,10 +203,10 @@ struct NavigationView {
     u32 source_events_revision;
     char events_label[24];
     u8 events_label_bytes;
-    // Host-set: the Boost Goal row (boost_count of boost_goal boosts), the Server Hub row and the Channels & Roles
+    // Host-set: the Boost Goal row (boost_count of boost_goal boosts), the Channels & Roles
     // row (named Browse Channels when browse_channels is set) and the Server Guide row for the selected server. Bump
     // events_revision on change.
-    bool boost_row, hub_row, channels_roles_row, browse_channels, guide_row;
+    bool boost_row, channels_roles_row, browse_channels, guide_row;
     // Host-set each frame: the account's own status (application_self_presence), shown on the account panel's avatar.
     UiPresence self_presence;
     u16 boost_count, boost_goal;

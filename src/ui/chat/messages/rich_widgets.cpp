@@ -104,8 +104,9 @@ bool build_preflight(UiWidgetManager& manager, UiWidgetHandle parent, u32 row_wi
     const u32 reaction_count = rich ? rich->reaction_count : 0;
     const u32 attachment_count = rich ? rich->attachment_count : 0;
     const u32 embed_count = rich ? rich->embed_count : 0;
-    const u32 sticker_count = rich ? rich->sticker_count : 0;
-    const u32 component_count = rich ? rich->component_count : 0;
+    // Stickers and application components are removed from messages.
+    const u32 sticker_count = 0;
+    const u32 component_count = 0;
     const u32 notice_count = rich && rich->truncations != 0 ? 1u : 0u;
     if (row_widget_id > ~0u - (kMessageSceneWidgetsPerRow - 1u)) return false;
     const UiLayoutNode* parent_node = ui_widget_manager_layout_node(manager, parent);
@@ -161,8 +162,8 @@ bool message_rich_widgets_structure_matches(const MessageSceneRowWidget& row, co
     const u8 reaction_count = rich ? rich->reaction_count : 0;
     const u8 attachment_count = rich ? rich->attachment_count : 0;
     const u8 embed_count = rich ? rich->embed_count : 0;
-    const u8 sticker_count = rich ? rich->sticker_count : 0;
-    const u8 component_count = rich ? rich->component_count : 0;
+    const u8 sticker_count = 0;
+    const u8 component_count = 0;
     const u8 notice_count = rich && rich->truncations != 0 ? 1 : 0;
     return (row.poll_content_revision != 0) == poll && (!poll || row.poll.slot != kInvalidUiWidgetSlot) &&
            (row.thread.slot != kInvalidUiWidgetSlot) == (rich && message_rich_has_thread_card(*rich)) &&
@@ -187,8 +188,8 @@ bool message_rich_widgets_build(UiWidgetManager* manager, UiWidgetHandle parent,
     row->reaction_button_count = rich ? rich->reaction_count : 0;
     row->attachment_item_count = rich ? rich->attachment_count : 0;
     row->embed_item_count = rich ? rich->embed_count : 0;
-    row->sticker_item_count = rich ? rich->sticker_count : 0;
-    row->component_item_count = rich ? rich->component_count : 0;
+    row->sticker_item_count = 0;
+    row->component_item_count = 0;
     row->notice_item_count = rich && rich->truncations != 0 ? 1 : 0;
     row->invite_item_count = static_cast<u8>(invites);
     if (row->poll_content_revision) {

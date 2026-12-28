@@ -1767,11 +1767,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
         if (!ui_download_scene_paint(*renderer->download_scene, theme, &renderer->paint_stream))
             return layout_step_failed(__LINE__);
     }
-    if (kUiGoLiveDialog && (shown & d3d11_surface_go_live)) {
-        const UnfilteredPaint scope(&renderer->paint_stream);
-        if (!ui_go_live_scene_paint(*renderer->go_live_scene, theme, &renderer->paint_stream))
-            return layout_step_failed(__LINE__);
-    }
     if (shown & d3d11_surface_message_forward) {
         const UnfilteredPaint scope(&renderer->paint_stream);
         const auto popup_edit = d3d11_renderer_popup_edit_geometry(*renderer);
@@ -1918,23 +1913,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
             const auto r = media.rectangle;
             if (!queue_media_quad(renderer, allocation, r, media.clip, media.circle, first_interaction_media,
                                   MediaQuadStyle{{}, 1.f, media.radius, 0.f, 0.f, 0}))
-                return layout_step_failed(__LINE__);
-            first_interaction_media = false;
-        }
-    }
-    // Screen share sources: their live thumbnails, letterboxed, dimmed under the hover call to action.
-    if (kUiGoLiveDialog && (shown & d3d11_surface_go_live)) {
-        const auto& scene = *renderer->go_live_scene;
-        for (u32 index = 0; index < scene.source_count; ++index) {
-            UiRect picture{}, clip{};
-            bool dim = false;
-            u8 domain = 0;
-            MediaAtlasResult allocation{};
-            if (!ui_go_live_scene_thumbnail(scene, index, &picture, &clip, &dim) ||
-                !find_call_preview(*renderer, scene.sources[index].thumbnail, &allocation, &domain))
-                continue;
-            if (!queue_media_quad(renderer, allocation, picture, clip, false, first_interaction_media,
-                                  MediaQuadStyle{clip, dim ? .4f : 1.f, 0.f, 8.f, 0.f, domain}))
                 return layout_step_failed(__LINE__);
             first_interaction_media = false;
         }

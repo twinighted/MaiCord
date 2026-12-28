@@ -1451,7 +1451,6 @@ constexpr SurfaceRevision kSurfaceRevisions[]{
      offsetof(UiMediaPickerScene, revision), 23},
     {d3d11_surface_expression_card, offsetof(D3D11Renderer, expression_card_scene),
      offsetof(UiExpressionCardScene, revision), 24},
-    {d3d11_surface_go_live, offsetof(D3D11Renderer, go_live_scene), offsetof(UiGoLiveScene, revision), 25},
     {d3d11_surface_names_card, offsetof(D3D11Renderer, names_card_scene), offsetof(UiNamesCardScene, revision),
      34},
     {d3d11_surface_media_page, offsetof(D3D11Renderer, media_page), offsetof(UiImageViewer, revision), 35},
@@ -1467,7 +1466,7 @@ static_assert(sizeof(UiTooltipScene::revision) == 4 && sizeof(UiUnreadBannerScen
               sizeof(UiDownloadScene::revision) == 4 && sizeof(UiShortcutsScene::revision) == 4 &&
               sizeof(UiCallScene::revision) == 4 && sizeof(UiStreamCardScene::revision) == 4 &&
               sizeof(UiGuildCardScene::revision) == 4 && sizeof(UiMediaPickerScene::revision) == 4 &&
-              sizeof(UiExpressionCardScene::revision) == 4 && sizeof(UiGoLiveScene::revision) == 4 &&
+              sizeof(UiExpressionCardScene::revision) == 4 &&
               sizeof(UiNamesCardScene::revision) == 4 && sizeof(UiImageViewer::revision) == 4);
 
 // Fills the revision of every interaction text source and returns the mask of the sources that

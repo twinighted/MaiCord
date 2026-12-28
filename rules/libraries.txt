@@ -54,9 +54,8 @@ library maicord_video_encode src/platform/ encode/access_unit encode/av1_headers
 # applications' playback for stream audio) on Linux; MediaProjection into the encoder's input window and
 # AudioPlaybackCapture on Android (through JNI and the adapter), and there the call's camera (Camera2,
 # camera_capture.hpp). See src/platform/capture/README.md.
-library maicord_capture src/platform/ windows:capture/windows/screen_capture windows:capture/windows/stream_audio
-    linux:capture/linux/pipewire linux:capture/linux/screen_capture linux:capture/linux/stream_audio
-    android:capture/android/capture android:capture/android/camera windows:capture/camera_none linux:capture/camera_none
+library maicord_capture src/platform/ windows:capture/camera_none linux:capture/camera_none
+    android:capture/android/camera
 # The Opus encoder (voice, Go Live audio, voice messages); linked only through the account module.
 library maicord_voice_encoder src/media/ audio/opus_encoder audio/opus/range_encoder audio/opus/celt_encoder
     audio/opus/silk_analysis audio/opus/silk_prediction audio/opus/silk_quantize audio/opus/silk_excitation
@@ -145,7 +144,7 @@ library maicord_ui
     ui/chat/messages/component_media ui/chat/messages/media_policy ui/chat/messages/system_text
     ui/chat/messages/rich_widgets ui/chat/messages/scene ui/chat/messages/scene_rows ui/chat/messages/scene_navigation
     ui/chat/messages/scene_measurements ui/layout/scrollbar ui/chat/composer/message_composer_scene
-    ui/chat/composer/attachment_strip ui/chat/composer/voice_bar ui/chat/messages/presentation ui/media/image_viewer
+    ui/chat/composer/attachment_strip ui/chat/messages/presentation ui/media/image_viewer
     ui/media/zoom_lens ui/chat/messages/reaction_presentation ui/chat/messages/typing_presentation ui/core/paint
     ui/widgets/icon ui/widgets/button ui/chat/messages/text_coordinator ui/chat/messages/text_presentation
     ui/chat/messages/text_presentation_reply ui/chat/messages/text_presentation_content
@@ -174,7 +173,7 @@ library maicord_ui
     ui/chat/threads/forum_channel_scene ui/chat/threads/forum_post_scene ui/chat/composer/attachment_draft_list
     ui/shell/quick_switcher_scene ui/chat/messages/forward_scene ui/media/download_scene ui/shell/shortcuts_scene
     ui/media/picker ui/media/picker_layout ui/media/picker_gallery ui/media/picker_presentation ui/chat/search/query
-    ui/chat/search/filter_context ui/voice/channel_rows ui/voice/panel ui/voice/go_live_scene ui/voice/call_scene
+    ui/chat/search/filter_context ui/voice/channel_rows ui/voice/panel ui/voice/call_scene
     ui/voice/call_stage ui/widgets/hover_card ui/voice/stream_card_scene ui/guild/card_scene ui/guild/folder_open
     ui/guild/hidden_channel_menu ui/guild/banner ui/chat/game_media ui/account/profile_activity ui/shell/caption_bar
     ui/shell/tab_strip ui/widgets/activity_status ui/chat/messages/typing_indicator ui/account/dm_profile_panel

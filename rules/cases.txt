@@ -12,7 +12,6 @@ test MaiCordUiUnitTests ENTRY maicord_qr_decode_tests_entry TIMEOUT 10 CASE maic
 test MaiCordAppWaveTests ENTRY maicord_navigation_gaps_entry TIMEOUT 10 CASE maicord_navigation_gaps
 test MaiCordAppWaveTests ENTRY maicord_navigation_wave_entry TIMEOUT 10 CASE maicord_navigation_wave
 test MaiCordAppWaveTests ENTRY maicord_guild_banner_entry TIMEOUT 10 CASE maicord_guild_banner
-test MaiCordAppWaveTests ENTRY maicord_guild_invite_page_entry TIMEOUT 10 CASE maicord_guild_invite_page
 test MaiCordAppWaveTests ENTRY maicord_presence_wave_entry TIMEOUT 10 CASE maicord_presence_wave
 test MaiCordAppWaveTests ENTRY maicord_spotify_tests_entry TIMEOUT 10 CASE maicord_spotify
 test MaiCordAppWaveTests ENTRY maicord_message_log_tests_entry TIMEOUT 20 CASE maicord_message_log

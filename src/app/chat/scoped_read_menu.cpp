@@ -126,9 +126,6 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
             builtins += produced;
         };
         append(guild_context_policy_build(state, id, {items, 2}, scoped, 0));
-        const u64 selected = !state.home_selected && state.selected_guild_id == id ? state.selected_channel_id : 0;
-        separate = true;
-        append(guild_context_invite_item(state, id, selected, popup_action_invite_people, {items + builtins, 1}));
         separate = true;
         append(application_notification_menu_items(id, 0, {items + builtins, kNotificationMenuItemCount}));
         append(application_guild_menu_context_items(id, GuildMenuContextGroup::channel_list, {items + builtins, 1}));
@@ -140,7 +137,6 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
         append(guild_context_create_channel_items(state, id, 0, popup_action_create_text_channel,
                                                   popup_action_create_voice_channel, {items + builtins, 2}));
         append(application_guild_menu_context_items(id, GuildMenuContextGroup::create, {items + builtins, 1}));
-        append(application_guild_community_menu_items(id, 0, popup_action_create_event, {items + builtins, 1}));
         separate = true;
         append(guild_context_leave_item(state, id, popup_action_leave_guild, {items + builtins, 1}));
     } else {

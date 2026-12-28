@@ -3,7 +3,6 @@
 #include "../shell/modal_scroll.hpp"
 #include "../shell/input.hpp"
 #include "../shell/window_events.hpp"
-#include "keybinds_settings.hpp"
 #include "maicord/ui/controls/settings_controls.hpp"
 #include "maicord/ui/widgets/button.hpp"
 #include "maicord/ui/widgets/settings_choice.hpp"
@@ -20,22 +19,8 @@ bool application_settings_input(UiInputKind kind, u32 code, bool repeated) noexc
         return true;
     }
     if (ui_input_consume_key_tail(&g_app.settings_held_key, {kind, code, repeated})) return true;
-    // The Zoom level's shortcuts work everywhere but in the image viewer, whose own zoom takes them.
-    if (kind == UiInputKind::key_down && !g_app.image_viewer.scene.active &&
-        application_zoom_shortcut(shortcut_chord_from_keyboard(code)))
-        return true;
     auto* settings = g_app.settings;
-    if (!settings || !settings->scene.active) {
-        if (kind == UiInputKind::key_down && !repeated &&
-            shortcut_matches(ShortcutAction::open_settings, shortcut_chord_from_keyboard(code))) {
-            if (application_settings_open()) g_app.settings_held_key = code;
-            return g_app.settings_held_key != 0;
-        }
-        return false;
-    }
-    if (application_voice_settings_capture(kind, code) ||
-        (!kUiTouchShell && application_keybinds_settings_capture(kind, code)))
-        return settled(*settings, true);
+    if (!settings || !settings->scene.active) return false;
     if (application_alt_f4(kind, code)) return false;
     if (kind != UiInputKind::key_down && kind != UiInputKind::system_key_down) return true;
     if (settings->choice.active) {
@@ -193,15 +178,6 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
     if (application_channel_overview_window_event(event)) return true;
     auto* settings = g_app.settings;
     if (!settings || !settings->scene.active) return false;
-    if (input_press(event, PointerButton::back) || input_press(event, PointerButton::forward) ||
-        input_press(event, PointerButton::middle)) {
-        const u32 button = input_press(event, PointerButton::middle) ? key::mbutton
-                           : input_press(event, PointerButton::back)   ? key::xbutton1
-                                                                     : key::xbutton2;
-        if (application_voice_settings_capture(UiInputKind::key_down, button) ||
-            (!kUiTouchShell && application_keybinds_settings_capture(UiInputKind::key_down, button)))
-            return settled(*settings, true);
-    }
     if (event.type == EventType::character && (event.flags & ev_system) == 0) {
         // A dialog over Settings types its own text (on Linux characters reach this handler before its own).
         if (g_app.text_form) return false;

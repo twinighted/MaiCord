@@ -230,45 +230,6 @@ __declspec(noinline) bool append_poll(const MessageScene& scene, const MessageSc
     return true;
 }
 
-// A Checkpoint card: the card, its palette's edge, the title icon, and each stat's picture (the top server's or game's
-// icon, a custom emoji) or icon, in the cells of the text pass.
-__declspec(noinline) bool paint_checkpoint_card(const MessageRichStore& store, const MessageRichRecord& rich,
-                                                u32 index, const UiRect& card, const Theme& theme,
-                                                const UiRect& row_clip, const UiWidgetReference& owner,
-                                                PaintStream* paint, MessageMediaCommandStream* media) noexcept {
-    const u8 palette = rich.components[index].min_values;
-    const Color tint = message_checkpoint_tint(theme, palette);
-    const float radius = kMessageTouchDisplay ? theme.scale.radius_xl : theme.scale.radius_md;
-    if (!push_card(paint, card, theme, radius, UiBackgroundTier::low) ||
-        (palette && !paint_stream_push_edge_strip(paint, card, kMessageEmbedAccentWidth, tint, radius)) ||
-        !ui_icon_paint(paint, UiIcon::trophy, message_checkpoint_title(card, theme.scale).icon, tint))
-        return false;
-    u32 ordinal = 0;
-    for (u32 i = index + 1; i < rich.component_count; ++i) {
-        const MessageRichComponent& stat = rich.components[i];
-        if (stat.parent != index || stat.type != gateway_component_checkpoint_stat) continue;
-        const UiRect icon = message_checkpoint_cell(card, ordinal++, theme.scale).icon;
-        if (!ui_rect_intersects(icon, row_clip)) continue;
-        char url[192];
-        const u32 url_bytes = message_checkpoint_icon_url(store, stat, {url, sizeof(url)});
-        bool drawn;
-        if (url_bytes) {
-            const MediaAssetKey key = message_component_media_key(hash64_words(kHash64Seed, url, url_bytes),
-                                                                  MediaAttachmentFormat::png);
-            drawn = paint_stream_push_rounded(paint, icon, theme.surface_high, theme.scale.radius_sm) &&
-                    append_media(media, key.id, MessageMediaCommandKind::component,
-                                 static_cast<u8>(MediaAttachmentFormat::png), false, icon, row_clip, owner);
-        } else if (stat.style == gateway_checkpoint_top_emoji && stat.emoji_id) {
-            drawn = append_media(media, stat.emoji_id, MessageMediaCommandKind::custom_emoji, 0, false, icon,
-                                 row_clip, owner);
-        } else {
-            drawn = ui_icon_paint(paint, message_checkpoint_stat_icon(stat.style), icon, theme.text_secondary);
-        }
-        if (!drawn) return false;
-    }
-    return true;
-}
-
 __declspec(noinline) bool paint_audio_attachment(const MessageRichStore& store, const MessageRichAttachment& attachment,
                                                  const MessageRichRecord& rich, const UiRect& card,
                                                  const UiRect& row_clip, const Theme& theme,
@@ -496,7 +457,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             const MessageMediaObscure obscure = message_scene_media_obscure(
                 scene, media_policy, reveal_key,
                 message_rich_attachment_spoiler(*rich_store, attachment),
-                message_rich_attachment_explicit(attachment));
+                message_rich_attachment_explicit(attachment), true, format == MediaAttachmentFormat::mp4);
             if (message_media_obscure_notice(obscure)) {
                 if (!push_blocked(paint, preview, theme)) return false;
                 continue;
@@ -589,18 +550,19 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             for (u32 tile = 0; tile < gallery.count && tile < kMessageEmbedGalleryDrawn; ++tile) {
                 const u32 member = gallery.members[tile];
                 const UiRect cell = message_rich_embed_gallery_tile(block, gallery.count, tile);
+                MessageRichEmbedMediaSelection image{};
+                if (!message_rich_embed_gallery_select(*rich_store, rich->embeds[member], &image)) continue;
                 const auto obscure = message_scene_media_obscure(
                     scene, media_policy,
                     message_media_reveal_key(record->id, MessageMediaSource::embed, member,
                                              row.forwarded_snapshot),
-                    false, message_rich_embed_explicit(rich->embeds[member]));
+                    false, message_rich_embed_explicit(rich->embeds[member]), true,
+                    image.format == MediaAttachmentFormat::mp4);
                 if (message_media_obscure_notice(obscure)) {
                     if (!push_blocked(paint, cell, theme)) return false;
                     continue;
                 }
                 if (!paint_stream_push(paint, cell, theme.surface_high)) return false;
-                MessageRichEmbedMediaSelection image{};
-                if (!message_rich_embed_gallery_select(*rich_store, rich->embeds[member], &image)) continue;
                 MessageMediaCommand* const command =
                     append_embed_media(media, *record, member, image, cell, row_clip, owner);
                 if (!command) return false;
@@ -616,7 +578,8 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             const u64 reveal_key =
                 message_media_reveal_key(record->id, MessageMediaSource::embed, index, row.forwarded_snapshot);
             const MessageMediaObscure obscure = message_scene_media_obscure(
-                scene, media_policy, reveal_key, false, message_rich_embed_explicit(embed));
+                scene, media_policy, reveal_key, false, message_rich_embed_explicit(embed), true,
+                selected.format == MediaAttachmentFormat::mp4 && embed.type != GatewayMessageEmbedType::gifv);
             if (message_media_obscure_notice(obscure)) {
                 if (!push_blocked(paint, preview, theme)) return false;
                 continue;
@@ -653,189 +616,6 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         }
     }
 
-    for (u32 index = 0; index < rich->sticker_count; ++index) {
-        const UiWidgetHandle item_widget =
-            message_scene_rich_item_widget(row, MessageSceneRichItemKind::sticker, index);
-        const UiLayoutNode* item_layout = message_scene_layout_node(scene, item_widget);
-        if (!item_layout) return false;
-        const UiWidgetReference owner{&scene.widgets, item_widget};
-        const UiRect rectangle{item_layout->rectangle.left, item_layout->rectangle.top,
-                               item_layout->rectangle.left + kDefaultMessageStickerLayoutMetrics.extent,
-                               item_layout->rectangle.top + kDefaultMessageStickerLayoutMetrics.extent};
-        if (!paint_stream_push_rounded(paint, rectangle, theme.surface_high, 8.0f) ||
-            !append_media(media, rich->stickers[index].id, MessageMediaCommandKind::sticker,
-                          rich->stickers[index].format_type, false, rectangle, row_clip, owner))
-            return false;
-    }
-
-    const UiWidgetHandle hovered_widget = scene.widgets.hovered;
-    for (u32 index = 0; index < rich->component_count; ++index) {
-        const MessageRichComponent& component = rich->components[index];
-        const MessageComponentKind kind = message_component_kind(component);
-        if (kind == MessageComponentKind::hidden || kind == MessageComponentKind::row ||
-            kind == MessageComponentKind::section || kind == MessageComponentKind::gallery ||
-            kind == MessageComponentKind::text)
-            continue;
-        const UiWidgetHandle item_widget =
-            message_scene_rich_item_widget(row, MessageSceneRichItemKind::component, index);
-        const UiLayoutNode* item_layout = message_scene_layout_node(scene, item_widget);
-        if (!item_layout) return false;
-        const UiWidgetReference owner{&scene.widgets, item_widget};
-        const UiRect control = item_layout->rectangle;
-        if (!ui_rect_intersects(control, row_clip)) continue;
-        // An unrevealed spoiler container shows only its own card.
-        const u32 spoiler = message_component_spoiler_container(*rich, index);
-        if (spoiler != kMessageComponentNone && spoiler != index &&
-            message_scene_media_obscure(scene, media_policy,
-                                        message_media_reveal_key(record->id, MessageMediaSource::component, spoiler,
-                                                                 row.forwarded_snapshot),
-                                        true, false) != MessageMediaObscure::none)
-            continue;
-        const bool item_hovered = ui_widget_handle_equal(hovered_widget, item_widget) && item_widget.generation;
-        const bool pending = scene.interaction.pending && scene.interaction.message_id == record->id &&
-                             scene.interaction.component_index == index && !row.forwarded_snapshot;
-        switch (kind) {
-        case MessageComponentKind::container: {
-            const float radius = theme.scale.radius_md;
-            if (!push_card(paint, control, theme, radius, UiBackgroundTier::low)) return false;
-            if (component.has_accent_color &&
-                !paint_stream_push_edge_strip(paint, control, kMessageEmbedAccentWidth,
-                                              color_from_rgb24(component.accent_color), radius))
-                return false;
-            break;
-        }
-        case MessageComponentKind::checkpoint:
-            if (!paint_checkpoint_card(*rich_store, *rich, index, control, theme, row_clip, owner, paint, media))
-                return false;
-            break;
-        case MessageComponentKind::button: {
-            // Disabled and loading controls draw at half opacity; a loading
-            // control keeps its width and shows dots in place of its content.
-            const auto colors =
-                message_component_button_colors(theme, component.style, component.disabled || pending);
-            const Color fill = item_hovered && message_component_interactive(component) && !pending ? colors.hover
-                                                                                               : colors.fill;
-            if (!paint_stream_push_rounded_border(paint, control, fill, colors.border, theme.scale.radius_md, 1.0f))
-                return false;
-            if (pending) {
-                const float cx = (control.left + control.right) * 0.5f;
-                const UiRect dots{cx - kUiTypingDotsWidth * 0.5f, control.top, cx + kUiTypingDotsWidth * 0.5f,
-                                  control.bottom};
-                if (!ui_typing_dots_paint(paint, dots, colors.text, scene.interaction_phase)) return false;
-                break;
-            }
-            if (component.emoji_id) {
-                // After the padding, or centred in a button holding only the emoji.
-                const float top = control.top + (ui_rect_height(control) - kMessageComponentEmojiExtent) * 0.5f;
-                const float left = component.label.bytes
-                                       ? control.left + kMessageComponentButtonPadding
-                                       : (control.left + control.right - kMessageComponentEmojiExtent) * 0.5f;
-                if (!append_media(media, component.emoji_id, MessageMediaCommandKind::custom_emoji, 0,
-                                  (component.flags & gateway_message_component_emoji_animated) != 0,
-                                  {left, top, left + kMessageComponentEmojiExtent, top + kMessageComponentEmojiExtent},
-                                  row_clip, owner))
-                    return false;
-            }
-            if (message_component_is_link(component)) {
-                const float extent = kMessageComponentLinkIconExtent;
-                const float left = control.right - kMessageComponentButtonPadding - extent;
-                const UiRect glyph{left, control.top + (ui_rect_height(control) - extent) * 0.5f, left + extent,
-                                   control.top + (ui_rect_height(control) + extent) * 0.5f};
-                if (!ui_icon_paint(paint, UiIcon::external_link, glyph, colors.text)) return false;
-            }
-            break;
-        }
-        case MessageComponentKind::select: {
-            Color fill = theme.tokens.background.input;
-            Color border = item_hovered && message_component_interactive(component) ? theme.tokens.border.strong
-                                                                               : theme.tokens.border.subtle;
-            if (component.disabled || pending) {
-                fill.alpha *= 0.5f;
-                border.alpha *= 0.5f;
-            }
-            if (!paint_stream_push_rounded_border(paint, control, fill, border, theme.scale.radius_md, 1.0f))
-                return false;
-            const UiRect icons{control.right - kMessageComponentSelectIconLane, control.top,
-                               control.right - kMessageComponentSelectEndPadding, control.bottom};
-            if (pending) {
-                const float cx = (icons.left + icons.right) * 0.5f;
-                if (!ui_typing_dots_paint(paint,
-                                          {cx - kUiTypingDotsWidth * 0.5f, control.top, cx + kUiTypingDotsWidth * 0.5f,
-                                           control.bottom},
-                                          ui_background_muted_text_color(theme), scene.interaction_phase))
-                    return false;
-                break;
-            }
-            const float extent = 18.0f;
-            const UiRect chevron{icons.right - extent, control.top + (ui_rect_height(control) - extent) * 0.5f,
-                                 icons.right, control.top + (ui_rect_height(control) + extent) * 0.5f};
-            if (!ui_icon_paint(paint, UiIcon::chevron_down, chevron, ui_background_muted_text_color(theme)))
-                return false;
-            break;
-        }
-        case MessageComponentKind::file: {
-            if (!push_card(paint, control, theme, ui_theme_metrics(scene.theme_styles).control_radius,
-                           UiBackgroundTier::high))
-                return false;
-            const UiRect glyph{control.left + 12.0f, control.top + (ui_rect_height(control) - 28.0f) * 0.5f,
-                               control.left + 40.0f, control.top + (ui_rect_height(control) + 28.0f) * 0.5f};
-            if (!ui_icon_paint(paint, UiIcon::file, glyph, theme.text_secondary)) return false;
-            break;
-        }
-        case MessageComponentKind::separator: {
-            if (component.flags & gateway_message_component_divider) {
-                const float y = (control.top + control.bottom) * 0.5f;
-                const UiRect line{control.left, y - 0.5f, control.right, y + 0.5f};
-                if (!paint_stream_push(paint, line, ui_separator_color(theme))) return false;
-            }
-            break;
-        }
-        case MessageComponentKind::thumbnail:
-        case MessageComponentKind::gallery_item: {
-            if (!paint_stream_push_rounded(paint, control, theme.surface_high, theme.scale.radius_md))
-                return false;
-            MessageComponentMedia resolved{};
-            if (message_component_media_resolve(*rich_store, component, &resolved)) {
-                const MessageMediaObscure obscure = message_scene_media_obscure(
-                    scene, media_policy,
-                    message_media_reveal_key(record->id, MessageMediaSource::component, index,
-                                             row.forwarded_snapshot),
-                    message_rich_component_spoiler(component), false);
-                MessageMediaCommand* const command =
-                    append_media(media, resolved.key.id, MessageMediaCommandKind::component, resolved.format, false,
-                                 control, row_clip, owner);
-                if (!command) return false;
-                command->obscure = static_cast<u8>(obscure);
-            } else if (!ui_icon_paint(paint, UiIcon::image,
-                                      {(control.left + control.right) * 0.5f - 12.0f,
-                                       (control.top + control.bottom) * 0.5f - 12.0f,
-                                       (control.left + control.right) * 0.5f + 12.0f,
-                                       (control.top + control.bottom) * 0.5f + 12.0f},
-                                      theme.text_secondary)) {
-                return false;
-            }
-            break;
-        }
-        default: break;
-        }
-    }
-
-    // A failed control's error line leads with the critical icon.
-    if (!row.forwarded_snapshot && scene.interaction.failed && scene.interaction.message_id == record->id) {
-        const u32 host = message_component_error_host(*rich, scene.interaction.component_index);
-        const UiLayoutNode* node =
-            host != kMessageComponentNone
-                ? message_scene_rich_item_layout_node(scene, row, MessageSceneRichItemKind::component, host)
-                : nullptr;
-        if (node && ui_rect_height(node->rectangle) >= kMessageComponentErrorHeight) {
-            const float middle = node->rectangle.bottom - kMessageComponentErrorHeight * 0.5f;
-            const float half = kMessageComponentErrorIconExtent * 0.5f;
-            if (!ui_icon_paint(paint, UiIcon::circle_x,
-                               {node->rectangle.left, middle - half, node->rectangle.left + 2 * half, middle + half},
-                               theme.tokens.text.danger))
-                return false;
-        }
-    }
     if (row.rich_layout.thread > 0.0f && rich->thread.id) {
         const auto* node = message_scene_layout_node(scene, row.thread);
         if (!node) return false;
@@ -873,11 +653,9 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                                                         : UiBackgroundBorderTone::palette)) {
                 return false;
             }
-            if ((reaction.emoji_id != 0 || reaction.regional_flag) &&
-                !append_media(media, reaction.regional_flag ? reaction.regional_flag : reaction.emoji_id,
-                              reaction.regional_flag ? MessageMediaCommandKind::regional_flag
-                                                     : MessageMediaCommandKind::custom_emoji,
-                              0, reaction.animated, reaction.emoji_rectangle, row_clip, owner))
+            if (reaction.regional_flag &&
+                !append_media(media, reaction.regional_flag, MessageMediaCommandKind::regional_flag, 0,
+                              reaction.animated, reaction.emoji_rectangle, row_clip, owner))
                 return false;
         }
         // The touch client's add pill (message_rich_reaction_add): a pill as the reactions', a smiley in it.

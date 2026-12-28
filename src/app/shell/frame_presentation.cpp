@@ -2,7 +2,6 @@
 #include "../guild/menu.hpp"
 #include "../chat/messages/components.hpp"
 #include "../chat/messages/interaction.hpp"
-#include "../guild/invite_cards.hpp"
 #include "../guild/lifecycle.hpp"
 #include "navigation_drag.hpp"
 #include "shortcuts.hpp"
@@ -10,13 +9,11 @@
 #include "../voice/call.hpp"
 #include "../media/video.hpp"
 #include "../voice/stream.hpp"
-#include "../voice/go_live.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../guild/banner.hpp"
 #include "../chat/inbox.hpp"
 #include "cursor.hpp"
-#include "../guild/invite.hpp"
 #include "../guild/folders.hpp"
 #include "../settings/user_settings.hpp"
 #include "../chat/unread_banner.hpp"
@@ -332,7 +329,6 @@ bool application_present_frame() noexcept {
     application_quick_switcher_tick(now_ms);
     application_shortcuts_overlay_synchronize();
     if (!application_downloads_synchronize()) return present_rejected("panels");
-    application_go_live_modal_synchronize();
     if (!application_message_forward_synchronize() ||
         !application_quick_switcher_synchronize() || !application_search_synchronize() ||
         !application_pinned_messages_synchronize() || !application_inbox_synchronize() ||
@@ -374,10 +370,7 @@ bool application_present_frame() noexcept {
     application_message_text_selection_tick(now_ms);
     application_navigation_chevron_synchronize(motion_ms);
     if (!application_guild_folders_synchronize(motion_ms)) return present_rejected("guild_folders");
-    application_guild_invite_synchronize();
-    application_invite_cards_synchronize(now_ms);
     application_age_gate_synchronize();
-    application_guild_lifecycle_frame();
     application_guild_community_frame();
     application_guild_menu_synchronize();
     // A scrolled timeline retires the hover toolbar before the banner clips it

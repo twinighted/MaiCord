@@ -1,6 +1,5 @@
 #include "../chat/inbox.hpp"
 #include "../media/downloads.hpp"
-#include "../voice/go_live.hpp"
 #include "../account/profile.hpp"
 
 #include "state.hpp"
@@ -32,10 +31,8 @@
 #include "../media/video.hpp"
 #include "../chat/unread_banner.hpp"
 #include "../chat/polls/poll.hpp"
-#include "shortcuts.hpp"
 #include "../voice/application_voice_message.hpp"
 #include "maicord/app/shell/input_layers.hpp"
-#include "maicord/app/shell/navigation_shortcuts.hpp"
 #include "maicord/core/log.hpp"
 #include "../account/account_ui_runtime.hpp"
 
@@ -45,26 +42,6 @@ namespace maicord::app_detail {
 namespace {
 
 u32 navigation_held_key;
-// A letter shortcut (R, E, F on a focused message) must not also type its
-// character into the composer it may have focused.
-u32 shortcut_held_key;
-
-inline bool consume_shortcut_tail(UiInputKind kind, u32 code) noexcept {
-    if (!shortcut_held_key) return false;
-    if (kind == UiInputKind::key_up && code == shortcut_held_key) {
-        shortcut_held_key = 0;
-        return true;
-    }
-    if (kind == UiInputKind::character) return true;
-    if (kind == UiInputKind::key_down && code != shortcut_held_key) shortcut_held_key = 0;
-    return false;
-}
-
-// Escape-style cancellations apply only when no edit or reply is in progress.
-bool no_edit_or_reply() noexcept {
-    return !g_app.message_edit.editor_active &&
-           (!g_app.account_ui || !g_app.account_ui->message_composer_controller.reply_message_id);
-}
 
 UiInputDisposition disposition(bool handled) noexcept {
     return handled ? UiInputDisposition::handled : UiInputDisposition::ignored;
@@ -98,13 +75,6 @@ UiInputDisposition popup_input(void*, const UiInputEvent& event) noexcept {
         (event.code == key::enter ||
          (event.code == key::space && g_app.popup_scene.kind != PopupKind::autocomplete)))
         return UiInputDisposition::handled;
-    if (!kUiTouchShell && g_app.popup_scene.kind == PopupKind::autocomplete &&
-        (event.kind == UiInputKind::key_down || event.kind == UiInputKind::system_key_down) &&
-        (event.code == key::up || event.code == key::down) &&
-        navigation_shortcut(event.code, application_control_down(), application_alt_down(),
-                            application_shift_down())
-                .mode != NavigationMode::none)
-        return UiInputDisposition::ignored;
     if (event.kind == UiInputKind::key_down || event.kind == UiInputKind::system_key_down)
         return disposition(handle_popup_key(event.code));
     return UiInputDisposition::ignored;
@@ -133,32 +103,11 @@ UiInputDisposition content_input(void*, const UiInputEvent& event) noexcept {
         return UiInputDisposition::handled;
     if (application_friends_requests_active())
         return disposition(application_friends_input(event.kind, event.code, event.repeated));
-    const ShortcutAction shortcut = event.kind == UiInputKind::key_down && event.code == key::escape
-                                        ? application_shortcut_action(event.code)
-                                        : ShortcutAction::none;
-    if (event.kind == UiInputKind::key_down && !event.repeated && shortcut == ShortcutAction::mark_server_read &&
-        no_edit_or_reply() && application_scoped_read_shortcut()) {
-        navigation_held_key = event.code;
-        return UiInputDisposition::handled;
-    }
     if (event.kind == UiInputKind::key_down && event.code == key::escape && !event.repeated &&
-        no_edit_or_reply() && application_message_navigation_cancel()) {
+        !g_app.message_edit.editor_active &&
+        (!g_app.account_ui || !g_app.account_ui->message_composer_controller.reply_message_id) &&
+        application_message_navigation_cancel()) {
         navigation_held_key = event.code;
-        return UiInputDisposition::handled;
-    }
-    // The official client's plain Escape: mark read and return to the live edge once
-    // edits, replies and pending attachments have had first refusal.
-    if (event.kind == UiInputKind::key_down && !event.repeated && shortcut == ShortcutAction::mark_channel_read &&
-        no_edit_or_reply() &&
-        (!g_app.context_focus || g_app.context_focus == &g_app.message_scene.widgets ||
-         g_app.context_focus == &g_app.message_composer_scene.widgets) &&
-        application_unread_banner_escape()) {
-        navigation_held_key = event.code;
-        return UiInputDisposition::handled;
-    }
-    if ((event.kind == UiInputKind::key_down || event.kind == UiInputKind::system_key_down) &&
-        handle_shortcut_key(event.code, event.repeated)) {
-        if (event.code >= 'A' && event.code <= 'Z') shortcut_held_key = event.code;
         return UiInputDisposition::handled;
     }
     if (application_friends_input(event.kind, event.code, event.repeated))
@@ -228,8 +177,6 @@ bool route_application_input(UiInputKind kind, u32 code, bool repeated) noexcept
     // Cancellation may remove the navigation owner before key release. Retain
     // its tail so a held Escape cannot dismiss the next foreground surface.
     if (ui_input_consume_key_tail(&navigation_held_key, {kind, code, repeated})) return true;
-    if (consume_shortcut_tail(kind, code)) return true;
-    if (application_custom_keybind_input(kind, code, repeated)) return true;
     if (g_app.text_form && application_forum_form_active() &&
         application_text_form_input(kind, code, repeated))
         return true;
@@ -239,8 +186,6 @@ bool route_application_input(UiInputKind kind, u32 code, bool repeated) noexcept
     if (application_poll_consume_key_tail(kind, code, repeated)) return true;
     if (application_thread_browser_consume_key_tail(kind, code, repeated)) return true;
     if (application_downloads_input(kind, code, repeated)) return true;
-    if (application_go_live_modal_input(kind, code, repeated)) return true;
-    if (application_shortcuts_overlay_input(kind, code, repeated)) return true;
     if (application_message_forward_input(kind, code, repeated)) return true;
     if (application_quick_switcher_input(kind, code, repeated)) return true;
     if (application_text_form_input(kind, code, repeated)) return true;

@@ -136,8 +136,11 @@ bool presence_visible(void*, u64 guild_id, u64 user_id) noexcept {
 
 bool presence_pending() noexcept {
     const AccountUiRuntime* ui = g_app.account_ui;
+    // Member-list presence is checked only while the list is open: closed, its rows keep their last state until the
+    // list opens again (the next flush then catches them up).
     return ui && (g_app.message_pump.presence_visible_dirty ||
-                  ui->member_list.source_presence_revision != ui->guild_member_store.presence_revision);
+                  (g_app.member_list_scene.active &&
+                   ui->member_list.source_presence_revision != ui->guild_member_store.presence_revision));
 }
 
 // Applies coalesced presence: in-place member rows, then one text refresh only
@@ -151,8 +154,10 @@ bool flush_presence(u64 now_ms) noexcept {
         ++ui.user_store.revision;
     }
     const MemberListScene& scene = g_app.member_list_scene;
-    const MemberListPresenceResult rows = member_list_view_refresh_presence(
-        &ui.member_list, ui.guild_member_store, scene.active ? scene.first : 0, scene.active ? scene.count : 0);
+    // The member list updates its rows (and presence dots) only while it is open; closed, it catches up on opening.
+    if (!scene.active) return visible;
+    const MemberListPresenceResult rows =
+        member_list_view_refresh_presence(&ui.member_list, ui.guild_member_store, scene.first, scene.count);
     return visible || rows.visible;
 }
 

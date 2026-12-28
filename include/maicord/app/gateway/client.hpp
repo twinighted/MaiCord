@@ -16,9 +16,6 @@ namespace maicord {
 
 struct GatewayStreamKey;
 struct GatewayClientStreamSnapshot;
-struct GoLiveCommand;
-struct GoLiveSnapshot;
-inline constexpr u32 kGatewayGoLiveCommands = 8;
 struct GatewayClient;
 struct GatewayClientSelfStatusSnapshot {
     u64 profile_id, self_user_id, revision;
@@ -178,15 +175,6 @@ bool gateway_client_stream_watch(GatewayClient* client, const GatewayStreamKey& 
 bool gateway_client_stream_snapshot(const GatewayClient* client, GatewayClientStreamSnapshot* output) noexcept;
 // Stream audio bus volume (0-200 %, default 100), on top of the output volume.
 bool gateway_client_stream_volume(GatewayClient* client, u32 percent) noexcept;
-// Go Live sending (UI thread; go_live_session.hpp). Commands queue for the
-// worker (false when the queue is full or the client is not ready); start
-// needs the local call in the command's channel.
-bool gateway_client_go_live(GatewayClient* client, const GoLiveCommand& command) noexcept;
-bool gateway_client_go_live_snapshot(const GatewayClient* client, GoLiveSnapshot* output) noexcept;
-// The producers (capture, encoder, stream audio: the go_live_producer_* calls with this context) this runtime streams
-// with; they must outlive it. A new session starts without them.
-bool gateway_client_set_go_live_backend(GatewayClient* client, void* context) noexcept;
-bool gateway_client_has_go_live_backend(const GatewayClient* client) noexcept;
 #if defined(MAICORD_CAMERA_SEND)
 struct CameraProducer;
 // The call's camera producers (app/voice/camera_send.hpp's table over its context) this runtime's camera stream sends

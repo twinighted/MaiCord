@@ -1,5 +1,4 @@
 #include "../guild/community.hpp"
-#include "../guild/hub.hpp"
 #include "../guild/guide.hpp"
 #include "maicord/ui/shell/notice_band.hpp"
 #include "../guild/banner.hpp"
@@ -94,7 +93,6 @@ bool synchronize_navigation_view() noexcept {
     ui.navigation_view.voice_extras = &application_voice_channels_extras();
     application_channel_topic_navigation(&ui.navigation_view);
     application_guild_community_navigation(&ui.navigation_view);
-    application_guild_hub_navigation(&ui.navigation_view);
     application_guild_guide_navigation(&ui.navigation_view);
     application_private_channel_navigation(&ui.navigation_view);
     // The official Home badge: incoming friend requests plus message requests. Each store is
@@ -301,13 +299,6 @@ bool synchronize_shell_widget_scenes() noexcept {
                              read_channel->last_read_message_id < read_channel->last_message_id;
     const auto* selected_row =
         navigation ? navigation_view_find_channel(*navigation, navigation->selected_channel_id) : nullptr;
-    message_composer_scene_set_voice(
-        &g_app.message_composer_scene,
-        !friends && g_app.account_ui
-            ? application_voice_message_view(selected_row ? selected_row->actions : 0,
-                                             g_app.account.status.required_action != AccountRequirement::none ||
-                                                 community_notice.bytes != 0)
-            : nullptr);
     // The selected server's banner sets the channel list's top inset.
     application_guild_banner_project(clock_monotonic_milliseconds());
 #if defined(MAICORD_TOUCH_SHELL)

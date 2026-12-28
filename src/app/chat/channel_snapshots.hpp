@@ -11,6 +11,9 @@ namespace maicord::app_detail {
 void application_channel_snapshot_capture(u64 channel_id) noexcept;
 // Restores the selected channel into the reset timeline; false selects the cold path.
 bool application_channel_snapshot_restore(u64 channel_id) noexcept;
+// The selection moved: drops every retained snapshot but the selected channel's, before the leaving channel is
+// captured, so only the shown channel's history can stay in memory.
+void application_channel_snapshots_begin_switch(u64 keep_channel_id) noexcept;
 // New Gateway session, account release or memory pressure: drop everything.
 void application_channel_snapshots_reset() noexcept;
 void application_channel_snapshots_observe(void* context, const GatewayClientEvent& event,

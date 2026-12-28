@@ -324,6 +324,12 @@ void application_startup_shell_settle() noexcept {
     // catch-up. The page shown before READY came from this session's
     // handshake, as a held startup page would: when the restoration kept its
     // channel, fetch only what is newer.
+    if (application_channel_messages_paused()) {
+        // "Don't check server messages": READY asks for no history page of a server channel.
+        g_app.message_pump.catchup_required = false;
+        g_app.message_view.timeline.newer_refetch_required = false;
+        return;
+    }
     if (channel == state.selected_channel_id && !state.restore_channel_id &&
         ui.observed_selection_revision == state.selection_revision && g_app.message_view.store.count &&
         catchup.state == MessageHistoryCatchupState::idle) {

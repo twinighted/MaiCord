@@ -8,12 +8,14 @@
 namespace maicord::app_detail {
 // True consumes this activation before an original, viewer or player can open.
 // Revealing and opening are separate gestures, including keyboard activation.
+// `unloaded` / `video`: the item is a message picture or video not downloaded yet (see message_media_obscure).
 __declspec(noinline) inline bool application_media_activation_consumed(MessageScene& scene,
                                                                        const MessageMediaOwner& owner,
                                                                        u64 key, bool spoiler,
-                                                                       bool explicit_media) noexcept {
+                                                                       bool explicit_media, bool unloaded = false,
+                                                                       bool video = false) noexcept {
     const auto policy = message_scene_media_policy(scene, owner);
-    const auto obscure = message_scene_media_obscure(scene, policy, key, spoiler, explicit_media);
+    const auto obscure = message_scene_media_obscure(scene, policy, key, spoiler, explicit_media, unloaded, video);
     if (obscure == MessageMediaObscure::none) return false;
     if (message_media_obscure_notice(obscure)) return true;
     if (obscure == MessageMediaObscure::explicit_content && explicit_media &&

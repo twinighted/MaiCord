@@ -4,7 +4,6 @@
 #include "../shell/content_input.hpp"
 #include "../shell/cursor.hpp"
 #include "community.hpp"
-#include "invite.hpp"
 #include "../shell/input.hpp"
 #include "../shell/window_events.hpp"
 #include "../shell/state.hpp"
@@ -13,7 +12,6 @@
 #include "maicord/core/memory.hpp"
 #include "maicord/core/scratch_pages.hpp"
 #include "maicord/core/text_bank.hpp"
-#include "maicord/model/guild/invite_card_cache.hpp"
 #include "maicord/protocol/guild/assets.hpp"
 #include "maicord/protocol/guild/community.hpp"
 #include "maicord/ui/guild/card_scene.hpp"
@@ -103,15 +101,6 @@ bool joining(u64 guild_id) noexcept {
     return guild_id && g_join.phase != JoinPhase::idle && g_join.guild_id == guild_id &&
            g_join.scope == application_account_scope();
 }
-// An invite to the server already resolved in chat (a known invite).
-const InviteCardEntry* known_invite(u64 guild_id) noexcept {
-    const auto* cache = g_app.message_scene.invite_cards;
-    for (u32 i = 0; cache && i < kInviteCardCacheEntries; ++i)
-        if (cache->entries[i].state == InviteCardState::resolved && cache->entries[i].invite.guild_id == guild_id &&
-            cache->entries[i].code_bytes)
-            return &cache->entries[i];
-    return nullptr;
-}
 #if defined(MAICORD_TOUCH_SHELL)
 // The account wears the server's tag (its primary guild, enabled).
 bool wears_tag(u64 guild_id) noexcept {
@@ -136,8 +125,7 @@ UiGuildCardAction action() noexcept {
 #endif
     if (member_of(c.guild_id)) return UiGuildCardAction::go_to_server;
     if (joining(c.guild_id)) return UiGuildCardAction::joining;
-    if ((c.profile.features & guild_profile_discoverable) || known_invite(c.guild_id))
-        return UiGuildCardAction::join;
+    if ((c.profile.features & guild_profile_discoverable) != 0) return UiGuildCardAction::join;
     return UiGuildCardAction::none;
 }
 // The icon (icons/{id}/{hash}.png) and the tag badge (clan-badges, the
@@ -361,16 +349,8 @@ void activate() noexcept {
         return;
     }
     case UiGuildCardAction::join:
-        // As in the official client: a known invite wins (joined through the
-        // invite), else a discoverable server is lurked (a lurker join, then
-        // opened).
-        if (const auto* invite = known_invite(c.guild_id)) {
-            char code[kGuildInviteCodeMaximumBytes];
-            const u32 bytes = invite->code_bytes;
-            copy_bytes(code, invite->code, bytes);
-            application_guild_card_close();
-            application_guild_invite_open({code, bytes});
-        } else if ((c.profile.features & guild_profile_discoverable) && application_guild_community_join(c.guild_id)) {
+        // A discoverable server is lurked (a lurker join, then opened).
+        if ((c.profile.features & guild_profile_discoverable) && application_guild_community_join(c.guild_id)) {
             if (g_join.phase == JoinPhase::captcha) application_action_captcha_cancel();
             g_join = {c.guild_id, application_account_scope(), 0, JoinPhase::requesting};
             project();
