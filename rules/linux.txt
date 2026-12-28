@@ -74,9 +74,7 @@ library maicord_atspi src/platform/atspi/ map accessible server events
 library maicord_app_net src/app/net/ file_persistence rest_client rest_client_transaction rest_client_trace
     rest_client_worker cdn_client https_file_upload https_file_download signed_out_session src/app/gateway/ client
     client_storage client_transport client_outputs client_session src/platform/desktop/ staged_file src/app/account/
-    account_logout client_session_metadata user_client_configuration linux/client_identity
-library maicord_app_update src/app/update/ manifest artifact acceptance fetch https service changelog
-    src/app/account/login/ acceptance_record src/app/update/ linux/package linux/portable linux/stage
+    account_logout client_session_metadata user_client_configuration linux/client_identity src/app/update/ fetch https
 # Effect and theme packages (src/app/packages); the session owner packages.cpp builds with maicord_app_client.
 library maicord_app_packages src/app/packages/ link mcfx install
 # The live video decoders (src/platform/decode); Windows decodes through DXVA. Software: libopenh264 and libdav1d,
@@ -90,7 +88,7 @@ library maicord_video_decode src/platform/decode/ gpu_stream_decoder linux/gpu_s
     mp4_decoder linux/h264_file_decoder hevc_gpu_decoder h264_gpu_configuration
 library maicord_gpu_gles_video src/gpu/gles/video_frame.cpp INCLUDES src
 # The application proper: every unit of src/app that the libraries above do not hold (sorted), but the shell, the other
-# clients' entries and units, the UI Automation server (accessibility.cpp) and the Windows updater's zip and PE reader.
+# clients' entries and units and the UI Automation server (accessibility.cpp).
 library maicord_app_client src/app/**.cpp
     # The desktop integration the application drives: launch and link parsing, the startup and protocol registration,
     # the taskbar badge, the notification-area icon, the sign-in launcher, FIDO2 and WebAuthn, the notifications, the
@@ -98,8 +96,8 @@ library maicord_app_client src/app/**.cpp
     src/platform/desktop/ integration linux/integration taskbar_attention system_tray browser_sign_in_launcher
     linux/fido2 linux/webauthn_ceremony linux/notifications linux/notification_identity linux/file_picker
     screen_color src/model/chat/ message_reconcile
-    EXCLUDE src/app/{shell,windows,linux}/** **/android/** src/app/accessibility/accessibility src/app/update/package
-    maicord_app_net maicord_app_update maicord_app_packages
+    EXCLUDE src/app/{shell,windows,linux}/** **/android/** src/app/accessibility/accessibility
+    maicord_app_net maicord_app_packages
 # The secure text field: the edit model, its history and target, and the Linux text store (the Windows one is the
 # message-driven store in secure_text_store.cpp).
 library maicord_ui_secure_text src/ui/text/ secure_edit secure_edit_history secure_edit_target linux/secure_text_store
@@ -114,7 +112,7 @@ program MaiCord src/app/shell/*.cpp src/app/linux/ entry platform_window shutdow
     maicord_gpu_gles maicord_window_wayland maicord_audio_pulse maicord_aac_decoder maicord_video_decode
     maicord_desktop_system maicord_dbus maicord_atspi maicord_model maicord_protocol maicord_voice_encoder
     maicord_notification_pcm maicord_media_core maicord_media_codec maicord_compression maicord_crypto maicord_net
-    maicord_core maicord_app_update maicord_app_packages maicord_app_net maicord_desktop_system maicord_net
+    maicord_core maicord_app_packages maicord_app_net maicord_desktop_system maicord_net
     maicord_capture maicord_video_encode maicord_ui maicord_model maicord_protocol
     maicord_edit_history maicord_crypto maicord_theme maicord_media_core maicord_vector_geometry maicord_font_system
     maicord_font maicord_unicode maicord_dbus maicord_video_vaapi maicord_gpu_gles maicord_video_software

@@ -30,13 +30,11 @@ same shaders translated to GLSL ES 3.10, with their binding manifests, for the L
 runs on both). The translation needs the pinned shader toolchain (`--glsl`, MAICORD_GLSL_TOOLCHAIN, or Linux inside a
 MaiCord checkout); without it the package is built as before. `--dxbc-from` adds the section to a package a Windows
 host compiled. A MaiCord before an interface refuses such a package instead of running it without what it needs.
-`effect preview` can stand in for the ambient inputs (--time, --date,
---day-seconds, --appearance) through simulate-inputs.txt in the dev folder, which MaiCord reads in Developer Mode.
+Drop the built `.mcfx` onto the MaiCord window to install it.
 """
 
 from __future__ import annotations
 
-import datetime
 import json
 import os
 import re
@@ -65,7 +63,6 @@ KNOB_ROWS = 8
 NAME_MAX = 48
 USES = ("noise", "glyphs", "blue_noise", "pointer", "texture0", "texture1", *AMBIENT_USES, *GRAPH_USES)
 TEXTURES = ("texture0", "texture1", "texture2", "texture3")
-SIMULATION_FILE = "simulate-inputs.txt"
 BLENDS = ("normal", "screen", "add")
 RESOLUTIONS = (25, 35, 50, 75, 100)
 FRAME_RATES = (10, 15, 24, 30, 60)
@@ -775,11 +772,11 @@ A MaiCord background effect. `{slug}.hlsl` is the whole effect.
 ```
 maicord-plugin effect build      compile it, lint it, write build\\{slug}.mcfx and {slug}.effect
                                  (Windows; on Linux add --dxbc-from <the Windows .mcfx> and --glsl yes)
-maicord-plugin effect preview    copy the .mcfx into MaiCord's Developer Mode folder (--watch rebuilds on save)
+maicord-plugin effect preview    rebuild the .mcfx on every save (--watch)
 ```
 
-In MaiCord turn on Developer Mode, open Settings > Effects > Developer, and pick the effect in
-Settings > Appearance > Background effect. It reloads when the file changes and keeps your knob values.
+Drop `build\\{slug}.mcfx` onto the MaiCord window to install it, then pick it in
+Settings > Appearance > Background effect. Installing a new build keeps your knob values.
 WARP measures a cost class; `effect build` prints the static counts that limit it.
 '''
 
@@ -823,97 +820,19 @@ def command_effect_build(arguments) -> int:
     return 0
 
 
-# ---- simulated inputs --------------------------------------------------------------------------------------------
-_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
-_DATE = re.compile(r"(0[1-9]|1[0-2])-(\d\d)")
-_MONTH_DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
-SIMULATION_KEYS = ("time", "date", "day_seconds", "appearance")
-
-
-def simulation(arguments, existing: dict) -> dict | None:
-    """simulate-inputs.txt after this run's --time, --date, --day-seconds and --appearance, merged over the file's
-    keys (None: no option given, the file stays as it is). The same grammar MaiCord reads."""
-    given = {}
-    if arguments.time is not None:
-        if not _TIME.fullmatch(arguments.time):
-            raise ToolError("--time is HH:MM, 00:00 to 23:59")
-        given["time"] = arguments.time
-    if arguments.date is not None:
-        match = _DATE.fullmatch(arguments.date)
-        if not match or not 1 <= int(match.group(2)) <= _MONTH_DAYS[int(match.group(1)) - 1]:
-            raise ToolError("--date is MM-DD, a day of the year")
-        given["date"] = arguments.date
-    if arguments.day_seconds is not None:
-        if not 10 <= arguments.day_seconds <= 86400:
-            raise ToolError("--day-seconds is 10 to 86400 (seconds for a whole simulated day)")
-        given["day_seconds"] = str(arguments.day_seconds)
-    if arguments.appearance is not None:
-        given["appearance"] = arguments.appearance
-    if not given:
-        return None
-    values = {k: v for k, v in existing.items() if k in SIMULATION_KEYS}
-    values.update(given)
-    if "day_seconds" in values and "time" not in values:
-        values["time"] = datetime.datetime.now().strftime("%H:%M")  # a running day starts from now
-    return values
-
-
-def simulation_text(values: dict) -> str:
-    lines = ["# Simulated effect inputs (maicord-plugin effect preview); MaiCord reads them in Developer Mode."]
-    lines += [f"{key}={values[key]}" for key in SIMULATION_KEYS if key in values]
-    return "\n".join(lines) + "\n"
-
-
-def simulation_summary(values: dict) -> str:
-    parts = []
-    if "time" in values:
-        parts.append(f"time {values['time']}" + (f", a day every {values['day_seconds']} s" if "day_seconds" in values else ""))
-    if "date" in values:
-        parts.append(f"date {values['date']}")
-    if "appearance" in values:
-        parts.append(f"{values['appearance']} appearance")
-    return ", ".join(parts)
-
-
-def apply_simulation(arguments, folder: Path, header: dict) -> None:
-    """Writes, keeps or removes the dev folder's simulate-inputs.txt and says what every effect now sees."""
-    path = folder / SIMULATION_FILE
-    if arguments.real_inputs:
-        if path.exists():
-            path.unlink()
-            say("Removed the simulated inputs: effects see the real clock and appearance again.")
-        return
-    existing = parse_sidecar(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    values = simulation(arguments, existing)
-    if values is None:
-        if existing:
-            say(f"MaiCord simulates {simulation_summary(existing)} for every effect (--real-inputs stops it).")
-        return
-    folder.mkdir(parents=True, exist_ok=True)
-    write_text(path, simulation_text(values))
-    say(f"MaiCord simulates {simulation_summary(values)} for every effect, in Developer Mode; a change glides "
-        "like a real one (--real-inputs stops it).")
-    unused = [use for keys, use in ((("time", "date", "day_seconds"), "clock"), (("appearance",), "appearance"))
-              if any(k in values for k in keys) and use not in header["uses"]]
-    if unused:
-        say(f"Note: the effect does not declare @uses {' '.join(unused)}, so it reads 0 there.")
-
 
 def command_effect_preview(arguments) -> int:
     effect = Effect(arguments.dir)
     include = core.include_root(arguments.include)
-    folder = core.dev_folder(arguments.dev_folder)
 
     def step() -> None:
         build_effect(effect, include, arguments.compiler, arguments.glsl, arguments.dxbc_from)
-        core.deploy(effect.output, folder)
 
     step()
-    apply_simulation(arguments, folder, parse_header(effect.hlsl.read_text(encoding="utf-8")))
     if not arguments.watch:
-        say("In MaiCord (Developer Mode): Settings > Appearance > Background effect.")
+        say(f"Drop {effect.output} onto the MaiCord window to install it.")
         return 0
-    say("Watching for changes; Ctrl+C stops.")
+    say("Watching for changes; Ctrl+C stops. Drop the new .mcfx onto the MaiCord window after a rebuild.")
     core.watch(lambda: [effect.hlsl, *effect.directory.glob("*.hlsli"), *effect.directory.glob("*.png"),
                         *effect.directory.glob("*.mcft")], step, interval=0.3)
     return 0

@@ -85,7 +85,7 @@ void headers() noexcept {
     HttpsHeader header{utf8_literal("Content-Type"), utf8_literal("application/json")};
     HttpsExchangeOptions options{{&header, 1}, {body, sizeof(body)}};
     const auto bytes = https_exchange_head(request, options, {out, sizeof(out)});
-    const auto expected = utf8_literal("POST /youtubei/v1/player HTTP/1.1\r\nHost: www.youtube.com\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Type: application/json\r\nUser-Agent: MaiCord-Updater\r\nAccept: */*\r\nContent-Length: 2\r\n\r\n");
+    const auto expected = utf8_literal("POST /youtubei/v1/player HTTP/1.1\r\nHost: www.youtube.com\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Type: application/json\r\nUser-Agent: MaiCord\r\nAccept: */*\r\nContent-Length: 2\r\n\r\n");
     check(utf8_equal({reinterpret_cast<const char*>(out), bytes}, expected), "native HTTPS request framing");
     out[0] = 42;
     header = {utf8_literal("hOsT"), utf8_literal("evil.test")};

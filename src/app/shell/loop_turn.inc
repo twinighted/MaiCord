@@ -28,12 +28,6 @@
     application_custom_theme_poll();
     application_packages_poll();
     application_downloads_pump();
-    // The update worker sets its event with each change of the view. The event stays set until a wait returns it.
-    if (updates_handle && wait_ready(waited, updates_handle_index) && application_updates_poll() && g_app.window) {
-        // An update restart closes for real, never to the tray.
-        application_desktop_request_quit();
-        window_request_close(g_app.window);
-    }
     u64 restart_now_us = application_now_us();
     const bool video_signal = video_handle && wait_ready(waited, video_handle_index);
     if (video_signal) application_call_video_signaled();
@@ -300,11 +294,6 @@
 #endif
 #if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
     application_desktop_tick(restart_now_ms);
-    if (!updates_started) {
-        updates_started = true;
-        start_updates();
-    }
-    application_updates_tick(restart_now_ms);
 #endif
 #if defined(MAICORD_PERF_PROBE)
     if (perf::probe_step(&exit_code)) break;

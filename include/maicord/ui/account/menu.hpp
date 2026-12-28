@@ -12,7 +12,6 @@ enum class UiAccountMenuAction : u32 {
     view_profile_header = 0x41430000,
     view_profile = 0x41430001,
     edit_profile,
-    copy_user_id,
     status_online,
     status_idle,
     status_dnd,
@@ -37,8 +36,6 @@ struct UiAccountMenuIdentity {
     bool logout_available = false;
     // Saved accounts can be switched or added (opens the Switch accounts panel).
     bool switch_available = false;
-    // Copy user ID is offered only with Developer Mode on.
-    bool developer_mode = true;
     // Custom status rows; the text is copied into the model.
     bool custom_status_available = false;
     Utf8View custom_status{};
@@ -49,7 +46,7 @@ struct UiAccountMenuIdentity {
     // A touch sheet (popup_scene_sheet), the official mobile client's account sheet: the "Online Status" radio card,
     // the custom status card, then (unless status_only, the "Set Status" form) the "Switch Accounts" title with its
     // Manage link over the saved accounts' rows (the switcher's, borrowed, at most kUiAccountSwitcherAccounts). No
-    // profile, Copy user ID, Downloads or Log out rows: the You page and Settings hold them.
+    // profile, Downloads or Log out rows: the You page and Settings hold them.
     bool sheet = false, status_only = false;
     ConstSlice<PopupItem> accounts{};
 #endif

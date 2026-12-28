@@ -6,12 +6,11 @@
 #include "../shell/state.hpp"
 #include "../shell/toast.hpp"
 #include "../shell/window_state.hpp"
-#include "../update/updates.hpp"
+#include "../shell/build_identity.hpp"
 #include "maicord/app/net/file_persistence.hpp"
 #include "maicord/app/packages/link.hpp"
 #include "maicord/core/ascii.hpp"
 #include "maicord/core/data_path.hpp"
-#include "maicord/core/decimal.hpp"
 #include "maicord/core/hash.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/core/memory.hpp"
@@ -94,15 +93,6 @@ struct Preview {
     EffectTrialState state;
 };
 
-// A simulated clock or appearance from the development folder (see read_simulation); used in Developer Mode only.
-struct Simulation {
-    bool time, date, appearance, dark;
-    u16 minutes;     // the simulated time of day, in minutes from midnight
-    u16 month, day;
-    u32 day_seconds; // 0: the simulated time stands; else a whole day passes in this many seconds
-    u64 anchor_ms;   // when the file was read
-};
-
 // mc_ambient's sources and easing (effect_ambient_sample), and mc_knobs as they glide (mcfx_knob_glide).
 struct Inputs {
     EffectAmbient ambient;
@@ -111,7 +101,6 @@ struct Inputs {
     EffectLocalTime local;
     u64 clock_next_ms; // the local clock is read again at the next whole minute
     bool system_read, system_dark, knobs_moving;
-    Simulation simulation;
     float knobs[kEffectKnobRows][4]; // as last sent to the renderer
     u64 knobs_ms;
 };
@@ -185,14 +174,7 @@ u32 read_file(const wchar_t* path, const Slice<u8>& buffer) noexcept {
     return result.ok() ? result.bytes : 0;
 }
 
-bool folder_path(wchar_t (&folder)[512], bool developer) noexcept {
-    if (developer) {
-        const u32 length = environment_variable(L"MAICORD_EFFECT_DEV", folder, 480);
-        if (length && length < 480) return true;
-        return data_path(folder, 480, L"effects\\dev").ok();
-    }
-    return data_path(folder, 480, L"effects").ok();
-}
+bool folder_path(wchar_t (&folder)[512]) noexcept { return data_path(folder, 480, L"effects").ok(); }
 
 // effects\<slug>.knobs: "MCKB", a count, then {hash of the knob id, number, rgb} per saved knob.
 DataPathResult knobs_path(wchar_t (&path)[512], const char* slug, bool create) noexcept {
@@ -337,9 +319,9 @@ bool installed_name(const wchar_t* name, const char* slug) noexcept {
     return true;
 }
 
-void scan_folder(bool developer, u8* buffer, McfxWorkspace* workspace) noexcept {
+void scan_folder(u8* buffer, McfxWorkspace* workspace) noexcept {
     wchar_t folder[512];
-    if (!folder_path(folder, developer)) return;
+    if (!folder_path(folder)) return;
     DirIter search;
     if (!dir_open(&search, folder)) return;
     DirEntry found;
@@ -363,7 +345,7 @@ void scan_folder(bool developer, u8* buffer, McfxWorkspace* workspace) noexcept 
         }
         const McfxPackage& package = workspace->package;
         auto& info = entry.info;
-        if (!developer && !installed_name(found.name, package.slug)) {
+        if (!installed_name(found.name, package.slug)) {
             log_write(LogLevel::warning, "effects", "package_name_mismatch");
             continue;
         }
@@ -375,15 +357,14 @@ void scan_folder(bool developer, u8* buffer, McfxWorkspace* workspace) noexcept 
         copy_bytes(info.authors, package.authors, sizeof(info.authors));
         info.bytes = bytes;
         info.knob_count = package.knob_count;
-        info.developer = developer;
         entry.blend = package.blend;
         entry.requested_resolution = package.requested_resolution;
         entry.requested_frame_rate = package.requested_frame_rate;
         entry.modified = found.last_write;
         // One installed file per slug: the newer one wins (a catalog update removes the old one after writing).
         bool replaced = false;
-        for (u32 i = 0; i < g.count && !developer; ++i)
-            if (!g.entries[i].info.developer && c_string_equal(g.entries[i].info.slug, info.slug)) {
+        for (u32 i = 0; i < g.count; ++i)
+            if (c_string_equal(g.entries[i].info.slug, info.slug)) {
                 if (g.entries[i].modified <= entry.modified) g.entries[i] = entry;
                 replaced = true;
                 break;
@@ -406,64 +387,6 @@ Entry* find_slug(const char* slug) noexcept {
     return nullptr;
 }
 
-bool word_is(const char* text, u32 bytes, const char* word) noexcept {
-    return bytes == c_string_length(word) && bytes_equal(text, word, bytes);
-}
-// 1..6 decimal digits.
-bool digits(const char* text, u32 bytes, u32* value) noexcept {
-    u64 v = 0;
-    if (bytes > 6 || !decimal_parse({text, bytes}, &v)) return false;
-    *value = static_cast<u32>(v);
-    return true;
-}
-void simulation_line(Simulation& s, const char* line, u32 bytes) noexcept {
-    u32 equals = 0;
-    while (equals < bytes && line[equals] != '=') ++equals;
-    if (equals == bytes) return;
-    const char* value = line + equals + 1;
-    const u32 value_bytes = bytes - equals - 1;
-    u32 a = 0, b = 0;
-    const bool pair = value_bytes == 5 && digits(value, 2, &a) && digits(value + 3, 2, &b);
-    if (word_is(line, equals, "time") && pair && value[2] == ':' && a < 24 && b < 60) {
-        s.time = true;
-        s.minutes = static_cast<u16>(a * 60 + b);
-    } else if (word_is(line, equals, "date") && pair && value[2] == '-' && b >= 1 && b <= effect_month_days(2000, a)) {
-        s.date = true;
-        s.month = static_cast<u16>(a);
-        s.day = static_cast<u16>(b);
-    } else if (word_is(line, equals, "appearance") &&
-               (word_is(value, value_bytes, "dark") || word_is(value, value_bytes, "light"))) {
-        s.appearance = true;
-        s.dark = value_bytes == 4;
-    } else if (word_is(line, equals, "day_seconds") && digits(value, value_bytes, &a) && a >= 10 && a <= 86400) {
-        s.day_seconds = a;
-    }
-}
-// The development folder's simulate-inputs.txt, written by `maicord-plugin effect preview --time/--date/
-// --appearance`, read with every library scan (the folder's watcher rescans when it changes). One key=value per
-// line: time=HH:MM, date=MM-DD, appearance=dark|light, day_seconds=N (a whole simulated day passes in N seconds,
-// from `time`). A key left out, or no file, keeps the real source.
-void read_simulation() noexcept {
-    Simulation& s = g.inputs.simulation;
-    s = {};
-    wchar_t path[512];
-    if (!folder_path(path, true)) return;
-    u32 length = wide_length(path, 480);
-    if (!wide_append(path, 512, &length, L"\\simulate-inputs.txt")) return;
-    char text[512];
-    const u32 bytes = read_file(path, {reinterpret_cast<u8*>(text), sizeof(text)});
-    for (u32 at = 0; at < bytes;) {
-        u32 end = at;
-        while (end < bytes && text[end] != '\n') ++end;
-        u32 stop = end;
-        while (stop > at && (text[stop - 1] == '\r' || text[stop - 1] == ' ')) --stop;
-        simulation_line(s, text + at, stop - at);
-        at = end + 1;
-    }
-    s.anchor_ms = clock_monotonic_milliseconds();
-    if (s.time || s.date || s.appearance) log_write(LogLevel::info, "effects", "simulated_inputs");
-}
-
 void load_library() noexcept {
     if (g.library_loaded) return;
     g.library_loaded = true;
@@ -472,10 +395,7 @@ void load_library() noexcept {
     g.count = 0;
     auto* buffer = static_cast<u8*>(commit_pages(kMcfxMaximumBytes));
     ScratchPages<McfxWorkspace> workspace;
-    if (g.entries && buffer && workspace.data) {
-        scan_folder(false, buffer, workspace.data);
-        scan_folder(true, buffer, workspace.data);
-    }
+    if (g.entries && buffer && workspace.data) scan_folder(buffer, workspace.data);
     if (buffer) pages_release(buffer);
     for (u32 i = 1; i < g.count; ++i)
         for (u32 j = i; j && name_before(g.entries[j], g.entries[j - 1]); --j) {
@@ -483,7 +403,6 @@ void load_library() noexcept {
             g.entries[j] = g.entries[j - 1];
             g.entries[j - 1] = swap;
         }
-    read_simulation();
 }
 
 i32 override_index(u64 identity) noexcept {
@@ -621,7 +540,7 @@ void open_marker() noexcept {
     auto* word = static_cast<volatile u64*>(map.data);
 #if defined(__ANDROID__)
     // Android kills apps without warning: a frame left in flight counts only as effect_marker_suspect says.
-    const Utf8View commit = application_update_build_commit();
+    const Utf8View commit = application_build_commit();
     const u64 build = hash64_bytes(kHash64Seed, commit.data, commit.bytes);
     EffectMarker marker{word[0], word[1], word[2], word[3], word[4], word[5]};
     const u64 left = marker.stopped || !marker.settled ? 0 : marker.in_flight;
@@ -668,9 +587,8 @@ bool turned_off(const char* slug) noexcept {
     return false;
 }
 
-// The local date and time: the clock is read at each whole minute (the input's granularity), then a simulation
-// from the development folder may stand in for the time of day or the date. *next_ms: when it next changes (the
-// clock's next minute, or sooner a running simulation's).
+// The local date and time: the clock is read at each whole minute (the input's granularity). *next_ms: when it
+// next changes (the clock's next minute).
 EffectLocalTime local_time(u64 now_ms, u64* next_ms) noexcept {
     Inputs& in = g.inputs;
     if (!in.clock_next_ms || now_ms >= in.clock_next_ms) {
@@ -680,33 +598,13 @@ EffectLocalTime local_time(u64 now_ms, u64* next_ms) noexcept {
         in.clock_next_ms = now_ms + (60u - minimum<u32>(time.wSecond, 59u)) * 1000u - minimum<u32>(time.wMilliseconds, 999u);
     }
     *next_ms = in.clock_next_ms;
-    EffectLocalTime local = in.local;
-    const Simulation& s = in.simulation;
-    if (!g_app.preferences.developer_mode) return local;
-    if (s.time) {
-        u64 next = 0;
-        const u32 minutes = effect_simulated_minute({s.minutes, s.day_seconds * 1000u, s.anchor_ms}, now_ms, &next);
-        local.hour = static_cast<u16>(minutes / 60u);
-        local.minute = static_cast<u16>(minutes % 60u);
-        if (next && next < *next_ms) *next_ms = next;
-    }
-    if (s.date) {
-        local.month = s.month;
-        local.day = static_cast<u16>(minimum<u32>(s.day, effect_month_days(local.year, s.month)));
-    }
-    return local;
-}
-// How long a simulated day takes while the development folder's simulation runs the clock, else 0.
-u32 simulated_day_ms() noexcept {
-    const Simulation& s = g.inputs.simulation;
-    return g_app.preferences.developer_mode && s.time ? s.day_seconds * 1000u : 0;
+    return in.local;
 }
 
-// An input may glide: the background shows and could move, and the window has focus or the effect keeps moving
-// unfocused. Being idle does not stop it; otherwise (hidden, covered, reduced motion, unfocused) it settles at once.
+// An input may glide only while the window has focus and the background shows and can move. Otherwise (hidden,
+// covered, reduced motion, unfocused) it settles at once.
 bool transition_allowed() noexcept {
-    return application_background_motion_possible(true) &&
-           (application_window_focused() || g.file.user.unfocused == EffectUnfocused::keep);
+    return application_background_motion_possible(true) && application_window_focused();
 }
 
 // The ambient inputs and the knobs glide on the performance counter, in milliseconds: GetTickCount64 moves in 16 ms
@@ -740,7 +638,6 @@ void sample_inputs(u64 identity, u32 uses, bool adapt) noexcept {
     if (uses & effect_use_clock) {
         u64 next = 0;
         sources.local = local_time(now, &next);
-        sources.day_ms = simulated_day_ms();
     }
     if ((uses & effect_use_appearance) || adapt) {
         if (!in.system_read) {
@@ -750,8 +647,6 @@ void sample_inputs(u64 identity, u32 uses, bool adapt) noexcept {
         sources.theme_dark = application_theme().appearance != ThemeAppearance::light;
         sources.system_dark = in.system_dark;
         sources.theme_scheduled = theme_publication.scheduled;
-        if (g_app.preferences.developer_mode && in.simulation.appearance)
-            sources.theme_dark = sources.system_dark = in.simulation.dark;
     }
     float values[4];
     const u64 eased = ease_now();
@@ -1073,14 +968,13 @@ bool application_effects_selected() noexcept { return g.selected; }
 
 bool application_effects_motion_allowed() noexcept {
     if (!g.selected) return true;
-    if (g.file.user.unfocused == EffectUnfocused::pause && !application_window_focused()) return false;
+    if (!application_window_focused()) return false;
     const u64 now = clock_monotonic_milliseconds();
     return !g.last_input_ms || now < g.last_input_ms || now - g.last_input_ms < kIdleMilliseconds;
 }
 
 u32 application_effects_interval_ms() noexcept {
-    const bool slow = g.file.user.unfocused == EffectUnfocused::slow && !application_window_focused();
-    return effect_interval_ms(g.selected ? g.settings.frame_rate_step : kEffectDefaultFrameRateStep, slow);
+    return effect_interval_ms(g.selected ? g.settings.frame_rate_step : kEffectDefaultFrameRateStep);
 }
 
 u64 application_effects_transition_wake() noexcept {
@@ -1088,11 +982,8 @@ u64 application_effects_transition_wake() noexcept {
 }
 
 EffectLocalTime application_effects_local_time(u64 now_ms, u64* next_ms, u32* day_ms) noexcept {
-    const EffectLocalTime local = local_time(now_ms, next_ms);
-    *day_ms = simulated_day_ms();
-    // A running simulation turns minutes faster than frames show them: who follows it is woken once a frame at most.
-    if (*day_ms) *next_ms = maximum<u64>(*next_ms, now_ms + application_effects_interval_ms());
-    return local;
+    *day_ms = 0;
+    return local_time(now_ms, next_ms);
 }
 
 void application_effects_set_system_dark(bool dark) noexcept {
@@ -1274,7 +1165,7 @@ bool application_effects_remove(const char* slug, u32 slug_bytes) noexcept {
     load_state();
     load_library();
     const Entry* entry = find_slug(text);
-    if (!entry || entry->info.developer) return false;
+    if (!entry) return false;
     wchar_t path[kPathUnits];
     copy_bytes(path, entry->path, sizeof(path));
     if (g.resident.identity == entry->info.identity) release(g.resident);

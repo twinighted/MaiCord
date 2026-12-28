@@ -13,7 +13,7 @@ bool paint_shared_icon(PaintStream* paint, const UiRect& cell, const Color& colo
 // Indexed by MessageActionBarItemKind; quick reactions paint text and the rest their icon.
 constexpr UiIcon kKindIcons[] = {UiIcon::count,   UiIcon::add_reaction, UiIcon::reply,    UiIcon::ellipsis,
                                  UiIcon::forwarded, UiIcon::edit,         UiIcon::link,     UiIcon::eye_off,
-                                 UiIcon::pin,     UiIcon::unpin,        UiIcon::trash,    UiIcon::identifier,
+                                 UiIcon::pin,     UiIcon::unpin,        UiIcon::trash,
                                  UiIcon::retry};
 static_assert(sizeof(kKindIcons) / sizeof(kKindIcons[0]) == static_cast<u32>(MessageActionBarItemKind::retry) + 1);
 

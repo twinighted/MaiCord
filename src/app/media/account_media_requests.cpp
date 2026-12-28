@@ -554,8 +554,8 @@ AccountMediaRequestResult request_url_media(AccountMedia* media,
 
 }
 
-// YouTube's list for the source that plays `request.key`: the worker logs its summary once, and every format too when
-// the request asks. It keeps the pick for the status of the session. No line holds a URL, a video id or a title.
+// YouTube's list for the source that plays `request.key`: the worker logs its summary once. It keeps the pick for the
+// status of the session. No line holds a URL, a video id or a title.
 static void note_youtube_offer(AccountMedia* media, const AccountMediaUrlRequest& request, const EmbedOffer& offer,
                                bool music) noexcept {
     media->quality = embed_offer_quality(offer, music);
@@ -563,12 +563,6 @@ static void note_youtube_offer(AccountMedia* media, const AccountMediaUrlRequest
     LogEvent summary("playback_quality");
     embed_offer_summary(offer, music, &summary);
     summary.write(LogLevel::info, "media");
-    if (!request.list_formats) return;
-    for (u32 i = 0; i < offer.count; ++i) {
-        LogEvent line("playback_format");
-        embed_offer_format(offer.formats[i], &line);
-        line.write(LogLevel::info, "media");
-    }
 }
 static AccountMediaRequestResult request_provider_media(AccountMedia* media, const AccountMediaUrlRequest& request,
     u64 now_ms, u64 unix_seconds) noexcept {

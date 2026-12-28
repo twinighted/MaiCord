@@ -13,7 +13,7 @@ constexpr u32 kHeadBytes = kUpdateHttpsHeadBytes, kFields = 128;
 using E = UpdateTransportError;
 
 bool cancelled(const UpdateHttpsTransport* t) noexcept { return read_acquire(&t->cancelled) != 0; }
-// Records the first native code behind a failure for the updater log.
+// Records the first native code behind a failure for the HTTPS log.
 E fail(UpdateHttpsTransport* t, E error, u32 native) noexcept {
     if (!t->native) t->native = native;
     return cancelled(t) ? E::cancelled : error;
@@ -160,7 +160,7 @@ u32 https_exchange_head(const UpdateHttpRequest& request, const HttpsExchangeOpt
         accept |= ascii_equal_ignore_case(h.name, utf8_literal("Accept"));
         ok = ok && add(h.name) && add(utf8_literal(": ")) && add(h.value) && add(utf8_literal("\r\n"));
     }
-    if (!agent) ok = ok && add(utf8_literal("User-Agent: MaiCord-Updater\r\n"));
+    if (!agent)         ok = ok && add(utf8_literal("User-Agent: MaiCord\r\n"));
     if (!accept) ok = ok && add(utf8_literal("Accept: */*\r\n"));
     if (options.body.count) ok = ok && add(utf8_literal("Content-Length: ")) &&
         protocol_writer_append_u64(&w, options.body.count) && add(utf8_literal("\r\n"));

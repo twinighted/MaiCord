@@ -36,7 +36,6 @@ enum class MessageActionBarAction : u8 {
     pin,
     unpin,
     delete_message,
-    copy_id,
     retry,
 };
 
@@ -52,7 +51,6 @@ enum class MessageActionBarItemKind : u8 {
     pin,
     unpin,
     delete_message,
-    copy_id,
     retry,
 };
 
@@ -63,7 +61,6 @@ enum MessageActionBarCapability : u16 {
     message_action_bar_expanded = 1u << 2,
     message_action_bar_pin = 1u << 3,
     message_action_bar_delete = 1u << 4,
-    message_action_bar_copy_id = 1u << 5,
     message_action_bar_mark_unread = 1u << 6,
 };
 

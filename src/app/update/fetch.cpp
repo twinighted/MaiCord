@@ -27,7 +27,6 @@ bool target_byte(u8 c) noexcept {
 constexpr Utf8View host_names[]{{}, utf8_literal("github.com"), utf8_literal("objects.githubusercontent.com"),
     utf8_literal("release-assets.githubusercontent.com")};
 constexpr u32 kFixedHosts = 4;
-constexpr Utf8View kPagesSuffix = utf8_literal(".github.io");
 // Pages and provider hosts are per location and closed: they redirect only to themselves.
 bool closed_origin(UpdateHost host) noexcept { return host == UpdateHost::pages || host == UpdateHost::provider; }
 bool location_valid(const UpdateLocation& l) noexcept {
@@ -45,56 +44,7 @@ inline Utf8View location_host(ConstSlice<u8> location, Utf8View current) noexcep
     while (end < text.bytes && text.data[end] != '/' && text.data[end] != '?' && text.data[end] != '#') ++end;
     return {text.data + at, end - at};
 }
-// "major.minor.patch", then tag and the sequence for a preview.
-TextWriter version_writer(u64 version, Slice<char> output, Utf8View preview_tag) noexcept {
-    TextWriter w{output, 0, true};
-    const u64 n = version % 1000, base = version / 1000;
-    w.number(base / 1000000); w.add(".", 1); w.number(base / 1000 % 1000); w.add(".", 1); w.number(base % 1000);
-    if (n != kUpdateStableSequence) { w.add(preview_tag); w.number(n); }
-    return w;
-}
-}
-
-u32 update_version_text(u64 version, const Slice<char>& output) noexcept {
-    const TextWriter w = version_writer(version, output, utf8_literal("-preview."));
-    return w.ok ? w.used : 0;
-}
-
-u32 update_build_version_text(u64 version, Utf8View commit, Slice<char> output) noexcept {
-    TextWriter w = version_writer(version, output, utf8_literal("-dev."));
-    if (commit.bytes) { w.add("+", 1); w.add(commit); }
-    return w.ok ? w.used : 0;
-}
-
-bool update_repository_valid(Utf8View repository) noexcept {
-    if (!repository.data || !repository.bytes || repository.bytes > kUpdateRepositoryMaximumBytes) return false;
-    const char* p = repository.data;
-    u32 slash = 0;
-    while (slash < repository.bytes && p[slash] != '/') ++slash;
-    // The owner doubles as the DNS label of "<owner>.github.io".
-    if (!slash || slash > kUpdateOwnerMaximumBytes || slash == repository.bytes || p[0] == '-' || p[slash - 1] == '-') return false;
-    for (u32 i = 0; i < slash; ++i) if (!ascii_is_alnum(p[i]) && p[i] != '-') return false;
-    const char* name = p + slash + 1;
-    const u32 n = repository.bytes - slash - 1;
-    if (!n || (n == 1 && name[0] == '.') || (n == 2 && name[0] == '.' && name[1] == '.')) return false;
-    for (u32 i = 0; i < n; ++i) if (!ascii_is_alnum(name[i]) && name[i] != '-' && name[i] != '_' && name[i] != '.') return false;
-    return true;
-}
-
-bool update_public_key_from_hex(Utf8View hex, Slice<u8> output) noexcept {
-    if (hex.bytes != 130) return false;
-    u8 key[65];
-    for (u32 i = 0; i < 65; ++i) {
-        i32 v[2];
-        for (u32 j = 0; j < 2; ++j) {
-            v[j] = ascii_hex_value(hex.data[i * 2 + j]);
-            if (v[j] < 0) return false;
-        }
-        key[i] = static_cast<u8>(v[0] << 4 | v[1]);
-    }
-    if (key[0] != 4) return false;
-    copy_bytes(output.data, key, 65); return true;
-}
+} // namespace
 
 Utf8View update_host_name(UpdateHost host) noexcept {
     return static_cast<u32>(host) < kFixedHosts ? host_names[static_cast<u32>(host)] : Utf8View{};
@@ -134,94 +84,6 @@ bool update_provider_location(Utf8View host, ConstSlice<char> target, UpdateLoca
     out->target_bytes = target.count;
     return true;
 }
-
-bool update_asset_location(Utf8View repository, UpdateChannel channel, UpdateAsset asset, u64 version, UpdateLocation* out) noexcept {
-    if (!update_repository_valid(repository) || channel > UpdateChannel::preview ||
-        asset > UpdateAsset::changelog_signature) return false;
-    u32 slash = 0;
-    while (repository.data[slash] != '/') ++slash;
-    TextWriter w{{out->target, kUpdateTargetCapacity}, 0, true};
-    out->origin_bytes = 0;
-    const bool stable_package = update_version_channel(version) == UpdateChannel::stable;
-    if (asset == UpdateAsset::package && (!(version % 1000) || version / 1000000000 >= 1000)) return false;
-    if (asset == UpdateAsset::package && stable_package) {
-        char tag[32];
-        const u32 tag_bytes = update_version_text(version, {tag, sizeof(tag)});
-        if (!tag_bytes) return false;
-        out->host = UpdateHost::github;
-        w.add("/", 1); w.add(repository); w.add(utf8_literal("/releases/download/v")); w.add(tag, tag_bytes);
-        w.add("/", 1);
-        char name[kUpdateArtifactNameCapacity];
-        const u32 name_bytes = update_artifact_name(version, {name, sizeof(name)});
-        if (!name_bytes) return false;
-        w.add(name, name_bytes);
-    } else {
-        out->host = UpdateHost::pages;
-        for (u32 i = 0; i < slash; ++i) out->origin[i] = ascii_lower(repository.data[i]);
-        copy_bytes(out->origin + slash, kPagesSuffix.data, kPagesSuffix.bytes);
-        out->origin_bytes = slash + kPagesSuffix.bytes;
-        w.add("/", 1); w.add({repository.data + slash + 1, repository.bytes - slash - 1});
-        w.add(kUpdateProtocolDirectory);
-#if defined(__ANDROID__)
-        const auto system_directory = [&]() noexcept { w.add(kUpdateAndroidDirectory); };
-#elif !defined(_WIN32)
-        const auto system_directory = [&]() noexcept {
-            w.add(kUpdateLinuxDirectory);
-            if (g_update_flavor == UpdateFlavor::appimage) w.add(utf8_literal("appimage/"));
-        };
-#endif
-        if (asset == UpdateAsset::package) {
-            // A development build's package sits beside the preview manifest (on Linux and Android, their own).
-            char name[kUpdateArtifactNameCapacity];
-            const u32 name_bytes = update_artifact_name(version, {name, sizeof(name)});
-            if (!name_bytes) return false;
-#if !defined(_WIN32)
-            system_directory();
-#endif
-            w.add(utf8_literal("preview/")); w.add(name, name_bytes);
-        } else {
-            const bool changelog = asset == UpdateAsset::changelog || asset == UpdateAsset::changelog_signature;
-#if !defined(_WIN32)
-            // The changelog describes versions, not packages: every system reads the same document. A Linux or Android
-            // manifest sits in its own directory, with the same channel layout as the Windows ones.
-            if (!changelog) system_directory();
-#endif
-            w.add(channel == UpdateChannel::stable ? utf8_literal("maicord-stable.") : utf8_literal("preview/maicord-preview."));
-            w.add(changelog ? utf8_literal("changelog.json") : utf8_literal("manifest.json"));
-            if (asset == UpdateAsset::signature || asset == UpdateAsset::changelog_signature) w.add(utf8_literal(".sig"));
-        }
-    }
-    out->target_bytes = w.ok ? w.used : 0;
-    return w.ok;
-}
-
-#if !defined(__ANDROID__)
-// Android's is beside its package reader (android/package.cpp).
-u32 update_artifact_name(u64 version, Slice<char> output) noexcept {
-    char name[kUpdateArtifactNameCapacity];
-    u32 used = 0;
-    const auto add = [&](Utf8View text) noexcept { copy_bytes(name + used, text.data, text.bytes); used += text.bytes; };
-    const auto number = [&](u64 value) noexcept { used += decimal_write(name + used, value); };
-#if defined(_WIN32)
-    add(kUpdateArtifactPrefix); number(version); add(utf8_literal(".zip"));
-#else
-    const u64 sequence = version % 1000, base = version / 1000;
-    if (!sequence || base / 1000000 >= 1000) return 0;
-    const bool image = g_update_flavor == UpdateFlavor::appimage;
-    add(utf8_literal("maicord-"));
-    if (image) { name[0] = 'M'; name[3] = 'C'; } // MaiCord-, where the tarball's is maicord-
-    number(base / 1000000); add(utf8_literal(".")); number(base / 1000 % 1000); add(utf8_literal(".")); number(base % 1000);
-    if (sequence != 999) { add(utf8_literal("-dev.")); number(sequence); }
-    if (!image) add(utf8_literal("-linux"));
-    add(utf8_literal("-x86_64"));
-    if (image) add(utf8_literal(".AppImage"));
-    else add(utf8_literal(".tar.gz"));
-#endif
-    if (!output.data || used > output.count) return 0;
-    copy_bytes(output.data, name, used);
-    return used;
-}
-#endif
 
 bool update_redirect_target(const UpdateLocation& current, ConstSlice<u8> location, UpdateLocation* next) noexcept {
     if (!location_valid(current) || !location.data || !location.count) return false;
@@ -331,9 +193,9 @@ UpdateFetchResult update_fetch(const UpdateTransport& transport, const UpdateLoc
             (response.has_retry_after || (response.ratelimit_exhausted && response.has_ratelimit_reset)));
         if (limited) {
             result.error = UpdateFetchError::rate_limited;
-            if (response.has_retry_after) result.retry_at_unix = now + minimum<u64>(response.retry_after_seconds, kUpdateCheckIntervalSeconds);
+            if (response.has_retry_after) result.retry_at_unix = now + minimum<u64>(response.retry_after_seconds, kUpdateRetryIntervalSeconds);
             else if (response.has_ratelimit_reset && response.ratelimit_reset_unix > now)
-                result.retry_at_unix = minimum<u64>(response.ratelimit_reset_unix, now + kUpdateCheckIntervalSeconds);
+                result.retry_at_unix = minimum<u64>(response.ratelimit_reset_unix, now + kUpdateRetryIntervalSeconds);
             line.field("retry_at", result.retry_at_unix).write(LogLevel::warning);
             return result;
         }
@@ -342,26 +204,4 @@ UpdateFetchResult update_fetch(const UpdateTransport& transport, const UpdateLoc
     }
 }
 
-u64 update_next_check(u64 now, u32 failures, u64 retry_at, u32 random, u64 interval) noexcept {
-    const u64 jitter = minimum<u64>(interval / 10, 3600);
-    u64 delay;
-    if (!failures) delay = interval - jitter + random % (2 * jitter);
-    else {
-        delay = failures > 20 ? interval : minimum<u64>(interval, kUpdateBackoffBaseSeconds << (failures - 1));
-        delay += random % (delay / 4 + 1);
-        delay = minimum<u64>(delay, interval);
-    }
-    const u64 next = now + delay;
-    return retry_at > next ? retry_at : next;
-}
-
-void update_schedule_finish(UpdateSchedule* s, u64 now, u32 failures, u64 retry_at, u32 random, u64 interval) noexcept {
-    s->checked_unix = now; s->retry_at_unix = retry_at; s->failures = failures;
-    s->next_unix = update_next_check(now, failures, retry_at, random, interval);
-}
-void update_schedule_retarget(UpdateSchedule* s, u64 interval, u32 random) noexcept {
-    // Until the first check has run, its startup deadline stands.
-    if (s->checked_unix) s->next_unix = update_next_check(s->checked_unix, s->failures, s->retry_at_unix, random, interval);
-}
-
-}
+} // namespace maicord

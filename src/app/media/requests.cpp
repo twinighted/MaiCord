@@ -872,7 +872,7 @@ bool ApplicationMediaPump::request_forum_thumbnails(bool* stop) noexcept {
         const AccountMediaAttachmentRequest request{resolved, media.key, media.message_id, 1,
                                                     media.proxy.width, media.proxy.height,
                                                     cdn_image_type(media.format),
-                                                    {0, 0, 0},
+                                                    {0, 0},
                                                     application.renderer.graphics.device};
         const AccountMediaRequestResult requested = account_module_media_attachment_request(
             application.account.instance, &request, now_ms, now_seconds);
@@ -956,7 +956,7 @@ bool ApplicationMediaPump::request_stream_previews(bool* stop) noexcept {
                                                     0,
                                                     0,
                                                     cdn_image_type(media_asset_embed_format(key)),
-                                                    {0, 0, 0},
+                                                    {0, 0},
                                                     application.renderer.graphics.device};
         const auto requested = account_module_media_attachment_request(application.account.instance,
                                                                                 &request, now_ms, now_seconds);

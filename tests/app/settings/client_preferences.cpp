@@ -45,7 +45,6 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
             value.output_volume = static_cast<u8>(volume);
             value.selected_message_sounds_enabled = (volume & 1) != 0;
             value.speak_messages = static_cast<u8>(volume % 3);
-            value.test_mode_application = volume * 0x0123456789ull;
             value.gradient = {{0xff0000, 0x00ff00, 0x0000ff, 0x102030, 0xffffff},
                               static_cast<u16>(volume % 361),
                               5,
@@ -133,9 +132,16 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
               byte_load_le32(record + 20) == 0x6935b8 && byte_load_le16(record + 40) == 120 &&
               record[42] == 3 && record[43] == 40,
           "preferences: portable fields use a trailing checksum without struct serialization");
-    auto developer = defaults;
-    developer.developer_mode = true;
-    check(round(developer) && record[17] == (30 | 64), "preferences: v8 developer mode roundtrips as flag 64");
+    // Older records may set bit 6 (the removed Developer Mode switch) and bytes 80..87 (the removed Test Mode id).
+    // They still load; the removed values are ignored and written back clear.
+    reset();
+    record[17] |= 64;
+    byte_store_le64(record + 80, 0x1122334455667788ull);
+    checksum();
+    check(client_preferences_decode({record, kBytes}, &decoded).ok() && !decoded.legacy_reserved &&
+              decoded.legacy_application == 0 && client_preferences_encode(decoded, {record, kBytes}).ok() &&
+              record[17] == 30 && byte_load_le64(record + 80) == 0,
+          "preferences: removed Developer Mode and Test Mode record fields load cleanly and save as zero");
     decoded = sentinel;
     bool old_versions = true;
     for (u32 version = 1; version < kClientPreferencesLegacyVersion; ++version)
@@ -251,7 +257,6 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     // Version 10 files (96 bytes, checksum at 88..95) load with Game status off and every other setting kept.
     auto legacy_source = spoof;
     legacy_source.output_volume = 77;
-    legacy_source.test_mode_application = 0x1122334455667788ull;
     u8 legacy[kClientPreferencesLegacyRecordBytes + 1]{};
     check(reset() && client_preferences_encode(legacy_source, {record, kBytes}).ok(),
           "preferences: version 10 fixture encodes");
@@ -320,7 +325,6 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     access.streamer_mode = access.streamer_auto = access.streamer_hide_window = true;
     access.streamer_disable_sounds = false;
     access.speak_messages = client_speak_messages_selected;
-    access.test_mode_application = 0x1122334455667788ull;
     access.tabs_enabled = true;
     // A touch screen's double tap to react is on by default; off is bit 1 of byte 79. Data Saving Mode (off by
     // default) is bit 2, Video Uploads (Standard, 0, by default) bits 3 and 4, and Web Browser's External Browser (the
@@ -333,9 +337,9 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     access.server_list_top = true;
     check(round(access) && record[72] == 20 && record[73] == 65 && record[74] == 125 && record[75] == 40 &&
               record[76] == (2 | 4 | 8 | 32 | 64) && record[77] == (1 | 2 | 4 | 8 | 32 | 64) && record[78] == 1 &&
-              record[79] == (1 | 2 | 4 | 16 | 32 | 64) && byte_load_le64(record + 80) == 0x1122334455667788ull,
-          "preferences: accessibility, Streamer Mode, speech, test mode, tabs, double tap, data saving, video upload, "
-          "web browser and server list fields roundtrip at bytes 72..87");
+              record[79] == (1 | 2 | 4 | 16 | 32 | 64) && byte_load_le64(record + 80) == 0,
+          "preferences: accessibility, Streamer Mode, speech, tabs, double tap, data saving, video upload, web browser "
+          "and server list fields roundtrip at bytes 72..87 with reserved bytes 80..87 zero");
     decoded = sentinel;
     bool access_bounds = true;
     constexpr u8 invalid_access[][2]{{72, 11}, {72, 25}, {73, 101}, {74, 49}, {74, 201}, {75, 41},

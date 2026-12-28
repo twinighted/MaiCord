@@ -6,7 +6,7 @@ namespace maicord {
 // list, voice rows and profile cards. The host resolves every fact (relation,
 // permissions, loaded commands) and revalidates it before dispatch; this
 // builder only decides which rows exist, their order and their gating.
-// Moderation rows are appended by the caller between Roles and Copy user ID.
+// Moderation rows are appended by the caller after Roles.
 inline constexpr u32 kUserContextActionBase = 0x55430000u; // "UC"
 inline constexpr u32 kUserContextMaximumItems = 16;
 inline constexpr u32 kUserContextRoleItems = 48;
@@ -30,7 +30,6 @@ enum class UserContextAction : u32 {
     roles_menu,
     apps_menu,
     report,
-    copy_id,
     // Follow-up rows: an index into the host's captured list.
     invite_first = kUserContextActionBase + 0x100,
     role_first = kUserContextActionBase + 0x200,
@@ -58,7 +57,6 @@ struct UserContextFacts {
     bool can_edit_roles;     // at least one role is editable for this member
     bool has_apps;           // user commands are loaded (or loading) here
     bool can_report;
-    bool developer_mode;
     UserContextProfileRow profile_row;
 };
 

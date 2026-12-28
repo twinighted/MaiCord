@@ -24,7 +24,7 @@ inline const char* rest_owner_name(MessageHistoryRequestOwner owner) noexcept {
         "channel_prefetch\0unknown\0unknown\0private_channel\0guild_notification_settings\0"
         "inbox_mentions\0stream_preview\0stage\0message_components\0invite_cards\0"
         "soundboard\0reaction_tooltip\0dm_profile\0startup_history\0expression_card\0interaction_data\0game_lookup\0"
-        "test_mode\0channel_follow"
+        "channel_follow"
 #if defined(MAICORD_TOUCH_SHELL)
         "\0private_preview\0saved_messages"
 #endif

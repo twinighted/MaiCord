@@ -13,8 +13,7 @@ struct UiSettingsControl;
 // verdicts (too heavy, overloaded, removed with the device). No package code runs here: a package is data, and
 // the renderer builds a pixel shader from its bytecode.
 //
-// The library reads %LOCALAPPDATA%\MaiCord\effects\*.mcfx and the development folder: %MAICORD_EFFECT_DEV% when
-// set, else %LOCALAPPDATA%\MaiCord\effects\dev (entries there are `developer`).
+// The library reads %LOCALAPPDATA%\MaiCord\effects\*.mcfx.
 namespace maicord::app_detail {
 
 inline constexpr u32 kEffectLibraryCapacity = 64;
@@ -38,7 +37,7 @@ void application_effects_note_stopped(bool stopped) noexcept;
 // A package effect is selected. Its clock then runs under its own frame rate and pause rules instead of the
 // built-in effect's.
 bool application_effects_selected() noexcept;
-// The clock may run: not paused by the not-focused row or by five minutes without input.
+// The clock may run: the window has focus and there was input in the last five minutes.
 bool application_effects_motion_allowed() noexcept;
 u32 application_effects_interval_ms() noexcept;
 // mc_ambient (interface 2: @uses clock, appearance) and the light adaptation (effect_ambient_sample). The selected
@@ -46,9 +45,8 @@ u32 application_effects_interval_ms() noexcept;
 // the frame it is due next (else 0): the background clock asks this while the effect itself is paused or idle, so a
 // theme switch still glides into place.
 u64 application_effects_transition_wake() noexcept;
-// The local date and time mc_ambient follows (a development folder's simulation included); a theme with variants
-// follows it too, so the two agree. *next_ms: when it next changes (the next whole minute; while a simulation runs the
-// clock, its next minute, at most once an effect frame). *day_ms: how long that simulation's day takes, else 0.
+// The local date and time mc_ambient follows; a theme with variants follows it too, so the two agree. *next_ms: when it
+// next changes (the next whole minute). *day_ms: always 0 (kept for the caller's signature).
 EffectLocalTime application_effects_local_time(u64 now_ms, u64* next_ms, u32* day_ms) noexcept;
 // The system's light or dark scheme (PlatformSettings::dark_scheme). The dispatcher reads it again on a scheme
 // change and hands it here; the appearance input then eases to it.
@@ -72,7 +70,6 @@ struct EffectInfo {
     u32 bytes;
     u8 knob_count;
     bool selected;  // the saved choice (a theme's effect is not "selected")
-    bool developer; // from the development folder
 };
 u32 application_effects_count() noexcept;
 u64 application_effects_identity(u32 index) noexcept;

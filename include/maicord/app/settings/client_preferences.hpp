@@ -28,7 +28,8 @@ struct ClientPreferences {
     bool desktop_enabled;
     bool message_sounds_enabled;
     bool selected_message_sounds_enabled = false;
-    bool developer_mode = false;
+    // Reserved: keeps the record layout of the removed Developer Mode switch. Saved as zero, ignored when loaded.
+    bool legacy_reserved = false;
     u8 output_volume = 100;
     // Image zoom lens (image_zoom below): zoom in half units (2..100 = 1x..50x) and lens size in tens of DIPs
     // (5..100 = 50..1000).
@@ -137,8 +138,8 @@ struct ClientPreferences {
     // Zero. With them every byte is a member.
     u8 reserved[2] = {};
 #endif
-    // Developer > Application Test Mode: the application in test mode (0 for none), kept across restarts.
-    u64 test_mode_application = 0;
+    // Reserved: the removed Application Test Mode field. Saved as zero, ignored when loaded.
+    u64 legacy_application = 0;
     // Settings > Game status: when on, the account publishes the picked game (kGameStatusGames' index) as the game it
     // plays in place of a detected one. Both layouts keep the fields here: a desktop's two reserved bytes above fill
     // the record's gap before the application id.
@@ -280,7 +281,7 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept;
 // 5 disable notifications, 6 hide the window from capture. Byte 78 is Speak all messages out loud
 // (ClientSpeakMessages), 79 bit 0 shows the title bar's channel tabs, on a touch screen bit 1 turns double tap to
 // react off, bit 6 puts the desktop's server list along the top, and bit 7 hides your typing indicator from other
-// users (other bits must be zero), and 80..87 hold the test mode application id (little-endian u64).
+// users (other bits must be zero). Bytes 80..87 are reserved (ignored when loaded, zero when written).
 // Byte 88 holds Game status (bit 0 on, bits 1..4 the picked game's index in kGameStatusGames, 0..9; other bits must
 // be zero) and bytes 89..95 are zero. Exactly 104 bytes; portable byte encoding, zero reserved fields, accidental
 // corruption checksum at 96..103. Version 10 records (96 bytes, checksum at 88..95) load too, with Game status off.

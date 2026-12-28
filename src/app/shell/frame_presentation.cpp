@@ -33,7 +33,6 @@
 #include "shutdown_metrics.hpp"
 #endif
 #include "caption.hpp"
-#include "../update/updates.hpp"
 #include "frame_presentation.hpp"
 #include "scheduler.hpp"
 #include "../media/media.hpp"
@@ -155,7 +154,9 @@ void synchronize_loading_spinners(u64 now_ms) noexcept {
     };
     bool shown = application_caption_spinner();
     for (const u8* at : phases) shown = shown || at;
-    ui_spinner_clock_tick(&g_loading_spinner, now_ms, g_app.renderer_ready && !renderer.live_resize && shown,
+    ui_spinner_clock_tick(&g_loading_spinner, now_ms,
+                          g_app.renderer_ready && !renderer.live_resize && shown && !application_window_inactive() &&
+                              !application_window_minimized(),
                           application_reduced_motion());
     // The phase is part of each panel's presentation stamp, so a new phase
     // repaints that panel without rebuilding its text or widgets.
@@ -217,7 +218,6 @@ void synchronize_component_dots(u64 now_ms) noexcept {
 void record_first_present() noexcept {
     if (!g_app.first_present_recorded) {
         g_app.first_present_recorded = true;
-        application_updates_ready();
         const u64 first[] = {application_now_us(), g_app.renderer.paint_stream.count,
                              g_app.renderer.draw_calls_last_frame, g_app.renderer.glyph_text.title_quad_count,
                              g_app.renderer.first_frame_cpu_us};

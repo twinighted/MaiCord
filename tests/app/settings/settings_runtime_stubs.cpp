@@ -123,8 +123,8 @@ void application_custom_theme_cancel_interaction() noexcept {
 }
 ConstSlice<ClientThemeCatalogEntry> application_custom_theme_installed() noexcept { return {}; }
 u32 application_custom_theme_installed_active() noexcept { return ~0u; }
-// The sidebar's version note (src/app/update/entry.cpp in the client).
-u32 application_update_build_version_text(Slice<char> output) noexcept {
+// The sidebar's version note (src/app/shell/build_identity.cpp in the client).
+u32 application_build_version_text(Slice<char> output) noexcept {
     constexpr char version[] = "0.7.1";
     if (output.count < sizeof(version) - 1) return 0;
     copy_bytes(output.data, version, sizeof(version) - 1);

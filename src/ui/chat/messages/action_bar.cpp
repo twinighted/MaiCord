@@ -89,7 +89,6 @@ bool build_items(MessageActionBar* bar, const MessageRecord& message, const Reac
     const bool expanded = (capabilities & message_action_bar_expanded) != 0;
     if (expanded) {
         const bool pinned = (message.presentation_flags & message_presentation_pinned) != 0;
-        if (capabilities & message_action_bar_copy_id) push(bar, Action::copy_id, Kind::copy_id);
         push(bar, Action::copy_link, Kind::copy_link);
         if (capabilities & message_action_bar_mark_unread)
             push(bar, Action::mark_unread, Kind::mark_unread);

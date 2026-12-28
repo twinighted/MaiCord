@@ -43,12 +43,12 @@ constexpr UserSettingsField kNsfwGuilds{6, 20, 0, K::boolean}, kHideRequestNotes
     kDropsOptedOut{8, 18, 0, K::boolean}, kQuests3pOptedOut{8, 30, 0, K::boolean},
     kNotifyOnline{7, 25, 0, K::boolean}, kNotifyGoLive{7, 26, 0, K::boolean},
     kActivityServers{8, 29, 0, K::enumeration}, kJoinFriends{8, 1, 0, K::boolean}, kJoinVoice{8, 2, 0, K::boolean};
-// The Notifications page's "Notify me when..." rows, Mobile Notification Delay (afk_timeout, seconds), Chat Box's
-// game suggestions and Developer Mode.
+// The Notifications page's "Notify me when..." rows, Mobile Notification Delay (afk_timeout, seconds) and Chat Box's
+// game suggestions.
 constexpr UserSettingsField kStreamNotifications{5, 7, 0, K::boolean},
     kAfkTimeout{5, 6, 0, K::uint32}, kFriendOnline{7, 12, 0, K::boolean}, kProfileUpdateNotices{7, 16, 0, K::boolean},
     kAnniversaries{7, 14, 0, K::boolean}, kReactionNotifications{7, 7, 0, K::enumeration},
-    kGameMentions{6, 39, 0, K::boolean}, kDeveloperMode{13, 2, 0, K::plain_bool};
+    kGameMentions{6, 39, 0, K::boolean};
 // Show image descriptions, the /tts command, sticker suggestions, compact avatars and UI Density.
 constexpr UserSettingsField kImageDescriptions{6, 7, 0, K::boolean}, kTtsCommand{6, 16, 0, K::boolean},
     kStickerAutocomplete{6, 28, 0, K::boolean}, kCompactAvatars{6, 41, 0, K::boolean},
@@ -463,8 +463,6 @@ void application_user_settings_apply_display() noexcept {
     const bool density_changed = density != g_ui_density;
     g_ui_density = density;
     g_owner.applied_revision = store() ? store()->revision : g_owner.applied_revision;
-    // Developer Mode is the account's (appearance.developer_mode); the local copy serves before sign-in.
-    if (loaded()) g_app.preferences.developer_mode = read_number(kDeveloperMode, 0) != 0;
     // The cycle first: it decides the timestamp column's width.
     const bool time = timestamp_set_hour_cycle(cycle <= 2 ? static_cast<HourCycle>(cycle)
                                                                   : HourCycle::automatic);
@@ -477,10 +475,6 @@ void application_user_settings_apply_display() noexcept {
     if (chat_changed) g_app.message_media.scan_pending = true;
     if ((display || time || chat_changed || density_changed) && g_app.renderer_ready)
         application_refresh_theme_consumers(false, display || chat_geometry || density_changed);
-}
-
-bool application_user_settings_set_developer_mode(bool on) noexcept {
-    return loaded() && write_number(kDeveloperMode, on);
 }
 
 bool application_user_settings_game_mentions_autocomplete() noexcept {

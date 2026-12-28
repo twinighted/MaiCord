@@ -24,9 +24,6 @@
     push_handle(application_downloads_notification());
     push_handle(application_account_logout_notification());
     push_handle(application_account_switch_notification());
-    const u32 updates_handle_index = wait_handle_count;
-    push_handle(application_updates_notification());
-    const bool updates_handle = wait_handle_count != updates_handle_index;
     push_handle(application_packages_notification());
     // The watched folders' notifications end at quit_handle_index (loop_turn.inc passes those the wait saw set).
     const u32 dev_handle_index = wait_handle_count;
@@ -76,11 +73,6 @@
         timeout = minimum(timeout, application_forum_attachments_wait_timeout(wait_now_ms));
     }
     timeout = minimum(timeout, application_custom_theme_wait_timeout(wait_now_ms));
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-    // The updater's thread runs only while it works: the loop waits for its next check.
-    if (const u64 update_wake = application_updates_next_wake())
-        timeout = minimum(timeout, wait_milliseconds_until(wait_now_ms, update_wake));
-#endif
     if (retained_frame_permit) timeout = 0;
     if (frame_handle_index != 0xFFFFFFFFu) {
         const u64 remaining_us = g_app.frame_clock_watchdog_at_us > wait_now_us

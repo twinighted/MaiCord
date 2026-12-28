@@ -1,5 +1,5 @@
 #include "startup_record.hpp"
-#include "../update/updates.hpp"
+#include "build_identity.hpp"
 #include "maicord/app/shell/processor_check.hpp"
 #include "maicord/core/log_event.hpp"
 #include "maicord/core/os_text.hpp"
@@ -59,7 +59,7 @@ void application_log_start_record() noexcept {
     // the frame stays under a page.
     {
         char version[48];
-        version[application_update_build_version_text({version, sizeof(version) - 1})] = 0;
+        version[application_build_version_text({version, sizeof(version) - 1})] = 0;
         LogEvent banner("==== MaiCord");
         banner.append(" ");
         banner.append(version);
@@ -68,8 +68,8 @@ void application_log_start_record() noexcept {
             .field("backend", MAICORD_OS_TEXT("d3d11", "gles").data);
         banner.write(LogLevel::info, kComponent);
 
-        char commit[kApplicationUpdatesCommitChars + 1]{};
-        const Utf8View own_commit = application_update_build_commit();
+        char commit[kBuildCommitChars + 1]{};
+        const Utf8View own_commit = application_build_commit();
         copy_bytes(commit, own_commit.data, own_commit.bytes);
         LogEvent build("build");
         build.field("version", version).field("commit", commit[0] ? commit : "unknown");
@@ -151,12 +151,7 @@ void application_log_start_display(Window window) noexcept {
 }
 
 void application_log_start_install() noexcept {
-    const ApplicationUpdatesView& view = application_updates_view();
-    LogEvent("install")
-        .field("kind", application_update_install_kind())
-        .field("channel", view.channel == UpdateChannel::preview ? "preview" : "stable")
-        .field("updates", view.state == ApplicationUpdateState::disabled ? "off" : "on")
-        .write(LogLevel::info, kComponent);
+    LogEvent("install").field("kind", application_install_kind()).write(LogLevel::info, kComponent);
 }
 
 }

@@ -2,9 +2,8 @@
 
     python -B tools/maicord-plugin/test_maicord_plugin.py
 
-Everything is written to a temporary directory that is removed afterwards; the real %LOCALAPPDATA%\\MaiCord is
-never touched (the dev folder comes from MAICORD_EFFECT_DEV). The compile tests need Windows (the effect compilers
-are fxc.exe and d3dcompiler_47.dll) and are skipped, loudly, on other systems.
+Everything is written to a temporary directory that is removed afterwards. The compile tests need Windows (the
+effect compilers are fxc.exe and d3dcompiler_47.dll) and are skipped, loudly, on other systems.
 """
 
 import contextlib
@@ -44,14 +43,6 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="maicord-plugin-test-"))
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.effect_dev = self.root / "dev-effects"
-        old = os.environ.get("MAICORD_EFFECT_DEV")
-        os.environ["MAICORD_EFFECT_DEV"] = str(self.effect_dev)
-
-        def restore():
-            os.environ.pop("MAICORD_EFFECT_DEV", None) if old is None else os.environ.__setitem__("MAICORD_EFFECT_DEV", old)
-
-        self.addCleanup(restore)
 
 
 class EffectTests(Case):
@@ -226,26 +217,6 @@ class EffectTests(Case):
         (directory / "texture2.mcft").write_bytes(b"MCFT" + bytes(8))
         self.assertEqual(run("effect", "build", "--dir", directory, "--compiler", "d3dcompiler")[0], 1, "a bad float texture")
 
-    def test_preview_simulates_the_clock_and_appearance(self):
-        directory = self.effect()
-        path = self.effect_dev / mcfx_tool.SIMULATION_FILE
-        code, out, err = run("effect", "preview", "--dir", directory, "--time", "18:30", "--appearance", "light")
-        self.assertEqual(code, 0, out + err)
-        self.assertIn("time 18:30", out)
-        self.assertIn("does not declare @uses clock appearance", out)
-        self.assertEqual(mcfx_tool.parse_sidecar(path.read_text()), {"time": "18:30", "appearance": "light"})
-        # A later run changes one key and keeps the others; a running day starts from the simulated time.
-        self.assertEqual(run("effect", "preview", "--dir", directory, "--appearance", "dark", "--day-seconds", "120",
-                             "--date", "12-24")[0], 0)
-        self.assertEqual(mcfx_tool.parse_sidecar(path.read_text()),
-                         {"time": "18:30", "date": "12-24", "day_seconds": "120", "appearance": "dark"})
-        self.assertIn("simulates", run("effect", "preview", "--dir", directory)[1], "a plain preview says what is simulated")
-        for bad in (("--time", "24:00"), ("--date", "02-30"), ("--day-seconds", "5")):
-            code, out, err = run("effect", "preview", "--dir", directory, *bad)
-            self.assertEqual(code, 1, bad)
-        self.assertEqual(run("effect", "preview", "--dir", directory, "--real-inputs")[0], 0)
-        self.assertFalse(path.exists())
-
     def test_a_missing_define_is_reported_with_the_line_to_add(self):
         directory = self.effect()
         source = directory / "soft-rain.hlsl"
@@ -267,17 +238,18 @@ class EffectTests(Case):
             self.assertRegex(err, r"soft-rain\.hlsl\(\d+,\d+(-\d+)?\)|\(\d+,\d+(-\d+)?\)")
         self.assertFalse((directory / "build" / "soft-rain.mcfx").exists())
 
-    def test_preview_copies_into_the_dev_folder(self):
+    def test_preview_builds_the_package(self):
         directory = self.effect()
         code, out, err = run("effect", "preview", "--dir", directory)
         self.assertEqual(code, 0, out + err)
-        self.assertIn("copied", out)
-        self.assertEqual((self.effect_dev / "soft-rain.mcfx").read_bytes(), (directory / "build" / "soft-rain.mcfx").read_bytes())
-        self.assertIn("unchanged", run("effect", "preview", "--dir", directory)[1])
+        package = directory / "build" / "soft-rain.mcfx"
+        self.assertIn("Drop", out)
+        self.assertTrue(package.is_file())
+        before = package.read_bytes()
         source = directory / "soft-rain.hlsl"
         source.write_text(source.read_text(encoding="utf-8").replace("0.5 + 0.5 * sin", "0.4 + 0.6 * sin"), encoding="utf-8")
-        self.assertIn("copied", run("effect", "preview", "--dir", directory)[1])
-        self.assertEqual(sorted(p.name for p in self.effect_dev.iterdir()), ["soft-rain.mcfx"])
+        self.assertEqual(run("effect", "preview", "--dir", directory)[0], 0)
+        self.assertNotEqual(package.read_bytes(), before)
 
     def test_the_repositorys_samples_build(self):
         """Every sample compiles and its sidecar says what the comments say."""

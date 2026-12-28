@@ -245,15 +245,6 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
         dismiss_popup();
         return application_guild_settings_create_channel(guild ? owner_id : 0, guild ? 0 : owner_id,
                                                          action == popup_action_create_voice_channel ? 2 : 0);
-    } else if (action == popup_action_copy_guild_id && g_app.popup_owner_kind == PopupOwnerKind::guild &&
-               g_app.preferences.developer_mode) {
-        PopupItem current{};
-        char id[20];
-        const u32 bytes = guild_context_policy_build(g_app.account_ui->chat_state, owner_id,
-                                                     popup_action_copy_guild_id, {&current, 1})
-                              ? message_context_format_snowflake(owner_id, {id, 20})
-                              : 0;
-        applied = application_copy_text({id, bytes}, kToastIdCopied, kToastIdCopyFailed);
     } else if (action == popup_action_close_dm &&
                g_app.popup_owner_kind == PopupOwnerKind::private_channel) {
         const auto* channel = chat_state_store_find_channel(g_app.account_ui->chat_state, owner_id);
@@ -272,14 +263,6 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
         const UserRecord* user = user_store_find(g_app.account_ui->user_store, owner_id);
         applied = user && application_copy_text(user_store_name(g_app.account_ui->user_store, *user),
                                                 kToastUsernameCopied, kToastCopyFailed);
-    } else if (on_message && action == static_cast<u32>(MessageContextAction::copy_id) &&
-               g_app.preferences.developer_mode) {
-        applied = copy_message_id(owner_id, shift_pressed);
-    } else if (action == popup_action_copy_member_id && g_app.popup_owner_kind == PopupOwnerKind::member &&
-               g_app.preferences.developer_mode) {
-        char id[20];
-        const u32 bytes = message_context_format_snowflake(owner_id, Slice<char>{id, 20});
-        applied = application_copy_text({id, bytes}, kToastIdCopied, kToastIdCopyFailed);
     }
     if (!applied) log_u64(LogLevel::warning, "ui", "popup_action_not_applied", action);
     const bool dismissed = dismiss_popup();

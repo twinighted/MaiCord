@@ -83,7 +83,7 @@ MessageContextControllerResult message_context_controller_open(
     const ReactionPreferenceStore* preferences, UiRect anchor, UiRect viewport, bool can_message_author,
     ConstSlice<PopupItem> extra_items, bool can_pin_authoritative, bool can_forward_authoritative,
     bool can_mark_unread_authoritative, bool reply_target_deleted, bool can_create_thread_authoritative,
-    bool developer_mode, MessageContextMenuExtras extras, ConstSlice<PopupItem> media_items) noexcept {
+    MessageContextMenuExtras extras, ConstSlice<PopupItem> media_items) noexcept {
     if (message.id == 0 || !valid_extras(extra_items) ||
         !valid_extras(media_items, kMessageContextMaximumMediaItems))
         return reject(MessageContextControllerError::invalid_input);
@@ -95,25 +95,18 @@ MessageContextControllerResult message_context_controller_open(
     const MessageContextMenuResult built = message_context_menu_build(
         &menu, message, can_edit_authoritative, can_delete_authoritative, has_reactions, preferences,
         can_message_author, can_pin_authoritative, can_forward_authoritative,
-        can_mark_unread_authoritative, reply_target_deleted, can_create_thread_authoritative, developer_mode,
-        extras);
+        can_mark_unread_authoritative, reply_target_deleted, can_create_thread_authoritative, extras);
     if (!built.ok()) return reject(MessageContextControllerError::menu);
     PopupItem combined[kMessageContextMaximumPopupItems];
-    // Media groups precede the developer-mode Copy ID, which stays last of the
-    // rows.
-    const bool trailing_id =
-        menu.count && menu.items[menu.count - 1].action == static_cast<u32>(MessageContextAction::copy_id);
-    const u32 leading = menu.count - (trailing_id ? 1u : 0u);
     u32 count = 0;
-    copy_bytes(combined, menu.items, leading * static_cast<u32>(sizeof(combined[0])));
-    count = leading;
+    copy_bytes(combined, menu.items, menu.count * static_cast<u32>(sizeof(combined[0])));
+    count = menu.count;
     for (u32 index = 0; index < media_items.count; ++index) {
         combined[count] = media_items[index];
         if (index == 0)
             combined[count].flags = static_cast<u16>(combined[count].flags | popup_item_separator_before);
         ++count;
     }
-    if (trailing_id) combined[count++] = menu.items[menu.count - 1];
     for (u32 index = 0; index < extra_items.count; ++index) {
         combined[count] = extra_items[index];
         combined[count].flags = static_cast<u16>((extra_items[index].flags & ~popup_item_separator_before) |

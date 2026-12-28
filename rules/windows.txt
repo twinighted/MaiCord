@@ -73,7 +73,7 @@ library maicord_app_core
     gateway/state_payload account/login/mfa_policy guild/member_list_channel_binding account/login/remote_auth_client
     account/login/remote_auth_handshake account/login/remote_auth_ticket_exchange account/user_client_configuration
     account/user_account_coordinator account/login/user_auth_coordinator account/login/user_auth_coordinator_responses
-    update/manifest update/artifact update/acceptance update/package update/fetch update/https update/service
+    update/fetch update/https
     chat/search/recent chat/channel_memory chat/link_trust voice/dave/route voice/jitter_buffer voice/mixer
     voice/playback voice/receive gateway/stream_session voice/video_rtp_receive voice/video_sink
     # Voice send: capture, gating, encoding and RTP. Executables pull the encoder only when they reference the send path
@@ -83,9 +83,8 @@ library maicord_app_core
     # Go Live sending: the session, RTP/RTCP sender and bandwidth estimation; the call's camera stream on the same
     # sender (MAICORD_CAMERA_SEND: the tests here; empty in the client).
     gateway/go_live_stream voice/go_live_send voice/camera_send
-    # acceptance_record.cpp: durable floor records shared by update_acceptance and the updater.
-    account/login/acceptance_record gateway/guild_details guild/account_guild_moderation guild/account_guild_automation
-    update/changelog media/embed_resolver media/embed_exchange media/segmented_video_fetch
+    gateway/guild_details guild/account_guild_moderation guild/account_guild_automation
+    media/embed_resolver media/embed_exchange media/segmented_video_fetch
     account/client_session_metadata
 library maicord_account_media src/app/ media/local_video_poster media/account_media media/account_media_fetch
     media/account_media_requests media/account_media_local_preview media/regional_flag_assets media/account_media_worker

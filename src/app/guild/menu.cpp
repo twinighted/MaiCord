@@ -45,7 +45,6 @@ enum : u32 {
     action_profile,
     action_hide_muted,
     action_leave,
-    action_copy_id,
     action_settings_submenu,
     action_show_all_channels,
     // Server Settings submenu rows: this base plus the page value.
@@ -122,11 +121,6 @@ inline bool open_settings_pages(u64 guild_id) noexcept {
     g_app.context_focus = &g_app.popup_scene.widgets;
     return refresh_popup_text();
 }
-inline bool copy_guild_id(u64 guild_id) noexcept {
-    char text[20];
-    const u32 bytes = message_context_format_snowflake(guild_id, {text, sizeof(text)});
-    return application_copy_text({text, bytes}, kToastIdCopied, kToastIdCopyFailed);
-}
 }
 
 bool application_guild_menu_header_open() noexcept {
@@ -161,7 +155,7 @@ bool application_guild_menu_toggle(bool keyboard) noexcept {
     const GuildMenuActions actions{action_invite,  action_settings, action_create_channel,
                                    action_create_category, action_create_event,
                                    notification_settings_action(guild), action_privacy, action_profile,
-                                   action_hide_muted, action_leave, action_copy_id, action_show_all_channels};
+                                   action_hide_muted, action_leave, action_show_all_channels};
     u16 capabilities = 0;
     // Community channel opt-in: "Show all channels" is checked while opt-in is off.
     if (const auto opt_in = application_notification_controls_channel_opt_in(guild); opt_in.available)
@@ -170,7 +164,6 @@ bool application_guild_menu_toggle(bool keyboard) noexcept {
     if (application_guild_community_can_create(guild)) capabilities |= guild_menu_capability_create_event;
     if (actions.notifications) capabilities |= guild_menu_capability_notifications;
     if (profile_allowed(guild)) capabilities |= guild_menu_capability_profile;
-    if (g_app.preferences.developer_mode) capabilities |= guild_menu_capability_developer;
     // The build writes the rows it counts, and the popup reads only those.
     PopupItem items[kGuildHeaderMenuMaximumItems];
     const u32 count = guild_header_menu_build(s, guild, s.selected_channel_id, actions, capabilities,
@@ -257,10 +250,6 @@ bool application_guild_menu_activate(u32 action) noexcept {
     case action_leave:
         application_guild_lifecycle_leave(guild);
         return true;
-    case action_copy_id:
-        if (g_app.preferences.developer_mode && !copy_guild_id(guild))
-            log_write(LogLevel::warning, "ui", "guild_id_copy_failed");
-        return true;
     default: return true;
     }
 }
@@ -309,21 +298,6 @@ bool boost_perks_allowed(u64 guild_id) noexcept {
 bool privacy_allowed(GuildPrivacyList list, u64 guild_id) noexcept {
     return !application_user_settings_guild_restricted(list, guild_id);
 }
-// The icon's CDN link at 1024 pixels (an animated one's GIF).
-bool copy_icon_link(u64 guild_id) noexcept {
-    const auto* guild = chat_state_store_find_guild(state(), guild_id);
-    const Utf8View hash = guild ? chat_state_store_guild_icon_hash(*guild) : Utf8View{};
-    if (!hash.bytes) return true;
-    char link[160];
-    TextBank url{link, sizeof(link), 0};
-    url.add("https://cdn.discordapp.com/icons/");
-    url.number(guild_id);
-    url.add("/");
-    url.add(hash);
-    url.add(hash.bytes > 2 && hash.data[0] == 'a' && hash.data[1] == '_' ? Utf8View{utf8_literal(".gif?size=1024")}
-                                                                       : Utf8View{utf8_literal(".png?size=1024")});
-    return application_copy_text(url.view(), kToastIdCopied, kToastIdCopyFailed);
-}
 }
 
 bool application_guild_menu_sheet_content(u64 guild_id, UiGuildSheetContent* c) noexcept {
@@ -361,10 +335,6 @@ bool application_guild_menu_sheet_content(u64 guild_id, UiGuildSheetContent* c) 
     else if (!dms) muted |= bit(Target::allow_requests);
     // Report Server and Leave Server for a member who does not own the server (an owner cannot leave it).
     if (!guild_context_owner(s, guild_id)) shown |= bit(Target::report) | bit(Target::leave);
-    if (g_app.preferences.developer_mode) {
-        shown |= bit(Target::copy_id);
-        if (guild->icon_hash_bytes) shown |= bit(Target::copy_icon);
-    }
     c->shown = shown;
     c->on = on;
     c->muted = muted;
@@ -440,12 +410,6 @@ void application_guild_menu_sheet_activate(u64 guild_id, UiGuildSheetTarget targ
     }
     case Target::leave:
         application_guild_lifecycle_leave(guild_id);
-        return;
-    case Target::copy_id:
-        if (!copy_guild_id(guild_id)) log_write(LogLevel::warning, "ui", "guild_id_copy_failed");
-        return;
-    case Target::copy_icon:
-        if (!copy_icon_link(guild_id)) log_write(LogLevel::warning, "ui", "guild_icon_copy_failed");
         return;
     default: return;
     }

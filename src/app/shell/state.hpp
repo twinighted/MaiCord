@@ -177,7 +177,6 @@ enum class MessageHistoryRequestOwner : u8 {
     expression_card,
     interaction_data,
     game_lookup,
-    test_mode,
     channel_follow,
 #if defined(MAICORD_TOUCH_SHELL)
     private_preview,
@@ -226,12 +225,10 @@ enum class ScrollbarDragKind : u8 { none, messages, channels, members, popup };
 
 enum PopupAction : u32 {
     popup_action_copy_member_name = 101,
-    popup_action_copy_member_id,
     popup_action_close_dm,
     popup_action_private_notice_close,
     popup_action_private_notice_retry,
     popup_action_mark_channel_read,
-    popup_action_copy_guild_id,
     popup_action_edit_channel,
     popup_action_mark_channel_unread,
     popup_action_retry_channel_unread,

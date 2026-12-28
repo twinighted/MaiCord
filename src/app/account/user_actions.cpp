@@ -433,8 +433,6 @@ bool application_user_menu_open(u64 user_id, UiRect anchor, u64 guild_id, UserMe
     count += extra;
     popup_item_set(&items[count++], utf8_literal("Copy username"), popup_action_copy_member_name,
                    static_cast<u16>(popup_item_enabled | popup_item_separator_before));
-    if (g_app.preferences.developer_mode)
-        popup_item_set(&items[count++], utf8_literal("Copy user ID"), popup_action_copy_member_id, popup_item_enabled);
     if (!popup_scene_open(&g_app.popup_scene, PopupKind::context_menu, user_id, {items, count}, anchor,
                           application_viewport_dips(), 240.0f, false, 0, 0, 0, feedback)
              .ok())
@@ -475,7 +473,6 @@ u32 application_user_actions_private_channel_items(u64 channel_id, Slice<PopupIt
     if (g_app.account_ui->active_channel_id == channel_id)
         facts.has_apps = apps_available(kCommandTypeUser);
     facts.can_report = true;
-    facts.developer_mode = g_app.preferences.developer_mode;
     const u32 count = user_context_menu_build(facts, output);
     if (!count) return 0;
     output[0].flags |= popup_item_separator_before;
@@ -592,13 +589,6 @@ bool application_user_menu_activate(u32 action) noexcept {
     case A::invite_menu: return open_invites();
     case A::roles_menu: return open_roles();
     case A::apps_menu: return open_apps(kCommandTypeUser, user, PopupOwnerKind::member);
-    case A::copy_id: {
-        dismiss_popup();
-        char id[20];
-        const u32 bytes = g_app.preferences.developer_mode ? format_id(user, id) : 0;
-        if (bytes) application_copy_text({id, bytes}, kToastIdCopied, kToastIdCopyFailed);
-        return true;
-    }
     case A::report: {
         dismiss_popup();
         ApplicationReportTarget target{};

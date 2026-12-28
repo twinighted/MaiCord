@@ -14,9 +14,9 @@ bool guild_context_target_current(const ChatStateStore& state, u64 guild_id, u16
     return guild && guild->generation == generation && guild->revision == revision &&
            !guild->unavailable;
 }
-u32 guild_context_policy_build(const ChatStateStore& state, u64 guild_id, u32 copy_id_action,
+u32 guild_context_policy_build(const ChatStateStore& state, u64 guild_id,
                                const Slice<PopupItem>& output, UiScopedReadMenuState scoped,
-                               u32 settings_action, bool developer_mode) noexcept {
+                               u32 settings_action) noexcept {
     const auto* guild = chat_state_store_find_guild(state, guild_id);
     if (!guild || guild->unavailable) return 0;
     const bool mark = scoped.available && guild->permissions_resolved;
@@ -36,9 +36,6 @@ u32 guild_context_policy_build(const ChatStateStore& state, u64 guild_id, u32 co
         item.presentation = ui_menu_row_presentation(UiIcon::settings);
         ++used;
     }
-    if (developer_mode)
-        popup_item_set(&output[used++], utf8_literal("Copy server ID"), copy_id_action,
-                       static_cast<u16>(popup_item_enabled | (mark || settings ? popup_item_separator_before : 0u)));
     return used;
 }
 bool guild_context_can_create_channel(const ChatStateStore& state, u64 guild_id, u64 category_id) noexcept {
@@ -98,14 +95,6 @@ u32 guild_context_settings_item(const ChatStateStore& state, u64 guild_id, u32 a
     popup_item_set(&output[0], utf8_literal("Server settings"), action,
                    static_cast<u16>(popup_item_enabled | popup_item_separator_before));
     output[0].presentation = ui_menu_row_presentation(UiIcon::settings);
-    return 1;
-}
-
-u32 guild_context_copy_id_item(const ChatStateStore& state, u64 guild_id, u32 action,
-                               const Slice<PopupItem>& output) noexcept {
-    if (!guild_context_target_valid(state, guild_id)) return 0;
-    popup_item_set(&output[0], utf8_literal("Copy server ID"), action,
-                   static_cast<u16>(popup_item_enabled | popup_item_separator_before));
     return 1;
 }
 
@@ -210,9 +199,6 @@ u32 guild_header_menu_build(const ChatStateStore& state, u64 guild_id, u64 prefe
         trailing(UiIcon::log_out);
         add(1);
     }
-    group = true;
-    if (capabilities & guild_menu_capability_developer)
-        add(guild_context_copy_id_item(state, guild_id, actions.copy_id, {rows + count, 1}));
     return count;
 }
 } // namespace maicord

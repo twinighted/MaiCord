@@ -193,8 +193,6 @@ struct AccountMediaRequestOptions {
     // Opt-in bounded range fetching for a non-looping inline MP4 embed.
     // Attachments already stream; GIFV/catalog animation retains whole files.
     u8 progressive;
-    // The media worker also logs every format the provider offers, one line each (Developer Mode).
-    u8 list_formats;
     // Zero uses the widget's starting track; otherwise a one-based collection index.
     u16 collection_track;
 };

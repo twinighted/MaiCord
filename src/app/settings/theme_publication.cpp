@@ -36,8 +36,7 @@ u64 glide_now() noexcept { return application_now_us() / 1000; }
 // The look the source asks for now: the built-in preferences' projection, a document, or a theme with variants on
 // the effects' clock. A publication (glide_ms not null) moves the clock's schedule on and sets how long a scheduled
 // look's own change glides, unless the caller set it: a month or phase the knobs hold as the user's change, a jump of
-// the clock or a light/dark flip over the effects' appearance glide, and the minutes as they come at once (a
-// development folder's running simulation brings many between publications: its course is no jump).
+// the clock or a light/dark flip over the effects' appearance glide, and the minutes as they come at once.
 Theme look(ThemePublication& p, const ClientThemeDocument* document, u32* glide_ms) noexcept {
     if (!document) return client_theme_projection(g_app.preferences);
     if (!client_theme_document_scheduled(*document)) return document->theme;

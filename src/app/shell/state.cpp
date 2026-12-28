@@ -20,7 +20,7 @@ constinit Application g_app{.preferences = {ClientTheme::dark,
                                             false,
                                             false,
                                             false,
-                                            false, // developer_mode
+                                            false, // legacy_reserved
                                             0,     // output_volume
                                             0,     // image_zoom_factor
                                             0,     // image_zoom_size

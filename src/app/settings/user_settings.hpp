@@ -25,11 +25,8 @@ bool application_user_settings_replace_group(u32 group, ConstSlice<u8> bytes) no
 // server's. False while the synced settings are not loaded. *pending: an edit of the group has not settled.
 bool application_user_settings_group(u32 group, ConstSlice<u8>* bytes, bool* pending = nullptr) noexcept;
 // Reapplies display consumers (compact mode and its avatars, group spacing, time format, UI Density and the Chat
-// page: media, embeds, reactions, animation, spoilers, image descriptions) and mirrors the account's Developer
-// Mode into the local preferences.
+// page: media, embeds, reactions, animation, spoilers, image descriptions).
 void application_user_settings_apply_display() noexcept;
-// Saves Developer Mode to the account (appearance.developer_mode); false while the synced settings are not loaded.
-bool application_user_settings_set_developer_mode(bool on) noexcept;
 // Appearance > Chat Box "Show games in autocomplete results" (text_and_images.include_game_mentions_in_autocomplete;
 // true while unset or not loaded).
 bool application_user_settings_game_mentions_autocomplete() noexcept;

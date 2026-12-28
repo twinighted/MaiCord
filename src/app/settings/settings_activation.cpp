@@ -7,8 +7,6 @@
 #include "../account/application_account_logout.hpp"
 #include "../notifications/notifications.hpp"
 #include "theme_editor.hpp"
-#include "../update/updates.hpp"
-#include "test_mode.hpp"
 #include "../chat/application_link_trust.hpp"
 #include "user_settings.hpp"
 #include "account_settings.hpp"
@@ -287,8 +285,6 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
                                                                               request.selected_choice));
     if (application_activity_settings_row(target.control_id))
         return settled(*settings, application_activity_settings_activate_row(target.control_id));
-    if (application_updates_changelog_row(target.control_id))
-        return settled(*settings, application_updates_activate_row(target.control_id));
     if (settings_list_control(target.control_id))
         return settled_toggle(*settings, target, request,
                               application_account_settings_activate_row(target.control_id, request.checked,
@@ -337,25 +333,9 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
     case SettingBinding::preferences_retry:
         persist();
         return settled(*settings, true);
-    case SettingBinding::test_mode:
-        if (g_app.preferences.test_mode_application) {
-            application_test_mode_clear();
-            return settled(*settings, true);
-        }
-        return settled(*settings, application_test_mode_open());
     case SettingBinding::speech_preview:
         return settled(*settings, application_user_actions_speak(
                                       utf8_literal("This is what text-to-speech sounds like at the current speed.")));
-    case SettingBinding::update_status:
-    case SettingBinding::update_channel:
-    case SettingBinding::update_interval:
-        return settled(*settings, application_updates_activate(binding, request.selected_choice));
-    case SettingBinding::update_release_notes: {
-        // Through the external-link confirmation, like any link outside MaiCord.
-        char url[kApplicationUpdatesReleaseNotesBytes];
-        const u32 bytes = application_updates_release_notes({url, sizeof(url)});
-        return bytes && application_link_open({url, bytes}, false);
-    }
     default: break;
     }
     const auto backend = settings_binding_backend(binding);
@@ -399,9 +379,6 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
         next.reduced_motion = !next.reduced_motion_sync &&
                               client_preferences_reduced_motion(g_app.preferences, application_system_reduced_motion());
     if (!client_preferences_valid(next)) return false;
-    // Developer Mode is the account's: saved there first, since applying the preferences mirrors the account's value.
-    if (binding == SettingBinding::developer_mode)
-        (void)application_user_settings_set_developer_mode(next.developer_mode);
     const bool shell_changed = next.member_pane_visible != g_app.preferences.member_pane_visible ||
                                next.server_list_top != g_app.preferences.server_list_top;
     const auto prior_preferences = g_app.preferences;

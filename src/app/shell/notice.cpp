@@ -5,10 +5,7 @@
 #include "../account/account_ui_runtime.hpp"
 #include "../settings/streamer_mode.hpp"
 #include "../settings/settings.hpp"
-#include "../settings/test_mode.hpp"
 #include "maicord/core/memory.hpp"
-#include "maicord/core/utf.hpp"
-#include "maicord/core/hash.hpp"
 #include "maicord/core/log.hpp"
 
 namespace maicord::app_detail {
@@ -22,26 +19,16 @@ struct Notice {
     UiMotionTransition expand;
     // The laid-out height: the shell lays out again only when it changes by a whole DIP.
     float laid_out;
-    char text[320];
 };
 Notice g_notice{};
 
-// The highest-priority notice that applies (ui_notice_band_select); none when none does.
+// The highest-priority notice that applies; none when none does.
 ApplicationNoticeSource choose(u64* signature) noexcept {
     const bool streamer = application_streamer_mode_active();
     if (!streamer) g_notice.streamer_dismissed = false;
-    // In ApplicationNoticeSource order: the official client's priority.
-    const UiNoticeRequest requests[]{{0, streamer, g_notice.streamer_dismissed},
-                                     {1, g_app.preferences.test_mode_application != 0, false}};
-    const u32 chosen = ui_notice_band_select({requests, 2});
-    const auto source = chosen == 2 ? ApplicationNoticeSource::none : static_cast<ApplicationNoticeSource>(chosen + 1);
-    *signature = 0;
-    if (source == ApplicationNoticeSource::streamer_mode) *signature = 1;
-    else if (source == ApplicationNoticeSource::test_mode) {
-        const Utf8View name = application_test_mode_name();
-        *signature = hash64_bytes(g_app.preferences.test_mode_application, name.data, name.bytes) | 2;
-    }
-    return source;
+    const bool show = streamer && !g_notice.streamer_dismissed;
+    *signature = show ? 1 : 0;
+    return show ? ApplicationNoticeSource::streamer_mode : ApplicationNoticeSource::none;
 }
 
 void build(ApplicationNoticeSource source) noexcept {
@@ -50,18 +37,10 @@ void build(ApplicationNoticeSource source) noexcept {
     reset_value(&band);
     band.dismissible = true;
     band.height = height;
-    if (source == ApplicationNoticeSource::streamer_mode) {
-        band.kind = UiNoticeKind::brand;
-        band.text = utf8_literal("Streamer Mode is enabled.");
-        band.action = utf8_literal("Disable");
-        return;
-    }
-    // "Test mode is currently active for **{application}**. Unpublished SKUs ...": the settings row's text.
-    const Utf8View status = application_test_mode_status();
-    band.kind = UiNoticeKind::warning;
-    band.text = {g_notice.text, utf8_copy_truncated(g_notice.text, sizeof(g_notice.text), status)};
-    band.bold[0] = {kApplicationTestModeActiveHead.bytes, application_test_mode_name().bytes, text_style_bold};
-    band.bold_count = 1;
+    (void)source;
+    band.kind = UiNoticeKind::brand;
+    band.text = utf8_literal("Streamer Mode is enabled.");
+    band.action = utf8_literal("Disable");
 }
 
 bool relayout() noexcept {
@@ -108,7 +87,6 @@ bool application_notice_activate(UiNoticeBandPart part) noexcept {
     }
     if (part != UiNoticeBandPart::dismiss) return part == UiNoticeBandPart::band;
     if (g_notice.source == ApplicationNoticeSource::streamer_mode) g_notice.streamer_dismissed = true;
-    else application_test_mode_clear();
     application_request_frame();
     return true;
 }

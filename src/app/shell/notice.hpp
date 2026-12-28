@@ -5,9 +5,7 @@ namespace maicord::app_detail {
 // The app-wide notice band (ui/shell/notice_band.hpp): the highest-priority notice of its sources, in the official
 // client's order, shows across the top of the app and the shell lays out below it.
 //   Streamer Mode: "Streamer Mode is enabled." with Disable; the X hides it until Streamer Mode turns on again.
-//   Application Test Mode: "Test mode is currently active for **{application}**. ..." on the warning tint; the X
-//   ends test mode, as the official notice's.
-enum class ApplicationNoticeSource : u8 { none, streamer_mode, test_mode };
+enum class ApplicationNoticeSource : u8 { none, streamer_mode };
 // Re-reads the sources and, when the shown notice or its expansion changed, lays the shell out again. Cheap when
 // nothing changed; the main loop calls it every frame.
 void application_notice_synchronize(u64 now_ms) noexcept;

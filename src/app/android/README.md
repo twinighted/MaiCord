@@ -656,26 +656,9 @@ is `MainActivity` (`onProxy`): no class of its own in the dex.
   header and drawer. While you share your screen, your stream's tile is Discord's card ("You’re sharing your
   screen!"), not the picture: the capture goes straight into the encoder, and a mirror would show itself.
 
-## Updates (`src/app/update/android`)
+## Updates
 
-The shared updater (`src/app/update`) runs as on the desktop: the signed manifest of `updates/p2/android/`
-(architecture `android-arm64`) offers `MaiCord-<version>-android-arm64.apk.zst`, the release's signed APK as one zstd
-frame (the transfer is compressed; the APK inside keeps its library stored). The worker downloads it into the cache,
-checks its size and SHA-256, and unpacks it to `<cache>/maicord/updates/MaiCord.apk.update` (`package.cpp`). At start
-the updater removes from the cache what it cannot use: an old stage, a download it cannot write, and a file or a link
-where one of its directories belongs (`[update] cleanup` and `[update] cache_repair` in the log). Else the updater stays
-stuck until the app's cache is cleared. A toast
-and a quiet notification (channel Updates) say when it is ready. Install update on the Updates page (Settings), or a tap
-on the notification (an `INSTALL_UPDATE` intent to MainActivity, signed out too), hands it to the package installer
-(`install.cpp`, all through JNI): Android's "Install unknown apps" page first when MaiCord may not install apps
-(request 6), then a PackageInstaller session that receives the APK through the verified descriptor and is committed with
-MainActivity as its status receiver (`INSTALL_STATUS` intents through `onOpen` and `share.cpp`'s route); the system's
-confirmation starts from the status, a cancel or a refusal returns to Install update with the reason
-(`install.hpp`'s steps). Only an APK signed by the release certificate (`MAICORD_UPDATE_ANDROID_CERTIFICATE`,
-the build identity of `rules/client.txt`) checks for updates: Android refuses an update from another signer, so a debug
-build says on the page that it does not update itself. The page's status card is stacked for a phone: the tile with the
-whole title beside it, the status lines and the chips across the card, then a full-width Install update (or Check now)
-button with its caption under it.
+MaiCord does not update itself. Install a newer APK from the latest release.
 
 ## Not yet
 

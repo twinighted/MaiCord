@@ -134,7 +134,7 @@ options -fno-unroll-loops FILES src/media/ windows:audio/opus/celt_bands windows
 # The Linux and Android clients: their application is one library, cold but for what Windows leaves at -O2 (Gateway
 # dispatch and payload decode, media decode pumps and video, voice audio, crypto and RTP, the frame loop).
 if !windows
-options ${size} UNLESS -Oz TARGETS maicord_app_client maicord_app_net maicord_app_update maicord_app_packages EXCLUDE
+options ${size} UNLESS -Oz TARGETS maicord_app_client maicord_app_net maicord_app_packages EXCLUDE
     */app/gateway/{dispatch{_notifications,_payload,},guild_admin_dispatch,member_list_dispatch,payload_writer,presence_dispatch,private_dispatch,read_state_dispatch,relationship_dispatch,state_dispatch{_objects,_records,},state_payload,thread_member_dispatch,user_payload,voice_dispatch}.cpp
     */app/media/{account_media_video,account_video_session{_audio,},cdn_media_pipeline,video{_input,_sources,}}.cpp
     */app/notifications/{gateway_notification_records,sound_assets}.cpp
@@ -174,7 +174,7 @@ options ${fold} IF -Oz FILES src/ {protocol,model,render,text}/*.cpp
     app/gateway/client{_outputs,_storage,}.cpp app/media/{account_media_requests,regional_flag_assets}.cpp
     app/packages/{link,mcfx}.cpp
     app/settings/{catalog,client_theme_document}.cpp app/shell/startup_shell_state
-    app/update/{acceptance,artifact,https,package,service}.cpp app/voice/{account_voice_message,connection_setup}.cpp
+    app/update/{fetch,https}.cpp app/voice/{account_voice_message,connection_setup}.cpp
     platform/uia/provider{_patterns,}.cpp EXCLUDE src/model/{chat,voice}/* src/protocol/{encoding,http}/*
     src/render/{text,media}/* src/text/opentype/* src/gpu/d3d11/shader_pack.cpp
 # The syllabic, Latin and Arabic shapers drop unrolling and vectorizing on Windows (7.7 KB smaller, as fast); the Indic

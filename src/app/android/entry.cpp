@@ -16,8 +16,6 @@
 #include "../shell/shutdown_metrics.hpp"
 #include "../shell/state.hpp"
 #include "../shell/window.hpp"
-#include "../update/android/install.hpp"
-#include "../update/updates.hpp"
 #include "android.hpp"
 #include "call.hpp"
 #include "stay_connected.hpp"
@@ -293,9 +291,6 @@ void on_result(JNIEnv*, jclass, jint request, jint result, jobject data) {
         break;
     case kMediaSheetRequest:
         application_media_sheet_captured(result);
-        break;
-    case kUpdateInstallPermissionRequest:
-        application_updates_install_permission();
         break;
     }
 }

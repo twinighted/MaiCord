@@ -12,7 +12,7 @@ namespace maicord::app_detail {
 // idle clock). `package_effect`: a package effect is selected (else the theme's built-in effect decides).
 inline bool application_background_motion_possible(bool package_effect) noexcept {
     const auto& r = g_app.renderer;
-    return g_app.renderer_ready && g_app.window &&
+    return g_app.renderer_ready && g_app.window && application_window_focused() &&
            background_animation_allowed(
                application_theme().background, package_effect,
                application_window_visible(),

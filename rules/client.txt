@@ -1,35 +1,12 @@
 # The shipping client: MaiCord.exe with the account module linked in, its resources and the image audit (the Linux
 # MaiCord: linux.txt), the identity stamp, the source rules and the runtime assets of both.
-# The release identity: the updater's publisher and key (environment variables override
-# them, as the release workflow does; -NoUpdater empties the updater's), the installed version and commit from
-# tools/release/maicord_release.py identity (MAICORD_UPDATE_VERSION and MAICORD_UPDATE_COMMIT override them; without
-# either the version is ${project_version} and the updater is off). ${identity_number} is the version's number (the
-# APK's versionCode), ${identity_version} the version, ${identity_commit} the commit (or no word).
-environment update_repository MAICORD_UPDATE_REPOSITORY maj113/MaiCord
-environment update_public_key MAICORD_UPDATE_PUBLIC_KEY
-    046d75f38397386d109c1b090e60fe720bf12e84ee1579e39fca81fd33bc65330129a46073d9555a6d9141ce090e114e7da3389d9c37b9fcedaf3eb9ef26301f44
+# The release identity: the installed version and commit from tools/release/maicord_release.py identity
+# (MAICORD_UPDATE_VERSION and MAICORD_UPDATE_COMMIT override them; without either the version is ${project_version}).
+# ${identity_number} is the version's number (the APK's versionCode), ${identity_version} the version, ${identity_commit}
+# the commit (or no word).
 environment identity_version MAICORD_UPDATE_VERSION
 environment identity_commit MAICORD_UPDATE_COMMIT
 identity ${python} -B tools/release/maicord_release.py identity --repository .
-if no_updater
-set update_repository
-set update_public_key
-end
-if no_identity
-set update_repository
-set update_public_key
-end
-# Linux: whether the release channels carry the Linux packages (MAICORD_LINUX_RELEASES=true). Android: only an APK
-# signed with the release key whose certificate MAICORD_UPDATE_ANDROID_CERTIFICATE names updates itself.
-set linux_updates 0
-if MAICORD_LINUX_RELEASES=true
-set linux_updates 1
-end
-environment android_certificate MAICORD_UPDATE_ANDROID_CERTIFICATE
-set update_defines "MAICORD_UPDATE_REPOSITORY=\"${update_repository}\""
-    "MAICORD_UPDATE_PUBLIC_KEY=\"${update_public_key}\"" linux:MAICORD_LINUX_UPDATES_PUBLISHED=${linux_updates}
-    "android:MAICORD_UPDATE_ANDROID_CERTIFICATE=\"${android_certificate}\""
-options DEFINES ${update_defines} FILES src/app/update/entry.cpp
 # The runtime of every image: the memory functions (Intel-syntax assembly), first in each link so that link-time code
 # generation compiles them before their callers (interprocedural register allocation needs it); on Linux also the
 # process entry (_start).
@@ -53,7 +30,7 @@ set delay_loads dcomp.dll shell32.dll ws2_32.dll sspicli.dll ole32.dll combase.d
 set client_sources
     src/ app/chat/polls/poll config/ maicord.manifest src/app/ shell/state settings/settings
     settings/settings_projection settings/settings_activation settings/settings_input settings/catalog
-    settings/user_settings settings/account_settings settings/test_mode settings/theme_editor settings/custom_theme
+    settings/user_settings settings/account_settings settings/theme_editor settings/custom_theme
     settings/theme_publication account/friends account/friends_search account/friends_storage account/mfa_verification
     effects/effects packages/packages shell/window windows/platform_window
     shell/window_dispatch shell/input_routing shell/caption shell/tabs shell/app_icon shell/keyboard_focus
@@ -65,6 +42,7 @@ set client_sources
     chat/composer/input shell/button_input chat/composer/edit_menu chat/composer/spellcheck chat/composer/attachments
     media/attachment_allowance media/upload_lane shell/content_input chat/application_link_trust media/image_viewer
     media/media_page media/image_zoom shell/frame_presentation shell/memory_summary shell/startup_record
+    shell/build_identity
     shell/startup_gpu chat/unread_banner chat/messages/intro guild/folders shell/navigation_drag guild/lifecycle
     account/profile_editor account/profile_editor_preview account/profile_editor_images guild/menu guild/community
     guild/community_projection guild/hub guild/channels_roles guild/guide guild/servers_page guild/invite_page
@@ -99,7 +77,6 @@ set client_sources
     account/user_actions chat/report shell/scheduler shell/shutdown_metrics shell/scrolling shell/scroll_host
     shell/input shell/content_page shell/pane_resize shell/main windows/entry accessibility/accessibility
     accessibility/accessibility_describe accessibility/accessibility_actions accessibility/accessibility_status
-    update/updates update/entry
     # Voice calls: soundboard, voice messages, preferences, voice card, mute/deafen, the voice user menu, the call view,
     # stage channels and Go Live.
     voice/soundboard voice/application_voice_message voice/voice voice/settings voice/settings_binding voice/call

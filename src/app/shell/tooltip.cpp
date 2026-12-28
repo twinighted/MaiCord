@@ -280,7 +280,7 @@ bool composer_target(UiPoint point, bool keyboard, u64 scope, UiTooltipTarget* t
 // Labels by action: each list runs over consecutive enum values from the first named one (name_list.hpp; an action
 // outside the run has no label and no tooltip).
 constexpr char kActionBarLabels[] = "Add reaction\0Reply\0More\0Forward\0Edit\0Copy message link\0Mark unread\0Pin message\0"
-                                    "Unpin message\0Delete message\0Copy message ID\0Retry send\0";
+                                    "Unpin message\0Delete message\0Retry send\0";
 static_assert(name_list_count(kActionBarLabels) ==
               static_cast<u32>(MessageActionBarAction::retry) - static_cast<u32>(MessageActionBarAction::add_reaction) + 1);
 constexpr char kSearchLabels[] = "Search messages\0Search\0Close search\0Search filters\0Previous results\0Next results\0"

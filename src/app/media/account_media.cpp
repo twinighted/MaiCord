@@ -993,7 +993,6 @@ AccountMediaRequestResult account_media_request_attachment(AccountMedia* media,
                                         0,
                                         request.options.progressive != 0};
     source.collection_track = request.options.collection_track;
-    source.list_formats = request.options.list_formats != 0;
     return request_url_media(media, source, monotonic_now_ms, unix_now_seconds);
 }
 

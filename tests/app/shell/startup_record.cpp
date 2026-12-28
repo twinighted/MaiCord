@@ -1,11 +1,11 @@
 // The startup record (src/app/shell/startup_record.cpp) written to a fresh log: its lines start the file, each names
-// its fields, and nothing in it is a user name, a profile path or a token. The updater's build inputs are stand-ins
-// here (the real ones are compiled into src/app/update/entry.cpp from the build).
+// its fields, and nothing in it is a user name, a profile path or a token. The build identity is a stand-in here
+// (the real one is written into the linked image from the build).
 #include "../../support/test_check.hpp"
 #include "maicord/core/data_path.hpp"
 #include "maicord/core/log.hpp"
+#include "shell/build_identity.hpp"
 #include "shell/startup_record.hpp"
-#include "update/updates.hpp"
 #if defined(_WIN32)
 #include "maicord/core/win32_kernel.hpp"
 #include "maicord/core/win32_process.hpp"
@@ -16,18 +16,14 @@
 #endif
 
 namespace maicord::app_detail {
-u32 application_update_build_version_text(Slice<char> output) noexcept {
+u32 application_build_version_text(Slice<char> output) noexcept {
     constexpr char version[] = "0.7.0-dev.3+abc1234";
     if (output.count < sizeof(version) - 1) return 0;
     copy_bytes(output.data, version, sizeof(version) - 1);
     return sizeof(version) - 1;
 }
-Utf8View application_update_build_commit() noexcept { return utf8_literal("abc1234"); }
-const char* application_update_install_kind() noexcept { return "portable"; }
-const ApplicationUpdatesView& application_updates_view() noexcept {
-    static constexpr ApplicationUpdatesView view{ApplicationUpdateState::idle, UpdateChannel::preview};
-    return view;
-}
+Utf8View application_build_commit() noexcept { return utf8_literal("abc1234"); }
+const char* application_install_kind() noexcept { return "portable"; }
 } // namespace maicord::app_detail
 
 namespace maicord {
@@ -149,7 +145,7 @@ MAICORD_TEST_ENTRY(maicord_startup_record_entry) {
               line_has(text, 3, " ram_mib=") && line_has(text, 3, " locale=") && line_has(text, 3, pid) &&
               !line_has(text, 3, "cores=0 ") && !line_has(text, 3, "ram_mib=0 "),
           "startup_record_names_the_machine");
-    check(line_has(text, 5, "[start] install kind=portable channel=preview updates=on"),
+    check(line_has(text, 5, "[start] install kind=portable"),
           "startup_record_names_the_install");
     const bool user_absent = c_string_length(user) < 3 || find(text, user) == ~0u;
     const bool path_absent = !root_text || !root_text[0] || find(text, root_text) == ~0u;

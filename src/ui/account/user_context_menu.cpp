@@ -30,11 +30,10 @@ constexpr Row kRows[]{row(UserContextAction::profile),
                       row(UserContextAction::unblock),
                       row(UserContextAction::block, kDanger),
                       row(UserContextAction::report, kDanger),
-                      row(UserContextAction::roles_menu, kSubmenu | kGroup),
-                      row(UserContextAction::copy_id, kGroup)};
+                      row(UserContextAction::roles_menu, kSubmenu | kGroup)};
 constexpr char kLabels[] = "View Full Profile\0Profile\0Mention\0Message\0Call\0Edit note\0Add note\0Apps\0"
                            "Invite to server\0Remove friend\0Accept friend request\0Cancel friend request\0"
-                           "Add friend\0Unblock\0Block\0Report user\0Roles\0Copy user ID\0";
+                           "Add friend\0Unblock\0Block\0Report user\0Roles\0";
 constexpr u32 kRowCount = sizeof(kRows) / sizeof(kRows[0]);
 static_assert(name_list_count(kLabels) == kRowCount);
 } // namespace
@@ -59,8 +58,7 @@ u32 user_context_menu_build(const UserContextFacts& f, const Slice<PopupItem>& o
                                 relation_rows && !unblocked,
                                 relation_rows && unblocked,
                                 other && f.can_report,
-                                f.can_edit_roles,
-                                f.developer_mode};
+                                f.can_edit_roles};
     PopupItem items[kUserContextMaximumItems];
     u32 count = 0;
     bool group_open = false;

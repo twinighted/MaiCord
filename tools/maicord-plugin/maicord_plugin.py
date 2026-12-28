@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""maicord-plugin: write, build and preview MaiCord background effects.
+"""maicord-plugin: write and build MaiCord background effects.
 
     maicord-plugin effect new <name>       an effect project: <slug>.hlsl, <slug>.effect, README.md, .gitignore
     maicord-plugin effect build            compile, lint and pack build/<slug>.mcfx
-    maicord-plugin effect preview          build, then copy the .mcfx into Developer Mode's dev folder
+    maicord-plugin effect preview          build the .mcfx (--watch rebuilds on every save)
 
 Python 3.9 or newer, standard library only. samples/effects/README.md is the guide.
 """
@@ -59,19 +59,10 @@ def parser() -> argparse.ArgumentParser:
     shader_compiler(p)
     p.set_defaults(run=effect_command("command_effect_build"))
 
-    p = effects.add_parser("preview", help="build and copy the .mcfx into the Developer Mode folder")
+    p = effects.add_parser("preview", help="build the .mcfx and rebuild it whenever the HLSL changes (--watch)")
     common(p)
     shader_compiler(p)
-    p.add_argument("--dev-folder", help="default: MAICORD_EFFECT_DEV or %%LOCALAPPDATA%%\\MaiCord\\effects\\dev "
-                                        "($XDG_DATA_HOME/maicord/effects/dev on Linux)")
-    p.add_argument("--watch", action="store_true", help="rebuild and copy whenever the HLSL changes")
-    simulated = p.add_argument_group("simulated inputs", "what every effect reads for @uses clock and appearance, "
-                                     "kept in the dev folder until --real-inputs; a change glides as a real one does")
-    simulated.add_argument("--time", metavar="HH:MM", help="the local time of day")
-    simulated.add_argument("--date", metavar="MM-DD", help="the local date (month and day)")
-    simulated.add_argument("--day-seconds", type=int, metavar="N", help="a whole day passes in N seconds, from --time")
-    simulated.add_argument("--appearance", choices=("dark", "light"), help="the light or dark appearance")
-    simulated.add_argument("--real-inputs", action="store_true", help="back to the real clock and appearance")
+    p.add_argument("--watch", action="store_true", help="rebuild whenever the HLSL changes")
     p.set_defaults(run=effect_command("command_effect_preview"))
     return top
 

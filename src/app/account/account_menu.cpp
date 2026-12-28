@@ -110,7 +110,6 @@ inline UiAccountMenuIdentity identity(u64 self_user, u32* revision, u64* status_
     result.user_id = self_user;
     result.logout_available = application_account_logout_available();
     result.switch_available = application_account_switch_available();
-    result.developer_mode = g_app.preferences.developer_mode;
     const auto& users = g_app.account_ui->user_store;
     const auto* user = user_store_find(users, self_user);
     *revision = user ? user->revision : 0;
@@ -353,12 +352,6 @@ bool application_account_menu_action(u32 value) noexcept {
         return application_profile_open(user, anchor, ProfileAnchor::account);
     if (value == static_cast<u32>(UiAccountMenuAction::edit_profile))
         return application_profile_open_edit(user);
-    if (value == static_cast<u32>(UiAccountMenuAction::copy_user_id)) {
-        char digits[20];
-        const u32 count = message_context_format_snowflake(user, {digits, 20});
-        const bool copied = application_copy_text({digits, count}, kToastIdCopied, kToastIdCopyFailed);
-        return refresh_account_frame() && copied;
-    }
     return false;
 }
 bool application_account_menu_key(u32 key) noexcept {

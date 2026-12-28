@@ -338,45 +338,6 @@ constexpr UiSettingsSchemaNode accessibility[]{
          utf8_literal("alt text image descriptions screen reader"), SettingBinding::image_descriptions),
 };
 
-static constexpr UiSettingsSchemaNode advanced[]{
-    node(utf8_literal("advanced.developer_mode"), K::toggle, utf8_literal("Developer Mode"),
-         utf8_literal("Developer Mode adds menu items for app developers, such as Copy ID."),
-         utf8_literal("copy id snowflake debug bot"), SettingBinding::developer_mode),
-    node(utf8_literal("advanced.test_mode"), K::action, utf8_literal("Application Test Mode"),
-         utf8_literal("Enter your Discord application ID to enable test mode for that application."),
-         utf8_literal("developer application test mode sku unpublished"), SettingBinding::test_mode, {}, none,
-         utf8_literal("Activate")),
-    node(utf8_literal("advanced.preferences_retry"), K::notice, utf8_literal("Couldn't save settings"),
-         utf8_literal("Your latest changes are applied but not saved yet."), {}, SettingBinding::preferences_retry,
-         {}, none, utf8_literal("Try again"), hidden, 2),
-};
-
-static constexpr Utf8View update_channels[]{utf8_literal("Stable"), utf8_literal("Preview")};
-constexpr Utf8View update_intervals[]{utf8_literal("Every hour"), utf8_literal("Every 4 hours"),
-                                      utf8_literal("Every 12 hours"), utf8_literal("Once a day")};
-constexpr UiSettingsSchemaNode updates[]{
-    node(utf8_literal("updates.status"), K::status, utf8_literal("Check for updates"), {},
-         utf8_literal("update upgrade version new release download restart install verified signature size"),
-         SettingBinding::update_status, {}, none, utf8_literal("Check now")),
-    node(utf8_literal("updates.settings"), K::category, utf8_literal("Update settings"), {}, {}),
-    node(utf8_literal("updates.channel"), K::segments, utf8_literal("Channel"),
-         utf8_literal("Tested releases. Recommended for most people."),
-         utf8_literal("beta preview stable release channel master nightly"), SettingBinding::update_channel,
-         {update_channels, 2}, none),
-    node(utf8_literal("updates.interval"), K::choice, utf8_literal("Check for updates"),
-         utf8_literal("MaiCord also checks shortly after it starts."),
-         utf8_literal("frequency interval schedule automatic background hourly daily hour day often how often"),
-         SettingBinding::update_interval, {update_intervals, 4}, none),
-    node(utf8_literal("updates.changelog"), K::category, utf8_literal("What's new"), {},
-         utf8_literal("changelog release notes changes commits what's new"), SettingBinding::update_changelog),
-    node(utf8_literal("updates.release_notes"), K::action, utf8_literal("Full release notes"),
-         utf8_literal("Open the complete notes on GitHub."), utf8_literal("release notes github page"),
-         SettingBinding::update_release_notes, {}, none, utf8_literal("Open"), hidden),
-    node(utf8_literal("updates.assets"), K::footnote,
-         utf8_literal("Updates replace MaiCord.exe. Fonts and licenses come with a fresh download from the releases page."),
-         {}, {}, SettingBinding::update_notice, {}, none, {}, hidden),
-};
-
 static constexpr UiSettingsSchemaNode voice_nodes[]{
     node(utf8_literal("voice.devices"), K::category, utf8_literal("Voice"), {}, {}),
     node(utf8_literal("voice.input_device"), K::choice, utf8_literal("Microphone"),
@@ -699,6 +660,9 @@ static constexpr UiSettingsSchemaNode system_nodes[]{
          utf8_literal("Invite and message links from your browser and other apps open here."),
          utf8_literal("protocol url handler invite browser default"), SettingBinding::protocol_handler, {}, none, {},
          desktop),
+    node(utf8_literal("system.preferences_retry"), K::notice, utf8_literal("Couldn't save settings"),
+         utf8_literal("Your latest changes are applied but not saved yet."), {}, SettingBinding::preferences_retry,
+         {}, none, utf8_literal("Try again"), hidden, 2),
 };
 
 // Game status's games, in the order of kGameStatusGames (app/account/game_status.hpp).
@@ -765,11 +729,6 @@ constexpr UiSettingsSchemaPanel panels[]{
     {utf8_literal("accessibility"), utf8_literal("Accessibility"), utf8_literal("motion a11y density animation"),
      UiIcon::accessibility, 1, {accessibility, sizeof(accessibility) / sizeof(accessibility[0])},
      utf8_literal("Motion, density and how content is displayed.")},
-    {utf8_literal("advanced"), utf8_literal("Developer"), utf8_literal("developer advanced"), UiIcon::code, 4,
-     {advanced, sizeof(advanced) / sizeof(advanced[0])}, utf8_literal("Tools for building and diagnosing MaiCord.")},
-    {utf8_literal("updates"), utf8_literal("Updates"), utf8_literal("update version upgrade release"), UiIcon::download, 3,
-     {updates, sizeof(updates) / sizeof(updates[0])},
-     utf8_literal("MaiCord updates itself from signed releases. Nothing installs until you restart.")},
     {utf8_literal("voice"), utf8_literal("Voice & Video"), utf8_literal("microphone speakers headphones audio calls video"),
      UiIcon::headphones, 1, {voice_nodes, sizeof(voice_nodes) / sizeof(voice_nodes[0])},
      utf8_literal("Devices, volume and how calls behave.")},

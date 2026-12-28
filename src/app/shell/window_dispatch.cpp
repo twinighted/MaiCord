@@ -22,6 +22,7 @@
 #include "../media/downloads.hpp"
 #include "../media/gif_favorite_star.hpp"
 #include "../media/media_page.hpp"
+#include "maicord/core/heap.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/chat/messages/action_bar.hpp"
@@ -111,15 +112,20 @@ inline void observe_window_state(const WindowEvent& event) noexcept {
     case EventType::state_changed:
         // Creation-time events see a window not yet handed back to the application. The event carries the show state.
         if (g_app.window) {
+            const bool was_shown = application_window_shown();
             application_window_observe_position(g_app.window, event.window_state.state);
+            if (was_shown && !application_window_shown()) heap_trim();
 #if defined(__ANDROID__)
             application_effects_note_stopped(!g_window_state.visible);
 #endif
         }
         break;
-    case EventType::activation_changed:
+    case EventType::activation_changed: {
+        const bool was_foreground = application_window_foreground();
         application_window_observe_activation(event.focus.gained, clock_monotonic_milliseconds());
+        if (was_foreground && !event.focus.gained) heap_trim();
         break;
+    }
     case EventType::focus_changed:
         g_window_state.keyboard_focus = event.focus.gained;
         break;

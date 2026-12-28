@@ -52,7 +52,7 @@ template <typename... Offsets> constexpr bool in_bit_order(usize first, Offsets.
     return ((next == ++first) && ...);
 }
 static_assert(in_bit_order(AT(reduced_motion), AT(smooth_scroll), AT(member_pane_visible), AT(desktop_enabled),
-                           AT(message_sounds_enabled), AT(selected_message_sounds_enabled), AT(developer_mode)) &&
+                           AT(message_sounds_enabled), AT(selected_message_sounds_enabled), AT(legacy_reserved)) &&
               in_bit_order(AT(image_zoom), AT(image_zoom_square)) &&
               in_bit_order(AT(role_colors_everywhere), AT(reply_timestamps), AT(folders_close_others),
                            AT(folders_close_on_home), AT(folders_follow_selection), AT(show_hidden_channels)) &&
@@ -88,7 +88,8 @@ static_assert(!kDefaults.chat_font_size && !kDefaults.desaturation && kDefaults.
               !kDefaults.streamer_auto &&
               kDefaults.streamer_hide_personal && kDefaults.streamer_hide_invites && kDefaults.streamer_disable_sounds &&
               kDefaults.streamer_disable_notifications && !kDefaults.streamer_hide_window && !kDefaults.speak_messages &&
-              !kDefaults.tabs_enabled && !kDefaults.server_list_top && !kDefaults.test_mode_application);
+              !kDefaults.tabs_enabled && !kDefaults.server_list_top && !kDefaults.legacy_reserved &&
+              !kDefaults.legacy_application);
 }
 
 bool client_preferences_valid(const ClientPreferences& preferences) noexcept {
@@ -123,7 +124,8 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
     byte_store_le32(record.data + 12, kClientPreferencesRecordBytes);
     u8* out = record.data;
     out[16] = static_cast<u8>(preferences.theme);
-    out[17] = gather_switches(preferences, AT(reduced_motion), 7);
+    // Bits 0..5 hold the switches; bit 6 is the removed Developer Mode flag, always written clear.
+    out[17] = gather_switches(preferences, AT(reduced_motion), 6);
     out[18] = preferences.output_volume;
     gradient_record_store(out, preferences.gradient, preferences.effect_profiles);
     out[57] = static_cast<u8>(static_cast<u8>(preferences.builtin_theme) + 1);
@@ -151,7 +153,7 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
     out[79] = static_cast<u8>(preferences.tabs_enabled | preferences.server_list_top << 6 |
                               preferences.hide_typing << 7);
 #endif
-    byte_store_le64(out + 80, preferences.test_mode_application);
+    byte_store_le64(out + 80, 0); // Reserved: the removed Application Test Mode id.
     out[88] = static_cast<u8>((preferences.game_status_on ? 1 : 0) | (preferences.game_status_game << 1));
     byte_store_le64(record.data + kChecksumOffset, hash64_bytes(kHash64Seed, record.data, kChecksumOffset));
     return {};
@@ -197,7 +199,8 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     ClientPreferences decoded;
     // In member order: a switch group's eight-byte store reaches into the members after it, written after it.
     decoded.theme = static_cast<ClientTheme>(data[16]);
-    spread_switches(decoded, AT(reduced_motion), data[17]);
+    spread_switches(decoded, AT(reduced_motion), data[17] & 0x7Fu);
+    decoded.legacy_reserved = false; // Bit 6 was the removed Developer Mode switch; older records may have it set.
     decoded.output_volume = data[18];
     copy_bytes(&decoded.image_zoom_factor, data + 61, 2);
 #if !defined(MAICORD_TOUCH_SHELL)
@@ -230,7 +233,7 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
 #endif
     decoded.server_list_top = (data[79] & 64) != 0;
     decoded.hide_typing = (data[79] & 128) != 0;
-    decoded.test_mode_application = byte_load_le64(data + 80);
+    decoded.legacy_application = 0; // Bytes 80..87 are reserved; older records may hold a removed test mode id.
     decoded.game_status_on = current && (data[88] & 1) != 0;
     decoded.game_status_game = current ? static_cast<u8>(data[88] >> 1) : 0;
     if (!decoded.image_zoom_factor) decoded.image_zoom_factor = kClientPreferencesDefaultZoomFactor;

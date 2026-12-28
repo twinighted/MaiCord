@@ -125,7 +125,7 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
             separate = separate && !produced;
             builtins += produced;
         };
-        append(guild_context_policy_build(state, id, popup_action_copy_guild_id, {items, 2}, scoped, 0, false));
+        append(guild_context_policy_build(state, id, {items, 2}, scoped, 0));
         const u64 selected = !state.home_selected && state.selected_guild_id == id ? state.selected_channel_id : 0;
         separate = true;
         append(guild_context_invite_item(state, id, selected, popup_action_invite_people, {items + builtins, 1}));
@@ -143,9 +143,6 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
         append(application_guild_community_menu_items(id, 0, popup_action_create_event, {items + builtins, 1}));
         separate = true;
         append(guild_context_leave_item(state, id, popup_action_leave_guild, {items + builtins, 1}));
-        separate = true;
-        if (g_app.preferences.developer_mode)
-            append(guild_context_copy_id_item(state, id, popup_action_copy_guild_id, {items + builtins, 1}));
     } else {
         constexpr u32 policy_capacity = native_capacity - 2 - kNotificationMenuItemCount;
         builtins = channel_context_policy_build(state, id, popup_action_mark_channel_read, popup_action_close_dm,

@@ -7,8 +7,7 @@
 #include "../account/application_account_logout.hpp"
 #include "../notifications/notifications.hpp"
 #include "../account/account_ui_runtime.hpp"
-#include "../update/updates.hpp"
-#include "test_mode.hpp"
+#include "../shell/build_identity.hpp"
 #include "maicord/ui/widgets/kit.hpp"
 #include "maicord/core/win32_process.hpp"
 #include "maicord/core/os_text.hpp"
@@ -36,7 +35,7 @@ namespace maicord::app_detail {
 static_assert(sizeof(ApplicationSettingsChoice) == 88);
 
 inline constexpr u32 kSettingsPanelRowLimit = kAccountSettingsBankRows;
-static_assert(kSettingsPanelRowLimit >= kSettingsControlCapacity && kSettingsPanelRowLimit >= kApplicationUpdatesSettingsRows &&
+static_assert(kSettingsPanelRowLimit >= kSettingsControlCapacity &&
               kSettingsPanelRowLimit >= kKeybindsSettingsBankCapacity);
 inline constexpr u32 kSettingsSearchHits = 16;
 
@@ -231,8 +230,6 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
         control->selected_choice = project_accessibility_preview();
         return true;
     }
-    if (binding == SettingBinding::update_changelog)
-        return application_updates_project(binding, control, presentation);
     if (node.kind == UiSettingsControlKind::category) {
 #if defined(MAICORD_TOUCH_SHELL)
         // Appearance's Messages heading says "Show images, videos, and lolcats...", which titles the rows that moved
@@ -344,20 +341,6 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
         control->description = g_app.preferences_save_pending ? utf8_literal("Saving…") : node.description();
         control->enabled = !g_app.preferences_save_pending;
         return settings.save_failed;
-    case SettingBinding::test_mode:
-        // With Developer Mode only, as the official client's; Clear while an application is in test mode.
-        control->description = application_test_mode_status();
-        if (g_app.preferences.test_mode_application) {
-            control->action_label = utf8_literal("Clear");
-            presentation->variant = UiSettingsVariant::critical;
-        }
-        return g_app.preferences.developer_mode;
-    case SettingBinding::update_status:
-    case SettingBinding::update_channel:
-    case SettingBinding::update_interval:
-    case SettingBinding::update_notice:
-    case SettingBinding::update_release_notes:
-        return application_updates_project(binding, control, presentation);
     default: return true;
     }
 }
@@ -408,9 +391,6 @@ static u32 project_panel(ApplicationSettings& settings, u32 panel, bool* changed
             if (binding == SettingBinding::registered_games)
                 count += application_activity_settings_list({controls + count, capacity - count},
                                                             {presentation + count, capacity - count});
-            if (binding == SettingBinding::update_changelog)
-                count += application_updates_settings_list({controls + count, capacity - count},
-                                                           {presentation + count, capacity - count});
         }
     u32 kept = 0;
     for (u32 i = 0; i < count; ++i) {
@@ -553,7 +533,6 @@ void project(ApplicationSettings& settings) noexcept {
         }
         settings.native_page = native;
         application_voice_settings_visible(native == static_cast<u32>(SettingsPanel::voice) + 1);
-        application_updates_visible(native == static_cast<u32>(SettingsPanel::updates) + 1);
         if (!kUiTouchShell)
             application_keybinds_settings_visible(native == static_cast<u32>(SettingsPanel::keybinds) + 1);
         application_account_settings_visible(native >= 1 && native <= kSettingsPanelCount
@@ -562,21 +541,15 @@ void project(ApplicationSettings& settings) noexcept {
     }
     // The store pages are host pages: their scene draws its own column in the rectangle the settings scene gives it.
     if (native && !settings.content[native - 1].host) {
-        // Updates (its changelog rows and the status card's meter), Keybinds (every default shortcut), Connected Apps
-        // (every connection's display options and authorized app) and Messaging Permissions (every blocked and
-        // ignored account) borrow banks of their own; the other panels and the search results share this one.
+        // Keybinds (every default shortcut), Connected Apps (every connection's display options and authorized app)
+        // and Messaging Permissions (every blocked and ignored account) borrow banks of their own; the other panels
+        // and the search results share this one.
         auto& page = changed[native - 1];
         auto& content = settings.content[native - 1];
-        auto* updates =
-            native == static_cast<u32>(SettingsPanel::updates) + 1 ? application_updates_settings_bank() : nullptr;
         UiSettingsControl* controls = settings.controls;
         UiSettingsControlPresentation* presentation = settings.presentation;
         u32 capacity = kSettingsControlCapacity;
-        if (updates) {
-            controls = updates->controls;
-            presentation = updates->presentation;
-            capacity = kApplicationUpdatesSettingsRows;
-        } else if (!kUiTouchShell && native == static_cast<u32>(SettingsPanel::keybinds) + 1) {
+        if (!kUiTouchShell && native == static_cast<u32>(SettingsPanel::keybinds) + 1) {
             application_keybinds_settings_bank(&controls, &presentation);
             capacity = kKeybindsSettingsBankCapacity;
         } else if ((native == static_cast<u32>(SettingsPanel::authorized_apps) + 1 ||
@@ -592,15 +565,7 @@ void project(ApplicationSettings& settings) noexcept {
         content.presentation = presentation;
         content.avatar_media = nullptr;
         content.meters = nullptr;
-        if (updates) {
-            UiSettingsSchemaLocation location{};
-            const u64 status = settings_catalog_binding(SettingBinding::update_status, &location)
-                                   ? settings_control_id(location.panel, location.node)
-                                   : 0;
-            for (u32 i = 0; i < count; ++i)
-                updates->meters[i] = controls[i].id == status ? application_updates_meter() : kUiSettingsNoMeter;
-            content.meters = updates->meters;
-        } else if (controls == settings.controls) {
+        if (controls == settings.controls) {
             content.preview = &g_accessibility_preview;
             // The account card draws the cached self avatar over its initials,
             // through the same user-avatar key as the footer and message authors.
@@ -765,8 +730,6 @@ bool refresh() noexcept { return application_settings_synchronize() && applicati
 static UiTextMeasureRecord g_measure_records[128];
 static UiTextMeasureCache g_measure_cache;
 static u32 g_measure_typography;
-// The catalog's sidebar with the attention dot on Updates while an update waits for Restart to update.
-static UiSettingsNavEntry g_navigation[kUiSettingsNavigationMaximum]{};
 
 static UiTextMeasureCache* measure_cache() noexcept {
     if (g_app.account_ui) return &g_app.account_ui->text_measure_cache;
@@ -803,7 +766,7 @@ SettingsTouchValues application_settings_touch_values() noexcept {
     // App Version's build, Discord's "358.0 (...)".
     static char build[64];
     static u32 build_bytes;
-    if (!build_bytes) build_bytes = application_update_build_version_text({build, sizeof(build)});
+    if (!build_bytes) build_bytes = application_build_version_text({build, sizeof(build)});
     SettingsTouchValues values{utf8_literal("Voice Activity"), {}, {build, build_bytes}};
     const ApplicationSettings* settings = g_app.settings;
     if (!settings) return values;
@@ -828,14 +791,8 @@ static void bind_chrome(ApplicationSettings& settings) noexcept {
     const bool signed_out = g_signed_out.active;
     auto navigation = signed_out ? settings_catalog_navigation_signed_out()
                                  : settings_catalog_navigation(application_account_logout_available());
-    bool attention = application_update_badge_restarts(application_updates_view().state);
-    if (attention) {
-        const auto dotted = settings_catalog_navigation_dotted(navigation, g_navigation);
-        attention = dotted.count != 0;
-        if (attention) navigation = dotted;
-    }
 #if defined(MAICORD_TOUCH_SHELL)
-    u32 revision = settings.registry.revision ^ (signed_out ? 0x8000'0000u : 0u) ^ (attention ? 0x4000'0000u : 0u);
+    u32 revision = settings.registry.revision ^ (signed_out ? 0x8000'0000u : 0u);
     if constexpr (kUiTouchShell) {
         const SettingsTouchValues values = application_settings_touch_values();
         static UiSettingsNavEntry touch[kUiSettingsNavigationMaximum];
@@ -848,7 +805,7 @@ static void bind_chrome(ApplicationSettings& settings) noexcept {
     ui_settings_scene_bind_navigation(&settings.scene, navigation, revision);
 #else
     ui_settings_scene_bind_navigation(&settings.scene, navigation,
-                                      settings.registry.revision ^ (signed_out ? 0x8000'0000u : 0u) ^ (attention ? 0x4000'0000u : 0u));
+                                      settings.registry.revision ^ (signed_out ? 0x8000'0000u : 0u));
 #endif
     // The build and system under the sidebar, as the official client shows its version info.
     static char note[96];
@@ -858,7 +815,7 @@ static void bind_chrome(ApplicationSettings& settings) noexcept {
         // Android: arm64-v8a is the only image the Android build makes.
         constexpr Utf8View system = MAICORD_OS_TEXT3("\nWindows x64", "\nLinux x64", "\nAndroid arm64 (experimental)");
         copy_bytes(note, head.data, head.bytes);
-        const u32 version = application_update_build_version_text({note + head.bytes, 64});
+        const u32 version = application_build_version_text({note + head.bytes, 64});
         copy_bytes(note + head.bytes + version, system.data, system.bytes);
         note_bytes = head.bytes + version + system.bytes;
     }

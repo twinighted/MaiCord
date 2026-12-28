@@ -1,14 +1,12 @@
 """Shared helpers of the effect tool (maicord_plugin.py effect new|build|preview and mcfx_tool.py): names, the
-include folder that holds the background effect header, and the Developer Mode folders MaiCord watches.
+include folder that holds the background effect header, and the file watcher.
 
 Python 3.9 or newer, standard library only.
 """
 
 from __future__ import annotations
 
-import os
 import re
-import shutil
 import time
 from pathlib import Path
 
@@ -74,43 +72,6 @@ def include_root(explicit: str | None = None) -> Path:
     if found:
         return found
     raise ToolError(f"the include folder with {BACKGROUND_HEADER.as_posix()} was not found (use --include)")
-
-
-def local_app_data() -> Path:
-    base = os.environ.get("LOCALAPPDATA")
-    if not base:
-        raise ToolError("LOCALAPPDATA is not set")
-    return Path(base)
-
-
-def data_home() -> Path:
-    """MaiCord's data folder on this system: %LOCALAPPDATA%\\MaiCord on Windows, $XDG_DATA_HOME/maicord (else
-    ~/.local/share/maicord) on Linux."""
-    if os.name == "nt":
-        return local_app_data() / "MaiCord"
-    base = os.environ.get("XDG_DATA_HOME")
-    return Path(base if base and os.path.isabs(base) else Path.home() / ".local" / "share") / "maicord"
-
-
-def dev_folder(explicit: str | None = None) -> Path:
-    """Where Developer Mode watches installed effects: effects\\dev under the data folder, or the override."""
-    if explicit:
-        return Path(explicit)
-    if os.environ.get("MAICORD_EFFECT_DEV"):
-        return Path(os.environ["MAICORD_EFFECT_DEV"])
-    return data_home() / "effects" / "dev"
-
-
-def deploy(package: Path, folder: Path) -> None:
-    """Copies package into folder (atomically, so the watcher never sees half a file) unless it is there, and says which."""
-    folder.mkdir(parents=True, exist_ok=True)
-    target = folder / package.name
-    copied = not (target.is_file() and target.read_bytes() == package.read_bytes())
-    if copied:
-        partial = folder / (package.name + ".part")
-        shutil.copyfile(package, partial)
-        os.replace(partial, target)
-    say(f"{package.name}: {'copied' if copied else 'unchanged'} in {folder}" + (" (MaiCord reloads it)" if copied else ""))
 
 
 def watch(files, step, interval: float = 0.4) -> None:

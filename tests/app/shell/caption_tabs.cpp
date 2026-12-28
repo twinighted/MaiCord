@@ -8,7 +8,6 @@
 #include "shell/window_state.hpp"
 #include "shell/frame_presentation.hpp"
 #include "shell/tooltip.hpp"
-#include "update/updates.hpp"
 #include "chat/application_channel_memory.hpp"
 #include "chat/messages/interaction.hpp"
 #include "maicord/app/settings/client_preferences.hpp"
@@ -173,11 +172,6 @@ bool application_tab_list_open(const UiRect&) noexcept { return true; }
 bool application_input_blocked() noexcept { return false; }
 bool application_settings_open() noexcept { return true; }
 bool application_settings_open_page(UiPageKey) noexcept { return true; }
-const ApplicationUpdatesView& application_updates_view() noexcept {
-    static constexpr ApplicationUpdatesView view{};
-    return view;
-}
-bool application_updates_restart() noexcept { return false; }
 u8 application_loading_spinner_phase() noexcept { return 0; }
 const UiConnectionIndicator& application_connection_indicator(u64) noexcept {
     return caption_tabs_test::indicator;

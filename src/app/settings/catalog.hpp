@@ -31,12 +31,7 @@ enum class SettingBinding : u16 {
     message_sounds,
     selected_channel_sounds,
     output_volume,
-    developer_mode,
     preferences_retry,
-    update_status,
-    update_channel,
-    update_interval,
-    update_notice,
     voice_input_device,
     voice_output_device,
     voice_input_volume,
@@ -158,8 +153,6 @@ enum class SettingBinding : u16 {
     join_voice,
     activity_notice,
     accessibility_notice,
-    update_changelog,
-    update_release_notes,
     role_colors_everywhere,
     reply_timestamps,
     folders_close_others,
@@ -208,7 +201,6 @@ enum class SettingBinding : u16 {
     sticker_autocomplete,
     tts_command,
     speak_messages,
-    test_mode,
     // Registered Games' running game row (application_activity_settings_*).
     current_game,
     // Settings > Game status: the switch and the picked game (ClientPreferences::game_status_on, game_status_game).
@@ -274,8 +266,6 @@ enum class SettingsPanel : u8 {
     notifications,
     appearance,
     accessibility,
-    advanced,
-    updates,
     voice,
     account,
     profiles,
@@ -312,8 +302,7 @@ const UiSettingsSchemaPanel& settings_catalog_panel(SettingsPanel) noexcept;
 inline constexpr u64 kSettingsNativeOwner = 1;
 inline constexpr u64 kSettingsLogOutAction = 1;
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation(bool log_out) noexcept;
-// Pages that need no signed-in account: local preferences, devices and
-// updates. Before sign-in Settings offers only these.
+// Pages that need no signed-in account: local preferences and controls. Before sign-in Settings offers only these.
 constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
     switch (panel) {
     case SettingsPanel::appearance:
@@ -322,8 +311,6 @@ constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
     case SettingsPanel::system:
     case SettingsPanel::keybinds:
     case SettingsPanel::language_time:
-    case SettingsPanel::updates:
-    case SettingsPanel::advanced:
 #if defined(MAICORD_TOUCH_SHELL)
     case SettingsPanel::web_browser:
 #endif
@@ -332,14 +319,9 @@ constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
     }
 }
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_signed_out() noexcept;
-// `navigation` (a catalog list) copied into `storage` (kUiSettingsNavigationMaximum entries) with the attention dot on
-// Updates, shown while an update waits for Restart to update.
-ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_dotted(ConstSlice<UiSettingsNavEntry> navigation,
-                                                                   UiSettingsNavEntry* storage) noexcept;
 #if defined(MAICORD_TOUCH_SHELL)
 // The pages a touch screen shows: never System (desktop-only), nor Registered Games (game detection scans the
 // desktop's processes; a phone shows an app none of the others), nor Keybinds (Android has no global shortcuts).
-// Updates stays: the APK updates itself (src/app/update/android).
 constexpr bool settings_panel_touch(SettingsPanel panel) noexcept {
     return panel != SettingsPanel::system && panel != SettingsPanel::registered_games &&
            panel != SettingsPanel::game_status && panel != SettingsPanel::keybinds;
@@ -367,9 +349,8 @@ inline constexpr u64 kSettingsScanQrAction = 2;
 // Developer Settings in its order and with its names, each row a page of `navigation` (a catalog list, whose badges
 // and subpages it keeps) or Log Out when `navigation` has it; a group without rows is left out. Devices and Chat
 // follow the signed-in list; Web Browser (the device's choice) stands in both. MaiCord's own pages stand where they
-// fit: Profiles first, Activity Privacy after Connected Apps, Themes and Effects after Appearance, Updates as What's
-// New and Developer as App Version. No two rows open the same page. `storage` holds kUiSettingsNavigationMaximum
-// entries.
+// fit: Profiles first, Activity Privacy after Connected Apps, and Themes and Effects after Appearance. No two rows
+// open the same page. `storage` holds kUiSettingsNavigationMaximum entries.
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_touch(ConstSlice<UiSettingsNavEntry> navigation,
                                                                   UiSettingsNavEntry* storage,
                                                                   const SettingsTouchValues& values) noexcept;

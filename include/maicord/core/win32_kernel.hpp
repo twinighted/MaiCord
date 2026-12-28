@@ -82,6 +82,7 @@
 #define DUPLICATE_SAME_ACCESS 0x00000002
 #define FAST_FAIL_FATAL_APP_EXIT 7
 #define HEAP_ZERO_MEMORY 0x00000008
+#define HeapCompatibilityInformation 0
 #define RtlCopyMemory(Destination,Source,Length) memcpy((Destination),(Source),(Length))
 #define RtlFillMemory(Destination,Length,Fill) memset((Destination),(Fill),(Length))
 #define RtlZeroMemory(Destination,Length) memset((Destination),0,(Length))
@@ -450,6 +451,9 @@ extern "C" __declspec(dllimport) DWORD WINAPI GetProcessHeaps(DWORD NumberOfHeap
 extern "C" __declspec(dllimport) BOOL WINAPI HeapLock(HANDLE hHeap);
 extern "C" __declspec(dllimport) BOOL WINAPI HeapUnlock(HANDLE hHeap);
 extern "C" __declspec(dllimport) BOOL WINAPI HeapWalk(HANDLE hHeap, LPPROCESS_HEAP_ENTRY lpEntry);
+extern "C" __declspec(dllimport) SIZE_T WINAPI HeapCompact(HANDLE hHeap, DWORD dwFlags);
+extern "C" __declspec(dllimport) BOOL WINAPI HeapSetInformation(HANDLE HeapHandle, int HeapInformationClass,
+    PVOID HeapInformation, SIZE_T HeapInformationLength);
 
 // <ioapiset.h>
 extern "C" __declspec(dllimport) HANDLE WINAPI CreateIoCompletionPort(HANDLE FileHandle, HANDLE ExistingCompletionPort,
@@ -505,6 +509,8 @@ extern "C" __declspec(dllimport) HANDLE WINAPI GetCurrentThread();
 extern "C" __declspec(dllimport) DWORD WINAPI GetCurrentThreadId();
 extern "C" __declspec(dllimport) HANDLE WINAPI OpenThread(DWORD dwDesiredAccess, BOOL bInheritHandle, DWORD dwThreadId);
 extern "C" __declspec(dllimport) BOOL WINAPI SetThreadPriority(HANDLE hThread, int nPriority);
+extern "C" __declspec(dllimport) BOOL WINAPI SetProcessWorkingSetSize(HANDLE hProcess, SIZE_T dwMinimumWorkingSetSize,
+    SIZE_T dwMaximumWorkingSetSize);
 extern "C" __declspec(dllimport) BOOL WINAPI GetExitCodeThread(HANDLE hThread, LPDWORD lpExitCode);
 extern "C" __declspec(dllimport) DWORD WINAPI SuspendThread(HANDLE hThread);
 extern "C" __declspec(dllimport) DWORD WINAPI ResumeThread(HANDLE hThread);

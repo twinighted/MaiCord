@@ -128,9 +128,6 @@ bool ui_account_menu_build(UiAccountMenuModel* model, const UiAccountMenuIdentit
                    UiAccountMenuAction::clear_custom_status, UiIcon::close);
         }
     }
-    if (identity.developer_mode)
-        action(&model->items[model->count++], utf8_literal("Copy user ID"), UiAccountMenuAction::copy_user_id,
-               UiIcon::identifier, popup_item_separator_before);
     // An unknown status lists the rows with none checked: choosing one saves it.
     if (identity.status_available) {
         constexpr const char* labels[] = {"Online", "Idle", "Do Not Disturb", "Invisible"};

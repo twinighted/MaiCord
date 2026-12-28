@@ -267,8 +267,7 @@ void close_role() noexcept {
     repaint();
 }
 enum RoleAction : u32 {
-    role_action_copy_id = 1,
-    role_action_delete,
+    role_action_delete = 1,
     role_action_edit,
     role_action_view_as,
 };
@@ -297,7 +296,6 @@ void open_role_menu(u64 role_id, const UiRect& anchor) noexcept {
     popup_row(count++, editable_role ? "Edit Role" : "View Role", role_action_edit);
     if (guild_settings_can_view_as_role(p.access, *r))
         popup_row(count++, "View Server as Role", role_action_view_as);
-    if (g_app.preferences.developer_mode) popup_row(count++, "Copy Role ID", role_action_copy_id);
     if (page_allowed(Page::roles) && guild_settings_role_deletable(p.access, *r)) {
         popup_row(count, "Delete Role", role_action_delete, popup_item_danger | popup_item_separator_before);
         ++count;
@@ -552,13 +550,6 @@ void choose(Menu menu, u32 index) noexcept {
     auto& p = *owner;
     if (menu != Menu::role) return;
     switch (index) {
-    case role_action_copy_id: {
-        char digits[24];
-        Bank bank{digits, sizeof(digits), 0};
-        bank.number(p.menu_item);
-        application_copy_text(bank.since(0), kToastIdCopied, kToastIdCopyFailed);
-        break;
-    }
     case role_action_delete:
         if (!busy()) confirm_delete_role(p.menu_item);
         break;

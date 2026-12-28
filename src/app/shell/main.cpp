@@ -25,7 +25,6 @@
 #include "state.hpp"
 #include "../guild/channel_overview.hpp"
 #include "../guild/settings/settings.hpp"
-#include "../update/updates.hpp"
 #include "maicord/core/deadline.hpp"
 #include "../account/friends.hpp"
 #include "../chat/composer/text_form.hpp"
@@ -269,6 +268,7 @@ __attribute__((minsize)) int start_interface() noexcept {
 #endif
     application_trace_load_stage("window_created");
     application_log_start_display(g_app.window);
+    application_log_start_install();
     MAICORD_PERF_MARK("window_created");
     // Text services attach to the window, not the renderer: activate them while
     // the prestart worker is still creating the GPU device (the main thread
@@ -330,24 +330,13 @@ __attribute__((minsize)) int start_interface() noexcept {
 #endif
     application_trace_load_stage("window_shown");
     MAICORD_PERF_MARK("window_shown");
+#if defined(__ANDROID__)
+    // The next process removes the last process's shared pictures, after the first frame is on its way.
+    application_android_share_files_clear();
+#endif
     application_request_frame();
     return 0;
 }
-
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-// Once, after the frame of the first loop turn. The first frame shows no update state: the caption badge stays
-// hidden until the worker publishes a check. So the updater's files, key import and thread follow that frame, and
-// on Android the removal of the last process's shared pictures.
-__declspec(noinline) __attribute__((minsize)) void start_updates() noexcept {
-    application_updates_initialize(application_update_build_config(), application_update_build_commit());
-    application_log_start_install();
-#if defined(__ANDROID__)
-    application_android_share_files_clear();
-#endif
-    // The first present of this turn came before the worker existed, so it could not ask for the first check.
-    if (g_app.first_present_recorded) application_updates_ready();
-}
-#endif
 
 #if !defined(MAICORD_ISOLATED_MAIN)
 // Once, after the first presented frame: the QR sign-in (its owner, the login module and its thread) follows the
@@ -362,12 +351,11 @@ __declspec(noinline) __attribute__((minsize)) void start_remote_auth() noexcept 
 // Once, after the loop: stops the account, the workers and the shell integration, and saves what the session keeps.
 // The memory of the owners goes with the process.
 __attribute__((minsize)) void stop_application(int exit_code) noexcept {
+    static_cast<void>(exit_code);
     g_app.frame_loop_active = false;
     drain_deferred_text_services();
     application_media_picker_close();
     application_preferences_shutdown();
-    // After Restart to update, a normal exit swaps in the update this process verified.
-    application_updates_release(exit_code == 0);
     application_notifications_prepare_shutdown(&g_app);
     application_taskbar_attention_release();
     application_composer_spellcheck_release();
@@ -391,9 +379,6 @@ __attribute__((minsize)) void stop_application(int exit_code) noexcept {
     message_composer_release(&g_app.message_composer);
     renderer_shutdown(&g_app.renderer);
     clipboard_attachment_shutdown();
-    // After Restart to update: start the (now updated) executable once this
-    // instance has released its window and profile.
-    application_updates_relaunch();
     log_write(LogLevel::info, "shutdown", "normal_exit");
     message_log_close();
     log_close();
@@ -421,20 +406,11 @@ int application_run() noexcept {
 #if !defined(MAICORD_ISOLATED_MAIN)
     bool remote_auth_started = false;
 #endif
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-    bool updates_started = false;
-#endif
     for (;;) {
 #include "loop_wait.inc"
         const WindowWaitResult waited = window_wait(wait_handles, wait_handle_count, timeout, tolerance);
 #include "loop_turn.inc"
     }
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-    // The first turn ended the loop before its tail. The updater starts here as it did before the loop: the install
-    // record and the removal of old update files still happen, and stop_application stops it again.
-    if (!updates_started) start_updates();
-#endif
-
     stop_application(exit_code);
     return exit_code;
 }
@@ -446,9 +422,6 @@ int g_exit_code;
 #if !defined(MAICORD_ISOLATED_MAIN)
 bool g_remote_auth_started;
 #endif
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-bool g_updates_started;
-#endif
 Waitable g_wait_handles[kAccountHostNotificationHandleCapacity + 19];
 u32 g_wait_count, g_wait_timeout;
 
@@ -456,7 +429,6 @@ u32 g_wait_count, g_wait_timeout;
 void prepare_wait() noexcept {
 #include "loop_wait.inc"
     static_cast<void>(draft_handle);
-    static_cast<void>(updates_handle);
     static_cast<void>(quit_handle);
     static_cast<void>(dev_handle_index);
     static_cast<void>(video_handle);
@@ -490,9 +462,6 @@ bool application_turn() noexcept {
 #if !defined(MAICORD_ISOLATED_MAIN)
     bool& remote_auth_started = g_remote_auth_started;
 #endif
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-    bool& updates_started = g_updates_started;
-#endif
     for (;;) {
 #include "loop_wait.inc"
         const WindowWaitResult waited = window_wait(wait_handles, wait_handle_count, timeout, tolerance);
@@ -504,9 +473,6 @@ bool application_turn() noexcept {
 }
 
 int application_stop() noexcept {
-#if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
-    if (!g_updates_started) start_updates();
-#endif
     stop_application(g_exit_code);
     application_notifications_release(&g_app);
     return g_exit_code;

@@ -35,7 +35,7 @@ bool open_reaction_picker(u64 message_id) noexcept;
 bool open_reaction_picker(u64 message_id, const UiRect& anchor) noexcept;
 bool open_message_context_popup(u64 message_id, const UiRect& anchor) noexcept;
 // The message menu with a right-clicked attachment's media and link groups
-// (received_attachment_menu rows) before the developer-mode Copy ID.
+// (received_attachment_menu rows).
 bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<PopupItem> media) noexcept;
 bool open_context_popup(i32 client_x, i32 client_y) noexcept;
 #if defined(MAICORD_TOUCH_SHELL)

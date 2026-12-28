@@ -7,10 +7,7 @@
 # Accessibility sets UI Density to Spacious (appearance.ui_density, 13.12 = COZY 2). Show image
 # descriptions (text_and_images.view_image_descriptions, 6.7), Allow playback and usage of /tts command
 # (text_and_images.enable_tts_command, 6.16, on by default so the click turns it off) and Show stickers in autocomplete
-# results (text_and_images.include_stickers_in_autocomplete, 6.28) each PATCH their field. Developer turns on Developer
-# Mode (appearance.developer_mode, 13.2), which shows Application Test Mode, and activates the fake's team application
-# through its dialog (the access check, the public record), which puts the notice band across the top of the app.
-# Each run's PATCH body
+# results (text_and_images.include_stickers_in_autocomplete, 6.28) each PATCH their field. Each run's PATCH body
 # is decoded and must carry the field at the value; screenshots land in DIR/<page>. Exit status: 0 when every request
 # holds, 77 without the fake Discord's tools, nonzero otherwise.
 
@@ -97,11 +94,4 @@ page density 13 12 2 --page accessibility.ui_density wait:2 click:1019,718 wait:
 page descriptions 6 7 1 --page accessibility.image_descriptions wait:2 click:1043,726 wait:2 shot:on
 page tts 6 16 0 --page notifications.tts_command wait:2 click:1043,717 wait:2 shot:off
 page stickers 6 28 1 --page appearance.sticker_autocomplete wait:2 click:1043,732 wait:2 shot:on
-# Developer: Developer Mode on, then Application Test Mode with the fake's team application: the access check, the
-# public record, and the notice band across the top of the app once Settings closes (key Escape).
-page developer 13 2 1 --page advanced.developer_mode \
-    --expect '^204 GET /api/v9/activities/1300000000000000001/test-mode$' \
-    --expect '^200 GET /api/v9/applications/public\?application_ids=1300000000000000001$' \
-    wait:2 click:1043,210 wait:2 shot:developer click:1026,270 wait:1 shot:test_mode type:1300000000000000001 \
-    key:Return wait:3 shot:test_mode_active key:Escape wait:2 shot:notice_band
 exit "$status"

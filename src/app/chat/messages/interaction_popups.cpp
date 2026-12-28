@@ -366,7 +366,7 @@ bool open_message_media_context_popup(u64 message_id, UiRect anchor, ConstSlice<
             application_pinned_messages_can_pin(record->id),
             application_message_forward_available(record->id), can_unread,
             application_reply_request_deleted(record->channel_id, record->id),
-            application_thread_creation_available(record->id), g_app.preferences.developer_mode,
+            application_thread_creation_available(record->id),
             application_user_actions_message_extras(*record), media);
     };
     auto menu = open({});
@@ -470,20 +470,6 @@ bool copy_message_link(u64 message_id) noexcept {
     return application_copy_text({link, bytes}, kToastLinkCopied, kToastLinkCopyFailed);
 }
 
-// Shift copies the "channel-message" form, as the official client does.
-bool copy_message_id(u64 message_id, bool with_channel) noexcept {
-    const MessageRecord* record = g_app.account_ui ? application_message_record(message_id) : nullptr;
-    char id[41];
-    u32 bytes = 0;
-    if (record && with_channel) {
-        bytes = message_context_format_snowflake(record->channel_id, Slice<char>{id, 20});
-        if (bytes) id[bytes++] = '-';
-    }
-    const u32 message_bytes = message_context_format_snowflake(message_id, Slice<char>{id + bytes, 20});
-    return application_copy_text({id, message_bytes ? bytes + message_bytes : 0}, kToastMessageIdCopied,
-                                 kToastIdCopyFailed);
-}
-
 }
 namespace {
 
@@ -506,7 +492,6 @@ u16 application_message_action_bar_capabilities(u64 message_id) noexcept {
     add(application_shift_down() && !g_app.popup_scene.active, message_action_bar_expanded);
     add(application_pinned_messages_can_pin(message_id), message_action_bar_pin);
     add(message_can_delete(*record), message_action_bar_delete);
-    add(g_app.preferences.developer_mode, message_action_bar_copy_id);
     add(unread_context_available(unread_source(UnreadContextKind::message, message_id), UnreadContextKind::message,
                                  message_id),
         message_action_bar_mark_unread);
@@ -532,9 +517,6 @@ bool application_message_action_bar_activate(const MessageActionBarHit& hit, boo
         return true;
     case MessageActionBarAction::copy_link:
         copy_message_link(id);
-        return true;
-    case MessageActionBarAction::copy_id:
-        copy_message_id(id, shift);
         return true;
     case MessageActionBarAction::mark_unread:
         message_action_bar_close(&g_app.message_action_bar);
@@ -627,7 +609,7 @@ inline bool open_reaction_context_popup(const MessageSceneHit& hit, UiRect ancho
 #if defined(MAICORD_TOUCH_SHELL)
 // A row's card in a channel's or conversation's sheet (captures 18 and 19) in the high four bits, its rank in the low
 // four: Profile and Close DM; the conversation's pin and moves; the read and notification rows; the other rows (the
-// thread's, the chat's, the group's, the user's); Edit channel; Copy user ID; the dangerous rows last.
+// thread's, the chat's, the group's, the user's); Edit channel; the dangerous rows last.
 u8 list_sheet_place(const PopupItem& item) noexcept {
     switch (item.action) {
     case static_cast<u32>(UserContextAction::profile): return 0x00;
@@ -645,7 +627,6 @@ u8 list_sheet_place(const PopupItem& item) noexcept {
         return 0x22;
     case kNotificationMenuActionFirst + 2: return 0x23; // Notification settings
     case popup_action_edit_channel: return 0x40;
-    case static_cast<u32>(UserContextAction::copy_id): return 0x50;
     default: return item.flags & popup_item_danger ? 0x60 : 0x30;
     }
 }

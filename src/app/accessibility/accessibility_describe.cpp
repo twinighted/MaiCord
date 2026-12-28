@@ -1104,9 +1104,9 @@ void build_caption(UiAccessTree* tree) noexcept {
     bar.surface = surface_caption;
     const u32 parent = ui_access_add(tree, 0, bar);
     if (parent == kUiAccessNone) return;
-    static constexpr UiCaptionPart kParts[]{UiCaptionPart::icon,     UiCaptionPart::update,
-                                     UiCaptionPart::settings, UiCaptionPart::minimize,
-                                     UiCaptionPart::maximize, UiCaptionPart::close};
+    static constexpr UiCaptionPart kParts[]{UiCaptionPart::icon,     UiCaptionPart::settings,
+                                     UiCaptionPart::minimize, UiCaptionPart::maximize,
+                                     UiCaptionPart::close};
     for (const UiCaptionPart part : kParts) {
         const UiRect rectangle = ui_caption_bar_part_rect(layout, part);
         const Utf8View name = ui_caption_bar_part_name(part, state);

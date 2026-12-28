@@ -4,7 +4,7 @@
 namespace maicord {
 // A received attachment's actions merge into the message context menu after the
 // message sections: the media group (Copy Image, Save, Open in new tab) and the
-// link group (Copy Link, Open Link), then the developer-mode Copy Message ID. A
+// link group (Copy Link, Open Link). A
 // right-clicked sticker image adds only the link group. This model builds only
 // the media and link groups. Action ids use the downloads namespace, outside
 // every built-in message action.

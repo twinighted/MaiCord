@@ -3,6 +3,7 @@
 #include "../shell/run.hpp"
 #include "../shell/shutdown_metrics.hpp"
 #include "maicord/app/shell/processor_check.hpp"
+#include "maicord/core/heap.hpp"
 #include "maicord/core/win32_kernel.hpp"
 #include "maicord/core/win32_process.hpp"
 #include "maicord/core/win32_user.hpp"
@@ -19,6 +20,7 @@ extern "C" __declspec(noreturn) MAICORD_ANY_PROCESSOR void WINAPI maicord_entry(
         MessageBoxW(nullptr, L"MaiCord cannot start: " MAICORD_PROCESSOR_TOO_OLD, L"MaiCord", MB_OK | MB_ICONERROR);
         ExitProcess(1);
     }
+    maicord::heap_prepare();
 #if defined(MAICORD_STARTUP_PROBE)
     if (!maicord::app_detail::application_startup_probe_initialize()) ExitProcess(126);
 #endif

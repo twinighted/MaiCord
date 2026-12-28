@@ -11,8 +11,8 @@ namespace maicord {
 // top kUiTouchSheetContentTop under the sheet's top and scrolling inside the sheet's height. From the top: the icon,
 // badge and name, the description, the Community pill beside the counts; a row of tiles (Boosts, Invite,
 // Notifications, Settings); table-row cards (Mark As Read, Channels & Roles | Edit Per-server Profile, Server Tag
-// while the account does not wear it, the switches, Report Server, Leave Server); the titled "Developer Mode" and
-// "Server Emoji" cards (the last emoji cell is "+N" for the rest). The touch_table.hpp metrics; DIPs.
+// while the account does not wear it, the switches, Report Server, Leave Server); the titled "Server Emoji"
+// card (the last emoji cell is "+N" for the rest). The touch_table.hpp metrics; DIPs.
 
 // What a tap can reach: the tiles, then the rows, in their order on the sheet.
 enum class UiGuildSheetTarget : u8 {
@@ -31,11 +31,9 @@ enum class UiGuildSheetTarget : u8 {
     allow_requests,
     report,
     leave,
-    copy_id,
-    copy_icon,
     count
 };
-inline constexpr u32 kUiGuildSheetTiles = 4, kUiGuildSheetRows = 12;
+inline constexpr u32 kUiGuildSheetTiles = 4, kUiGuildSheetRows = 10;
 constexpr u32 ui_guild_sheet_bit(UiGuildSheetTarget target) noexcept {
     return 1u << static_cast<u32>(target);
 }
@@ -66,7 +64,7 @@ struct UiGuildSheetContent {
 // The laid-out sheet inside UiGuildCardScene (panel-relative rectangles, moved up by `scroll` when drawn).
 struct UiGuildSheet {
     UiRect pill, pill_icon, pill_text, tiles[kUiGuildSheetTiles], tile_labels[kUiGuildSheetTiles];
-    UiRect rows[kUiGuildSheetRows], cards[4], developer_title, emoji_title, emoji[kUiGuildSheetEmoji], emoji_more;
+    UiRect rows[kUiGuildSheetRows], cards[3], emoji_title, emoji[kUiGuildSheetEmoji], emoji_more;
     MediaAssetKey emoji_keys[kUiGuildSheetEmoji];
     char nickname[64], boosts_text[24], more_text[16], tag[32];
     u32 nickname_bytes, boosts_bytes, more_bytes, emoji_count, tag_bytes;

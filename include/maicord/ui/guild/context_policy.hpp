@@ -8,11 +8,10 @@ bool guild_context_target_current(const ChatStateStore&, u64 guild_id, u16 gener
                                   u32 revision) noexcept;
 // Live, available guild only; Home/unknown/unavailable leave output unchanged.
 // A settings action adds Server settings when any of its pages is permitted.
-// Copy server ID is a Developer Mode row; without it the result may be 0 for a
-// valid guild (check guild_context_target_valid to tell the cases apart).
-u32 guild_context_policy_build(const ChatStateStore&, u64 guild_id, u32 copy_id_action, const Slice<PopupItem>&,
-                               UiScopedReadMenuState scoped = {}, u32 settings_action = 0,
-                               bool developer_mode = true) noexcept;
+// The result may be 0 for a valid guild (check guild_context_target_valid to
+// tell the cases apart).
+u32 guild_context_policy_build(const ChatStateStore&, u64 guild_id, const Slice<PopupItem>&,
+                               UiScopedReadMenuState scoped = {}, u32 settings_action = 0) noexcept;
 // Create-channel rows for the server menu (guild_id, text only) or a category
 // menu (category_id, text and voice) when the account has Manage Channels there.
 u32 guild_context_create_channel_items(const ChatStateStore&, u64 guild_id, u64 category_id, u32 text_action,
@@ -28,8 +27,6 @@ u32 guild_context_invite_item(const ChatStateStore&, u64 guild_id, u64 preferred
                               const Slice<PopupItem>& output) noexcept;
 // "Server settings" (separated) when any Server Settings page is permitted.
 u32 guild_context_settings_item(const ChatStateStore&, u64 guild_id, u32 action, const Slice<PopupItem>& output) noexcept;
-// Developer Mode "Copy server ID" (separated) for a live guild.
-u32 guild_context_copy_id_item(const ChatStateStore&, u64 guild_id, u32 action, const Slice<PopupItem>& output) noexcept;
 // The account owns the server: the server refuses to let an owner leave.
 bool guild_context_owner(const ChatStateStore&, u64 guild_id) noexcept;
 // Separated danger "Leave server" row for a live guild the account does not
@@ -40,14 +37,13 @@ u32 guild_context_leave_item(const ChatStateStore&, u64 guild_id, u32 action, co
 // icon's context menu) share these actions. Zero leaves a row out.
 struct GuildMenuActions {
     u32 invite, settings, create_channel, create_category, create_event, notifications, privacy, profile,
-        hide_muted, leave, copy_id, show_all_channels;
+        hide_muted, leave, show_all_channels;
 };
 // Capabilities the host resolves outside the state cache.
 enum GuildMenuCapability : u16 {
     guild_menu_capability_create_event = 1u << 0,  // Manage Events / Create Events
     guild_menu_capability_notifications = 1u << 1, // guild notification settings are writable
     guild_menu_capability_profile = 1u << 2,       // Change or Manage Nicknames for oneself
-    guild_menu_capability_developer = 1u << 3,     // Developer Mode: Copy server ID
     // Community server with channel opt-in data: "Show all channels" (the
     // opt-in toggle), checked while every channel is shown.
     guild_menu_capability_show_all = 1u << 4,
@@ -58,7 +54,7 @@ inline constexpr u32 kGuildHeaderMenuMaximumItems = 12;
 // Invite people, Server settings, Create channel, Create category, Create
 // event | Show all channels (community opt-in), Notification settings,
 // Privacy settings | Edit per-server profile, Hide muted channels (checked
-// while on) | Leave server (danger, not for the owner) | Copy server ID. Rows
+// while on) | Leave server (danger, not for the owner). Rows
 // whose permission or capability is missing are left out. Output holds kGuildHeaderMenuMaximumItems rows; returns
 // 0 and leaves it unchanged when the guild is not live.
 u32 guild_header_menu_build(const ChatStateStore&, u64 guild_id, u64 preferred_channel, const GuildMenuActions&,

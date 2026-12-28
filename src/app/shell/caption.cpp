@@ -10,7 +10,6 @@
 #include "../settings/settings.hpp"
 #include "state.hpp"
 #include "tooltip.hpp"
-#include "../update/updates.hpp"
 #include "../settings/catalog.hpp"
 #include "maicord/ui/accessibility/accessibility.hpp"
 #include "../chat/messages/interaction.hpp"
@@ -180,7 +179,7 @@ void synchronize_icon(u32 dpi) noexcept {
 // The bar's own items: client area, but the bar consumes their input before content coordinates apply. The window
 // buttons are among them wherever the platform does not draw them as frame.
 bool bar_item(UiCaptionPart part) noexcept {
-    return part == UiCaptionPart::update || part == UiCaptionPart::settings || part == UiCaptionPart::tab ||
+    return part == UiCaptionPart::settings || part == UiCaptionPart::tab ||
            part == UiCaptionPart::minimize || part == UiCaptionPart::close ||
            (part == UiCaptionPart::maximize && !window_native_caption_buttons());
 }
@@ -260,10 +259,6 @@ bool application_caption_command(UiCaptionPart part) noexcept {
         // As Alt+Space: the window menu at the caption.
         window_show_system_menu(g_app.window, 0, static_cast<float>(g_app.renderer.caption_height));
         return true;
-    case UiCaptionPart::update:
-        if (application_updates_restart()) return true;
-        return application_settings_open_page(
-            {kSettingsNativeOwner, static_cast<u64>(SettingsPanel::updates) + 1});
     case UiCaptionPart::settings: return application_settings_open();
     case UiCaptionPart::minimize:
         window_minimize(g_app.window);
@@ -413,7 +408,6 @@ UiCaptionBarState application_caption_state() noexcept {
         g_caption.tooltip_shown = true;
     const bool tooltip = g_caption.tooltip_shown && g_caption.pressed == UiCaptionPart::none &&
                          ui_caption_bar_part_tooltip(g_caption.hovered);
-    const ApplicationUpdatesView& updates = application_updates_view();
     const UiCaptionPart shown = tooltip ? g_caption.hovered : UiCaptionPart::none;
     float entrance = 0;
     if (shown != UiCaptionPart::none) {
@@ -431,9 +425,9 @@ UiCaptionBarState application_caption_state() noexcept {
                        g_caption.pressed,
                        g_caption.active,
                        g_caption.maximized,
-                       application_update_badge(updates),
+                       UiCaptionUpdate::hidden,
                        g_app.login.visible,
-                       application_update_progress(updates),
+                       0.0f,
                        to_dips(static_cast<i32>(g_caption.side_frame), window_dpi()),
                        shown,
                        entrance,
@@ -456,7 +450,6 @@ UiCaptionBarLayout application_caption_layout() noexcept {
     for (auto& button : layout.buttons) lift(&button);
     lift(&layout.icon);
     lift(&layout.icon_target);
-    lift(&layout.update);
     lift(&layout.settings);
     lift(&layout.title);
     lift(&layout.tabs.area);

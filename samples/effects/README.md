@@ -33,21 +33,19 @@ You need Python 3.9 or newer, and a different set of tools on each system:
 maicord-plugin effect new "Soft Rain"     # soft-rain\soft-rain.hlsl, soft-rain.effect, README.md
 cd soft-rain
 maicord-plugin effect build               # build\soft-rain.mcfx, with the lint report
-maicord-plugin effect preview --watch     # copy it into MaiCord, again on every save
 ```
 
-In MaiCord turn on Developer Mode (Settings > Advanced), pick the effect in Settings > Appearance > Background effect
-(Developer Mode lists the effects of the dev folder there), and edit the `.hlsl`. Each save compiles in the tool
-(a compile error prints there, with file, line and column), copies the `.mcfx` into
-`%LOCALAPPDATA%\MaiCord\effects\dev` (`$XDG_DATA_HOME/maicord/effects/dev` on Linux, or the folder in `%MAICORD_EFFECT_DEV%`), and MaiCord scans the folder again
-about a third of a second later: the effect keeps its place as the background and the values of its knobs.
+Drop `build\soft-rain.mcfx` onto the MaiCord window to install it, then pick it in Settings > Appearance > Background
+effect. After each change to the `.hlsl`, run `maicord-plugin effect build` (`effect preview --watch` rebuilds on
+every save) and drop the new `.mcfx` onto the window again. A compile error prints in the tool with file, line and
+column. The effect keeps its place as the background and the values of its knobs across reinstalls.
 
 ## How an effect draws
 
 MaiCord renders the selected effect once per frame at a share of the window (the resolution) and no more often than
 the frame-rate cap. Every canvas (message view, channel list, members) samples that one picture, so panels join up
 and nothing draws twice. Widgets and text stay above it. The effect pauses while the window is hidden, minimized,
-covered, being resized or idle, and slows down when it is not focused. A GPU budget steps the resolution down, or
+covered, being resized, unfocused or idle. A GPU budget steps the resolution down, or
 turns the effect off, when it costs more than the user allows. A graphics reset rebuilds it.
 
 Colours are the theme's own sRGB values (`mc_role(0..7)`); the output is written as is, as in Shadertoy. On a light
@@ -189,13 +187,13 @@ Waves does when it follows the clock, `day-night` with its default "Either"), an
 look to an explicit choice (Silk Waves' "Day", `day-night`'s "Clock").
 
 **Gliding.** MaiCord eases each value toward its source over 1.5 s on a smoothstep, so a shader blends with the
-value directly. A change of appearance glides, and so does a jump of the clock (waking from sleep, a new time zone,
-a simulated time); the clock moving on its own minute by minute is followed as it is, and the time of day wraps at
+value directly. A change of appearance glides, and so does a jump of the clock (waking from sleep, a new time zone);
+the clock moving on its own minute by minute is followed as it is, and the time of day wraps at
 midnight the short way round. While a value glides MaiCord draws frames at the effect's frame rate even if the
 effect is otherwise paused or idle; once it settles it asks for none. A running effect draws a change on its next
 frame, so every frame it draws has a `mc.delta`; a paused one draws it at once with `mc.delta` 0. Where the change
-cannot be watched moving (the window hidden, minimized, covered by Settings or not focused, unless the effects keep
-moving unfocused, or reduced motion on) it takes effect at once. The month does not glide.
+cannot be watched moving (the window hidden, minimized, covered by Settings, not focused, or reduced motion on) it
+takes effect at once. The month does not glide.
 
 ```hlsl
 // @uses clock appearance
@@ -220,21 +218,6 @@ toolchain is there (see `--glsl`); without it the package runs on Windows only, 
 no payload for it. A package built without the section still loads on Windows, so an effect tested only there needs
 this step before it shows on Linux.
 
-**Previewing.** `maicord-plugin effect preview` can stand in for both inputs while you work, for every effect, in
-Developer Mode:
-
-```powershell
-maicord-plugin effect preview --time 18:30 --appearance light   # dusk, light
-maicord-plugin effect preview --appearance dark                 # glides to dark; the time stays 18:30
-maicord-plugin effect preview --day-seconds 60 --date 12-21     # a whole winter day every minute, from 18:30
-maicord-plugin effect preview --real-inputs                     # back to the real clock and appearance
-```
-
-The options merge into `simulate-inputs.txt` in the dev folder (`time=HH:MM`, `date=MM-DD`, `appearance=dark|light`,
-`day_seconds=N`), which MaiCord reads when the folder changes; a change glides as a real one does. A running day
-(`day_seconds`) moves on by itself, its date standing: the effect and a theme with variants follow it minute by minute,
-at most once an effect frame, as they follow the real clock.
-
 ### Light themes
 
 Most effects are light on a dark background: stars, glows, rain. On a light theme that light vanishes (white stars
@@ -252,7 +235,7 @@ light (MaiCord's theme and the system both light: [dark wins](#time-of-day-and-a
 
 Nothing changes in the format: an existing effect needs no rebuild, and an older MaiCord draws it as before. Users
 choose **Light themes: Auto or Off** in the effects' performance defaults, and per effect on its page (the effect's
-own choice wins). `maicord-plugin effect preview --appearance light` shows the adaptation in the dev folder.
+own choice wins). Switch MaiCord to a light theme to see the adaptation.
 
 **Opting out.** An effect that declares `@uses appearance` is never transformed: it reads `mc_ambient.dark` and draws
 its own light picture, as `day-night` does with its daytime sky. Declare it when the effect has a real day look;
@@ -363,7 +346,7 @@ fxc /nologo /T ps_5_0 /E main /O3 /Ges /WX /I include /Fo aurora.cso samples/eff
 fxc /nologo /T vs_5_0 /E spark_vs /O3 /Ges /WX /I include /Fo spark_vs.cso samples/effects/spark-ribbon/spark-ribbon.hlsl
 ```
 
-or copy a sample's folder somewhere, run `maicord-plugin effect build` in it (it writes `build\` and rewrites the sidecar), and copy the `.mcfx` into the dev folder.
+or copy a sample's folder somewhere, run `maicord-plugin effect build` in it (it writes `build\` and rewrites the sidecar), and drop the `.mcfx` onto the MaiCord window.
 
 An opt-in probe, which is not part of the test suite, compiles every sample, draws it at 1440p, and draws it at 640x360
 for a preview: `tools\build.cmd -Test -TestNames maicord_background_theme_probe [-ProbeCaptureDirectory <empty folder>]`.

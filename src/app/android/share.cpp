@@ -11,8 +11,7 @@
 // - ACTION_VIEW of a login link (https://discord.com/ra/..., Scan QR Code's code): its login confirmation
 //   (account/remote_auth_login.hpp) once the account is connected, as Discord's app opens it after its connection.
 // Links MaiCord opens itself go the same way (application_android_open_link): Discord's in the app, the rest in a
-// Custom Tab. MaiCord's own update intents go to the updater: the install session's status
-// (application_updates_install_status) and the tap on the update's notification (application_updates_restart).
+// Custom Tab.
 #include "../account/account_ui_runtime.hpp"
 #include "../account/application_account_switch.hpp"
 #include "../account/remote_auth_login.hpp"
@@ -22,8 +21,6 @@
 #include "../shell/content_input.hpp"
 #include "../shell/quick_switcher.hpp"
 #include "../shell/state.hpp"
-#include "../update/android/install.hpp"
-#include "../update/updates.hpp"
 #include "android.hpp"
 #include "maicord/core/android/jni_scope.hpp"
 #include "maicord/core/log_event.hpp"
@@ -170,13 +167,10 @@ void route(jobject intent) noexcept {
     if (!name) return;
     auto is = [name](const char* text) noexcept { return c_string_equal(name, text); };
     const bool send = is("android.intent.action.SEND"), multiple = is("android.intent.action.SEND_MULTIPLE");
-    const bool link = is("android.intent.action.VIEW"), status = is(kUpdateInstallStatusAction),
-               install = is(kUpdateInstallAction);
+    const bool link = is("android.intent.action.VIEW");
     jni.env->ReleaseStringUTFChars(action, name);
     if (send || multiple) share(jni, intent, multiple);
     else if (link) view(jni, intent);
-    else if (status) application_updates_install_status(intent);
-    else if (install) application_updates_restart();
 }
 
 void deliver() noexcept {

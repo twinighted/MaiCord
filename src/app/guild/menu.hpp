@@ -53,7 +53,7 @@ u32 application_guild_menu_context_items(u64 guild_id, GuildMenuContextGroup gro
 // Profile (who may change their nickname; the nickname under it), Show All Channels (community channel opt-in, on while
 // opt-in is off), Hide Muted Channels, Allow Direct Messages and Allow Message Requests (privacy.*_guild_ids; muted
 // until the synced settings load, requests muted while DMs are off), Report Server, Leave Server (not for the owner);
-// with Developer Mode Copy Server ID and Copy Server Icon Image Link (with an icon); the server's emoji.
+// and the server's emoji.
 bool application_guild_menu_sheet_content(u64 guild_id, UiGuildSheetContent* content) noexcept;
 // A tap on a tile or row of the server sheet; a switch flips at once and the sheet stays, anything else is run after
 // the caller closed the sheet. Stale targets (a row the guild no longer offers) change nothing.

@@ -48,10 +48,7 @@ library maicord_video_decode src/platform/decode/ gpu_stream_decoder android/cod
 library maicord_app_net src/app/net/ file_persistence rest_client rest_client_transaction rest_client_trace
     rest_client_worker cdn_client https_file_upload https_file_download signed_out_session src/app/gateway/ client
     client_storage client_transport client_outputs client_session src/platform/desktop/ staged_file src/app/account/
-    account_logout client_session_metadata user_client_configuration android/client_identity
-library maicord_app_update src/app/ update/manifest update/artifact update/acceptance update/fetch update/https
-    update/service update/changelog account/login/acceptance_record update/android/package update/android/install
-    update/linux/stage
+    account_logout client_session_metadata user_client_configuration android/client_identity src/app/update/ fetch https
 library maicord_app_packages src/app/packages/ link mcfx install
 # The application proper, as on Linux: every unit of src/app the libraries above do not hold, but the shell, the entries,
 # the window glue (src/app/android is the client's own) and the other systems' units. src/app/android/accessibility.cpp
@@ -64,10 +61,10 @@ library maicord_app_client src/app/**.cpp
     src/platform/desktop/ integration android/integration browser_sign_in_launcher
     android/notifications linux/notification_identity android/unavailable android/file_picker android/upload_image
     android/upload_video src/ platform/dbus/android/absent model/chat/message_reconcile EXCLUDE
-    src/app/{shell,windows,linux,android,update/linux,account/linux,accessibility/linux}/**
-    src/app/accessibility/accessibility src/app/update/package
+    src/app/{shell,windows,linux,android,account/linux,accessibility/linux}/**
+    src/app/accessibility/accessibility
     src/app/account/{game_detection,game_detection_system,detectable_list}.cpp src/app/chat/composer/spellcheck
-    maicord_app_net maicord_app_update
+    maicord_app_net
     maicord_app_packages
 # The secure text field; the Linux text store drives the window backend's text input (the soft keyboard).
 library maicord_ui_secure_text src/ui/text/ secure_edit secure_edit_history secure_edit_target linux/secure_text_store
@@ -104,7 +101,7 @@ program MaiCord SHARED src/app/shell/*.cpp src/app/android/ entry platform_windo
     maicord_render_core maicord_effect_host maicord_gpu_gles_video maicord_gpu_gles_shaders maicord_gpu_gles
     maicord_window_android maicord_audio_aaudio maicord_aac_decoder maicord_video_decode maicord_desktop_system
     maicord_model maicord_protocol maicord_voice_encoder maicord_media_core maicord_media_codec maicord_compression
-    maicord_crypto maicord_net maicord_capture maicord_video_encode maicord_core maicord_app_update maicord_app_packages
+    maicord_crypto maicord_net maicord_capture maicord_video_encode maicord_core maicord_app_packages
     maicord_app_net maicord_desktop_system maicord_net maicord_protocol maicord_edit_history
     maicord_crypto maicord_theme maicord_font maicord_unicode maicord_media_core maicord_vector_geometry
     maicord_gpu_gles maicord_media_codec maicord_compression maicord_core

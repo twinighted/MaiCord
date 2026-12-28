@@ -824,7 +824,7 @@ bool application_media_page_pump(ApplicationMediaPump& pump, bool* stop) noexcep
                                                 proxy.width,
                                                 proxy.height,
                                                 pump.cdn_image_type(format),
-                                                {0, 0, 0},
+                                                {0, 0},
                                                 application.renderer.graphics.device};
     const auto requested =
         account_module_media_attachment_request(application.account.instance, &request, pump.now_ms, pump.now_seconds);

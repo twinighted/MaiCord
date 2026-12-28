@@ -19,7 +19,6 @@
 // Storage under %LOCALAPPDATA%\MaiCord:
 //   effects\<slug>-<sha16>.mcfx          installed effect (sha16 = first 16 hex of the file's SHA-256)
 //   effects\<slug>.knobs                 the user's knob values, kept across updates (by knob id)
-//   effects\dev\*.mcfx                   Developer folder (%MAICORD_EFFECT_DEV% overrides); listed as `dev`
 //   themes\<slug>.maicord-theme.json     installed theme (unreviewed ones: <name-slug>-<hash8>.maicord-theme.json)
 namespace maicord::app_detail {
 

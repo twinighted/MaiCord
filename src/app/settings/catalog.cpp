@@ -110,9 +110,6 @@ constexpr u8 kNavigation[]{
     page(SettingsPanel::game_status),
     page(SettingsPanel::activity_privacy),
     page(SettingsPanel::authorized_apps),
-    header(3),
-    page(SettingsPanel::updates),
-    page(SettingsPanel::advanced, true),
     kNavigationLogOut,
 };
 constexpr u8 kSignedOutNavigation[]{
@@ -123,9 +120,6 @@ constexpr u8 kSignedOutNavigation[]{
     page(SettingsPanel::system),
     page(SettingsPanel::keybinds),
     page(SettingsPanel::language_time),
-    header(3),
-    page(SettingsPanel::updates),
-    page(SettingsPanel::advanced, true),
 };
 constexpr u32 kNavigationCount = sizeof(kNavigation), kSignedOutNavigationCount = sizeof(kSignedOutNavigation);
 static_assert(kNavigationCount <= kUiSettingsNavigationMaximum);
@@ -353,10 +347,7 @@ constexpr char kLinuxNodeText[] =
     "appearance.render_spoilers\0" "\0" "Hidden until revealed, always shown, or shown in servers you moderate.\0" "\0"
     "accessibility.zoom\0" "\0" "Adjust the size of the interface.\0" "\0"
     "accessibility.animate_stickers\0" "\0" "This controls when stickers animate.\0" "\0"
-    "accessibility.gif_autoplay\0" "\0" "Play GIFs automatically.\0" "\0"
-    // A footnote's text is its label.
-    "updates.assets\0" "An update replaces the whole app. Android checks its signature before it installs it.\0" "\0" "\0";
-constexpr char kLinuxPanelText[] = "updates\0" "\0" "Updates are signed. Android asks you before it installs one.\0" "\0";
+    "accessibility.gif_autoplay\0" "\0" "Play GIFs automatically.\0" "\0";
 #else
 constexpr char kLinuxNodeText[] =
     "notifications.setup\0" "\0" "\0" "permission enable notification service desktop\0"
@@ -367,15 +358,12 @@ constexpr char kLinuxNodeText[] =
     "language.time_format\0" "\0" "Auto follows your system locale.\0" "\0"
     "voice.push_to_talk_key\0" "\0"
     "Hold this key to talk. Where your desktop allows global shortcuts it works in the background too.\0" "\0"
-    "keybinds.custom\0" "\0"
-    "Keybinds are custom keyboard shortcuts that let you perform specific actions in MaiCord without needing to "
-    "click through menus. Voice keybinds also work in the background during a call if your desktop allows "
-    "global shortcuts.\0" "\0"
-    // A footnote's text is its label.
-    "updates.assets\0" "Updates replace MaiCord, its fonts and its licenses.\0" "\0" "\0";
+        "keybinds.custom\0" "\0"
+     "Keybinds are custom keyboard shortcuts that let you perform specific actions in MaiCord without needing to "
+     "click through menus. Voice keybinds also work in the background during a call if your desktop allows "
+     "global shortcuts.\0" "\0";
 constexpr char kLinuxPanelText[] =
-    "system\0" "\0" "Startup, the tray and how links open on your desktop.\0" "startup autostart tray links protocol\0"
-    "updates\0" "\0" "Updates are signed. Nothing installs until you restart.\0" "\0";
+    "system\0" "\0" "Startup, the tray and how links open on your desktop.\0" "startup autostart tray links protocol\0";
 #endif
 LinuxText next_text(NameList& list) noexcept {
     LinuxText text{};
@@ -406,6 +394,7 @@ void apply_linux_text() noexcept {
             break;
         }
     }
+#if !defined(__ANDROID__)
     for (NameList list{kLinuxPanelText}; list;) {
         const LinuxText text = next_text(list);
         for (auto& panel : g.panels) {
@@ -415,6 +404,7 @@ void apply_linux_text() noexcept {
             break;
         }
     }
+#endif
 }
 #endif
 #if defined(MAICORD_TOUCH_SHELL)
@@ -568,7 +558,6 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::desktop_notifications, &ClientPreferences::desktop_enabled},
     {SettingBinding::message_sounds, &ClientPreferences::message_sounds_enabled},
     {SettingBinding::selected_channel_sounds, &ClientPreferences::selected_message_sounds_enabled},
-    {SettingBinding::developer_mode, &ClientPreferences::developer_mode},
     {SettingBinding::unread_badge, &ClientPreferences::unread_badge},
     {SettingBinding::taskbar_flash, &ClientPreferences::taskbar_flash},
     {SettingBinding::start_minimized, &ClientPreferences::start_minimized},
@@ -635,7 +624,6 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::message_sounds:
     case SettingBinding::selected_channel_sounds:
     case SettingBinding::output_volume:
-    case SettingBinding::developer_mode:
     case SettingBinding::group_spacing:
     case SettingBinding::unread_badge:
     case SettingBinding::taskbar_flash:
@@ -847,23 +835,13 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_signed_out() noexcept
     return ready() ? ConstSlice<UiSettingsNavEntry>{g.signed_out_navigation, kSignedOutNavigationCount}
                    : ConstSlice<UiSettingsNavEntry>{};
 }
-ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_dotted(ConstSlice<UiSettingsNavEntry> navigation,
-                                                                   UiSettingsNavEntry* storage) noexcept {
-    copy_bytes(storage, navigation.data, navigation.count * sizeof(UiSettingsNavEntry));
-    for (u32 i = 0; i < navigation.count; ++i)
-        if (storage[i].kind == UiSettingsNavKind::page &&
-            ui_page_key_equal(storage[i].page, {kSettingsNativeOwner, static_cast<u64>(SettingsPanel::updates) + 1}))
-            storage[i].badge = kUiSettingsNavDot;
-    return {storage, navigation.count};
-}
 #if defined(MAICORD_TOUCH_SHELL)
 namespace {
 // Discord's mobile list (the owner's recording discord-ref/50, Discord 358200 on a phone): its group titles, then its
 // rows that MaiCord has a page for, under Discord's names, and MaiCord's own pages where they fit. Discord's rows
 // with nothing behind them in MaiCord are left out: Get Nitro, Family Center, Clips, the Billing Settings, Typing
-// Indicator, App Icon, Phoenix, the Support group, Device Info, Client Info, Logs and Cache Actions. Each row opens a
-// page of its own: What's New the updater's page, App Version the Developer page (Developer Mode, Discord's Advanced
-// row), so App Settings has no Advanced row.
+// Indicator, App Icon, Phoenix, the Support group, Device Info, Client Info, Logs, Cache Actions, What's New and
+// Developer Settings. Each row opens a page of its own, so App Settings has no Advanced row.
 enum class TouchRow : u8 { title, page, scan_qr, log_out };
 enum class TouchValue : u8 { none, voice, appearance, version };
 struct TouchStep {
@@ -896,11 +874,7 @@ constexpr TouchStep kTouchNavigation[]{
     row(SettingsPanel::chat, utf8_literal("Chat")),
     row(SettingsPanel::web_browser, utf8_literal("Web Browser")),
     row(SettingsPanel::notifications, utf8_literal("Notifications")),
-    title(utf8_literal("What's New")),
-    row(SettingsPanel::updates, utf8_literal("What's New")),
     {TouchRow::log_out, SettingsPanel::count, {}, TouchValue::none},
-    title(utf8_literal("Developer Settings")),
-    row(SettingsPanel::advanced, utf8_literal("App Version"), TouchValue::version),
 };
 static_assert(sizeof(kTouchNavigation) / sizeof(kTouchNavigation[0]) <= kUiSettingsNavigationMaximum);
 }
@@ -937,7 +911,6 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_touch(ConstSlice<UiSe
             if (step.row == TouchRow::page) entry.label = step.label;
             entry.value = step.value == TouchValue::voice        ? values.voice
                           : step.value == TouchValue::appearance ? values.appearance
-                          : step.value == TouchValue::version    ? values.version
                                                                   : Utf8View{};
         } else if (step.row == TouchRow::page && navigation.count &&
                    (step.panel == SettingsPanel::web_browser ||

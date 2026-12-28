@@ -371,8 +371,7 @@ AccountLoginStatus account_module_login_stop(void** instance, u32 timeout_ms) no
 // Operations: 0 GET a profile (guild: its server); 1-3 PATCH the bio, pronouns
 // or global name (value); 4 GET collectibles product `user`; 5 GET public
 // applications (value: comma-separated IDs); 6 GET activity metadata (value:
-// the session, guild: its application or 0); 7 GET /activities/{user}/test-mode
-// (Application Test Mode's access check, `user` the application).
+// the session, guild: its application or 0).
 RestClientSubmitResult account_module_profile_get(void* instance, u64 user, u64 guild, u64 request_id, u8 operation,
                                                   Utf8View value) noexcept;
 // operation: 0 channel/guild index, 1 user index, 2 execute, 3 autocomplete (4 and 5 are refused),

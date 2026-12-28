@@ -48,9 +48,6 @@ The latest release is **[0.9.1](https://github.com/maj113/MaiCord/releases/tag/v
 | Linux x86-64, Wayland, glibc or musl | stable | tarball 5.0 MB, AppImage 5.6 MB, `.deb` 4.7 MB, `.rpm` 4.8 MB, Arch package 5.3 MB; apt, dnf and pacman repositories | `maicord`, 6,236,312 bytes |
 | Android 13+, 64-bit ARM | experimental (since 0.9.0) | APK, 5.3 MB | |
 
-- **Update channels.** *Stable* gets the tagged releases. *Preview* gets a build of every change to `master` that
-  passes CI. Choose the channel in *Settings > Updates*. Both channels are signed, and the client checks every
-  update against a key built into it before it installs the update.
 - **Android** follows the layout of Discord's mobile app. Not on Android yet: security keys, push-to-talk and custom
   keybinds, title bar tabs, Registered Games, Streamer Mode and spoken notifications. Expect faults from some phones'
   GPU drivers.
@@ -230,7 +227,6 @@ of all.
   can turn itself on while OBS or XSplit runs (opt-in), and on Windows keeps the window out of screen captures
 - Custom keybinds in Settings > Keybinds, on keys or the middle and side mouse buttons
 - The window opens where you closed it: size, place and maximized state (on Linux the size and maximized state)
-- Signed automatic updates from GitHub releases (see [Install](#install) for what updates itself on Linux)
 
 **Android (experimental)**
 - The layout of Discord's mobile app, on phones and tablets
@@ -270,8 +266,8 @@ Pick them in **Settings > Appearance**, import a theme file, drop a theme or `.m
 - A theme or effect that you import or install from a file is marked *not reviewed*, shown with a live preview first,
   and never updates on its own.
 
-**Make your own:** [sample effects](samples/effects), the [`maicord-plugin`](tools/maicord-plugin) tool (create, build
-and preview; Developer Mode hot-reloads as you rebuild), and the guide at
+**Make your own:** [sample effects](samples/effects), the [`maicord-plugin`](tools/maicord-plugin) tool (create and
+build; install the built `.mcfx` by dropping it on the MaiCord window), and the guide at
 [samples/effects/README.md](samples/effects/README.md). The theme format is described in
 [assets/themes/README.md](assets/themes/README.md).
 
@@ -287,9 +283,8 @@ is also on the [latest release](https://github.com/maj113/MaiCord/releases/lates
 2. Extract it anywhere you can write to, for example `%LOCALAPPDATA%\Programs\MaiCord`.
 3. Run `MaiCord.exe`. No installer or admin rights are needed.
 
-MaiCord keeps its settings and saved sign-ins in `%LOCALAPPDATA%\MaiCord` and updates itself. Every update is checked
-against a signature built into the client before it is installed, and it replaces `MaiCord.exe` in place when you
-choose *Restart to update*, so the folder must stay writable.
+MaiCord keeps its settings and saved sign-ins in `%LOCALAPPDATA%\MaiCord`. To update, download the new release and
+replace `MaiCord.exe` with it.
 
 </details>
 
@@ -298,7 +293,7 @@ choose *Restart to update*, so the folder must stay writable.
 
 | You | Do |
 | --- | --- |
-| Any distribution, one command | `curl -fsSL https://github.com/maj113/MaiCord/releases/latest/download/install.sh \| sh` installs under `~/.local` without root, checks a signature and a SHA-256 before it unpacks anything, and updates itself |
+| Any distribution, one command | `curl -fsSL https://github.com/maj113/MaiCord/releases/latest/download/install.sh \| sh` installs under `~/.local` without root, checks a signature and a SHA-256 before it unpacks anything |
 | Any distribution, one file | Download `MaiCord-<version>-x86_64.AppImage` from the [latest release](https://github.com/maj113/MaiCord/releases/latest), `chmod +x` it and run it. `./MaiCord-<version>-x86_64.AppImage --integrate` adds the menu entry and the `discord://` handler |
 | Debian, Ubuntu, Mint | `sudo curl -fsSLo /etc/apt/sources.list.d/maicord.sources https://maj113.github.io/MaiCord/repo/maicord.sources && sudo apt update && sudo apt install maicord` |
 | Fedora, openSUSE, RHEL-likes | `sudo curl -fsSLo /etc/yum.repos.d/maicord.repo https://maj113.github.io/MaiCord/repo/maicord.repo && sudo dnf install maicord` (openSUSE: `zypper addrepo` the same file) |
@@ -313,9 +308,8 @@ printf '\n[maicord]\nSigLevel = Required\nServer = https://maj113.github.io/MaiC
 ```
 
 The release also has the `.deb`, `.rpm`, Arch package and tarballs (`maicord-<version>-linux-x86_64.tar.gz`, and
-`-musl`) with their checksums. The one-command installer, the tarball install and the glibc AppImage update themselves
-from *Settings > Updates*, from the same signed manifests as Windows; a package from a repository is updated by your
-package manager, and the musl AppImage by AppImageUpdate. MaiCord keeps its data in `$XDG_DATA_HOME/maicord`
+`-musl`) with their checksums. Update a package from a repository with your package manager, or download a newer
+release. MaiCord keeps its data in `$XDG_DATA_HOME/maicord`
 (`~/.local/share/maicord`) for every install. [`packaging/README.md`](packaging/README.md) has every format and its
 details.
 
@@ -328,9 +322,7 @@ details.
    on the phone.
 2. Open it and allow your browser or file manager to install apps when Android asks.
 
-The APK from the release updates itself from *Settings > Updates*: Android asks once to allow MaiCord to install
-apps, then asks you to confirm each update. An APK that you build yourself cannot use the updater. Keep Discord's own
-app if you depend on it.
+To update, download the new APK from the latest release and install it. Keep Discord's own app if you depend on it.
 
 </details>
 
@@ -442,7 +434,7 @@ Your sign-ins stay on your device. On Windows they are in `%LOCALAPPDATA%\MaiCor
 Protection for your Windows account. On Linux they are in `~/.local/share/maicord`, encrypted with a key held by your
 desktop's Secret Service keyring (or a private `0600` key file when there is none). On Android they are in the app's
 private storage, encrypted with a key that the Android Keystore holds and never exports. MaiCord sends the token only to
-Discord. The code is all here to read, and updates are checked against a signature before they install.
+Discord. The code is all here to read.
 
 </details>
 

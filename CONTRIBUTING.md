@@ -26,7 +26,7 @@ sh tools/build.sh --test
 Both run the build tool (`bin\zap-build.exe` / `bin/zap-build` of the pinned Zap toolchain, with the rules in `rules/`) and
 take the same options, in either spelling (`-Test` or `--test`, `-TestNames a,b` or `--test-names a,b`):
 [AGENTS.md](AGENTS.md#build-and-test) has the table and the rules of a
-run. The others: `-NoUpdater`, `-TestHooks`, `-ExcludeTestLabels a,b`, `-ExcludeTestNames a,b`, `-TestShard core|app`
+run. The others: `-TestHooks`, `-ExcludeTestLabels a,b`, `-ExcludeTestNames a,b`, `-TestShard core|app`
 (Linux CI), `-TestDeadlineSeconds N`, `-ClientWaitSeconds N` (with `-SkipClient`: wait for a client that CI copies in),
 `-ProbeCaptureDirectory DIR`, the [`tools/perf`](tools/perf/README.md) probes (`-PerfProbe`, `-StartupProbe`) and
 `-Android`. [tools/README.md](tools/README.md) lists every tool.
@@ -48,9 +48,7 @@ client do not run (it names them), and naming one of them with `-TestNames` is a
 - Close MaiCord before rebuilding. The tool never replaces a `MaiCord.exe` that runs from the build directory
   (`..\MaiCord-build\Release`): a `-Test` run then uses it as with `-SkipClient`, any other run stops.
 - A local build numbers itself from git as CI numbers master builds
-  ([client configuration](tools/release/README.md#client-configuration)), so the updater never offers it an older build, and
-  nothing is installed until you choose **Restart to update**. `-NoUpdater` builds a client that never checks for or downloads
-  releases, to test against your normal profile.
+  ([client configuration](tools/release/README.md#client-configuration)).
 
 ### Linux
 
@@ -82,7 +80,7 @@ The same run packs `MaiCord.apk` beside the image: the manifest and resources of
 by `tools/pack_apk.java` with a debug key made once in `..\MaiCord-build\Android\apk`. The APK trusts the system's
 certificate authorities alone: a `networkSecurityConfig`, `<trust-anchors>` or `<certificates>` in `android/` stops the
 run. It needs the Android SDK (`ANDROID_HOME`, else `C:\Android`: build-tools and `platforms\android-36`) and a JDK on
-PATH. Its `versionName` is the build's version and its `versionCode` the updater's number of it
+PATH. Its `versionName` is the build's version and its `versionCode` the version number
 (`MAICORD_UPDATE_VERSION`, else the checkout's tags, as on the desktop:
 [`tools/release/README.md`](tools/release/README.md)), so a newer build installs over an older one.
 `python tools/check_android_apk.py APK` checks the budget (8,000,000 bytes), the library's data at 16 KiB with
@@ -122,7 +120,6 @@ Overrides a user or an operator may want are not hooks: every build reads them, 
 | `MAICORD_VAAPI=off`, `MAICORD_VAAPI_DEVICE=/dev/dri/renderD128` | Linux | Disable VA-API hardware decode; pick the render node |
 | `MAICORD_SECRET_SERVICE=off` | Linux | Keep the master key in the 0600 key file instead of the Secret Service |
 | `MAICORD_NOTIFICATION_BACKEND=portal\|direct` | Linux | Force the notification route |
-| `MAICORD_EFFECT_DEV` | both | The Developer Mode folder for effects |
 | `MAICORD_FPS_TITLE=1` | both | Frame rate in the window title |
 | `MAICORD_OPUS_VECTORS=DIR` | both | Runs `maicord_opus_conformance` (else skipped): `DIR` is `opus_newvectors` from [opus_testvectors-rfc8251.tar.gz](https://opus-codec.org/docs/opus_testvectors-rfc8251.tar.gz). Run it for every change to the Opus decoder: `-Test -TestNames maicord_opus_conformance` (`--test --test-names` on Linux) |
 
@@ -163,7 +160,7 @@ symbols) and includes the others:
 | `build.txt` | The compiler and linker contract, the optimisation tiers and the order of the other files |
 | `generated.txt` | Generated inputs: the packed UI data (`tools/pack_*.py`), the Windows shaders and sounds, the GLSL shader pack (Linux and Android) and the Wayland bindings |
 | `libraries.txt`, `windows.txt`, `linux.txt`, `android.txt` | The static libraries the clients share (a source prefixed `windows:`, `linux:`, `android:` or `linux,android:` belongs to those systems only) and those one system builds, with that system's client |
-| `client.txt` | The Windows client, its updater identity, the image audit, the source rules (`tools/check_source_rules.py`), and the licenses and fonts beside the executable |
+| `client.txt` | The Windows client, its release identity, the image audit, the source rules (`tools/check_source_rules.py`), and the licenses and fonts beside the executable |
 | `size_policy.txt` | The one list of size-compiled sources, Windows and Linux paths side by side (Android takes the Linux policy) |
 | `tests.txt`, `linux_tests.txt` | Every test program and case of each system |
 
@@ -254,7 +251,7 @@ with the area's design and test notes.
 | Accessibility | | UI Automation, `src/platform/uia` | AT-SPI, [`src/platform/atspi`](src/platform/atspi/README.md) |
 | System fonts | `platform/font` | GDI | fontconfig, [`src/platform/font`](src/platform/font/README.md) |
 | Time zones, dates | `os/local_time.hpp` | | [`src/platform/time`](src/platform/time/README.md) |
-| Client entry, identity, updater, OS text | `src/app/shell`, `src/app/update` | `src/app/windows` | [`src/app/linux`](src/app/linux/README.md), `src/app/update/linux` |
+| Client entry, identity, OS text | `src/app/shell`, `src/app/update` | `src/app/windows` | [`src/app/linux`](src/app/linux/README.md) |
 | Packaging, release | | [`tools/release`](tools/release/README.md) | [`packaging`](packaging/README.md) |
 
 Android (`rules/android.txt`) builds the Linux sources where they are pure or need only the kernel, and its own
@@ -343,8 +340,8 @@ the Java adapter (file picker, capture, speech) reports unavailable.
   `%LOCALAPPDATA%\MaiCord\logs` or `$XDG_STATE_HOME/maicord/logs` (at 16 MiB it moves to `maicord.previous.log`);
   `core/log.hpp` documents the line format, `src/app/shell/startup_record.hpp` each session's `[start]` record,
   `memory_summary.hpp` the `[memory] summary` line (and Android's per-surface `[memory] gpu` line),
-  `protocol/media/embed_player.hpp` the `[media] playback_quality` line of a YouTube playback start (with Developer
-  Mode on, a `playback_format` line for each offered format follows it), and `app/media/video_internal.hpp` (`VideoPacing`)
+  `protocol/media/embed_player.hpp` the `[media] playback_quality` line of a YouTube playback start, and
+  `app/media/video_internal.hpp` (`VideoPacing`)
   the `[media] video_pacing` line that a playing video writes every 10 s and when it closes.
   A `[media] audio_fallback from=opus to=aac` line follows when the client cannot read the WebM file of the Opus
   format and plays the AAC format of the same list.

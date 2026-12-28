@@ -19,11 +19,10 @@ inline constexpr u8 kEffectResolutionPercent[kEffectResolutionSteps]{25, 35, 50,
 inline constexpr u8 kEffectFramesPerSecond[kEffectFrameRateSteps]{10, 15, 24, 30, 60};
 // What applies when neither the spec nor the user says anything (50 %, 24 fps).
 inline constexpr u32 kEffectDefaultResolutionStep = 2, kEffectDefaultFrameRateStep = 2;
-// While the window is not focused (EffectUnfocused::slow).
-inline constexpr u32 kEffectUnfocusedFramesPerSecond = 10;
 
 enum class EffectBlend : u8 { normal, screen, add };
 enum class EffectBudget : u8 { low, balanced, high };
+// Kept for the saved-state layout: effects now always pause when the window is not focused.
 enum class EffectUnfocused : u8 { keep, slow, pause };
 inline constexpr float kEffectBudgetMs[3]{0.5f, 1.5f, 4.f};
 // Built-in inputs a package declares (@uses); an undeclared input is not bound and costs no memory. Clock and
@@ -149,30 +148,13 @@ constexpr void effect_palette(const Theme& theme, float (&palette)[kBackgroundFx
 // ---- Ambient inputs (mc_ambient, interface 2) ---------------------------------------------------------
 // The local clock (@uses clock) and the appearance (@uses appearance). The host samples its sources every frame
 // and eases each value toward them, so a shader reads plain floats and blends. An appearance change, or a jump of
-// the clock (a resume, a changed time zone, a simulated time), runs kEffectAmbientEaseMs on a smoothstep; the clock
-// moving on its own is followed as it is. Where the window cannot show a change moving (hidden, covered, reduced
-// motion, or not focused unless the effect keeps moving then) every value settles at once.
+// the clock (a resume, a changed time zone), runs kEffectAmbientEaseMs on a smoothstep; the clock moving on its own
+// is followed as it is. Where the window cannot show a change moving (hidden, covered, reduced motion, or not
+// focused) every value settles at once.
 inline constexpr u32 kEffectAmbientEaseMs = 1500;
-// The time of day moves in whole minutes; more than two of them between samples, beyond what a running simulated
-// clock covered in the time between them (EffectAmbientSources::day_ms), is a jump.
+// The time of day moves in whole minutes; more than two of them between samples is a jump.
 inline constexpr float kEffectClockMinute = 1.f / 1440.f;
 inline constexpr float kEffectClockJump = 2 * kEffectClockMinute;
-
-// Developer Mode's stand-in for the time of day (`maicord-plugin effect preview --time --day-seconds`): `minute` of
-// the day as read at anchor_ms; it stands (day_ms 0) or runs a whole day in day_ms. Returns the minute of the day at
-// now_ms and sets *next_ms to when the next one starts (0 while it stands).
-struct EffectSimulatedClock {
-    u32 minute, day_ms;
-    u64 anchor_ms;
-};
-constexpr u32 effect_simulated_minute(const EffectSimulatedClock& clock, u64 now_ms, u64* next_ms) noexcept {
-    *next_ms = 0;
-    if (!clock.day_ms) return clock.minute % 1440u;
-    const u64 passed = now_ms > clock.anchor_ms ? (now_ms - clock.anchor_ms) * 1440u / clock.day_ms : 0;
-    // Minute k after the anchor starts at the first millisecond t with t * 1440 / day_ms >= k.
-    *next_ms = clock.anchor_ms + ((passed + 1) * clock.day_ms + 1439u) / 1440u;
-    return static_cast<u32>((clock.minute + passed) % 1440u);
-}
 
 // A local date and time (SYSTEMTIME's fields).
 struct EffectLocalTime {
@@ -255,11 +237,10 @@ constexpr void effect_ease_toward(EffectEase* ease, float target, u64 now_ms, bo
 }
 
 // What the host reads each frame: the local time, MaiCord's theme base and Windows' app mode, and whether the theme
-// follows the time of day. day_ms: while a simulated clock runs (EffectSimulatedClock), how long its day takes.
+// follows the time of day.
 struct EffectAmbientSources {
     EffectLocalTime local;
     bool theme_dark, system_dark, theme_scheduled;
-    u32 day_ms;
 };
 struct EffectAmbient {
     EffectEase day, year, dark;
@@ -279,15 +260,8 @@ constexpr float effect_ambient_sample(EffectAmbient* ambient, u32 uses, const Ef
     for (float& value : values) value = 0;
     if (uses & effect_use_clock) {
         const EffectClock clock = effect_clock(sources.local);
-        // A running simulated clock moves many minutes between frames: what it ran since the last sample is its
-        // course, followed as it comes; only a change beyond it eases. Its date stands, so at midnight its day starts
-        // over and the time of year steps back a day: that is its course too.
-        const bool simulated = sources.day_ms && ambient->sampled_ms && now_ms > ambient->sampled_ms;
-        const float course =
-            simulated ? static_cast<float>(now_ms - ambient->sampled_ms) / static_cast<float>(sources.day_ms) : 0.f;
-        effect_ease_toward(&ambient->day, clock.day, now_ms, ease, true, kEffectClockJump + course);
-        effect_ease_toward(&ambient->year, clock.year, now_ms, ease, true,
-                           (kEffectClockJump + course + (simulated ? 1.f : 0.f)) / 365.f);
+        effect_ease_toward(&ambient->day, clock.day, now_ms, ease, true, kEffectClockJump);
+        effect_ease_toward(&ambient->year, clock.year, now_ms, ease, true, kEffectClockJump / 365.f);
         ambient->month = clock.month;
         values[effect_ambient_day] = effect_ease_value(ambient->day, now_ms, true);
         values[effect_ambient_year] = effect_ease_value(ambient->year, now_ms, true);
@@ -521,10 +495,8 @@ constexpr u32 effect_probe_start_step(const EffectProbe& probe, u32 width, u32 h
     return step;
 }
 
-constexpr u32 effect_interval_ms(u32 frame_rate_step, bool slow) noexcept {
-    const u32 fps = slow && kEffectUnfocusedFramesPerSecond < kEffectFramesPerSecond[frame_rate_step]
-                        ? kEffectUnfocusedFramesPerSecond
-                        : kEffectFramesPerSecond[frame_rate_step];
+constexpr u32 effect_interval_ms(u32 frame_rate_step) noexcept {
+    const u32 fps = kEffectFramesPerSecond[frame_rate_step];
     return (1000 + fps / 2) / fps;
 }
 
@@ -571,9 +543,9 @@ constexpr bool effect_marker_refuses(const EffectMarker& marker, u64 identity) n
 struct EffectUserSettings {
     u8 resolution, frame_rate; // step + 1; 0 = automatic (the package's request, then the default)
     EffectBudget budget;
-    EffectUnfocused unfocused;
+    EffectUnfocused unfocused; // saved-state field; effects pause unfocused whatever it holds
 };
-inline constexpr EffectUserSettings kEffectUserDefaults{0, 0, EffectBudget::balanced, EffectUnfocused::slow};
+inline constexpr EffectUserSettings kEffectUserDefaults{0, 0, EffectBudget::balanced, EffectUnfocused::pause};
 
 // One package's own: the universal knobs, and overrides that win over the global rows.
 struct EffectShaderSettings {

@@ -1,6 +1,5 @@
 #include "../../account/dm_profile.hpp"
 #include "../game_lookup.hpp"
-#include "../../settings/test_mode.hpp"
 #include "../../guild/invite_cards.hpp"
 #include "components.hpp"
 #include "../../account/login/action_captcha.hpp"
@@ -249,7 +248,6 @@ static constexpr RequestLane kDetailsLanes[] = {
     {application_soundboard_pending, application_soundboard_submit, MessageHistoryRequestOwner::soundboard},
     {application_dm_profile_pending, application_dm_profile_submit, MessageHistoryRequestOwner::dm_profile},
     {application_game_lookup_pending, application_game_lookup_submit, MessageHistoryRequestOwner::game_lookup},
-    {application_test_mode_pending, application_test_mode_submit, MessageHistoryRequestOwner::test_mode},
     {application_channel_follow_pending, application_channel_follow_submit, MessageHistoryRequestOwner::channel_follow},
 #if defined(MAICORD_TOUCH_SHELL)
     {application_private_preview_pending, application_private_preview_submit,
@@ -735,7 +733,6 @@ static constexpr ResponseRoute kResponseRoutes[] = {
     {MessageHistoryRequestOwner::user_profile, application_profile_response, true},
     {MessageHistoryRequestOwner::dm_profile, application_dm_profile_response, true},
     {MessageHistoryRequestOwner::game_lookup, application_game_lookup_response, true},
-    {MessageHistoryRequestOwner::test_mode, application_test_mode_response, true},
     {MessageHistoryRequestOwner::channel_follow, application_channel_follow_response, true},
 #if defined(MAICORD_TOUCH_SHELL)
     {MessageHistoryRequestOwner::private_preview, application_private_preview_response, true},

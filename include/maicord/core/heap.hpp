@@ -35,15 +35,25 @@ __forceinline void heap_free(void* block) noexcept {
 #endif
 }
 
-// Hands the heap's free memory back to the system. Mesa's shader compiler and the LLVM under llvmpipe leave tens of
-// megabytes of freed blocks in the C library's arenas after a compile; Linux only (Windows' heap returns pages
-// itself), so the Windows call is nothing. musl has no malloc_trim (its allocator returns memory on free), so the call
-// is skipped where the symbol did not resolve.
+// Sets the allocator up for a low working set: Windows enables the low-fragmentation heap for the process heap.
+__forceinline void heap_prepare() noexcept {
+#if defined(_WIN32)
+    u32 lfh = 2; // HeapLowFragmentation (HeapCompatibilityInformation)
+    HeapSetInformation(process_heap(), HeapCompatibilityInformation, &lfh, sizeof(lfh));
+#endif
+}
+
+// Hands the heap's free memory back to the system. On Windows it compacts the process heap and trims the working set;
+// Linux calls malloc_trim (musl has none, so the call is skipped where the symbol did not resolve); Bionic purges its
+// free pages through mallopt.
 __forceinline void heap_trim() noexcept {
-#if defined(__ANDROID__)
+#if defined(_WIN32)
+    HeapCompact(process_heap(), 0);
+    SetProcessWorkingSetSize(current_process(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+#elif defined(__ANDROID__)
     // Bionic's counterpart of malloc_trim (which it does not have): the pages of free blocks go back.
     mallopt(kMallocPurge, 0);
-#elif !defined(_WIN32)
+#else
     if (malloc_trim) malloc_trim(0);
 #endif
 }

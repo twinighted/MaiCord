@@ -1,6 +1,6 @@
 #include "../notifications/desktop.hpp"
 #include "../shell/run.hpp"
-#include "../update/updates.hpp"
+#include "../shell/build_identity.hpp"
 #include "shutdown_signal.hpp"
 #include "maicord/app/shell/processor_check.hpp"
 #include "maicord/core/log.hpp"
@@ -43,7 +43,7 @@ bool version_requested(const maicord::ProcessStartup& startup) noexcept {
     constexpr char kName[] = "MaiCord ";
     char text[64];
     for (usize i = 0; i < sizeof(kName) - 1; ++i) text[i] = kName[i];
-    const u32 length = app_detail::application_update_build_version_text({text + sizeof(kName) - 1, 48});
+    const u32 length = app_detail::application_build_version_text({text + sizeof(kName) - 1, 48});
     text[sizeof(kName) - 1 + length] = '\n';
     sys_write(1, text, sizeof(kName) + length);
     sys_exit_group(0);

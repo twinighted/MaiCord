@@ -171,7 +171,7 @@ bool request(AccountMedia* media, const MediaAssetKey& key, ConstSlice<u8> encod
                                                   EncodedMediaCachePolicy{{reinterpret_cast<const u8*>("\"layer\""), 7}, 2'000, true, false});
     const AccountMediaAttachmentRequest request{
         utf8_literal("https://cdn.discordapp.com/assets/profile_effects/effects/fixture/layer.png"),
-        key, 0, 0, 0, 0, CdnImageType::png, {0, 0, 0}, nullptr};
+        key, 0, 0, 0, 0, CdnImageType::png, {0, 0}, nullptr};
     if (generation) *generation = stored.generation;
     return stored.stored() &&
            account_media_request_attachment(media, request, 1'000, 1'100).state == AccountMediaRequestState::ready &&

@@ -39,7 +39,7 @@ void decorate_context_actions(MessageContextMenuModel* model) noexcept {
     static constexpr UiIcon icons[] = {
         UiIcon::count,        UiIcon::count,   UiIcon::count,       UiIcon::count,  UiIcon::count,
         UiIcon::add_reaction, UiIcon::emoji,   UiIcon::edit,        UiIcon::reply,  UiIcon::copy,
-        UiIcon::link,         UiIcon::trash,   UiIcon::identifier,  UiIcon::retry,  UiIcon::trash,
+        UiIcon::link,         UiIcon::trash,   UiIcon::retry,       UiIcon::trash,
         UiIcon::user,         UiIcon::pin,     UiIcon::unpin,       UiIcon::forwarded,
         UiIcon::direct_message, // mark unread: every row of the menu keeps an icon
         UiIcon::thread,       UiIcon::count,   UiIcon::eye_off,     UiIcon::speaker, UiIcon::flags};
@@ -111,7 +111,7 @@ MessageContextMenuResult message_context_menu_build(MessageContextMenuModel* mod
                                                     bool can_mark_unread_authoritative,
                                                     bool reply_target_deleted,
                                                     bool can_create_thread_authoritative,
-                                                    bool developer_mode, MessageContextMenuExtras extras) noexcept {
+                                                    MessageContextMenuExtras extras) noexcept {
     if (message.id == 0 || message.channel_id == 0)
         return MessageContextMenuResult{0, MessageContextMenuError::invalid_input};
     const bool failed = message.delivery == MessageDeliveryState::failed;
@@ -189,9 +189,6 @@ MessageContextMenuResult message_context_menu_build(MessageContextMenuModel* mod
     if (extras.report)
         push(model, utf8_literal("Report message"), MessageContextAction::report_message,
              popup_item_enabled | popup_item_danger | (can_delete_authoritative ? 0 : popup_item_separator_before));
-    if (developer_mode)
-        push(model, utf8_literal("Copy message ID"), MessageContextAction::copy_id,
-             popup_item_enabled | popup_item_separator_before);
     decorate_context_actions(model);
     return MessageContextMenuResult{model->count, MessageContextMenuError::none};
 }
@@ -241,7 +238,7 @@ u32 message_context_format_link(u64 guild_id, u64 channel_id, u64 message_id, co
 namespace {
 // Each MessageContextAction's place in the sheet: its card in the high four bits (0 the reaction tiles and the nudge,
 // 3 the dangerous rows), its rank in the low four; 0x27 is the media rows' place.
-constexpr u8 kSheetPlace[] = {0x27, 0x00, 0x01, 0x02, 0x03, 0x05, 0x23, 0x10, 0x11, 0x20, 0x28, 0x30, 0x2B, 0x11, 0x30,
+constexpr u8 kSheetPlace[] = {0x27, 0x00, 0x01, 0x02, 0x03, 0x05, 0x23, 0x10, 0x11, 0x20, 0x28, 0x30, 0x11, 0x30,
                               0x26, 0x24, 0x24, 0x12, 0x22, 0x13, 0x25, 0x29, 0x2A, 0x31, 0x21, 0x04, 0x06, 0x24, 0x24};
 static_assert(sizeof(kSheetPlace) == action(MessageContextAction::create_reminder) + 1);
 u8 sheet_place(const PopupItem& item) noexcept {

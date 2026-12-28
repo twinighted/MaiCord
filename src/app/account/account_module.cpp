@@ -723,9 +723,8 @@ RestClientSubmitResult account_module_profile_get(void* instance, u64 user, u64 
     ConstSlice<u8> path{target, 0}, payload{};
     u32 route = 0;
     RestMethod method = RestMethod::get;
-    if (operation == 0 || operation == 4 || operation == 7) {
-        // 0: the profile of `user` (with `guild`'s member data for a guild), 4: its collectibles products,
-        // 7: Application Test Mode's access check, `user` being the application (Settings > Developer).
+    if (operation == 0 || operation == 4) {
+        // 0: the profile of `user` (with `guild`'s member data for a guild); 4: its collectibles products.
         static constexpr struct {
             const char* prefix;
             const char* suffix;
@@ -734,7 +733,6 @@ RestClientSubmitResult account_module_profile_get(void* instance, u64 user, u64 
             {"/api/v9/users/",
              "/profile?with_mutual_guilds=true&with_mutual_friends=true&with_mutual_friends_count=true", 0x5052464c},
             {"/api/v9/collectibles-products/", "", 0x50524546},
-            {"/api/v9/activities/", "/test-mode", 0x544d4f44},
         };
         const auto& user_path = kUserPaths[operation / 3];
         ProtocolWriter writer{{target, sizeof(target)}, 0};

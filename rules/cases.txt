@@ -4,9 +4,7 @@ test MaiCordCodecUnitTests ENTRY maicord_webm_opus_entry CASE maicord_webm_opus
 test MaiCordCoreUnitTests ENTRY maicord_notification_pcm_tests_entry CASE maicord_notification_pcm
 test MaiCordCoreUnitTests ENTRY maicord_pages_commit_entry CASE maicord_pages_commit
 test MaiCordCoreUnitTests ENTRY maicord_stay_schedule_entry CASE maicord_stay_schedule
-test MaiCordCoreUnitTests ENTRY maicord_update_apk_entry CASE maicord_update_apk
 test MaiCordNetworkLoopTests CASE maicord_network_loop
-test MaiCordAppUnitTests ENTRY maicord_update_changelog_tests_entry TIMEOUT 10 CASE maicord_update_changelog
 test MaiCordStartupRecordTests TIMEOUT 10 ENV XDG_CURRENT_DESKTOP=KDE GDMSESSION=plasma CASE maicord_startup_record
 test MaiCordTrayClickTests TIMEOUT 10 CASE maicord_tray_click
 test - CASE maicord_deflate_cache_writers ${python} -B ${source}/tools/test_deflate_cache_writers.py

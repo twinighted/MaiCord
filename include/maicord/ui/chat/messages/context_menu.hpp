@@ -29,7 +29,6 @@ enum class MessageContextAction : u32 {
     copy_text,
     copy_message_link,
     delete_message,
-    copy_id,
     retry_send,
     discard_failed,
     message_author,
@@ -99,7 +98,7 @@ MessageContextMenuResult message_context_menu_build(
     const ReactionPreferenceStore* preferences = nullptr, bool can_message_author = false,
     bool can_pin_authoritative = false, bool can_forward_authoritative = false,
     bool can_mark_unread_authoritative = false, bool reply_target_deleted = false,
-    bool can_create_thread_authoritative = false, bool developer_mode = true,
+    bool can_create_thread_authoritative = false,
     MessageContextMenuExtras extras = {}) noexcept;
 bool message_context_menu_resolve_quick_reaction(
     const MessageContextMenuModel& model, u32 action,

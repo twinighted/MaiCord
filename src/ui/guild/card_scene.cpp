@@ -426,8 +426,6 @@ Utf8View sheet_label(const UiGuildSheet& g, SheetTarget target) noexcept {
     case SheetTarget::allow_requests: return utf8_literal("Allow Message Requests");
     case SheetTarget::report: return utf8_literal("Report Server");
     case SheetTarget::leave: return utf8_literal("Leave Server");
-    case SheetTarget::copy_id: return utf8_literal("Copy Server ID");
-    case SheetTarget::copy_icon: return utf8_literal("Copy Server Icon Image Link");
     default: return {};
     }
 }
@@ -547,7 +545,6 @@ float layout_sheet(UiGuildCardScene& s, UiTextMeasureCache* cache, float width) 
     }
     y = layout_sheet_card(g, 0, SheetTarget::mark_read, SheetTarget::channels_roles, nullptr, y, width);
     y = layout_sheet_card(g, 1, SheetTarget::profile, SheetTarget::leave, nullptr, y, width);
-    y = layout_sheet_card(g, 2, SheetTarget::copy_id, SheetTarget::copy_icon, &g.developer_title, y, width);
     if (g.emoji_count) {
         // "Server Emoji" over a card of the emoji, up to ten in a row, and "+N" in the next cell for the rest.
         g.emoji_title = {m, y, width - m, y + kSheetLine};
@@ -567,8 +564,8 @@ float layout_sheet(UiGuildCardScene& s, UiTextMeasureCache* cache, float width) 
                           c.bottom - kSheetEmojiInset};
         }
         if (g.more_bytes) g.emoji_more = cell(g.emoji_count);
-        g.cards[3] = {m, y, width - m, y + 2 * kUiTouchCardMargin + static_cast<float>(lines) * kUiGuildSheetEmojiPitch};
-        y = g.cards[3].bottom + kUiTouchCardGap;
+        g.cards[2] = {m, y, width - m, y + 2 * kUiTouchCardMargin + static_cast<float>(lines) * kUiGuildSheetEmojiPitch};
+        y = g.cards[2].bottom + kUiTouchCardGap;
     }
     return y - kUiTouchCardGap;
 }
@@ -651,7 +648,7 @@ bool paint_sheet(const UiGuildCardScene& s, const Theme& theme, PaintStream* pai
             .icon(kTileIcons[i], {cx - half, cy - half, cx + half, cy + half},
                   i == 0 ? theme.tokens.accent.boost : colors.label);
     }
-    for (u32 i = 0; p && i < 4; ++i)
+    for (u32 i = 0; p && i < 3; ++i)
         if (ui_rect_has_area(g.cards[i]))
             p.rounded(sheet_at(s, g.cards[i]), colors.card, kUiTouchCardRadius);
     // Between two rows of a card a divider from the label's start to the card's edge; a switch at a row's end.
@@ -661,7 +658,7 @@ bool paint_sheet(const UiGuildCardScene& s, const Theme& theme, PaintStream* pai
         if (!ui_rect_has_area(g.rows[i])) continue;
         const UiRect r = sheet_at(s, g.rows[i]);
         bool first = false;
-        for (u32 c = 0; c < 4; ++c) first = first || g.rows[i].top == g.cards[c].top;
+        for (u32 c = 0; c < 3; ++c) first = first || g.rows[i].top == g.cards[c].top;
         if (!first)
             p.fill({r.left + kUiTouchRowPadding, r.top, r.right, r.top + kUiTouchRowDivider}, colors.divider);
         const auto target = static_cast<SheetTarget>(i + static_cast<u32>(SheetTarget::mark_read));
@@ -691,7 +688,6 @@ bool sheet_text(const UiGuildCardScene& s, const Theme& theme, UiTextOutput* out
                       sheet_at(s, g.pill_text), colors.label, kSheetSmall)(
         owner, {s.online_text, s.online_bytes}, sheet_at(s, s.online), colors.label, kSheetSmall)(
         owner, {s.members_text, s.members_bytes}, sheet_at(s, s.members), colors.label, kSheetSmall)(
-        owner, utf8_literal("Developer Mode"), sheet_at(s, g.developer_title), colors.muted, kSheetBody)(
         owner, utf8_literal("Server Emoji"), sheet_at(s, g.emoji_title), colors.muted, kSheetBody)(
         owner, {g.more_text, g.more_bytes}, sheet_at(s, g.emoji_more), colors.muted, kSheetTiny | text_style_bold,
         ui_text_center);

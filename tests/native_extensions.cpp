@@ -4,10 +4,6 @@
 namespace maicord {
 // One list serves the prototypes and the table, in execution order.
 #define MAICORD_NATIVE_EXTENSION_FIXTURES(X) \
-    X(test_update_manifest) \
-    X(test_update_artifact) \
-    X(test_update_acceptance) \
-    X(test_update_package) \
     X(test_desktop_integration) \
     X(test_gateway_message_poll) \
     X(test_message_poll_actions) \
