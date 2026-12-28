@@ -235,6 +235,19 @@ struct MessageTextPresentationResult {
     constexpr bool ok() const noexcept { return error == MessageTextPresentationError::none; }
 };
 
+// On-demand view of one message's saved text from the on-disk message log (deleted rows and the original text of
+// edited rows). The host fills it on a click; the text build shows it for that one message id only.
+inline constexpr u32 kMessageLogRevealBytes = 2048;
+struct MessageLogReveal {
+    u64 message_id;
+    u32 bytes;
+    bool active;
+    char text[kMessageLogRevealBytes];
+};
+const MessageLogReveal& message_log_reveal() noexcept;
+void message_log_reveal_set(u64 message_id, Utf8View text) noexcept;
+void message_log_reveal_clear() noexcept;
+
 // A message whose text failed to lay out with an error of layout or model. The build drew it without the failing
 // part (or with no text when that failed too) and kept the text of the other messages.
 struct MessageTextDegradation {

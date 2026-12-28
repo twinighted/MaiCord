@@ -121,27 +121,6 @@ struct ChannelSortKey {
 // member count (its badge is guild_badge, as on the desktop header), and the lock on the chat header's glyph for a
 // channel that @everyone cannot view.
 enum NavigationTouchTrait : u8 { navigation_touch_discoverable = 4, navigation_touch_locked = 8 };
-// Touch Home's Active Now (Discord's strip under the Messages header): one card for each online friend whose status
-// shows something (ui_user_activity_status): the art (the activity's image, else the custom status's server emoji,
-// else its Unicode emoji, else the activity's glyph, else a status glyph), the friend's avatar with its status, the
-// name, and the status line under it when there is one.
-inline constexpr u32 kNavigationActiveNowCards = 12;
-struct ProfileMedia;
-struct NavigationActiveCard {
-    u64 user_id;
-    Utf8View name, line, emoji;
-    // The activity's large image (its small one when it has no large), keyed by URL, else a custom status's server
-    // emoji; null without one. Its rectangle is the card's art tile (shell_touch_active_card).
-    const ProfileMedia* art;
-    u8 glyph;    // UiActivityGlyph
-    u8 presence; // UiPresence
-};
-struct NavigationActiveNow {
-    const NavigationActiveCard* cards;
-    u32 count, revision;
-    float scroll;                // how far the strip is scrolled left (DIPs, host-set from the finger)
-    UiTextMeasureCache* measure; // measures the cards' names and lines (host-set)
-};
 #endif
 
 struct NavigationView {
@@ -242,8 +221,6 @@ struct NavigationView {
     u8 touch_traits;
     // Host-set (touch): the account's name on the You Bar, which the chevron to the account sheet follows.
     Utf8View touch_you_name;
-    // Host-set (touch): Home's Active Now; null or empty hides the strip.
-    const NavigationActiveNow* touch_active_now;
     // Host-set (touch): the conversation the chat page showed last in this run; zero before any. A touch list marks a
     // conversation selected only while it is this one, as Discord's Home does: a selection restored at start is not.
     // The host bumps requests_revision when it changes.

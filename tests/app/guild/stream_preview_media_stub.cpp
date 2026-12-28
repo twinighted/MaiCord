@@ -37,5 +37,4 @@ const GameStore* application_games() noexcept { return nullptr; }
 void game_lookup_want(u64) noexcept {}
 u32 application_game_search_icon_url(u64, Slice<char>) noexcept { return 0; }
 // Nor touch Home's Active Now strip.
-bool application_friends_touch_active_art_current(const MediaAssetKey&) noexcept { return false; }
 } // namespace maicord::app_detail

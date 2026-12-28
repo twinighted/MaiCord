@@ -5,10 +5,6 @@
 // stream.
 // Keep to what the packer reads: `[static] constexpr TYPE NAME[]{...};`
 // definitions, node(...) calls whose arguments are the forms used below, and static_assert statements.
-constexpr Utf8View accent_colors[]{utf8_literal("Brand"),  utf8_literal("Red"),   utf8_literal("Orange"),
-                                   utf8_literal("Yellow"), utf8_literal("Green"), utf8_literal("Teal"),
-                                   utf8_literal("Blue"),   utf8_literal("Violet"), utf8_literal("Pink")};
-static_assert(sizeof(accent_colors) / sizeof(accent_colors[0]) == kClientAccentCount);
 static constexpr Utf8View message_displays[]{utf8_literal("Default"), utf8_literal("Compact")};
 constexpr Utf8View group_spacings[]{utf8_literal("0px"), utf8_literal("4px"), utf8_literal("8px"),
                                     utf8_literal("16px"), utf8_literal("24px")};
@@ -87,12 +83,6 @@ static constexpr Utf8View spoiler_choices[]{utf8_literal("On click"), utf8_liter
                                             utf8_literal("On servers I moderate")};
 constexpr Utf8View server_list_positions[]{utf8_literal("Left"), utf8_literal("Top")};
 constexpr UiSettingsSchemaNode appearance[]{
-    // The accent of buttons, highlights, links, selection and badges; desktop only (a touch build has no row).
-    node(utf8_literal("appearance.accent"), K::choice, utf8_literal("Accent color"),
-         utf8_literal("The colour of buttons, highlights, links, selection and badges."),
-         utf8_literal("accent colour color theme brand highlight link selection badge"),
-         SettingBinding::accent_color, {accent_colors, 9}, 0, {}, desktop),
-    // Installed, imported and edited themes after the built-ins; the last tile opens Themes.
     // Messages and Chat Box read text_and_images (settings-proto/1).
     node(utf8_literal("appearance.messages"), K::category, utf8_literal("Messages"),
          utf8_literal("Show images and videos..."), {}),
@@ -118,9 +108,6 @@ constexpr UiSettingsSchemaNode appearance[]{
     node(utf8_literal("appearance.reply_timestamps"), K::toggle, utf8_literal("Show time on reply previews"),
          utf8_literal("Show when the message being replied to was sent."),
          utf8_literal("reply timestamp time date quote"), SettingBinding::reply_timestamps),
-    node(utf8_literal("appearance.hide_typing"), K::toggle, utf8_literal("Hide typing indicator"),
-         utf8_literal("Do not tell others when you are typing in a channel or direct message."),
-         utf8_literal("typing indicator privacy hide"), SettingBinding::hide_typing),
     node(utf8_literal("appearance.image_zoom_category"), K::category, utf8_literal("Image Zoom"),
          utf8_literal("Hold Ctrl over an image to magnify it; in the image viewer, hold the mouse button on the image."),
          {}, SettingBinding::none, {}, none, {}, desktop),
@@ -525,27 +512,6 @@ constexpr UiSettingsSchemaNode privacy_nodes[]{
          utf8_literal("Friends get a notification when you change your profile."),
          utf8_literal("notify friends profile updates"), SettingBinding::profile_updates),
 };
-constexpr UiSettingsSchemaNode app_nodes[]{
-    node(utf8_literal("apps.notice"), K::notice, utf8_literal("Connected Apps"), {}, {}, SettingBinding::apps_notice,
-         {}, none, utf8_literal("Try again"), hidden),
-    node(utf8_literal("apps.connections"), K::category, utf8_literal("Connections"),
-         utf8_literal("These are accounts from other platforms. Their display options decide what your profile and "
-                      "status show."),
-         utf8_literal("connections connected accounts platforms profile display status steam twitch github"),
-         SettingBinding::connections_list),
-    node(utf8_literal("apps.list"), K::category, utf8_literal("Authorized Apps"),
-         utf8_literal("Apps you let use your Discord account. See what each app can do, and remove its access any time."),
-         utf8_literal("oauth applications tokens connected"), SettingBinding::apps_list),
-};
-constexpr Utf8View time_formats[]{utf8_literal("Auto"), utf8_literal("12-hour"), utf8_literal("24-hour")};
-constexpr UiSettingsSchemaNode language_nodes[]{
-    node(utf8_literal("language.notice"), K::notice, utf8_literal("Synced settings"), {}, {},
-         SettingBinding::language_notice, {}, none, {}, hidden),
-    node(utf8_literal("language.time"), K::category, utf8_literal("Time"), {}, {}),
-    node(utf8_literal("language.time_format"), K::segments, utf8_literal("Time format"),
-         utf8_literal("Auto follows your Windows region settings."), utf8_literal("clock 12 24 hour am pm"),
-         SettingBinding::time_format, {time_formats, 3}, 0),
-};
 
 static constexpr UiSettingsSchemaNode registered_game_nodes[]{
     node(utf8_literal("games.current"), K::category, utf8_literal("Current Game"), {}, {}, SettingBinding::none, {},
@@ -591,7 +557,8 @@ static constexpr UiSettingsSchemaNode system_nodes[]{
     node(utf8_literal("system.performance"), K::category, utf8_literal("Performance"), {}, {}, SettingBinding::none,
          {}, none, {}, desktop),
     node(utf8_literal("system.clear_cache"), K::action, utf8_literal("Clear cache"),
-         utf8_literal("Frees cached pictures, animations, decoded media, message snapshots and decode pages from memory."),
+         utf8_literal("Frees cached pictures, animations, decoded media, message snapshots and decode pages from memory, "
+                      "and wipes the saved deleted and edited message log from disk."),
          utf8_literal("memory ram clear cache storage free reset"), SettingBinding::cache_clear, {}, none,
          utf8_literal("Clear cache"), desktop),
     node(utf8_literal("system.deep_sleep"), K::toggle, utf8_literal("Deep Sleep mode"),
@@ -610,19 +577,34 @@ static constexpr UiSettingsSchemaNode system_nodes[]{
          {}, none, utf8_literal("Try again"), hidden, 2),
 };
 
-// Game status's games, in the order of kGameStatusGames (app/account/game_status.hpp).
+// Plugins (Settings > Plugins): the built-in helpers, nothing scattered in other pages.
 constexpr Utf8View game_status_games[]{utf8_literal("VALORANT"),          utf8_literal("Counter-Strike 2"),
                                         utf8_literal("ROBLOX"),            utf8_literal("Geometry Dash"),
                                         utf8_literal("Minecraft"),         utf8_literal("Fortnite"),
                                         utf8_literal("Apex Legends"),      utf8_literal("Grand Theft Auto V Legacy"),
                                         utf8_literal("Overwatch 2"),       utf8_literal("Asphalt Legends Unite")};
 static_assert(sizeof(game_status_games) / sizeof(game_status_games[0]) == kGameStatusCount);
-static constexpr UiSettingsSchemaNode game_status_nodes[]{
-    node(utf8_literal("game_status.enabled"), K::toggle, utf8_literal("Game status"),
-         utf8_literal("Show the game you pick as the game you are playing, instead of a detected game."),
-         utf8_literal("game status spoof fake playing activity presence pick"), SettingBinding::game_status, {}, none, {},
+static constexpr UiSettingsSchemaNode plugin_nodes[]{
+    node(utf8_literal("plugins.message_logger_category"), K::category, utf8_literal("Message Logger"), {}, {},
+         SettingBinding::none, {}, none, {}, desktop),
+    node(utf8_literal("plugins.message_logger"), K::toggle, utf8_literal("Message Logger"),
+         utf8_literal("Saves messages, edits and deletions you receive to a small log on disk. Clear RAM and Deep "
+                      "Sleep wipe it."),
+         utf8_literal("message logger log history deleted edited plugins"), SettingBinding::message_logger, {}, none,
+         {}, desktop),
+    node(utf8_literal("plugins.silent_typer_category"), K::category, utf8_literal("Silent Typer"), {}, {},
+         SettingBinding::none, {}, none, {}, desktop),
+    node(utf8_literal("plugins.silent_typer"), K::toggle, utf8_literal("Silent Typer"),
+         utf8_literal("Never sends typing events when you type."),
+         utf8_literal("typing indicator silent plugins privacy hide"), SettingBinding::silent_typer, {}, none, {},
          desktop),
-    node(utf8_literal("game_status.game"), K::radio, utf8_literal("Game"),
+    node(utf8_literal("plugins.game_spoofer_category"), K::category, utf8_literal("Game Spoofer"), {}, {},
+         SettingBinding::none, {}, none, {}, desktop),
+    node(utf8_literal("plugins.game_spoofer"), K::toggle, utf8_literal("Game Spoofer"),
+         utf8_literal("Show the game you pick as the game you are playing, instead of a detected game."),
+         utf8_literal("game status spoof fake playing activity presence pick plugins"), SettingBinding::game_status,
+         {}, none, {}, desktop),
+    node(utf8_literal("plugins.game_spoofer_game"), K::radio, utf8_literal("Game"),
          utf8_literal("The game your friends see you playing."),
          utf8_literal("game pick game list playing activity friends see"), SettingBinding::game_status_pick,
          {game_status_games, 10}, none, {}, desktop),
@@ -693,12 +675,6 @@ constexpr UiSettingsSchemaPanel panels[]{
     {utf8_literal("data_privacy"), utf8_literal("Data & Privacy"), utf8_literal("privacy profile data"),
      UiIcon::shield_check, 0, {privacy_nodes, sizeof(privacy_nodes) / sizeof(privacy_nodes[0])},
      utf8_literal("What is shared and what is kept about you.")},
-    {utf8_literal("authorized_apps"), utf8_literal("Connected Apps"),
-     utf8_literal("authorized apps connections oauth"), UiIcon::key, 2,
-     {app_nodes, sizeof(app_nodes) / sizeof(app_nodes[0])}, utf8_literal("Apps and connections linked to your account.")},
-    {utf8_literal("language_time"), utf8_literal("Time"), utf8_literal("time format clock"),
-     UiIcon::recent, 1, {language_nodes, sizeof(language_nodes) / sizeof(language_nodes[0])},
-     utf8_literal("The clock format.")},
     {utf8_literal("registered_games"), utf8_literal("Registered Games"),
      utf8_literal("games detection playing added"), UiIcon::play, 2,
      {registered_game_nodes, sizeof(registered_game_nodes) / sizeof(registered_game_nodes[0])},
@@ -710,9 +686,9 @@ constexpr UiSettingsSchemaPanel panels[]{
      utf8_literal("activity status games playing sharing joining"), UiIcon::activity, 2,
      {activity_nodes, sizeof(activity_nodes) / sizeof(activity_nodes[0])},
      utf8_literal("Who can see what you are playing and doing.")},
-    {utf8_literal("game_status"), utf8_literal("Game status"),
-     utf8_literal("game status spoof fake playing activity presence pick"), UiIcon::controller, 2,
-     {game_status_nodes, sizeof(game_status_nodes) / sizeof(game_status_nodes[0])},
-     utf8_literal("Show a game you pick as the game you play.")},
+    {utf8_literal("plugins"), utf8_literal("Plugins"),
+     utf8_literal("plugins message logger game spoofer silent typer spoof typing"), UiIcon::settings, 3,
+     {plugin_nodes, sizeof(plugin_nodes) / sizeof(plugin_nodes[0])},
+     utf8_literal("Built-in helpers: message log, game spoofer and silent typing.")},
 };
 static_assert(sizeof(panels) / sizeof(panels[0]) == kSettingsCatalogPanelCount);

@@ -29,7 +29,7 @@ inline constexpr u32 kUiBannerNoticeActionBytes = 32;
 struct UiBannerNotice {
     u64 id;
     Utf8View title, description, primary, secondary; // primary may be empty
-    bool warning; // Warning tone and shield icon; otherwise neutral with an inbox icon.
+    bool warning; // Warning tone and shield icon; otherwise a neutral icon.
     bool busy;    // Actions wait for the request in flight.
     UiIcon icon = UiIcon::count; // Replaces the tone's icon unless count.
 };

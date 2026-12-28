@@ -1250,9 +1250,6 @@ void application_account_settings_visible(SettingsPanel panel) noexcept {
     case SettingsPanel::devices:
         wanted = load_sessions;
         break;
-    case SettingsPanel::authorized_apps:
-        wanted = load_tokens | load_connections;
-        break;
     case SettingsPanel::data_privacy:
         wanted = load_self | load_consents | load_harvest;
         break;
@@ -1296,7 +1293,7 @@ bool application_account_settings_project(SettingBinding binding, UiSettingsCont
     case SettingBinding::devices_notice:
         return project_notice(SettingsPanel::devices, load_sessions, control, presentation);
     case SettingBinding::apps_notice:
-        return project_notice(SettingsPanel::authorized_apps, load_tokens | load_connections, control, presentation);
+        return project_notice(SettingsPanel::count, load_tokens | load_connections, control, presentation);
     case SettingBinding::data_notice:
         return project_notice(SettingsPanel::data_privacy, load_self | load_consents | load_harvest, control,
                               presentation);
@@ -1671,7 +1668,7 @@ bool application_account_settings_activate_row(u64 id, bool checked, u32 choice)
     }
     if (binding == SettingBinding::apps_list && index < g_owner.app_count) {
         g_owner.target = index;
-        begin(Form::token_revoke, SettingsPanel::authorized_apps);
+        begin(Form::token_revoke, SettingsPanel::count);
         return true;
     }
     if ((binding == SettingBinding::blocked_list || binding == SettingBinding::ignored_list) && index < kRelationRows) {
@@ -1690,11 +1687,11 @@ bool application_account_settings_activate_row(u64 id, bool checked, u32 choice)
         g_owner.target = index / kConnectionParts;
         const u32 part = index % kConnectionParts;
         if (part == part_account) {
-            begin(Form::connection_remove, SettingsPanel::authorized_apps);
+            begin(Form::connection_remove, SettingsPanel::count);
             return true;
         }
         clear_flow();
-        g_owner.flow_panel = SettingsPanel::authorized_apps;
+        g_owner.flow_panel = SettingsPanel::count;
         const auto field = part == part_visible    ? AccountConnectionField::visibility
                            : part == part_metadata ? AccountConnectionField::metadata_visibility
                                                    : AccountConnectionField::show_activity;

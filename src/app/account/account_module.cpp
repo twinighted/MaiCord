@@ -258,7 +258,7 @@ AccountModuleStartResult account_module_start(const wchar_t* profile_path, const
     // the coordinator identifies as a fresh session.
     // The Spotify poller gets the account's token copy first: the coordinator consumes the profile's credential.
     // Without a poller the account still runs, with no Spotify activity.
-    spotify_activity_start(&runtime->spotify, secure_buffer_view(profile.credential));
+    // Spotify listening activity is removed (Connections are gone): no worker or requests start.
     const UserAccountCoordinatorResult started = user_account_coordinator_start(
         &runtime->coordinator, &profile, &configuration.configuration,
         {configuration.timezone, configuration.timezone_bytes},

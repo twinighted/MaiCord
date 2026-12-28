@@ -169,7 +169,7 @@ library maicord_ui
     ui/controls/text_metrics ui/settings/schema ui/controls/permission_grid ui/controls/admin_list
     ui/accessibility/accessibility ui/accessibility/scenes ui/widgets/icon_pack ui/account/menu ui/account/switcher
     ui/chat/search/scene ui/chat/search/scene_items ui/chat/search/scene_paint ui/chat/pinned_messages_scene
-    ui/chat/inbox_scene ui/chat/channel_details_scene ui/chat/threads/header ui/chat/threads/browser_scene
+    ui/chat/channel_details_scene ui/chat/threads/header ui/chat/threads/browser_scene
     ui/chat/threads/forum_channel_scene ui/chat/threads/forum_post_scene ui/chat/composer/attachment_draft_list
     ui/shell/quick_switcher_scene ui/chat/messages/forward_scene ui/media/download_scene ui/shell/shortcuts_scene
     ui/media/picker ui/media/picker_layout ui/media/picker_gallery ui/media/picker_presentation ui/chat/search/query
@@ -204,7 +204,7 @@ library maicord_model
     guild/ban_store guild/member_moderation guild/member_store guild/member_list guild/thread_member_store
     guild/thread_member_list chat/chat_state chat/read_state guild/display_order guild/folder_edit guild/channel_reorder
     user/private_channel_store chat/custom_emoji user/profile user/activity user/store user/relationship_store
-    user/note_store user/active_now user/friend_search chat/typing_store chat/message_rich_store
+    user/note_store user/friend_search chat/typing_store chat/message_rich_store
     chat/message_rich_store_pack guild/invite_card_cache guild/scheduled_event_store chat/message_composer
     chat/game_store chat/message_composer_input_target chat/message_draft_store chat/reaction_preferences
     chat/message_store chat/message_search chat/private_preview chat/saved_messages notifications/message_notifications

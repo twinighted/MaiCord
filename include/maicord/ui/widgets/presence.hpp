@@ -146,4 +146,41 @@ inline bool ui_device_indicator_paint(PaintStream* paint, const UiRect& row, u8 
     }
     return true;
 }
+
+// One device icon in a member's status badge place, coloured by the user's state: green online, yellow idle, red
+// dnd, grey offline. The platform picks the glyph: monitor (desktop, the fallback when none is reported), phone
+// (mobile) or globe (web). A small disc in `background` behind it keeps it legible over the avatar.
+inline bool ui_presence_device_paint(PaintStream* paint, const UiRect& r, u8 client_status, UiPresence status,
+                                     const Color& background, const Theme& theme) noexcept {
+    const float s = minimum(ui_rect_width(r), ui_rect_height(r));
+    if (!(s > 0)) return true;
+    const auto& tokens = theme.tokens.status;
+    const Color ink = status == UiPresence::online ? tokens.online
+                      : status == UiPresence::idle ? tokens.idle
+                      : status == UiPresence::busy ? tokens.dnd
+                                                   : tokens.offline;
+    const float cx = (r.left + r.right) * .5f, cy = (r.top + r.bottom) * .5f;
+    const float disc = s * .5f;
+    if (!paint_stream_push_rounded(paint, cx - disc, cy - disc, cx + disc, cy + disc, background, disc)) return false;
+    const float icon = s * .82f, left = cx - icon * .5f, top = cy - icon * .5f, stroke = maximum(1.f, icon * .12f);
+    const u8 mask = ui_presence_device_mask(client_status);
+    if (mask & kUiDeviceMobile) {
+        const float half = icon * .27f;
+        return paint_stream_push_rounded_border(paint, cx - half, top, cx + half, top + icon, {}, ink, icon * .18f,
+                                                stroke) &&
+               paint_stream_push(paint, cx - icon * .08f, top + icon * .8f, cx + icon * .08f, top + icon * .92f, ink);
+    }
+    if (!(mask & kUiDeviceDesktop) && (mask & kUiDeviceWeb)) {
+        return paint_stream_push_rounded_border(paint, left, top, left + icon, top + icon, {}, ink, icon * .5f,
+                                                stroke) &&
+               paint_stream_push_rounded_border(paint, cx - icon * .2f, top, cx + icon * .2f, top + icon, {}, ink,
+                                                icon * .2f, stroke * .8f) &&
+               paint_stream_push_line(paint, {left, cy}, {left + icon, cy}, stroke * .8f, ink);
+    }
+    const float screen_bottom = top + icon * .64f;
+    return paint_stream_push_rounded_border(paint, left, top, left + icon, screen_bottom, {}, ink, icon * .12f,
+                                            stroke) &&
+           paint_stream_push(paint, cx - icon * .08f, screen_bottom, cx + icon * .08f, top + icon * .84f, ink) &&
+           paint_stream_push(paint, cx - icon * .28f, top + icon * .84f, cx + icon * .28f, top + icon * .96f, ink);
+}
 } // namespace maicord

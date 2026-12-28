@@ -9,7 +9,9 @@ namespace maicord {
 
 inline constexpr u32 kAccountMediaWorkerTextCapacity = kCdnMaximumTargetBytes + 64;
 inline constexpr u32 kAccountMediaWorkerStackBytes = 1024u * 1024u;
-inline constexpr u32 kAccountMediaDecodeLaneCount = 8;
+// Two lanes: lane 0 takes animated pictures (its own CDN connection) and lane 1 everything else. Both start on
+// their first command, so an idle client runs no decode thread at all.
+inline constexpr u32 kAccountMediaDecodeLaneCount = 2;
 
 enum class AccountMediaWorkKind : u8 {
     none,

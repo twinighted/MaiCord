@@ -10,9 +10,10 @@ const GuildMemberRecord* profile(const ThreadMemberStore& threads,
     const GuildMemberStore& members, u64 user_id) noexcept {
     return guild_member_store_find(members, threads.guild_id, user_id);
 }
+// Only Online and Offline groups: role headers are removed here too.
 u64 group(const GuildMemberRecord* p) noexcept {
     return !p || p->status == GuildMemberStatus::offline || p->status == GuildMemberStatus::unknown
-        ? kMemberListOfflineGroup : p->group_role_id;
+        ? kMemberListOfflineGroup : kMemberListOnlineGroup;
 }
 Utf8View label(const GuildMemberRecord* p, const UserStore& users, const UserRecord& user) noexcept {
     const auto nick = p ? guild_member_store_nickname(*p) : Utf8View{};
@@ -24,13 +25,7 @@ bool less(const ThreadMemberStore& threads, const GuildMemberStore& members, con
     const auto& left_user = users.records[a.slot]; const auto& right_user = users.records[b.slot];
     const auto* left = profile(threads, members, left_user.id); const auto* right = profile(threads, members, right_user.id);
     const u64 lg = group(left), rg = group(right);
-    if (lg != rg) {
-        if (lg == kMemberListOfflineGroup) return false;
-        if (rg == kMemberListOfflineGroup) return true;
-        if (lg == kMemberListOnlineGroup) return false;
-        if (rg == kMemberListOnlineGroup) return true;
-        return role_rank_before(left->guild_id, left->group_position, lg, right->group_position, rg);
-    }
+    if (lg != rg) return rg == kMemberListOfflineGroup;
     for (u32 i = 0; i < minimum(a.name_bytes, b.name_bytes); ++i) {
         const auto lc = ascii_lower(static_cast<u8>(a.name[i])), rc = ascii_lower(static_cast<u8>(b.name[i]));
         if (lc != rc) return lc < rc;

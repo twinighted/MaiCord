@@ -99,27 +99,8 @@ inline ShellTouchButtonGeometry shell_touch_add_friends_geometry(const UiRect& b
     return {{x, y - half, x + kShellTouchButtonGlyph, y + half},
             {x + kShellTouchButtonGlyph + 4.f, button.top, minimum(button.right, x + width + 1.f), button.bottom}};
 }
-// Touch Home's Active Now cards (Discord's, PhoenixRE; capture 05): 88 high, rounded 16 under a hairline. Inside, the
-// 72 art tile (rounded 8 under a subtle border), then the stack of the 24 avatar, the name and the status line under
-// it, centred on the card. A card is as wide as that (the name and the line measured in kShellMeasureTouchActive),
-// from 88 to 232.
-inline constexpr float kShellTouchActiveInset = 16, kShellTouchActiveGap = 8, kShellTouchActivePadding = 8,
-                       kShellTouchActiveEnd = 12, kShellTouchActiveArt = 72, kShellTouchActiveAvatar = 24,
-                       kShellTouchActiveMinimum = 88, kShellTouchActiveMaximum = 232, kShellTouchActiveRadius = 16,
-                       kShellTouchActiveArtRadius = 8, kShellTouchActivePictureRadius = 7,
-                       kShellTouchActiveEmojiInset = 12;
-inline constexpr u16 kShellMeasureTouchActiveName = 9, kShellMeasureTouchActiveLine = 10;
 // A touch sheet's filled button's label (PopupScene::sheet_button_width) measures under this item.
 inline constexpr u16 kShellMeasureTouchSheetButton = 13;
-inline constexpr u32 kShellTouchActiveLineStyle = text_style_subtext;
-struct ShellTouchActiveGeometry {
-    UiRect card, art, picture, avatar, name, line;
-};
-// Card `index` of `now` in the strip (scrolled by now.scroll, measured by now.measure); false past the last card.
-bool shell_touch_active_card(const UiRect& strip, const NavigationActiveNow& now, u32 index,
-                             ShellTouchActiveGeometry* output) noexcept;
-// How far the strip scrolls: its cards' extent past its width, 0 when they fit.
-float shell_touch_active_scroll_limit(const UiRect& strip, const NavigationActiveNow& now) noexcept;
 #endif
 
 struct ShellPresentationRegions {
@@ -164,14 +145,5 @@ bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const Gui
 // avatars.
 bool shell_presentation_build_account_status_overlay(const UiScene& scene, const NavigationView* navigation,
                                                      const Theme& theme, PaintStream* stream) noexcept;
-
-// The selected server's banner layers above its picture (media): the header
-// scrim, the glass edge, and the header dropdown's hover fill and chevron,
-// which the chrome leaves out while the banner shows.
-bool shell_presentation_build_guild_banner_overlay(const UiScene& scene, const NavigationView* navigation,
-                                                   const ShellNavigationScene* channel_scene, const Theme& theme,
-                                                   PaintStream* stream, ShellTextMeasure measure = {}) noexcept;
-// Whether the banner shows behind the header (white header content).
-bool shell_presentation_guild_banner_visible(const UiScene& scene, const ShellNavigationScene* channel_scene) noexcept;
 
 } // namespace maicord

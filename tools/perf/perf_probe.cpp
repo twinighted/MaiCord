@@ -48,7 +48,6 @@
 #include "../../src/app/settings/account_settings.hpp"
 #include "../../src/app/notifications/controls.hpp"
 #include "../../src/app/account/custom_status.hpp"
-#include "../../src/app/chat/inbox.hpp"
 #include "../../src/app/account/application_account_module.hpp"
 #include "../../src/app/voice/voice.hpp"
 #include "../../src/app/settings/custom_theme.hpp"
@@ -587,7 +586,6 @@ void dump_account_deadlines() noexcept {
     line.kv("custom_status_next_wake", relative(application_custom_status_next_wake()));
     line.kv("activity_next_wake", relative(application_activity_next_wake()));
     line.kv("notification_controls_next_wake", relative(application_notification_controls_next_wake()));
-    line.kv("inbox_next_wake", relative(application_inbox_next_wake()));
     line.kv("stream_preview_next_wake", relative(application_stream_preview_next_wake()));
     line.kv("stage_next_wake_details_request_owner_Me", relative(application_stage_next_wake(g_app.details_request_owner == MessageHistoryRequestOwner::none)));
     line.kv("soundboard_next_wake_details_request_own", relative(application_soundboard_next_wake(g_app.details_request_owner == MessageHistoryRequestOwner::none)));

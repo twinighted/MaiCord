@@ -122,7 +122,6 @@ bool build_settings_page(D3D11Renderer* renderer, u32 shown, const Theme& theme)
 // Scan QR Code's page, alone while it shows: it covers the window (the toast still shows over it).
 bool build_qr_scanner(D3D11Renderer* renderer, u32 shown, const Theme& theme) noexcept;
 bool queue_touch_viewer_avatar(D3D11Renderer* renderer, const UiImageViewer& viewer) noexcept;
-bool queue_touch_active_now(D3D11Renderer* renderer, const Theme& theme) noexcept;
 // The in-app notification, at the head of the toast's batches (queue_toast): its card, then its author's avatar over
 // the card's placeholder once resident.
 bool queue_in_app_notice(D3D11Renderer* renderer, u32 shown, const Theme& theme) noexcept;

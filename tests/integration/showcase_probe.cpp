@@ -2084,7 +2084,6 @@ bool friend_row(void*, u32 index, UiFriendsRow* out) noexcept {
 bool project_friends(Fixture& f, D3D11Renderer& r) noexcept {
     static const UiFriendsSource source{nullptr, 5, 1, friend_row};
     static const UiFriendsContent content{{{}, 0, 0, true, false, false}, 5, 1};
-    static const UiFriendsActiveNow active{nullptr, 0, 1, false};
     const float width = r.width * 96.f / r.dpi, height = r.height * 96.f / r.dpi;
     if (!chat_state_store_select_home(&f.state).ok()) return check(false, "friends_home_failed");
     f.state.selected_channel_id = 0;
@@ -2099,7 +2098,7 @@ bool project_friends(Fixture& f, D3D11Renderer& r) noexcept {
                    shell_navigation_scene_update(&f.navigation, &f.view, channels->rectangle, 0).ok() &&
                    ui_friends_scene_update(&g_friends, &source, UiFriendsTab::online, UiFriendsPhase::ready, {},
                                            ui_scene_content_rectangle(f.shell, UiSemantic::message_view), &content,
-                                           nullptr, &active),
+                                           nullptr),
                "friends_update_failed"))
         return false;
     r.search_scene = nullptr;

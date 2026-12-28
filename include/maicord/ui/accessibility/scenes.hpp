@@ -13,7 +13,6 @@
 //   search results        source index + 1 (rows of the current page)
 //   pinned messages       message id
 //   thread browser rows   thread id
-//   inbox rows            source index + 1
 //   media picker cells    source index + 1
 //   call tiles            participant user id (stream tiles: stream tile id)
 //   screen share sources  source index + 1
@@ -26,7 +25,6 @@ struct UiQuickSwitcherScene;
 struct UiSearchScene;
 struct UiPinnedMessagesScene;
 struct UiThreadBrowserScene;
-struct UiInboxScene;
 struct UiCallScene;
 struct ForumPostScene;
 struct TextFormScene;
@@ -45,7 +43,6 @@ u32 ui_access_add_pinned_messages(UiAccessTree* tree, u32 parent, const UiPinned
                                   u8 surface) noexcept;
 u32 ui_access_add_thread_browser(UiAccessTree* tree, u32 parent, const UiThreadBrowserScene& scene,
                                  u8 surface) noexcept;
-u32 ui_access_add_inbox(UiAccessTree* tree, u32 parent, const UiInboxScene& scene, u8 surface) noexcept;
 u32 ui_access_add_call(UiAccessTree* tree, u32 parent, const UiCallScene& scene, u8 surface) noexcept;
 u32 ui_access_add_forum_post(UiAccessTree* tree, u32 parent, const ForumPostScene& scene, u8 surface) noexcept;
 u32 ui_access_add_text_form(UiAccessTree* tree, u32 parent, const TextFormScene& scene, u8 surface) noexcept;

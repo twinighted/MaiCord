@@ -37,5 +37,20 @@ void message_log_observe(void* context, const MessageLogRecord& record) noexcept
 MessageLogStatus message_log_status() noexcept;
 // Closes the file and forgets a previous failure (the next record opens it again). Counters are kept.
 void message_log_close() noexcept;
+// Closes the log and deletes both files (Clear RAM and Deep Sleep). Every counter and the recent-id ring go back
+// to zero.
+void message_log_wipe() noexcept;
+
+// On-demand read of one message's saved text from disk (no heap): for a deleted message, the newest saved text
+// before the delete; for an edited message, the original text (when it differs from the latest). Regular messages,
+// and messages the client never received, report found == false or bytes == 0. `text` receives UTF-8 cut at a
+// character boundary inside `capacity`.
+struct MessageLogLookup {
+    bool found;
+    bool deleted;
+    bool edited;
+    u32 bytes;
+};
+bool message_log_lookup(u64 id, char* text, u32 capacity, MessageLogLookup* out) noexcept;
 
 } // namespace maicord

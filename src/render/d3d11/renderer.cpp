@@ -741,7 +741,6 @@ void renderer_shutdown(D3D11Renderer* renderer) noexcept {
     text_edit_layout_release(&renderer->media_picker_layout);
     renderer->media_picker_scene = nullptr;
     renderer->quick_switcher_scene = nullptr;
-    renderer->inbox_scene = nullptr;
     renderer->message_forward_scene = nullptr;
     renderer->download_scene = nullptr;
     renderer->go_live_scene = nullptr;

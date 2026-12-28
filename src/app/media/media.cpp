@@ -37,7 +37,6 @@
 #include "maicord/ui/chat/search/avatar_media.hpp"
 #include "maicord/ui/voice/channel_rows.hpp"
 #include "maicord/ui/shell/quick_switcher_scene.hpp"
-#include "maicord/ui/chat/inbox_avatar_media.hpp"
 #include "maicord/ui/chat/polls/voters_avatar_media.hpp"
 #include "../../render/d3d11/renderer_interaction_state.hpp"
 
@@ -394,26 +393,6 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
         }
         if (!request_effects(profile)) return outcome;
     }
-    // The selected server's banner: its animation first while it plays, then
-    // the still it falls back to. A stopped animation gives back its playback.
-    for (MediaAssetKey retired{}; application_guild_banner_take_retired(&retired);) {
-        const auto found = animation_timeline_find(&application.animations.timeline, retired);
-        if (found.ok() && found.slot < application.animations.timeline.capacity)
-            release_animation_visual(retired, application.animations.timeline.entries[found.slot].generation);
-    }
-    {
-        GuildBannerMedia banner[2]{};
-        const u32 banner_count = application_guild_banner_media(banner, 2);
-        for (u32 i = 0; i < banner_count; ++i) {
-            AccountMediaRequestResult failed{};
-            if (!request_url_picture(banner[i].key, banner[i].url, &stop, banner[i].play, &failed))
-                return false;
-            if (banner[i].play && (failed.state == AccountMediaRequestState::failed ||
-                                   failed.state == AccountMediaRequestState::unsupported))
-                application_guild_banner_media_failed(banner[i].key);
-            if (stop) return true;
-        }
-    }
     if (const auto* panel = application.renderer.dm_profile_panel; panel && panel->active && dm_profile_media_visible())
         if (!request_parts(*panel)) return outcome;
     // The profile editor's preview card and its picker tiles (CDN images;
@@ -637,15 +616,6 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
 
     if (!proceed(request_forward_identities(&stop))) return outcome;
 
-    if (surfaces() & d3d11_surface_inbox) {
-        const auto& inbox = *application.renderer.inbox_scene;
-        for (u32 slot = 0; slot < inbox.count && slot < kUiInboxVisibleRows; ++slot) {
-            AvatarMedia media;
-            if (!inbox_avatar_media_resolve(inbox, slot, &media)) continue;
-            if (!visibility_only && uploads >= kMessageMediaUploadBudget) return true;
-            if (!proceed(request_visible_avatar_media(media.key, media.hash, &stop, false))) return outcome;
-        }
-    }
     if (surfaces() & d3d11_surface_poll_voters) {
         const auto& voters = *application.renderer.poll_voters_scene;
         for (u32 index = voters.first; index < voters.first + voters.visible; ++index) {
@@ -762,21 +732,6 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
     if (application.shell_navigation_scene.active) {
         const auto& scene = application.shell_navigation_scene;
         const auto* hovered_row = shell_navigation_scene_resolve(scene, scene.widgets.hovered);
-#if defined(MAICORD_TOUCH_SHELL)
-        const NavigationActiveNow* now = application.account_ui->navigation_view.touch_active_now;
-        const UiLayoutNode* strip = ui_scene_node(application.shell_scene, UiSemantic::active_now);
-        ShellTouchActiveGeometry card{};
-        for (u32 i = 0; now && strip && shell_touch_active_card(strip->rectangle, *now, i, &card); ++i) {
-            if (!ui_rect_intersects(card.card, strip->rectangle)) continue;
-            if (!proceed(request_avatar(now->cards[i].user_id, false))) return outcome;
-            if (const ProfileMedia* art = now->cards[i].art) {
-                ProfileMedia media = *art;
-                media.rectangle = media.mask = card.picture;
-                media.clip = strip->rectangle;
-                if (!proceed(request_profile_media(media, &stop))) return outcome;
-            }
-        }
-#endif
         // One media layer of a one-to-one row: its server tag badge, or its nameplate (hovered or selected; the still
         // under its animation), as the member list requests them. False ends the scan.
         const auto request_row_layer = [&](u32 index, UiPrivateRowMedia layer) noexcept {

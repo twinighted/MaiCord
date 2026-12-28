@@ -15,8 +15,6 @@ enum class SettingBinding : u16 {
     none,
     theme_base,
     theme_color,
-    // Appearance > Accent color (ClientPreferences::accent, ClientAccent).
-    accent_color,
     customize_theme,
     background_effect,
     gradient_direction,
@@ -212,6 +210,10 @@ enum class SettingBinding : u16 {
     cache_clear,
     deep_sleep,
     pause_server_messages,
+    // Settings > Plugins: Message Logger (ClientPreferences::message_logger_enabled) and Silent Typer, the plugin name
+    // of the no-typing-events switch (ClientPreferences::hide_typing).
+    message_logger,
+    silent_typer,
 #if defined(__ANDROID__)
     // Android's Stay connected (src/app/android/stay_connected.cpp), in the row of taskbar flashing (catalog.cpp).
     stay_connected,
@@ -273,13 +275,11 @@ enum class SettingsPanel : u8 {
     devices,
     content_social,
     data_privacy,
-    authorized_apps,
-    language_time,
     registered_games,
     system,
     activity_privacy,
-    // Settings > Game status: a desktop page (catalog_data.inc game_status_nodes), in the catalog data of every build.
-    game_status,
+    // Settings > Plugins: Message Logger, Silent Typer and Game Spoofer (catalog_data.inc plugin_nodes), desktop only.
+    plugins,
 #if defined(MAICORD_TOUCH_SHELL)
     // Discord's mobile Chat page: the chat's rows of Appearance and Discord's mobile chat settings (catalog.cpp
     // kTouchChat). Its page and its search hits are a touch screen's only.
@@ -294,13 +294,12 @@ enum class SettingsPanel : u8 {
 };
 inline constexpr u32 kSettingsPanelCount = static_cast<u32>(SettingsPanel::count);
 // The panels of the catalog data (catalog_data.inc), which every build shares. A touch build adds its own after them.
-inline constexpr u32 kSettingsCatalogPanelCount = static_cast<u32>(SettingsPanel::game_status) + 1;
+inline constexpr u32 kSettingsCatalogPanelCount = static_cast<u32>(SettingsPanel::plugins) + 1;
 const UiSettingsSchema& settings_catalog() noexcept;
 const UiSettingsSchemaPanel& settings_catalog_panel(SettingsPanel) noexcept;
-// Sidebar: section headers, native panel pages (owner 1, page panel + 1),
-// the destructive Log out action.
+// Sidebar: section headers and native panel pages (owner 1, page panel + 1).
 inline constexpr u64 kSettingsNativeOwner = 1;
-inline constexpr u64 kSettingsLogOutAction = 1;
+// The parameter is kept for callers; the Log out entry is removed, so both values return the full list.
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation(bool log_out) noexcept;
 // Pages that need no signed-in account: local preferences and controls. Before sign-in Settings offers only these.
 constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
@@ -309,7 +308,6 @@ constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
     case SettingsPanel::accessibility:
     case SettingsPanel::voice:
     case SettingsPanel::system:
-    case SettingsPanel::language_time:
 #if defined(MAICORD_TOUCH_SHELL)
     case SettingsPanel::web_browser:
 #endif
@@ -320,10 +318,10 @@ constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_signed_out() noexcept;
 #if defined(MAICORD_TOUCH_SHELL)
 // The pages a touch screen shows: never System (desktop-only), nor Registered Games (game detection scans the
-// desktop's processes; a phone shows an app none of the others), nor Keybinds (Android has no global shortcuts).
+// desktop's processes; a phone shows an app none of the others), nor Plugins.
 constexpr bool settings_panel_touch(SettingsPanel panel) noexcept {
     return panel != SettingsPanel::system && panel != SettingsPanel::registered_games &&
-           panel != SettingsPanel::game_status;
+           panel != SettingsPanel::plugins;
 }
 // The rows a touch screen shows: not the desktop's (ui_settings_schema_desktop, which Android's catalog leaves out) nor
 // Appearance's rows that the Chat page holds.

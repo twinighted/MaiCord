@@ -580,10 +580,6 @@ void describe_shell(void*, const UiWidgetManager& manager, UiWidgetHandle handle
         info->name = utf8_literal("Threads");
         info->leaf = true;
         break;
-    case UiSemantic::inbox_toggle:
-        info->name = utf8_literal("Inbox");
-        info->leaf = true;
-        break;
     case UiSemantic::settings:
         info->name = utf8_literal("User settings");
         info->leaf = true;
@@ -643,14 +639,6 @@ void describe_shell(void*, const UiWidgetManager& manager, UiWidgetHandle handle
     case UiSemantic::chat_search:
         info->role = UiAccessRole::button;
         info->name = utf8_literal("Search");
-        info->actions = ui_access_action_invoke;
-        info->leaf = true;
-        break;
-    case UiSemantic::page_bookmarks:
-    case UiSemantic::page_reminders:
-        info->role = UiAccessRole::button;
-        info->name = static_cast<UiSemantic>(widget.id - 1) == UiSemantic::page_bookmarks ? utf8_literal("Bookmarks")
-                                                                                           : utf8_literal("Reminders");
         info->actions = ui_access_action_invoke;
         info->leaf = true;
         break;
@@ -1051,7 +1039,6 @@ void build_overlays(UiAccessTree* tree, bool settings) noexcept {
             ui_access_add_search(tree, 0, *renderer.search_scene, surface_search);
         if (shown & d3d11_surface_pinned_messages)
             ui_access_add_pinned_messages(tree, 0, *renderer.pinned_messages_scene, surface_pins);
-        if (shown & d3d11_surface_inbox) ui_access_add_inbox(tree, 0, *renderer.inbox_scene, surface_inbox);
         if (shown & d3d11_surface_media_picker)
             ui_access_add_media_picker(tree, 0, *renderer.media_picker_scene, surface_picker);
         if (shown & d3d11_surface_quick_switcher)
@@ -1102,8 +1089,8 @@ void build_caption(UiAccessTree* tree) noexcept {
     bar.surface = surface_caption;
     const u32 parent = ui_access_add(tree, 0, bar);
     if (parent == kUiAccessNone) return;
-    static constexpr UiCaptionPart kParts[]{UiCaptionPart::icon,     UiCaptionPart::settings,
-                                     UiCaptionPart::minimize, UiCaptionPart::maximize,
+    static constexpr UiCaptionPart kParts[]{UiCaptionPart::icon,       UiCaptionPart::settings,   UiCaptionPart::clear_ram,
+                                     UiCaptionPart::deep_sleep, UiCaptionPart::minimize, UiCaptionPart::maximize,
                                      UiCaptionPart::close};
     for (const UiCaptionPart part : kParts) {
         const UiRect rectangle = ui_caption_bar_part_rect(layout, part);

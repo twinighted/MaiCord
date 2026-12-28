@@ -247,87 +247,6 @@ bool begin_switch(u32 slot) noexcept {
     return begin(AccountSwitchKind::switch_account, slot);
 }
 
-// Logging out of a saved account that is not active.
-TextFormOwnerKey confirm_key() noexcept {
-    return {g_switch.confirm_serial, g_switch.confirm_slot, g_switch.confirm_user};
-}
-
-bool confirm_valid(TextFormOwnerKey key) noexcept {
-    if (!key.scope || key.scope != g_switch.confirm_serial || key.collection == selected() || busy() ||
-        application_account_logout_blocked())
-        return false;
-    const auto* entry = account_inventory_find_slot(g_switch.inventory, static_cast<u32>(key.collection));
-    return entry && entry->user_id == key.item;
-}
-
-bool confirm_save(TextFormOwnerKey key, Utf8View) noexcept {
-    if (!confirm_valid(key)) return false;
-    const u32 slot = static_cast<u32>(key.collection);
-    if (!forget_slot(slot, false)) {
-        g_switch.confirm_failed = true;
-        ++g_switch.confirm_revision;
-        return false;
-    }
-    account_inventory_remove_slot(&g_switch.inventory, slot);
-    save_inventory();
-    log_write(LogLevel::info, "account", "saved_account_logged_out");
-    return true;
-}
-
-ApplicationTextFormProgress confirm_progress(TextFormOwnerKey key) noexcept {
-    if (key.scope != g_switch.confirm_serial) return {{}, {}, 0, false, false, true, true, true};
-    return {g_switch.confirm_failed ? utf8_literal("Couldn't log out. Try again.") : Utf8View{},
-            utf8_literal("Log out"),
-            g_switch.confirm_revision,
-            false,
-            true,
-            false,
-            true,
-            true};
-}
-
-constexpr Utf8View kTitleLead = utf8_literal("Log out of ");
-constexpr Utf8View kContextLead = utf8_literal("You'll have to log in to ");
-constexpr Utf8View kContextTail = utf8_literal(" again later.");
-static_assert(kAccountInventoryUsernameBytes <= kAccountInventoryDisplayNameBytes);
-static_assert(kTitleLead.bytes + kAccountInventoryDisplayNameBytes + 1 <= kConfirmTitleBytes);
-static_assert(kContextLead.bytes + kAccountInventoryDisplayNameBytes + kContextTail.bytes <= kConfirmContextBytes);
-
-// Writes text at output + used and returns the new length. The asserts above make every text fit.
-u32 append(char* output, u32 used, const Utf8View& text) noexcept {
-    copy_bytes(output + used, text.data, text.bytes);
-    return used + text.bytes;
-}
-
-bool open_forget_confirmation(const AccountInventoryEntry& entry) noexcept {
-    ++g_switch.confirm_serial;
-    if (!g_switch.confirm_serial) ++g_switch.confirm_serial;
-    g_switch.confirm_slot = entry.slot;
-    g_switch.confirm_user = entry.user_id;
-    g_switch.confirm_failed = false;
-    g_switch.confirm_revision = 1;
-    const Utf8View display = account_inventory_display_name(entry);
-    const Utf8View username = account_inventory_username(entry);
-    const Utf8View name = display.bytes ? display : username.bytes ? username : utf8_literal("this account");
-    u32 title = append(g_switch.confirm_title, 0, kTitleLead);
-    title = append(g_switch.confirm_title, title, name);
-    title = append(g_switch.confirm_title, title, utf8_literal("?"));
-    u32 context = append(g_switch.confirm_context, 0, kContextLead);
-    context = append(g_switch.confirm_context, context, username.bytes ? username : name);
-    context = append(g_switch.confirm_context, context, kContextTail);
-    ApplicationTextFormRequest request{};
-    request.title = {g_switch.confirm_title, title};
-    request.context = {g_switch.confirm_context, context};
-    request.accept = utf8_literal("Log out");
-    request.owner = confirm_key();
-    request.valid = confirm_valid;
-    request.save = confirm_save;
-    request.confirmation_only = true;
-    request.progress = confirm_progress;
-    request.danger = true;
-    return application_text_form_open(request);
-}
-
 // Keeps the active slot's public identity current once READY names the user.
 void observe_running() noexcept {
     if (!g_app.account.instance || !g_app.account_ui || g_app.account.stop_failed) return;
@@ -492,8 +411,7 @@ bool application_account_switch_action(UiAccountSwitcherPanel panel, u32 action)
     const u32 slot = g_switch.panel_slots[index];
     const auto* entry = account_inventory_find_slot(g_switch.inventory, slot);
     if (!entry) return false;
-    if (panel == UiAccountSwitcherPanel::manage_accounts)
-        return slot == selected() ? application_account_logout_open() : open_forget_confirmation(*entry);
+    if (panel == UiAccountSwitcherPanel::manage_accounts) return false;
     if (slot == selected()) return true;
     if (entry->flags & account_inventory_needs_login) return begin_add(slot);
     return begin_switch(slot);

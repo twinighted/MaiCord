@@ -16,10 +16,8 @@
 #include "../chat/messages/pinned_messages.hpp"
 #include "../chat/threads/browser.hpp"
 #include "content_page.hpp"
-#include "../chat/inbox.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/ui/layout/scroll_host.hpp"
-#include "maicord/ui/chat/inbox_scene.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "../chat/messages/forward.hpp"
 #endif
@@ -40,7 +38,6 @@ enum Surface : u64 {
     profile_peers,
     pinned_messages,
     thread_browser,
-    inbox,
     dm_profile,
     content_pane
 };
@@ -90,7 +87,6 @@ bool read_surface(void*, u64 key, UiScrollRange* range) noexcept {
         return false;
     if (key <= composer && (g_app.reaction_viewer.active || g_app.popup_scene.active)) return false;
     switch (key) {
-    case inbox: return application_inbox_scroll_range(range);
     // The thread browser's surface serves a content page too: the two take the same panel, never at once.
     case thread_browser:
         return application_thread_browser_scroll_range(range) || application_content_page_scroll_range(range);
@@ -203,9 +199,6 @@ bool move_surface(u64 key, double offset, bool* changed) noexcept {
     if (!read_surface(nullptr, key, &before)) return false;
     *changed = false;
     switch (key) {
-    case inbox:
-        return scroll_panel(application_inbox_scroll_to, application_inbox_scroll_range, offset, before.offset,
-                            changed);
     case thread_browser:
         return application_thread_browser_active()
                    ? scroll_panel(application_thread_browser_scroll_to, application_thread_browser_scroll_range,
@@ -282,7 +275,6 @@ bool write_surface(void*, u64 key, double offset, bool* changed) noexcept {
 void update_scrollbar_hover(float x, float y) noexcept {
     UiRect viewport{};
     static constexpr Surface order[] = {
-        inbox,
         profile_peers, profile_details, command_categories,
         suggestions,   reaction_types,  reaction_users,    thread_browser, pinned_messages, composer, guilds,
         channels,      members,         dm_profile,        messages};
@@ -378,14 +370,6 @@ bool handle_scroll_wheel(const WindowEvent& event) noexcept {
         if (!finish_immediate_scroll(messages_changed))
             log_write(LogLevel::error, "ui", "immediate_scroll_refresh_failed");
     };
-    // The inbox popout floats above every pane. Its body takes the same
-    // animated wheel policy as the timeline; the rest of the panel absorbs
-    // wheel input so nothing scrolls underneath it.
-    if (const auto* popout = g_app.renderer.inbox_scene;
-        popout && application_inbox_active() && ui_inbox_scene_contains(*popout, point.x, point.y)) {
-        finish(wheel(inbox), "inbox_scroll_dispatch_failed", false);
-        return true;
-    }
     // The browser owns the entire main-content panel, including headers and
     // an empty list. Covered message/member descendants never receive its wheel.
     if (application_thread_browser_read_blocked() &&
@@ -523,7 +507,7 @@ UiScrollBinding application_touch_scroll_list(float x, float y) noexcept {
     if (application_message_forward_active()) return application_message_forward_scroll_list(x, y);
     // The lists a finger can hold, topmost first (handle_scroll_wheel's order); a content page's inner list (the hub's
     // directory) before the page around it.
-    static constexpr Surface order[] = {inbox,          profile_peers,   profile_details, reaction_types,  reaction_users,
+    static constexpr Surface order[] = {profile_peers,   profile_details, reaction_types,  reaction_users,
                                         suggestions,    content_pane,    thread_browser,  pinned_messages, composer,
                                         guilds,         channels,        members,         dm_profile,      messages};
     UiScrollRange range;

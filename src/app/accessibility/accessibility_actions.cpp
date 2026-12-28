@@ -253,15 +253,6 @@ bool reveal_item(const UiAccessNode& node) noexcept {
         return scene && ui_thread_browser_scene_focus(
                             scene, {UiThreadBrowserAction::open_thread, item, scene->source_publication, {}});
     }
-    case surface_inbox: {
-        auto* scene = mutable_scene(renderer.inbox_scene);
-        if (!scene) return false;
-        for (u32 slot = 0; slot < scene->count && slot < kUiInboxVisibleRows; ++slot)
-            if (scene->first + slot + 1 == item && scene->rows[slot].generation &&
-                scene->rows[slot].slot < kUiInboxWidgetCapacity)
-                return ui_inbox_scene_focus(scene, scene->targets[scene->rows[slot].slot]);
-        return false;
-    }
     case surface_picker: {
         auto* scene = mutable_scene(renderer.media_picker_scene);
         return scene && ui_media_picker_scene_select(scene, static_cast<u32>(item - 1));
@@ -380,7 +371,6 @@ bool select_overlay_item(const UiAccessNode& node) noexcept {
     case surface_picker:
     case surface_pins:
     case surface_threads:
-    case surface_inbox:
         if (node.role != UiAccessRole::list_item) return false;
         reveal_item(node);
         application_request_frame();

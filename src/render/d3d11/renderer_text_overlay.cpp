@@ -493,9 +493,6 @@ bool project_overlay_text(D3D11Renderer* renderer, u32 shown, const Theme& theme
         !ui_poll_voters_scene_text_output(*renderer->poll_voters_scene, &output))
         return false;
     if (!timeline_poll) boundaries->poll_end = emitter->count;
-    if ((shown & d3d11_surface_inbox) &&
-        !ui_inbox_scene_text_output(*renderer->inbox_scene, theme, &output))
-        return false;
     if ((shown & d3d11_surface_stream_card) &&
         !ui_stream_card_text_output(*renderer->stream_card_scene, theme, &output))
         return false;

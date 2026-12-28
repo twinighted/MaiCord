@@ -44,18 +44,6 @@
 
 namespace maicord {
 namespace {
-UiIcon channel_row_icon(const ChannelViewRow& row) noexcept {
-    if (row.locked) return UiIcon::lock;
-    switch (row.type) {
-    case kNavigationEventsRowType: return UiIcon::calendar;
-    case kNavigationHubRowType: return UiIcon::home;
-    case kNavigationChannelsRolesRowType: return UiIcon::list_search;
-    case kNavigationGuideRowType: return UiIcon::compass;
-    case kNavigationRequestsRowType: return UiIcon::inbox;
-    default: return ui_channel_icon(row.type);
-    }
-}
-
 // Keep fractional DIPs here; the renderer maps them to physical pixels. The pill rides the rail's outer edge: its left
 // edge beside the tile, or along the top (`top`) the band's top edge above it.
 bool paint_guild_indicator(PaintStream* stream, const UiRect& rail, bool top, UiRect row,
@@ -302,6 +290,7 @@ bool paint_folder_header(PaintStream* stream, const NavigationView* navigation,
 bool paint_guild_header(PaintStream* stream, const UiScene& scene, const NavigationView* navigation,
                         ShellTextMeasure measure, const Theme& theme, const Color& hover, const Color& pressed,
                         const Color& ink, const Color& quiet) noexcept {
+    static_cast<void>(quiet);
     const auto* menu = ui_scene_node(scene, UiSemantic::guild_menu);
     if (!menu || !navigation || !navigation->selected_guild_id) return true;
     const u64 guild_id = navigation->selected_guild_id;
@@ -317,10 +306,10 @@ bool paint_guild_header(PaintStream* stream, const UiScene& scene, const Navigat
                                                   shell_text_width(measure.cache, guild_id, kShellMeasureTouchGuild,
                                                                    name, kShellTouchGuildStyle, ui_rect_width(r)));
         const auto* invite = ui_scene_node(scene, UiSemantic::guild_invite);
+        static_cast<void>(invite);
         return (!badge || ui_guild_badge_paint(stream, g.badge, static_cast<UiGuildCardBadge>(navigation->guild_badge),
                                                navigation->guild_boost_tier, navigation->guild_boosted, theme, 1.f)) &&
-               ui_icon_paint(stream, UiIcon::chevron_right, g.chevron, quiet) &&
-               (!invite || ui_icon_paint(stream, UiIcon::user_plus, ui_rect_centered(invite->rectangle, 18), ink));
+               ui_icon_paint(stream, UiIcon::chevron_right, g.chevron, quiet);
     }
 #endif
     const bool badge = navigation->guild_badge != 0;
@@ -337,14 +326,7 @@ bool paint_guild_header(PaintStream* stream, const UiScene& scene, const Navigat
         !ui_icon_paint(stream, scene.guild_menu_expanded ? UiIcon::close : UiIcon::chevron_down, geometry.chevron,
                        ink))
         return false;
-    const auto* invite = ui_scene_node(scene, UiSemantic::guild_invite);
-    if (!invite) return true;
-    const bool invite_hovered =
-        ui_widget_handle_equal(scene.widgets.hovered, ui_scene_widget(scene, UiSemantic::guild_invite));
-    const UiRect b = invite->rectangle;
-    return (!invite_hovered || paint_stream_push_rounded(stream, b, hover, kUiShellGuildMenuRadius)) &&
-           ui_icon_paint(stream, UiIcon::user_plus, ui_rect_centered(b, kUiShellGuildInviteGlyph),
-                         invite_hovered ? ink : quiet);
+    return true;
 }
 
 } // namespace
@@ -410,48 +392,8 @@ UiRect shell_touch_you_name(const UiRect& bar) noexcept {
 
 namespace {
 // A card's width: the art, then its text (the name, the line and the avatar, whichever is widest) to the end padding.
-float active_card_width(const NavigationActiveCard& card, UiTextMeasureCache* measure) noexcept {
-    constexpr float lead = kShellTouchActivePadding + kShellTouchActiveArt + 12.f;
-    constexpr float room = kShellTouchActiveMaximum - lead - kShellTouchActiveEnd;
-    const float text = maximum(kShellTouchActiveAvatar,
-                               maximum(shell_text_width(measure, card.user_id, kShellMeasureTouchActiveName, card.name,
-                                                        text_style_bold, room),
-                                       shell_text_width(measure, card.user_id, kShellMeasureTouchActiveLine, card.line,
-                                                        kShellTouchActiveLineStyle, room)));
-    return clamp_value(lead + text + kShellTouchActiveEnd, kShellTouchActiveMinimum, kShellTouchActiveMaximum);
-}
 } // namespace
 
-bool shell_touch_active_card(const UiRect& strip, const NavigationActiveNow& now, u32 index,
-                             ShellTouchActiveGeometry* output) noexcept {
-    if (index >= now.count) return false;
-    float left = strip.left + kShellTouchActiveInset - now.scroll;
-    for (u32 i = 0; i < index; ++i)
-        left += active_card_width(now.cards[i], now.measure) + kShellTouchActiveGap;
-    const NavigationActiveCard& card = now.cards[index];
-    ShellTouchActiveGeometry& g = *output;
-    g.card = {left, strip.top, left + active_card_width(card, now.measure), strip.top + kUiTouchActiveNowCard};
-    const float inner = g.card.top + kShellTouchActivePadding;
-    const float art = g.card.left + kShellTouchActivePadding;
-    g.art = {art, inner, art + kShellTouchActiveArt, inner + kShellTouchActiveArt};
-    g.picture = {g.art.left + 1, g.art.top + 1, g.art.right - 1, g.art.bottom - 1};
-    // The avatar, the name 8 under it and the line under the name, centred on the card.
-    const float stack = kShellTouchActiveAvatar + 8.f + 20.f + (card.line.bytes ? 18.f : 0.f);
-    const float top = (g.card.top + g.card.bottom - stack) * .5f, x = g.art.right + 12.f;
-    const float right = g.card.right - kShellTouchActiveEnd;
-    g.avatar = {x, top, x + kShellTouchActiveAvatar, top + kShellTouchActiveAvatar};
-    g.name = {x, g.avatar.bottom + 8.f, right, g.avatar.bottom + 28.f};
-    g.line = card.line.bytes ? UiRect{x, g.name.bottom, right, g.name.bottom + 18.f} : UiRect{};
-    return true;
-}
-
-float shell_touch_active_scroll_limit(const UiRect& strip, const NavigationActiveNow& now) noexcept {
-    NavigationActiveNow rest = now;
-    rest.scroll = 0;
-    ShellTouchActiveGeometry last{};
-    if (!now.count || !shell_touch_active_card(strip, rest, now.count - 1, &last)) return 0.f;
-    return maximum(0.f, last.card.right + kShellTouchActiveInset - strip.right);
-}
 #endif
 
 ShellChannelTopicGeometry shell_channel_topic_geometry(const UiRect& line, float name_width, float gap) noexcept {
@@ -750,12 +692,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         if (!paint_stream_pop_clip(stream)) return false;
     }
 
-    // The server banner (its picture is media above): its container in the column and the header over it.
-    const UiGuildBannerGeometry banner =
-        channel_scene && channel_scene->banner_inset > 0 && channels && channel_header
-            ? ui_guild_banner_geometry(channels->rectangle, channel_header->rectangle, channel_scene->scroll_dips,
-                                       channel_scene->banner_header_hovered)
-            : UiGuildBannerGeometry{};
     if (channels && channel_header && channel_navigation && channel_footer) {
         // The channel column ends with its list; the account panel floats over
         // the app frame below both columns, whose rail part the rail canvas paints.
@@ -773,13 +709,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                                           UiBackgroundSurfaceMode::gradient, UiBackgroundTier::highest,
                                           UiBackgroundBorderTone::palette))) {
             return false;
-        }
-        // The banner's container: the active interactive fill shows until the picture is resident.
-        if (banner.opacity > 0) {
-            const UiRect clip = ui_rect_intersection(banner.clip, channels->rectangle);
-            Color placeholder = theme.tokens.state.pressed;
-            placeholder.alpha *= banner.opacity;
-            if (ui_rect_has_area(clip) && !paint_stream_push(stream, clip, placeholder)) return false;
         }
         if (navigation && channel_scene && channel_scene->active) {
             if (!paint_stream_push_clip(stream, channel_navigation->rectangle)) return false;
@@ -906,15 +835,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                         !paint_stream_push_rounded(stream, unread_rectangle, theme.text_primary,
                                                    private_row ? theme.scale.radius_full : theme.scale.radius_sm))
                         return false;
-#if defined(MAICORD_TOUCH_SHELL)
-                    // A live stage, and on touch a voice channel with a session (Discord's isChannelLive), take the
-                    // success colour on their glyph.
-                    const auto* voice_info = touch_chrome && row.type == 2 && navigation->voice_extras &&
-                                                     navigation->voice_extras->info
-                                                 ? voice_channel_info_store_find(*navigation->voice_extras->info, row.id)
-                                                 : nullptr;
-                    const bool live = row.stage_live || (voice_info && voice_info->start_s);
-#endif
                     if (private_row) {
                         const u8 shape = ui_private_avatar_shape(
                             navigation && navigation->private_rows ? navigation->private_rows->state : nullptr,
@@ -942,15 +862,7 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                                                       geometry.chevron, ink)) ||
                             (ui_rect_has_area(create) && !ui_icon_paint(stream, UiIcon::plus, create, ink)))
                             return false;
-                    } else if (thread ? !paint_thread_spine(stream, spine, ui_background_line_color(theme))
-                                      : !boost && !ui_icon_paint(stream, channel_row_icon(row), icon_rectangle,
-#if defined(MAICORD_TOUCH_SHELL)
-                                                                 live
-#else
-                                                                 row.stage_live
-#endif
-                                                                     ? ui_icon_role_color(theme, UiIconRole::success)
-                                                                     : row_color)) {
+                    } else if (thread && !paint_thread_spine(stream, spine, ui_background_line_color(theme))) {
                         return false;
                     }
                     // Create Invite and Edit Channel on a hovered or selected
@@ -958,14 +870,10 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                     const u8 controls = category ? 0 : shell_navigation_row_controls(row, row_hovered, row_selected);
                     Color control_ink = row_selected ? theme.text_primary : theme.text_secondary;
                     if (!row_selected) control_ink.alpha *= .8f;
-                    if (((controls & channel_row_invite) &&
-                         !ui_icon_paint(stream, UiIcon::user_plus,
-                                        shell_navigation_control_rectangle(row_rectangle, row, channel_row_invite),
-                                        control_ink)) ||
-                        ((controls & channel_row_settings) &&
-                         !ui_icon_paint(stream, UiIcon::settings,
-                                        shell_navigation_control_rectangle(row_rectangle, row, channel_row_settings),
-                                        control_ink)))
+                    if ((controls & channel_row_settings) &&
+                        !ui_icon_paint(stream, UiIcon::settings,
+                                       shell_navigation_control_rectangle(row_rectangle, row, channel_row_settings),
+                                       control_ink))
                         return false;
                     // The divider closes the Boost Goal row, the band of the last leading row, and the pinned
                     // conversations under the last of them (in the rows' 2-DIP gap). On touch it runs 16 DIPs inside
@@ -1125,16 +1033,12 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         UiIcon icon;
         UiButtonSurface surface;
     } toolbar_buttons[]{{UiSemantic::pins_toggle, UiIcon::pin, UiButtonSurface::palette},
-                        {UiSemantic::inbox_toggle, UiIcon::inbox, UiButtonSurface::palette},
                         {UiSemantic::settings, UiIcon::settings, UiButtonSurface::opaque},
                         {UiSemantic::private_add, UiIcon::user_plus, UiButtonSurface::palette},
                         {UiSemantic::private_call, UiIcon::phone, UiButtonSurface::palette}};
     for (const auto& item : toolbar_buttons) {
         if (const auto* button = ui_scene_node(scene, item.semantic);
-            button && !ui_button_icon_paint(stream, scene.widgets, ui_scene_widget(scene, item.semantic),
-                                            touch_chrome && item.semantic == UiSemantic::inbox_toggle
-                                                ? UiIcon::bell
-                                                : item.icon,
+            button && !ui_button_icon_paint(stream, scene.widgets, ui_scene_widget(scene, item.semantic), item.icon,
                                             theme, false, false,
                                             touch_chrome ? UiButtonSurface::opaque : item.surface))
             return false;
@@ -1147,9 +1051,7 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
         UiIcon icon;
     } page_buttons[]{{UiSemantic::back_button, UiIcon::arrow_left},
                      {UiSemantic::page_back, UiIcon::arrow_left},
-                     {UiSemantic::chat_search, UiIcon::search},
-                     {UiSemantic::page_bookmarks, UiIcon::bookmark},
-                     {UiSemantic::page_reminders, UiIcon::recent}};
+                     {UiSemantic::chat_search, UiIcon::search}};
     for (const auto& item : page_buttons)
         if (ui_scene_node(scene, item.semantic) &&
             !ui_button_icon_paint(stream, scene.widgets, ui_scene_widget(scene, item.semantic), item.icon, theme, false,
@@ -1204,31 +1106,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                        !ui_icon_paint(stream, UiIcon::plus, ui_rect_centered(create->rectangle, kShellTouchButtonGlyph),
                                       theme.tokens.emphasis.text)))
             return false;
-        // Active Now: each card (a 12% fill under a hairline), its art tile (the card fill under the subtle border; the
-        // activity's glyph, or a speech bubble for a plain text status, unless a picture or an emoji shows, which the
-        // media and the text draw) and the avatar's placeholder under its picture, clipped to the strip.
-        const auto* strip = ui_scene_node(scene, UiSemantic::active_now);
-        const NavigationActiveNow* now = navigation ? navigation->touch_active_now : nullptr;
-        if (strip && now && now->count) {
-            if (!paint_stream_push_clip(stream, strip->rectangle)) return false;
-            ShellTouchActiveGeometry g{};
-            for (u32 i = 0; shell_touch_active_card(strip->rectangle, *now, i, &g); ++i) {
-                if (!ui_rect_intersects(g.card, strip->rectangle)) continue;
-                const NavigationActiveCard& card = now->cards[i];
-                if (!paint_stream_push_rounded_border(stream, g.card, fill, border, kShellTouchActiveRadius, 1) ||
-                    !paint_stream_push_rounded_border(stream, g.art, fill, theme.tokens.border.subtle,
-                                                      kShellTouchActiveArtRadius, 1) ||
-                    (!card.art && !card.emoji.bytes &&
-                     !ui_icon_paint(stream,
-                                    card.glyph ? ui_activity_glyph_icon(static_cast<UiActivityGlyph>(card.glyph))
-                                               : UiIcon::message_text,
-                                    ui_rect_centered(g.art, 32), theme.text_secondary)) ||
-                    !paint_stream_push_rounded(stream, g.avatar, theme.avatar_placeholder,
-                                               ui_rect_width(g.avatar) * .5f))
-                    return false;
-            }
-            if (!paint_stream_pop_clip(stream)) return false;
-        }
     }
 #else
     constexpr bool touch_home = false;
@@ -1262,8 +1139,7 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
     }
     // Server header: the dropdown's hover (and open) fill, the chevron after
     // the name (an X while the popout is open), then Invite People.
-    if (!banner.visible &&
-        !paint_guild_header(stream, scene, navigation, measure, theme,
+    if (!paint_guild_header(stream, scene, navigation, measure, theme,
                             ui_background_hover_color(theme, theme.surface_high, .20f),
                             ui_background_hover_color(theme, theme.surface_high, .28f), theme.text_primary,
                             theme.text_secondary))
@@ -1607,72 +1483,28 @@ bool shell_presentation_build_composer_overlay(const MessageComposerScene* scene
     return paint_stream_pop_clip(paint) && ok;
 }
 
-// Out of line: inlined into the shell text build, it makes that build too large for the renderer to inline.
-__declspec(noinline) bool shell_presentation_guild_banner_visible(const UiScene& scene,
-                                                                  const ShellNavigationScene* channel_scene) noexcept {
-    const UiLayoutNode* channels = ui_scene_node(scene, UiSemantic::channel_sidebar);
-    const UiLayoutNode* header = ui_scene_node(scene, UiSemantic::channel_header);
-    return channel_scene && channel_scene->banner_inset > 0 && channels && header &&
-           ui_guild_banner_geometry(channels->rectangle, header->rectangle, channel_scene->scroll_dips, false).visible;
-}
-
-bool shell_presentation_build_guild_banner_overlay(const UiScene& scene, const NavigationView* navigation,
-                                                   const ShellNavigationScene* channel_scene, const Theme& theme,
-                                                   PaintStream* stream, ShellTextMeasure measure) noexcept {
-    const UiLayoutNode* channels = ui_scene_node(scene, UiSemantic::channel_sidebar);
-    const UiLayoutNode* header = ui_scene_node(scene, UiSemantic::channel_header);
-    if (!channel_scene || channel_scene->banner_inset <= 0 || !channels || !header) return true;
-    const auto banner = ui_guild_banner_geometry(channels->rectangle, header->rectangle, channel_scene->scroll_dips,
-                                                 channel_scene->banner_header_hovered);
-    if (!banner.visible) return true;
-    const UiRect bar = banner.header;
-    // Header shade: a blurred 52% black ellipse behind the header
-    // text, fading with the banner; a top-down scrim of the same strength.
-    Color shade = theme.tokens.overlay.scrim_light;
-    shade.alpha *= banner.scrim;
-    Color clear = shade;
-    clear.alpha = 0;
-    if (shade.alpha > 0 &&
-        !paint_stream_push_gradient(stream, {bar.left, bar.top, bar.right, bar.bottom + 4}, shade, clear))
-        return false;
-    // Header glass: its 1 DIP lower edge comes in with the glass.
-    Color edge = ui_separator_color(theme);
-    edge.alpha *= banner.glass;
-    if (edge.alpha > 0 && !paint_stream_push(stream, bar.left, bar.bottom, bar.right, bar.bottom + 1, edge))
-        return false;
-    return paint_guild_header(stream, scene, navigation, measure, theme, theme.tokens.state.hover,
-                              theme.tokens.state.pressed, theme.tokens.text.on_accent, theme.tokens.text.on_accent);
-}
-
 bool shell_presentation_build_member_status_overlay(const MemberListScene* member_scene, const Theme& theme,
                                                     PaintStream* stream) noexcept {
     if (!member_scene || !member_scene->active) return true;
-    if (!ui_rect_has_area(member_scene->viewport) ||
-        !paint_stream_push_clip(stream, member_scene->viewport))
+    if (!ui_rect_has_area(member_scene->viewport) || !paint_stream_push_clip(stream, member_scene->viewport))
         return false;
     const MemberListRowWidget* hovered_row = member_list_scene_resolve(*member_scene, member_scene->widgets.hovered);
-    const u64 media_stamp = member_media_scene_stamp(*member_scene);
     // The account's own row shows the frame's own status, as other rows show their live record.
     const UiPresence self = member_scene->self_presence ? *member_scene->self_presence : UiPresence::unknown;
     const u64 self_user = self != UiPresence::unknown && member_scene->state ? member_scene->state->self_user_id : 0;
     for (u32 index = 0; index < member_scene->count; ++index) {
         const MemberListRowWidget& row = member_scene->rows[index];
-        if (!member_list_scene_row_resident(*member_scene, index) ||
-            row.kind != MemberListRowKind::member)
-            continue;
+        if (!member_list_scene_row_resident(*member_scene, index) || row.kind != MemberListRowKind::member) continue;
         const UiLayoutNode* status = member_list_scene_layout_node(*member_scene, row.status);
         if (!status) return false;
-        if (hovered_row == &row) {
+        const bool hovered = hovered_row == &row;
+        if (hovered) {
             const auto* node = member_list_scene_layout_node(*member_scene, row.widget);
-            if (node && !paint_stream_push_rounded(stream, node->rectangle.left + 4,
-                                                   node->rectangle.top + 2, node->rectangle.right - 4,
-                                                   node->rectangle.bottom - 2, theme.tokens.state.hover,
-                                                   theme.scale.radius_md))
+            if (node && !paint_stream_push_rounded(stream, node->rectangle.left + 4, node->rectangle.top + 2,
+                                                   node->rectangle.right - 4, node->rectangle.bottom - 2,
+                                                   theme.tokens.state.hover, theme.scale.radius_md))
                 return false;
         }
-        const auto tag = member_list_badge(*member_scene, media_stamp, index);
-        if (tag.owner.generation && !ui_badge_paint(tag, member_scene->widgets, theme, stream))
-            return false;
         const GuildMemberRecord* member = member_scene->members && row.source_row.member_slot < member_scene->members->capacity
                                               ? &member_scene->members->records[row.source_row.member_slot]
                                               : nullptr;
@@ -1681,26 +1513,8 @@ bool shell_presentation_build_member_status_overlay(const MemberListScene* membe
                               : static_cast<UiPresence>(member ? member->status : row.source_row.status);
         const u8 client_status =
             member_scene->users ? user_store_client_status(*member_scene->users, row.user_id) : 0;
-        const bool mobile = member_scene->users && ui_presence_mobile(presence, client_status);
-        if (!ui_presence_paint(stream, status->rectangle, presence, theme.base_lower, theme, mobile))
-            return false;
-        const UiLayoutNode* label = member_list_scene_layout_node(*member_scene, row.label);
-        // Device indicators ride the row's right end; only resident (on screen or near it) rows reach this loop.
-        if (member_scene->users && presence != UiPresence::offline && presence != UiPresence::unknown &&
-            ui_presence_device_mask(client_status) && label) {
-            const UiLayoutNode* row_node = member_list_scene_layout_node(*member_scene, row.widget);
-            if (!row_node ||
-                !ui_device_indicator_paint(stream, row_node->rectangle, client_status, theme.tokens.text.muted,
-                                           hovered_row == &row ? theme.tokens.state.hover : theme.base_lower))
-                return false;
-        }
-        // The activity glyph leads the status line (shell_text_presentation).
-        UiActivityStatus activity{};
-        if (label && member_list_row_status(*member_scene, index, {}, &activity) &&
-            activity.glyph != UiActivityGlyph::none &&
-            !ui_icon_paint(stream, ui_activity_glyph_icon(activity.glyph),
-                           ui_activity_glyph_rectangle(member_list_row_status_line(label->content_rectangle)),
-                           theme.tokens.status.online))
+        if (!ui_presence_device_paint(stream, status->rectangle, client_status, presence,
+                                      hovered ? theme.tokens.state.hover : theme.base_lower, theme))
             return false;
     }
     return paint_stream_pop_clip(stream);
@@ -1728,11 +1542,10 @@ bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const Gui
             !paint_rail_badge(stream, ui_mention_badge_guild_rectangle(rectangle, row.mention_count), theme))
             return false;
 #if defined(MAICORD_TOUCH_SHELL)
-        // The server of the call you are in (captures 47, 48): Discord's 16 green disc in the icon's top-right corner,
-        // cut 3 out of the rail, with a 10 white speaker.
+        // The server of the call you are in: a green disc in the icon's top-right corner with a white speaker.
         if (row.id && row.id == guild_scene->touch_voice_guild && row.folder_role != GuildFolderRole::header) {
             constexpr float disc = 16, cut = 3, glyph = 10;
-            constexpr Color green{0, 133.f / 255, 69.f / 255, 1}; // measured on capture 47: #008545
+            constexpr Color green{0, 133.f / 255, 69.f / 255, 1};
             const UiRect r{rectangle.right - disc, rectangle.top, rectangle.right, rectangle.top + disc};
             if (!paint_stream_push_rounded_border(stream, r.left - cut, r.top - cut, r.right + cut, r.bottom + cut,
                                                   green, theme.base_lowest, disc * .5f + cut, cut) ||
@@ -1744,31 +1557,8 @@ bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const Gui
     return paint_stream_pop_clip(stream);
 }
 
-#if defined(MAICORD_TOUCH_SHELL)
-namespace {
-// Touch Home's Active Now: each shown card's status at its avatar's corner.
-bool active_now_statuses(const UiScene& scene, const NavigationView* navigation, const Theme& theme,
-                         PaintStream* stream) noexcept {
-    const UiLayoutNode* strip = ui_scene_node(scene, UiSemantic::active_now);
-    const NavigationActiveNow* now = navigation ? navigation->touch_active_now : nullptr;
-    if (!strip || !now || !now->count) return true;
-    if (!paint_stream_push_clip(stream, strip->rectangle)) return false;
-    ShellTouchActiveGeometry g{};
-    bool ok = true;
-    for (u32 i = 0; ok && shell_touch_active_card(strip->rectangle, *now, i, &g); ++i)
-        ok = !ui_rect_intersects(g.card, strip->rectangle) ||
-             ui_presence_paint(stream, ui_private_row_status_rectangle(g.avatar),
-                               static_cast<UiPresence>(now->cards[i].presence), theme.base_lower, theme);
-    return paint_stream_pop_clip(stream) && ok;
-}
-} // namespace
-#endif
-
 bool shell_presentation_build_account_status_overlay(const UiScene& scene, const NavigationView* navigation,
                                                      const Theme& theme, PaintStream* stream) noexcept {
-#if defined(MAICORD_TOUCH_SHELL)
-    if (!active_now_statuses(scene, navigation, theme, stream)) return false;
-#endif
     const UiLayoutNode* footer = ui_scene_node(scene, UiSemantic::channel_footer);
     if (!footer || !navigation || navigation->self_presence == UiPresence::unknown) return true;
     // The corner of conversation rows, cut from the panel's fill (on touch the You Bar's).

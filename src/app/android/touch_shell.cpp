@@ -15,7 +15,6 @@
 #include "maicord/ui/shell/presentation.hpp"
 #include "../account/account_ui_runtime.hpp"
 #include "../account/profile_editor.hpp"
-#include "../chat/inbox.hpp"
 #include "../chat/channel_details.hpp"
 #include "../chat/messages/interaction.hpp"
 #include "../chat/composer/input.hpp"
@@ -45,7 +44,6 @@
 #include "maicord/core/android/system_trace.hpp"
 #include "maicord/render/d3d11/layer_presentation.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
-#include "maicord/ui/chat/inbox_scene.hpp"
 #include "maicord/ui/settings/scene.hpp"
 #include "../voice/call.hpp"
 #include "../voice/channels.hpp"
@@ -288,16 +286,11 @@ void close_composer() noexcept {
     }
 }
 
-// Opens and closes what the pages show: the inbox while Notifications is laid out, Settings while a settings page is.
+// Opens and closes what the pages show: Settings while a settings page is laid out.
 // Settings opened from elsewhere (Edit Profile, a shortcut) take the stack to their list, from Home when the stack
-// stood on another page; Settings closed from within (Log Out) leave the stack at Home.
+// stood on another page.
 void follow_pages(u64 now_us) noexcept {
     if (!follow_stack()) return;
-    const bool notifications = ui_scene_touch_page(g_app.shell_scene) == UiTouchPage::notifications;
-    if (notifications != application_inbox_active()) {
-        if (notifications) application_inbox_toggle();
-        else application_inbox_close();
-    }
     // The search page ends its search once the stack has left it (back, a swipe, predictive back), and leaves when its
     // search could not open.
     const bool searching = g_touch_stack.top == UiTouchPage::search ||
@@ -419,72 +412,6 @@ bool form_gesture(const UiGestureEvent& event) noexcept {
 
 // A finger holds a settings slider: its horizontal drag is the mouse's (pointer down, moves, up).
 bool g_slider_drag;
-// A finger scrolls Home's Active Now strip sideways: the scroll when it began. Let go faster than
-// kUiMinimumFlingVelocity, the strip flings on from where it was let go (Android's scroll fling, as the lists).
-bool g_strip_drag, g_strip_flinging;
-float g_strip_scroll, g_strip_fling_origin;
-UiFling g_strip_fling;
-
-// Moves the strip to `scroll` within its cards' extent; false at an end.
-bool strip_scroll_to(const UiRect& strip, const NavigationActiveNow& now, float scroll) noexcept {
-    const float limit = shell_touch_active_scroll_limit(strip, now);
-    g_strip_scroll = clamp_value(scroll, 0.f, limit);
-    application_friends_touch_active_scroll(g_strip_scroll);
-    g_app.renderer.retained_presentation.valid = false;
-    if (!refresh_account_text(true)) log_write(LogLevel::error, "ui", "touch_strip_refresh_failed");
-    return g_strip_scroll == scroll;
-}
-
-// A horizontal drag that starts on Home's Active Now strip scrolls it (within its cards' extent) rather than bringing
-// the chat back; a touch on a flinging strip stops it. True when the strip took the event.
-bool strip_gesture(const UiGestureEvent& event, u64 now_us) noexcept {
-    const UiLayoutNode* strip = ui_scene_node(g_app.shell_scene, UiSemantic::active_now);
-    const NavigationActiveNow* now = g_app.account_ui ? g_app.account_ui->navigation_view.touch_active_now : nullptr;
-    const bool inside = strip && ui_rect_contains(strip->rectangle, event.x - event.dx, event.y - event.dy);
-    if (g_strip_flinging && inside &&
-        (event.kind == UiGestureKind::press || event.kind == UiGestureKind::tap ||
-         event.kind == UiGestureKind::pan_start)) {
-        g_strip_flinging = false;
-        if (event.kind != UiGestureKind::pan_start) return true;
-    }
-    if (event.kind == UiGestureKind::pan_start) {
-        // Home shows the strip only in the shell's pages: under Settings and search it lies hidden.
-        g_strip_drag = inside && now && !g_touch_stack.moving && g_touch_stack.top < UiTouchPage::settings &&
-                       event.axis == UiGestureAxis::horizontal;
-        if (!g_strip_drag) return false;
-        g_strip_scroll = now->scroll;
-    }
-    if (!g_strip_drag || !strip || !now) return g_strip_drag = false;
-    if (event.kind == UiGestureKind::pan_end) {
-        g_strip_drag = false;
-        if (event.vx >= kUiMinimumFlingVelocity || event.vx <= -kUiMinimumFlingVelocity) {
-            ui_fling_start(&g_strip_fling, -event.vx, now_us);
-            g_strip_fling_origin = g_strip_scroll;
-            g_strip_flinging = true;
-        }
-        return true;
-    }
-    if (event.kind == UiGestureKind::cancel) {
-        g_strip_drag = false;
-        return true;
-    }
-    if (event.kind != UiGestureKind::pan && event.kind != UiGestureKind::pan_start) return true;
-    strip_scroll_to(strip->rectangle, *now, g_strip_scroll - event.dx);
-    return true;
-}
-
-// Advances a strip fling to now_us; true while it runs. It stops at either end of the cards (the strip does not
-// stretch) and when the strip leaves the screen.
-bool strip_fling_step(u64 now_us) noexcept {
-    if (!g_strip_flinging) return false;
-    const UiLayoutNode* strip = ui_scene_node(g_app.shell_scene, UiSemantic::active_now);
-    const NavigationActiveNow* now = g_app.account_ui ? g_app.account_ui->navigation_view.touch_active_now : nullptr;
-    float offset = 0, velocity = 0;
-    const bool running = strip && now && ui_fling_sample(g_strip_fling, now_us, &offset, &velocity);
-    g_strip_flinging = running && strip_scroll_to(strip->rectangle, *now, g_strip_fling_origin + offset);
-    return g_strip_flinging;
-}
-
 // The composer's attachment strip opens with its first tile and closes after its last (g_ui_composer_touch_strip),
 // the shell laid out at each step as the media sheet's slide lays it out; another conversation's strip (or reduced
 // motion) shows at once. True while it moves.
@@ -576,8 +503,7 @@ void search(float x, float y, u64 now_us) noexcept {
 
 // A tap on a page: the pages' own routes move the stack, the rest is a click. On Home a click that opens a channel
 // from the list, or taps the channel already selected, pushes the chat, and so does a content row (the Server Guide,
-// Channels & Roles) whose page opens in the chat's place; on Notifications the inbox's close pops the
-// page and a mention or an unread channel opens the chat over it; on the settings list a section (a link of the
+// Channels & Roles) whose page opens in the chat's place; on the settings list a section (a link of the
 // search results too) pushes it, and the list's and the section's back buttons pop them.
 void tap(float x, float y, u64 now_us) noexcept {
     // Beside Home a tap on it is Home's, whatever shell page stands beside it.
@@ -630,27 +556,6 @@ void tap(float x, float y, u64 now_us) noexcept {
             touch_stack_go(&g_touch_stack, UiTouchPage::section, now_us);
         return;
     }
-    if (top == UiTouchPage::notifications && g_app.renderer.inbox_scene) {
-        // Its header's Bookmarks and Reminders show their For Later lists in the page (Discord's ForLaterModal).
-        static constexpr UiSemantic kForLater[]{UiSemantic::page_bookmarks, UiSemantic::page_reminders};
-        for (const UiSemantic button : kForLater)
-            if (const UiLayoutNode* node = ui_scene_node(g_app.shell_scene, button);
-                node && ui_rect_contains(node->rectangle, x, y)) {
-                application_inbox_for_later(button == UiSemantic::page_bookmarks);
-                return;
-            }
-        const UiInboxAction action = ui_inbox_scene_hit_test(*g_app.renderer.inbox_scene, x, y).action;
-        if (action == UiInboxAction::close) {
-            touch_stack_go(&g_touch_stack, UiTouchPage::root, now_us);
-            return;
-        }
-        const u64 channel = selected_channel();
-        click(x, y);
-        if ((action == UiInboxAction::jump || action == UiInboxAction::open_channel) && selected_channel() &&
-            (selected_channel() != channel || action == UiInboxAction::jump))
-            touch_stack_go(&g_touch_stack, UiTouchPage::chat, now_us);
-        return;
-    }
     // The details page's own controls (channel_details.hpp); Pins and Threads open their panels over the chat.
     if (top == UiTouchPage::details) {
         bool chat = false;
@@ -664,18 +569,6 @@ void tap(float x, float y, u64 now_us) noexcept {
         if (const UiTouchPage to = application_you_page_route(x, y); to != UiTouchPage::you)
             touch_stack_go(&g_touch_stack, to, now_us);
         else click(x, y);
-        return;
-    }
-    // A tap on an Active Now card opens that friend's profile sheet, as Discord's does.
-    const UiLayoutNode* strip = ui_scene_node(g_app.shell_scene, UiSemantic::active_now);
-    const NavigationActiveNow* now = g_app.account_ui ? g_app.account_ui->navigation_view.touch_active_now : nullptr;
-    if (strip && now && ui_rect_contains(strip->rectangle, x, y)) {
-        ShellTouchActiveGeometry card{};
-        for (u32 i = 0; shell_touch_active_card(strip->rectangle, *now, i, &card); ++i)
-            if (ui_rect_contains(card.card, x, y)) {
-                application_profile_open(now->cards[i].user_id, card.card);
-                break;
-            }
         return;
     }
     // Home's Add Friends shows the friends page on its Add Friend tab (Discord's) in the chat's place: the stack pushes
@@ -868,7 +761,7 @@ void application_touch_shell_gesture(const UiGestureEvent& raw, u64 now_us) noex
         return;
     }
     // The details page's tabs' row scrolls under a horizontal pan where its labels overrun it, before the back swipe.
-    if (slider_gesture(event) || strip_gesture(event, now_us) || attachment_strip_gesture(event) ||
+    if (slider_gesture(event) || attachment_strip_gesture(event) ||
         (g_touch_stack.top == UiTouchPage::details && !g_touch_stack.moving &&
          application_channel_details_gesture(event, now_us))) {
         application_request_frame();
@@ -889,14 +782,6 @@ void application_touch_shell_gesture(const UiGestureEvent& raw, u64 now_us) noex
         renderer_set_stack_layers(&g_app.renderer, false, 0, 1, 1, 0, 0);
         follow_pages(now_us);
     }
-    // On Notifications a For Later list's back returns to Recent Activity, not Home.
-    if (event.kind == UiGestureKind::tap && g_touch_stack.top == UiTouchPage::notifications &&
-        !g_touch_stack.moving && application_inbox_for_later_shown())
-        if (const UiLayoutNode* back = ui_scene_node(g_app.shell_scene, UiSemantic::page_back);
-            back && ui_rect_contains(back->rectangle, event.x, event.y)) {
-            application_inbox_recent_activity();
-            return;
-        }
     // A held row takes its fill (press_row); the You Bar held on Home and a server sheet's tile shrink (press_hold). The
     // sheet gave the event its card's place (application_touch_messages_gesture).
     if (event.kind == UiGestureKind::press) press_row(&event, now_us);
@@ -1056,7 +941,7 @@ bool application_touch_shell_frame(u64 present_us) noexcept {
     const bool sheet = application_touch_messages_frame(present_us);
     const bool keyboard = application_media_picker_keyboard_frame(present_us);
     const bool viewer = application_touch_viewer_frame(present_us);
-    const bool strip = strip_fling_step(present_us) | attachment_strip_step(present_us);
+    const bool strip = attachment_strip_step(present_us);
     const bool tabs = application_channel_details_frame(present_us);
     const bool call = application_call_touch_frame(present_us);
     const bool scanner = application_touch_qr_scanner_frame(present_us);
@@ -1121,9 +1006,6 @@ void application_touch_shell_back(u64 now_us) noexcept {
         // Theme to Appearance, in place.
     } else if (chat_page()) {
         close_content_page();
-    } else if (g_touch_stack.top == UiTouchPage::notifications && !g_touch_stack.moving &&
-               application_inbox_for_later_shown()) {
-        application_inbox_recent_activity();
     } else if (touch_stack_back(&g_touch_stack, false, now_us) != UiTouchBack::system) {
         follow_pages(now_us);
     }
@@ -1138,7 +1020,6 @@ void application_touch_shell_back_progress(float progress, u64 now_us) noexcept 
     else if (application_touch_messages_back_progress(progress, now_us) || application_call_touch_overlay()) {
     } else if (!overlay() && !application_channel_overview_touch_back(false) &&
                !settings_back(false) &&
-               !application_inbox_for_later_shown() &&
              (g_touch_stack.dragging ||
               (g_touch_stack.top != UiTouchPage::root &&
                touch_stack_drag(&g_touch_stack, touch_stack_below(g_touch_stack, g_touch_stack.top), now_us)))) {

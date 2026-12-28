@@ -8,7 +8,6 @@
 #include "maicord/ui/voice/video_scene.hpp"
 #include "maicord/ui/chat/threads/forum_post_scene.hpp"
 #include "maicord/ui/media/image_viewer.hpp"
-#include "maicord/ui/chat/inbox_scene.hpp"
 #include "maicord/ui/media/picker.hpp"
 #include "maicord/ui/chat/pinned_messages_scene.hpp"
 #include "maicord/ui/shell/quick_switcher_scene.hpp"
@@ -552,98 +551,6 @@ void describe_threads(void* context, const UiWidgetManager&, UiWidgetHandle hand
         const u64 total = view->tab != UiThreadBrowserTab::archived && view->total ? view->total : page + view->rows.count;
         set_position(info, page + index + 1, total);
         return;
-    }
-}
-
-void inbox_group(void*, u8, UiAccessNodeDesc* description) noexcept {
-    description->role = UiAccessRole::tab_list;
-    description->name = utf8_literal("Inbox sections");
-}
-
-void describe_inbox(void* context, const UiWidgetManager&, UiWidgetHandle handle,
-                    UiAccessWidgetInfo* info) noexcept {
-    const auto& s = *static_cast<const UiInboxScene*>(context);
-    const auto* content = s.content;
-    if (handle.slot < kUiInboxWidgetCapacity && s.focused.action != UiInboxAction::none &&
-        ui_inbox_target_equal(s.targets[handle.slot], s.focused))
-        info->state |= ui_access_focused;
-    if (ui_widget_handle_matches(handle, s.root)) {
-        info->role = UiAccessRole::pane;
-        info->name = utf8_literal("Inbox");
-        return;
-    }
-    for (u32 tab = 0; tab < 2; ++tab)
-        if (ui_widget_handle_matches(handle, s.tabs[tab])) {
-            info->role = UiAccessRole::tab;
-            info->group = 1;
-            info->leaf = true;
-            info->name = tab == 0 ? utf8_literal("Mentions") : utf8_literal("Unreads");
-            const bool selected = static_cast<u32>(s.tab) == tab;
-            info->state |= ui_access_selectable | (selected ? ui_access_selected : 0);
-            info->actions = ui_access_action_select;
-            set_position(info, tab + 1, 2);
-            return;
-        }
-    if (ui_widget_handle_matches(handle, s.close)) {
-        info->name = utf8_literal("Close inbox");
-        info->leaf = true;
-        return;
-    }
-    for (u32 chip = 0; chip < 3; ++chip)
-        if (ui_widget_handle_matches(handle, s.chips[chip])) {
-            info->role = UiAccessRole::check_box;
-            info->leaf = true;
-            info->name = chip == 0   ? utf8_literal("Only this server")
-                         : chip == 1 ? utf8_literal("Include @everyone mentions")
-                                     : utf8_literal("Include @role mentions");
-            const bool checked = content && (chip == 0 ? content->this_server : chip == 1 ? content->everyone
-                                                                                           : content->roles);
-            info->state |= ui_access_toggleable | (checked ? ui_access_checked : 0);
-            info->actions = ui_access_action_toggle;
-            return;
-        }
-    if (ui_widget_handle_matches(handle, s.body_owner)) {
-        info->role = UiAccessRole::list;
-        info->name = s.tab == UiInboxTab::mentions ? utf8_literal("Recent mentions") : utf8_literal("Unread channels");
-        info->actions = ui_access_action_scroll;
-        info->scroll = scroll_state(s.scroll_dips, ui_inbox_scene_scroll_maximum(s), ui_rect_height(s.body));
-        return;
-    }
-    for (u32 slot = 0; slot < s.count && slot < kUiInboxVisibleRows; ++slot) {
-        const auto& row = s.visible[slot];
-        if (ui_widget_handle_matches(handle, s.rows[slot])) {
-            info->role = UiAccessRole::list_item;
-            info->leaf = true;
-            info->ignore_text = true;
-            info->key = hash64_mix(row.id, static_cast<u64>(row.kind) + 1);
-            info->item = static_cast<u64>(s.first) + slot + 1;
-            g_name.clear();
-            if (row.kind == UiInboxRowKind::mention) {
-                g_name.part(pick(row.title, utf8_literal("Unknown author"))).part(row.timestamp);
-                if (row.body.bytes) g_name.add(": ").add(row.body);
-                if (row.detail.bytes) g_name.add(", in ").add(row.detail);
-            } else {
-                g_name.part(row.title);
-                if (row.mention_count)
-                    g_name.add(", ").number(row.mention_count).add(
-                        row.mention_count == 1 ? utf8_literal(" mention") : utf8_literal(" mentions"));
-                else g_name.part(utf8_literal("unread"));
-                if (row.muted) g_name.part(utf8_literal("muted"));
-            }
-            info->name = g_name.view();
-            info->state |= ui_access_focusable;
-            info->actions = ui_access_action_invoke | ui_access_action_focus | ui_access_action_scroll_item;
-            set_position(info, static_cast<u64>(s.first) + slot + 1, s.source ? s.source->count : s.count);
-            return;
-        }
-        if (ui_widget_handle_matches(handle, s.actions[slot])) {
-            g_name.clear();
-            if (row.kind == UiInboxRowKind::group) g_name.add("Mark all as read in ").add(row.title);
-            else g_name.add("Mark ").add(row.title).add(" as read");
-            info->name = g_name.view();
-            info->leaf = true;
-            return;
-        }
     }
 }
 
@@ -1401,10 +1308,6 @@ u32 ui_access_add_pinned_messages(UiAccessTree* tree, u32 parent, const UiPinned
 u32 ui_access_add_thread_browser(UiAccessTree* tree, u32 parent, const UiThreadBrowserScene& scene,
                                  u8 surface) noexcept {
     return add_scene(tree, parent, scene, describe_threads, surface, thread_group);
-}
-
-u32 ui_access_add_inbox(UiAccessTree* tree, u32 parent, const UiInboxScene& scene, u8 surface) noexcept {
-    return add_scene(tree, parent, scene, describe_inbox, surface, inbox_group);
 }
 
 u32 ui_access_add_call(UiAccessTree* tree, u32 parent, const UiCallScene& scene, u8 surface) noexcept {

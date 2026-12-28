@@ -12,7 +12,6 @@
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../guild/banner.hpp"
-#include "../chat/inbox.hpp"
 #include "cursor.hpp"
 #include "../guild/folders.hpp"
 #include "../settings/user_settings.hpp"
@@ -110,16 +109,13 @@ void synchronize_loading_spinners(u64 now_ms) noexcept {
     // phase of a panel whose spinner is on screen, null otherwise.
     const auto phase = [](auto* scene) noexcept -> u8* { return scene ? &scene->spinner_phase : nullptr; };
     const u32 surfaces =
-        d3d11_renderer_shown<d3d11_surface_pinned_messages | d3d11_surface_inbox | d3d11_surface_thread_browser |
+        d3d11_renderer_shown<d3d11_surface_pinned_messages | d3d11_surface_thread_browser |
                              d3d11_surface_call | d3d11_surface_stream_card | d3d11_surface_guild_card |
                              d3d11_surface_settings_page | d3d11_surface_media_picker>(renderer);
     u8* const phases[]{
         phase((surfaces & d3d11_surface_pinned_messages) &&
                       ui_pinned_messages_scene_spinner_visible(*renderer.pinned_messages_scene)
                   ? const_cast<UiPinnedMessagesScene*>(renderer.pinned_messages_scene)
-                  : nullptr),
-        phase((surfaces & d3d11_surface_inbox) && ui_inbox_scene_spinner_visible(*renderer.inbox_scene)
-                  ? const_cast<UiInboxScene*>(renderer.inbox_scene)
                   : nullptr),
         phase((surfaces & d3d11_surface_thread_browser) &&
                       ui_thread_browser_scene_spinner_visible(*renderer.thread_browser_scene)
@@ -331,7 +327,7 @@ bool application_present_frame() noexcept {
     if (!application_downloads_synchronize()) return present_rejected("panels");
     if (!application_message_forward_synchronize() ||
         !application_quick_switcher_synchronize() || !application_search_synchronize() ||
-        !application_pinned_messages_synchronize() || !application_inbox_synchronize() ||
+        !application_pinned_messages_synchronize() ||
         !application_media_picker_synchronize() ||
         !application_thread_browser_synchronize() || !application_content_page_synchronize())
         return present_rejected("panels");
@@ -347,8 +343,6 @@ bool application_present_frame() noexcept {
         return present_rejected("video_geometry");
     application_guild_card_synchronize(now_ms);
     application_expression_card_synchronize(motion_ms);
-    // Banner animation timing (5 s autoplay) and hover; scroll is current here.
-    application_guild_banner_project(now_ms);
     if (g_app.login_scene.focus_visible != g_app.keyboard_focus_visible) {
         g_app.login_scene.focus_visible = g_app.keyboard_focus_visible;
         if (g_app.login.visible) g_app.renderer.retained_presentation.valid = false;

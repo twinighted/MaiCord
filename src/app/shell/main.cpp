@@ -4,8 +4,6 @@
 #include "../chat/messages/feedback.hpp"
 #include "../media/downloads.hpp"
 #include "../chat/search/content.hpp"
-#include "../chat/inbox.hpp"
-#include "../chat/for_later.hpp"
 #include "maicord/app/account/account_host.hpp"
 #include "maicord/app/media/animation_visual_runtime.hpp"
 #include "maicord/app/chat/messages/view_runtime.hpp"

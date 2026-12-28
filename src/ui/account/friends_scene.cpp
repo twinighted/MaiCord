@@ -31,10 +31,6 @@ constexpr float toolbar_glyph = 32, toolbar_title = 64, toolbar_requests_title =
 constexpr float icon_action_extent = 36, icon_action_glyph = 20, icon_action_gap = 10;
 constexpr float text_action_width = 48, text_action_gap = 2;
 constexpr u32 maximum_visible = kUiFriendsMaximumVisibleRows;
-// Active Now column layout (DIPs).
-constexpr float active_padding = 16, active_heading = 56, active_card_height = 96, active_card_gap = 12;
-constexpr float active_avatar = 32, active_avatar_step = 24, active_toggle_extent = 28, active_detail_gap = 12;
-constexpr float active_solo_height = 60;
 // Count labels packed in one literal ("a\0b", empty ones allowed), looked up by index through their offsets: two
 // bytes a label, no relocation and no walk.
 template <u32 Count> struct Labels {
@@ -53,9 +49,9 @@ template <u32 Count> struct Labels {
 };
 constexpr Labels<6> kTabLabels{"Online\0" "All\0" "Pending\0" "Add Friend\0" "Requests\0" "Spam"};
 // By UiFriendsAction; actions named elsewhere (or not at all) are empty.
-constexpr Labels<27> kActionLabels{"\0" "\0" "Message\0" "Profile\0" "Accept\0" "Ignore\0" "Cancel\0" "Remove\0"
+constexpr Labels<25> kActionLabels{"\0" "\0" "Message\0" "Profile\0" "Accept\0" "Ignore\0" "Cancel\0" "Remove\0"
                                    "Block\0" "Add Friend\0" "Retry\0" "\0" "X\0" "More\0" "\0" "\0" "\0" "Clear all\0"
-                                   "Ignore\0" "\0" "\0" "\0" "\0" "\0" "Add a note (optional)\0"
+                                   "Ignore\0" "\0" "\0" "\0" "Add a note (optional)\0"
                                    "Accept DM\0" "Ignore"};
 struct Entry {
     UiFriendsTarget target;
@@ -72,55 +68,7 @@ bool current(const UiFriendsScene& s) noexcept {
     return s.active &&
            (!s.source || (s.source->revision == s.source_revision && s.source->count == s.source_count)) &&
            (!s.content || s.content->revision == s.content_revision) &&
-           (!s.sections || s.sections->revision == s.sections_revision) &&
-           (!s.active_now || s.active_now->revision == s.active_now_revision);
-}
-bool active_fits(const UiFriendsActiveNow* active, const UiRect& viewport, bool modal) noexcept {
-    const float width = active && active->collapsed ? kUiFriendsActiveNowCollapsedWidth : kUiFriendsActiveNowWidth;
-    return active && !modal && ui_rect_width(viewport) >= kUiFriendsActiveNowMinimumList + width;
-}
-UiRect active_toggle_rect(const UiFriendsScene& s) noexcept {
-    const auto& r = s.active_rect;
-    const float top = r.top + (active_heading - active_toggle_extent) * .5f;
-    const float left = s.active_collapsed ? (r.left + r.right - active_toggle_extent) * .5f
-                                          : r.right - active_padding - active_toggle_extent;
-    return {left, top, left + active_toggle_extent, top + active_toggle_extent};
-}
-// One friend's card heads with their avatar beside their name; a shared one lists its members above its title.
-inline bool active_solo(const UiFriendsActiveCard& card) noexcept {
-    return card.total == 1 && card.member_count == 1;
-}
-float active_head(const UiFriendsActiveCard& card) noexcept {
-    return active_solo(card) ? active_solo_height : active_card_height;
-}
-// A card's height: the members and title, then its activity's details.
-float active_card_extent(const UiFriendsActiveCard& card) noexcept {
-    return active_head(card) + (card.activity ? card.activity->height + active_detail_gap : 0.f);
-}
-u32 active_card_count(const UiFriendsScene& s) noexcept {
-    if (!s.active_visible || s.active_collapsed || !s.active_now) return 0;
-    const float room = ui_rect_height(s.active_rect) - active_heading - active_padding;
-    const u32 count = minimum(s.active_now->count, kUiFriendsActiveNowCards);
-    float used = 0;
-    u32 fit = 0;
-    while (fit < count && used + active_card_extent(s.active_now->cards[fit]) <= room)
-        used += active_card_extent(s.active_now->cards[fit++]) + active_card_gap;
-    return fit;
-}
-UiRect active_card_rect(const UiFriendsScene& s, u32 index) noexcept {
-    const auto& r = s.active_rect;
-    float top = r.top + active_heading;
-    for (u32 i = 0; i < index; ++i) top += active_card_extent(s.active_now->cards[i]) + active_card_gap;
-    return {r.left + active_padding, top, r.right - active_padding,
-            top + active_card_extent(s.active_now->cards[index])};
-}
-// Where a card's activity details start (UiActivityCardSize::compact, no padding of its own).
-UiPoint active_detail_origin(const UiRect& card, const UiFriendsActiveCard& data) noexcept {
-    return {card.left + 14, card.top + active_head(data)};
-}
-inline UiRect active_avatar_rect(const UiRect& card, u32 slot) noexcept {
-    const float left = card.left + 14 + slot * active_avatar_step, top = card.top + 14;
-    return {left, top, left + active_avatar, top + active_avatar};
+           (!s.sections || s.sections->revision == s.sections_revision);
 }
 bool searching(const UiFriendsScene& s) noexcept { return s.search_active; }
 bool adding(const UiFriendsScene& s) noexcept { return s.tab == UiFriendsTab::add_friend; }
@@ -674,25 +622,17 @@ bool rebuild(UiFriendsScene& s) noexcept {
 bool ui_friends_scene_update(UiFriendsScene* scene, const UiFriendsSource* source, UiFriendsTab tab,
                              UiFriendsPhase phase, const Utf8View& status, const UiRect& viewport,
                              const UiFriendsContent* content, const UiFriendsSections* sections,
-                             const UiFriendsActiveNow* active_now, const UiRect& toolbar) noexcept {
+                             const UiRect& toolbar) noexcept {
     if (!ui_rect_valid(viewport) || ui_rect_width(viewport) < 320 || ui_rect_height(viewport) < 200 ||
         ui_rect_height(viewport) > 8192)
         return false;
     const bool modal = sections && sections->hidden_view;
     const UiRect bar = !modal && ui_rect_valid(toolbar) && ui_rect_has_area(toolbar) ? toolbar : UiRect{};
-    const bool active_visible = active_fits(active_now, viewport, modal);
-    const bool active_collapsed = active_visible && active_now->collapsed;
-    const bool same_column = scene->active_visible == active_visible && scene->active_collapsed == active_collapsed;
     const bool same_frame = scene->source == source && scene->tab == tab && scene->phase == phase &&
                             ui_rect_equal(scene->viewport, viewport) && ui_rect_equal(scene->toolbar, bar) &&
                             scene->status.bytes == status.bytes && scene->status.data == status.data &&
-                            scene->sections == sections && same_column;
-    if (same_frame && current(*scene) && scene->content == content && scene->active_now == active_now)
-        return true;
-    // Cards are painted from the borrowed projection: a new projection needs
-    // no list rebuild unless the column appears, disappears or changes width.
-    scene->active_now = active_now;
-    scene->active_now_revision = active_now ? active_now->revision : 0;
+                            scene->sections == sections;
+    if (same_frame && current(*scene) && scene->content == content) return true;
     const bool same_rows =
         same_frame && scene->active && scene->source_revision == (source ? source->revision : 0) &&
         scene->source_count == (source ? source->count : 0) &&
@@ -733,15 +673,6 @@ bool ui_friends_scene_update(UiFriendsScene* scene, const UiFriendsSource* sourc
     scene->toolbar = bar;
     scene->surface = surface(viewport, modal);
     if (ui_rect_has_area(bar)) scene->surface.top = bar.top;
-    scene->active_visible = active_visible;
-    scene->active_collapsed = active_collapsed;
-    reset_value(&scene->active_rect);
-    if (active_visible) {
-        const float width = active_collapsed ? kUiFriendsActiveNowCollapsedWidth : kUiFriendsActiveNowWidth;
-        scene->surface.right -= width;
-        scene->active_rect = {scene->surface.right, viewport.top, viewport.right, viewport.bottom};
-    }
-    scene->active_hover = 0;
     scene->active = true;
     if (changed_tab) scene->scroll_dips = 0;
     scene->scroll_dips = clamp(*scene, scene->scroll_dips);
@@ -788,14 +719,6 @@ namespace {
 bool offered(const UiFriendsScene& s, const UiFriendsTarget& t) noexcept {
     if (!current(s) || t.action == UiFriendsAction::none) return false;
     if (t.action == UiFriendsAction::note) return !t.user_id && t.tab == s.tab && adding(s) && searching(s);
-    if (t.action == UiFriendsAction::active_toggle || t.action == UiFriendsAction::active_card) {
-        if (!s.active_visible || (t.action == UiFriendsAction::active_toggle) == (t.user_id != 0))
-            return false;
-        bool listed = t.action == UiFriendsAction::active_toggle;
-        for (u32 i = 0; !listed && i < active_card_count(s); ++i)
-            listed = s.active_now->cards[i].member_count && s.active_now->cards[i].members[0] == t.user_id;
-        return listed;
-    }
     if (t.action == UiFriendsAction::select_tab)
         return !t.user_id && ui_friends_tab_requests(t.tab) == ui_friends_tab_requests(s.tab) && !hidden(s);
     if (t.tab != s.tab) return false;
@@ -897,16 +820,6 @@ UiFriendsTarget ui_friends_scene_focused(const UiFriendsScene& s) noexcept {
 }
 UiFriendsTarget ui_friends_scene_hit_test(const UiFriendsScene& s, float x, float y) noexcept {
     if (!current(s) || !ui_coordinate_valid(x) || !ui_coordinate_valid(y)) return {};
-    if (s.active_visible && ui_rect_contains(s.active_rect, x, y)) {
-        if (ui_rect_contains(active_toggle_rect(s), x, y))
-            return {UiFriendsAction::active_toggle, 0, s.tab};
-        for (u32 i = 0; i < active_card_count(s); ++i) {
-            const auto& card = s.active_now->cards[i];
-            if (card.member_count && ui_rect_contains(active_card_rect(s, i), x, y))
-                return {UiFriendsAction::active_card, card.members[0], s.tab};
-        }
-        return {};
-    }
     for (u32 reverse = s.widgets.count; reverse; --reverse) {
         const u32 i = reverse - 1;
         const auto& e = entries(s)[i];
@@ -1184,42 +1097,6 @@ bool ui_friends_scene_paint(const UiFriendsScene& s, const Theme& theme, PaintSt
                              theme.scale.radius_sm, focused ? 2.f : 0.f);
         }
     }
-    if (p && s.active_visible) {
-        const auto& r = s.active_rect;
-        p.fill({r.left, r.top, r.left + 1, r.bottom}, ui_separator_color(theme));
-        const auto toggle = active_toggle_rect(s);
-        const bool toggle_hover = s.active_hover == ~0u;
-        if (toggle_hover)
-            p.rounded(toggle, ui_background_hover_color(theme, theme.interactive_hover, .20f), theme.scale.radius_sm);
-        const float glyph = 9;
-        const float cx = (toggle.left + toggle.right) * .5f, cy = (toggle.top + toggle.bottom) * .5f;
-        p.icon(s.active_collapsed ? UiIcon::chevron_left : UiIcon::chevron_right,
-               {cx - glyph, cy - glyph, cx + glyph, cy + glyph},
-               toggle_hover ? theme.text_primary : theme.text_secondary);
-        for (u32 i = 0; p && i < active_card_count(s); ++i) {
-            const auto card = active_card_rect(s, i);
-            const bool hovered = s.active_hover == i + 1;
-            p.rounded_border(
-                card,
-                (hovered ? ui_background_hover_color : ui_background_surface_color)(
-                    theme, hovered ? theme.interactive_hover : theme.surface_high, hovered ? .22f : .14f),
-                ui_background_surface_color(theme, theme.interactive, .30f), theme.scale.radius_md, 1.f);
-            const auto& data = s.active_now->cards[i];
-            for (u32 m = 0; p && m < data.member_count && m < kUiFriendsActiveNowAvatars; ++m) {
-                const auto a = active_avatar_rect(card, m);
-                // A ring in the card colour separates overlapping avatars.
-                p.rounded({a.left - 2, a.top - 2, a.right + 2, a.bottom + 2}, theme.base_lower,
-                          active_avatar * .5f + 2)
-                    .rounded(a, theme.interactive, active_avatar * .5f);
-            }
-            p.icon(data.kind == UiFriendsActiveKind::voice ? UiIcon::speaker : UiIcon::play,
-                   {card.right - 30, card.top + 18, card.right - 14, card.top + 34}, theme.text_secondary);
-            // The game's details under the title: art, lines and timer (the host draws the images).
-            if (p && data.activity &&
-                !ui_activity_card_paint(*data.activity, active_detail_origin(card, data), theme, paint))
-                p.fail();
-        }
-    }
     return p.end();
 }
 bool ui_friends_scene_text_output(const UiFriendsScene& s, const Theme& theme, UiTextOutput* stream,
@@ -1287,48 +1164,6 @@ bool ui_friends_scene_text_output(const UiFriendsScene& s, const Theme& theme, U
                                                     left ? theme.text_secondary : theme.tokens.text.danger,
                                                     text_style_subtext, UiTextAlignment::end, UiTextAlignment::center,
                                                     TextWrapping::no_wrap, TextOverflow::clip, UiTextFace::normal}))
-                text.fail();
-        }
-    }
-    if (s.active_visible && !s.active_collapsed) {
-        const auto& r = s.active_rect;
-        auto line = text.in(r);
-        const auto toggle = active_toggle_rect(s);
-        line(s.heading, utf8_literal("Active Now"), {r.left + active_padding, r.top + 12, toggle.left - 8, r.top + 44},
-             theme.text_primary, text_style_heading_2 | text_style_bold);
-        const u32 cards = active_card_count(s);
-        if (!cards) {
-            const UiRect title{r.left + active_padding, r.top + active_heading + 24, r.right - active_padding,
-                               r.top + active_heading + 48};
-            const UiRect body{title.left, title.bottom + 4, title.right, title.bottom + 64};
-            line(s.heading, utf8_literal("No activity right now"), title, theme.text_primary, text_style_bold);
-            line(s.heading,
-                 utf8_literal("A friend who plays a game or joins a voice channel shows here."),
-                 body, theme.text_secondary, text_style_subtext, ui_text_wrap | ui_text_middle | ui_text_clip);
-        }
-        for (u32 i = 0; text.ok() && i < cards; ++i) {
-            const auto card = active_card_rect(s, i);
-            const auto& data = s.active_now->cards[i];
-            const float left = card.left + 14, right = card.right - 36;
-            const float avatars_right =
-                active_avatar_rect(card, minimum(data.member_count, kUiFriendsActiveNowAvatars) - 1).right + 8;
-            char more[16];
-            u32 more_bytes = 0;
-            if (data.total > data.member_count) {
-                more[more_bytes++] = '+';
-                more_bytes += decimal_write(more + more_bytes, data.total - data.member_count);
-            }
-            line(s.heading, {more, more_bytes}, {avatars_right, card.top + 14, right, card.top + 46},
-                 theme.text_secondary, text_style_subtext);
-            // One friend: name and activity beside the avatar; shared: the title and members under the avatars.
-            const bool solo = active_solo(data);
-            const float text_left = solo ? avatars_right + 2 : left, title_top = solo ? card.top + 12 : card.top + 52;
-            line(s.heading, data.title, {text_left, title_top, right, title_top + 20}, theme.text_primary,
-                 text_style_bold);
-            line(s.heading, data.subtitle, {text_left, title_top + 20, card.right - 14, title_top + 38},
-                 theme.text_secondary, text_style_subtext);
-            if (data.activity && !ui_activity_card_text(*data.activity, active_detail_origin(card, data), theme, text,
-                                                        s.heading, card))
                 text.fail();
         }
     }
@@ -1447,47 +1282,6 @@ bool ui_friends_scene_text_output(const UiFriendsScene& s, const Theme& theme, U
         }
     }
     return text.ok();
-}
-u32 ui_friends_scene_active_avatar_count(const UiFriendsScene& s) noexcept {
-    if (!current(s)) return 0;
-    u32 count = 0;
-    for (u32 i = 0; i < active_card_count(s); ++i)
-        count += minimum(s.active_now->cards[i].member_count, kUiFriendsActiveNowAvatars);
-    return count;
-}
-bool ui_friends_scene_active_avatar(const UiFriendsScene& s, u32 index, UiFriendsActiveAvatar* out) noexcept {
-    if (!current(s)) return false;
-    for (u32 i = 0; i < active_card_count(s); ++i) {
-        const auto& card = s.active_now->cards[i];
-        const u32 members = minimum(card.member_count, kUiFriendsActiveNowAvatars);
-        if (index >= members) {
-            index -= members;
-            continue;
-        }
-        const auto rect = active_avatar_rect(active_card_rect(s, i), index);
-        *out = {card.members[index], rect, ui_rect_intersection(rect, s.active_rect)};
-        return out->user_id != 0;
-    }
-    return false;
-}
-bool ui_friends_scene_active_card(const UiFriendsScene& s, u32 index, UiRect* card, UiPoint* activity) noexcept {
-    if (!current(s) || index >= active_card_count(s)) return false;
-    *card = active_card_rect(s, index);
-    *activity = active_detail_origin(*card, s.active_now->cards[index]);
-    return true;
-}
-bool ui_friends_scene_active_hover(UiFriendsScene* s, float x, float y) noexcept {
-    if (!current(*s)) return false;
-    u32 hover = 0;
-    if (s->active_visible && ui_rect_contains(s->active_rect, x, y)) {
-        if (ui_rect_contains(active_toggle_rect(*s), x, y)) hover = ~0u;
-        for (u32 i = 0; !hover && i < active_card_count(*s); ++i)
-            if (ui_rect_contains(active_card_rect(*s, i), x, y)) hover = i + 1;
-    }
-    if (hover == s->active_hover) return false;
-    s->active_hover = hover;
-    ++s->revision;
-    return true;
 }
 bool ui_friends_scene_icon_action(const UiFriendsScene& s, bool keyboard, float x, float y,
                                   UiWidgetHandle* widget, UiFriendsTarget* target, Utf8View* tooltip) noexcept {

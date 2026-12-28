@@ -4,6 +4,7 @@
 #include "../account/account_presentation.hpp"
 #include "../account/application_account_module.hpp"
 #include "../account/profile.hpp"
+#include "../account/dm_profile.hpp"
 #include "../chat/composer/composer.hpp"
 #include "../chat/composer/text_input.hpp"
 #include "../chat/messages/interaction.hpp"
@@ -233,6 +234,7 @@ bool application_preferences_member_visibility(bool visible) noexcept {
 }
 bool application_preferences_dm_profile_visibility(bool visible) noexcept {
     g_app.preferences.dm_profile_visible = visible;
+    application_dm_profile_panel_set(visible);
     persist();
     return synchronize_shell_layout() && refresh_account_text(true) && application_request_frame();
 }

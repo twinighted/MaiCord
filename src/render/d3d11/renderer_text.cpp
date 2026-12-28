@@ -1323,7 +1323,6 @@ constexpr u32 kInteractionTextSourceOffsets[]{
     offsetof(D3D11Renderer, interaction_text_search_revision),
     offsetof(D3D11Renderer, interaction_text_pinned_messages_revision),
     offsetof(D3D11Renderer, interaction_text_quick_switcher_revision),
-    offsetof(D3D11Renderer, interaction_text_inbox_revision),
     offsetof(D3D11Renderer, interaction_text_message_forward_revision),
     offsetof(D3D11Renderer, interaction_text_download_revision),
     offsetof(D3D11Renderer, interaction_text_shortcuts_revision),
@@ -1438,7 +1437,6 @@ constexpr SurfaceRevision kSurfaceRevisions[]{
      offsetof(UiPinnedMessagesScene, revision), 14},
     {d3d11_surface_quick_switcher, offsetof(D3D11Renderer, quick_switcher_scene),
      offsetof(UiQuickSwitcherScene, revision), 15},
-    {d3d11_surface_inbox, offsetof(D3D11Renderer, inbox_scene), offsetof(UiInboxScene, revision), 16},
     {d3d11_surface_message_forward, offsetof(D3D11Renderer, message_forward_scene),
      offsetof(UiMessageForwardScene, revision), 17},
     {d3d11_surface_download, offsetof(D3D11Renderer, download_scene), offsetof(UiDownloadScene, revision), 18},
@@ -1462,7 +1460,7 @@ constexpr SurfaceRevision kSurfaceRevisions[]{
 static_assert(sizeof(UiTooltipScene::revision) == 4 && sizeof(UiUnreadBannerScene::revision) == 4 &&
               sizeof(UiToastScene::revision) == 4 && sizeof(UiSearchScene::revision) == 4 &&
               sizeof(UiPinnedMessagesScene::revision) == 4 && sizeof(UiQuickSwitcherScene::revision) == 4 &&
-              sizeof(UiInboxScene::revision) == 4 && sizeof(UiMessageForwardScene::revision) == 4 &&
+              sizeof(UiMessageForwardScene::revision) == 4 &&
               sizeof(UiDownloadScene::revision) == 4 && sizeof(UiShortcutsScene::revision) == 4 &&
               sizeof(UiCallScene::revision) == 4 && sizeof(UiStreamCardScene::revision) == 4 &&
               sizeof(UiGuildCardScene::revision) == 4 && sizeof(UiMediaPickerScene::revision) == 4 &&

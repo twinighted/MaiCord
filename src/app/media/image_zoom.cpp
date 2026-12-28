@@ -37,8 +37,7 @@ bool timeline_front(UiPoint point) noexcept {
         const auto& pins = *renderer.pinned_messages_scene;
         if (pins.overlay || ui_rect_contains(pins.panel, point.x, point.y)) return false;
     }
-    return !((shown & d3d11_surface_inbox) &&
-             ui_rect_contains(renderer.inbox_scene->panel, point.x, point.y));
+    return true;
 }
 // A hovered chat preview that would open in the viewer; spoilers and
 // obscured media stay unrevealed, videos never qualify.

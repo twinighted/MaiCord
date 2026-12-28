@@ -35,17 +35,10 @@ bool ui_account_switcher_build(UiAccountSwitcherModel* model, u64 owner_id, UiAc
         const Utf8View name = account.display_name.bytes ? account.display_name
                               : account.username.bytes   ? account.username
                                                          : utf8_literal("Discord account");
-        u32 label = 0;
-        if (manage) {
-            constexpr Utf8View prefix = utf8_literal("Log out of ");
-            copy_bytes(model->labels[i], prefix.data, prefix.bytes);
-            label = prefix.bytes;
-        }
         // Whole code points only; the caller's view may be longer than the slot.
-        label += utf8_copy_truncated(model->labels[i] + label, kUiAccountSwitcherLabelBytes - label, name);
+        const u32 label = utf8_copy_truncated(model->labels[i], kUiAccountSwitcherLabelBytes, name);
         Utf8View detail{};
         if (account.needs_login) detail = utf8_literal("Log in again");
-        else if (manage && account.active) detail = utf8_literal("Active account");
         else if (account.username.bytes && !utf8_equal(account.username, name))
             detail = {model->details[i],
                       utf8_copy_truncated(model->details[i], kUiAccountSwitcherNameBytes, account.username)};
@@ -69,10 +62,10 @@ bool ui_account_switcher_build(UiAccountSwitcherModel* model, u64 owner_id, UiAc
         add.detail = utf8_literal("You can switch between up to 5 accounts.");
         add.presentation.secondary_line = true;
     }
-    PopupItem* last = &model->items[model->count++];
-    if (manage) action(last, utf8_literal("Back"), UiAccountSwitcherAction::back, UiIcon::chevron_left);
-    else
-        action(last, utf8_literal("Manage accounts"), UiAccountSwitcherAction::manage_accounts, UiIcon::settings);
+    if (manage) {
+        PopupItem* last = &model->items[model->count++];
+        action(last, utf8_literal("Back"), UiAccountSwitcherAction::back, UiIcon::chevron_left);
+    }
     return true;
 }
 

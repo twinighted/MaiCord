@@ -31,7 +31,6 @@ UiRect surface_rectangle(const D3D11Renderer& renderer, RendererLayerSurface sur
         if (shown & d3d11_surface_download) return renderer.download_scene->viewport;
         if (shown & d3d11_surface_message_forward) return renderer.message_forward_scene->viewport;
         if (shown & d3d11_surface_quick_switcher) return renderer.quick_switcher_scene->viewport;
-        if (shown & d3d11_surface_inbox) return renderer.inbox_scene->panel;
         return renderer.popup_scene ? renderer.popup_scene->rectangle : UiRect{};
     }
     case RendererLayerSurface::settings_choice:

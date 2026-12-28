@@ -119,7 +119,6 @@ bool shell_target(UiPoint point, bool keyboard, u64 scope, UiTooltipTarget* targ
                                                                                 : g_app.preferences.member_pane_visible);
     else if (widget->id == static_cast<u32>(UiSemantic::pins_toggle) + 1)
         label = utf8_literal("Pinned messages");
-    else if (widget->id == static_cast<u32>(UiSemantic::inbox_toggle) + 1) label = utf8_literal("Inbox");
     else if (widget->id == static_cast<u32>(UiSemantic::threads_toggle) + 1)
         label = utf8_literal("Browse threads");
     else if (widget->id == static_cast<u32>(UiSemantic::friends_button) + 1)

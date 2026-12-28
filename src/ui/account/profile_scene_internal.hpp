@@ -147,7 +147,6 @@ void peer_row(ProfileScene* s, UiWidgetHandle owner, bool friends, u32 index, co
 float mutuals(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept;
 float biography(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, bool clamp,
                 bool view_bio = true) noexcept;
-float game_collection(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept;
 void header_geometry(ProfileScene* s, const UiRect& banner, float avatar_left, float avatar_top, float size) noexcept;
 void header_parts(ProfileScene* s, ProfileAction avatar_action) noexcept;
 void resolve_theme(ProfileScene* s) noexcept;

@@ -15,7 +15,6 @@ constexpr Row row(UserContextAction value, u8 flags = 0) noexcept {
     return {static_cast<u8>(action(value) - kUserContextActionBase), flags};
 }
 constexpr Row kRows[]{row(UserContextAction::profile),
-                      row(UserContextAction::profile),
                       row(UserContextAction::mention),
                       row(UserContextAction::message),
                       row(UserContextAction::call),
@@ -31,7 +30,7 @@ constexpr Row kRows[]{row(UserContextAction::profile),
                       row(UserContextAction::block, kDanger),
                       row(UserContextAction::report, kDanger),
                       row(UserContextAction::roles_menu, kSubmenu | kGroup)};
-constexpr char kLabels[] = "View Full Profile\0Profile\0Mention\0Message\0Call\0Edit note\0Add note\0Apps\0"
+constexpr char kLabels[] = "Profile\0Mention\0Message\0Call\0Edit note\0Add note\0Apps\0"
                            "Invite to server\0Remove friend\0Accept friend request\0Cancel friend request\0"
                            "Add friend\0Unblock\0Block\0Report user\0Roles\0";
 constexpr u32 kRowCount = sizeof(kRows) / sizeof(kRows[0]);
@@ -42,8 +41,7 @@ u32 user_context_menu_build(const UserContextFacts& f, const Slice<PopupItem>& o
     const bool other = !f.self, unblocked = f.relation != UserContextRelation::blocked;
     const bool relation_rows = other && !f.bot && f.relations_known;
     // Whether each row of kRows shows. Invite to Server is hidden for bots, blocked users and yourself.
-    const bool shown[kRowCount]{f.profile_row == UserContextProfileRow::view_full,
-                                f.profile_row == UserContextProfileRow::profile,
+    const bool shown[kRowCount]{f.profile_row == UserContextProfileRow::profile,
                                 f.can_mention,
                                 other && f.can_message && unblocked,
                                 other && f.can_call && !f.bot && unblocked,

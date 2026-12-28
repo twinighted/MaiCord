@@ -144,6 +144,7 @@ bool fixture_setup() noexcept {
         return false;
     g_relations = &relations;
     g_app.preferences.dm_profile_visible = true;
+    application_dm_profile_panel_set(true);
     g_app.renderer.width = 1280;
     g_app.renderer.dpi = 96;
     g_account_fake.profile_get = read_profile;
@@ -205,9 +206,9 @@ void panel_cases() noexcept {
                                R"("mutual_friends_count":0})"));
     s = application_dm_profile_scene();
     check(s && s->phase == ProfilePhase::ready && s->profile->mutual_guild_count == 2 &&
-              find_part(*s, ProfileAction::expand) && find_part(*s, ProfileAction::servers) &&
+              !find_part(*s, ProfileAction::expand) && find_part(*s, ProfileAction::servers) &&
               !find_part(*s, ProfileAction::open_server) && !find_part(*s, ProfileAction::command),
-          "DM panel: the loaded profile lays out with View Full Profile and the mutuals row");
+          "DM panel: the loaded profile lays out without View Full Profile and with the mutuals row");
     // Leaving for a server and coming back within the minute reuses the cache.
     state.home_selected = false;
     layout_shell();

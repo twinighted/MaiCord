@@ -11,6 +11,7 @@
 #include "../settings/settings.hpp"
 #include "../account/friends.hpp"
 #include "../account/profile.hpp"
+#include "../account/dm_profile.hpp"
 #include "../account/account_menu.hpp"
 #include "content_input.hpp"
 #include "retained_projection.hpp"
@@ -270,7 +271,6 @@ bool handle_shell_hover(const WindowEvent& event) noexcept {
                    widget->id == static_cast<u32>(UiSemantic::private_add) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::private_call) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::pins_toggle) + 1u ||
-                   widget->id == static_cast<u32>(UiSemantic::inbox_toggle) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::threads_toggle) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::settings) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::friends_button) + 1u ||
@@ -346,7 +346,7 @@ bool handle_shell_click(const WindowEvent& event) noexcept {
     // A one-to-one DM toggles the recipient's profile instead (disabled while too narrow).
     if (g_app.shell_scene.side_panel_profile)
         return g_app.shell_scene.side_panel_unavailable ||
-               application_preferences_dm_profile_visibility(!g_app.preferences.dm_profile_visible);
+               application_preferences_dm_profile_visibility(!application_dm_profile_panel_open());
     return application_preferences_member_visibility(!g_app.member_pane_visible);
 }
 

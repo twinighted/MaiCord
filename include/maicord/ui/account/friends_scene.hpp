@@ -23,8 +23,6 @@ enum class UiFriendsPhase : u8 { ready, loading, error };
 enum class UiFriendsKind : u8 { friend_user, incoming, outgoing, message_request };
 enum class UiFriendsSectionKind : u8 { incoming, outgoing };
 enum class UiFriendsAction : u8 { none, select_tab, open_dm, profile, accept, ignore, cancel, remove, block, add_friend, retry, search, clear_search, more, toggle_section, toggle_hidden, clear_hidden, clear_incoming, decline, unignore,
-    // Active Now column: collapse/expand it, or open a card's first member.
-    active_toggle, active_card,
     // More menu: a friend's personal nickname, and a voice call in their DM.
     nickname, voice_call,
     note,
@@ -88,37 +86,6 @@ struct UiFriendsSearchGeometry {UiRect field,text,clear;};
 // The field the keyboard edits (Add Friend's note while it has the focus, else the search or username field)
 // and its text box; the renderer measures it for the caret and selection.
 struct UiFriendsEditField {const UiEditView* view;UiRect text;};
-// Active Now: a column beside the list on wide windows.
-// The host projects friends' voice channels and activities into cards; the
-// strings and member IDs stay valid until revision changes or unbind.
-inline constexpr u32 kUiFriendsActiveNowCards = 8;
-inline constexpr u32 kUiFriendsActiveNowAvatars = 4;
-inline constexpr float kUiFriendsActiveNowWidth = 340;
-inline constexpr float kUiFriendsActiveNowCollapsedWidth = 48;
-// The list keeps at least this width; narrower content hides the column.
-inline constexpr float kUiFriendsActiveNowMinimumList = 520;
-enum class UiFriendsActiveKind : u8 { activity, voice };
-// activity: the card's game or app laid out by ui_activity_card_layout
-// (UiActivityCardSize::compact) under the title, or null; images: its art and
-// badge to fetch and draw, rectangles relative to the activity's origin.
-struct UiFriendsActiveCard {
-    Utf8View title, subtitle;
-    const UiActivityCard* activity;
-    u64 members[kUiFriendsActiveNowAvatars];
-    u32 member_count, total;
-    UiFriendsActiveKind kind;
-    const ProfileMedia* images;
-    u32 image_count;
-};
-struct UiFriendsActiveNow {
-    const UiFriendsActiveCard* cards;
-    u32 count, revision;
-    bool collapsed;
-};
-struct UiFriendsActiveAvatar {
-    u64 user_id;
-    UiRect rectangle, clip;
-};
 struct UiFriendsVisibleRow {
     UiFriendsRow row;
     UiRect rectangle,avatar,presence,clip;
@@ -140,11 +107,6 @@ struct UiFriendsScene {
     // The shell header's free span where the title and tabs sit, as on the official client; empty keeps them
     // at the top of the page (the requests dialog).
     UiRect toolbar;
-    const UiFriendsActiveNow* active_now;
-    u32 active_now_revision;
-    UiRect active_rect;
-    u32 active_hover; // card index + 1 (or the toggle: ~0u), zero for none
-    bool active_visible, active_collapsed;
     // The list heading ("Online — 3"), empty without rows; the tab badge laid out (Pending's incoming friend
     // requests, or the Message Requests page's spam count) and the Spam tab's label.
     char count_heading[48];
@@ -170,16 +132,9 @@ u64 ui_friends_scene_hovered_row(const UiFriendsScene&) noexcept;
 // Shows the username beside the pointer's row name; true when that row changed (the text rebuilds).
 bool ui_friends_scene_name_hover(UiFriendsScene*) noexcept;
 // Lazy retained viewport list, maximum 16,384 logical rows.
-bool ui_friends_scene_update(UiFriendsScene*,const UiFriendsSource*,UiFriendsTab,UiFriendsPhase,const Utf8View& status,const UiRect& viewport,const UiFriendsContent* content=nullptr,const UiFriendsSections* sections=nullptr,const UiFriendsActiveNow* active_now=nullptr,const UiRect& toolbar={}) noexcept;
+bool ui_friends_scene_update(UiFriendsScene*,const UiFriendsSource*,UiFriendsTab,UiFriendsPhase,const Utf8View& status,const UiRect& viewport,const UiFriendsContent* content=nullptr,const UiFriendsSections* sections=nullptr,const UiRect& toolbar={}) noexcept;
 // Whether a point is the page's: its viewport or its toolbar.
 bool ui_friends_scene_contains(const UiFriendsScene&, float x, float y) noexcept;
-// Active Now geometry: avatars beyond the list's visible rows (for media),
-// and pointer hover over cards. Both are no-ops without a visible column.
-u32 ui_friends_scene_active_avatar_count(const UiFriendsScene&) noexcept;
-bool ui_friends_scene_active_avatar(const UiFriendsScene&, u32 index, UiFriendsActiveAvatar*) noexcept;
-// A shown card's rectangle and where its activity details start; false past the shown cards.
-bool ui_friends_scene_active_card(const UiFriendsScene&, u32 index, UiRect* card, UiPoint* activity) noexcept;
-bool ui_friends_scene_active_hover(UiFriendsScene*, float x, float y) noexcept;
 void ui_friends_scene_release(UiFriendsScene*) noexcept;
 bool ui_friends_scene_scroll(UiFriendsScene*,float delta_dips) noexcept;
 // Focuses the control `t` names. Keyboard focus scrolls its row or section heading into view. A pointer press passes

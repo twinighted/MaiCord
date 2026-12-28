@@ -350,55 +350,30 @@ bool append_appearance(PayloadWriter* writer, const UserAppearance& appearance, 
 
 // Appends a member's rich presence behind its appearance record. A quarter of the payload stays free so rich presence
 // never crowds out the rest of a list update; true when the activities are known (possibly none), and then
-// *member_extra_bytes includes them.
-bool append_activity_tail(PayloadWriter* writer, const UserActivitySet& activities, u32 room, u32 appearance_bytes,
-                          u32* member_extra_bytes) noexcept {
-    const u32 free_bytes = static_cast<u32>(writer->output.count) - writer->used;
-    const u32 tail = activities.count
-                         ? user_activities_write(activities,
-                                                 {reinterpret_cast<u8*>(writer->output.data) + writer->used,
-                                                  minimum(free_bytes, kUserActivityRecordMaximumBytes)})
-                         : 0;
-    const bool known = !activities.count ||
-                       (tail && room > appearance_bytes + tail + static_cast<u32>(writer->output.count) / 4);
-    if (known) {
-        writer->used += tail;
-        *member_extra_bytes = appearance_bytes + tail;
-    }
-    return known;
-}
-
-// Out of line: the decoded activity set (3.3 KB) would otherwise join every member item's stack frame.
+// Out of line: the appearance decoders would otherwise join every member item's stack frame. Member list sync
+// carries no activities for the whole list (only the clicked member's presence is asked for): the activity arrays
+// are skipped unread, so nothing is stored or decoded for members nobody selected.
 __declspec(noinline) bool append_member_appearances(
     PayloadWriter* writer, const JsonIndexedDocument& document, const UserAppearanceMembers& user_members,
     const UserAppearanceMembers& member_members, const GatewayMemberPresence& presence, bool has_presence,
     u64 user_id, u32 room, u32* user_bytes, u32* member_bytes, bool* activities_known,
     GatewayEventDecodeError* error) noexcept {
+    static_cast<void>(presence);
+    static_cast<void>(has_presence);
+    static_cast<void>(room);
     UserAppearance global_appearance, guild_appearance;
-    UserActivitySet activities;
-    bool rich = false;
     writer->decode_detail = decode_detail(MemberDecodeStage::user_appearance);
     if (!user_appearance_decode(document, user_members, user_id, 0, &global_appearance))
         return reject(error);
     writer->decode_detail = decode_detail(MemberDecodeStage::member_appearance);
     if (!user_appearance_decode(document, member_members, user_id, 1, &guild_appearance))
         return reject(error);
-    writer->decode_detail = decode_detail(MemberDecodeStage::activities);
-    // As both official clients: activities that do not decode are dropped (the guild appearance is decoded again
-    // without them), and the member still applies.
-    if (has_presence && (presence.activities_repeated ||
-                         !presence_activities_decode(document, presence.activities, &guild_appearance, &activities,
-                                                     &rich)))
-        user_appearance_decode(document, member_members, user_id, 1, &guild_appearance);
     writer->decode_detail = decode_detail(MemberDecodeStage::serialization);
     if (!append_appearance(writer, global_appearance, user_bytes) ||
         !append_appearance(writer, guild_appearance, member_bytes))
         return reject(error, writer->overflow ? GatewayEventDecodeError::message_content_capacity
                                               : GatewayEventDecodeError::invalid_data);
-    // Rich presence rides behind the member appearance while the payload keeps
-    // room for the rest of the list; without the flag the activities are unknown.
-    *activities_known = has_presence && (guild_appearance.fields & appearance_activity) && rich &&
-                        append_activity_tail(writer, activities, room, *member_bytes, member_bytes);
+    *activities_known = false;
     return true;
 }
 

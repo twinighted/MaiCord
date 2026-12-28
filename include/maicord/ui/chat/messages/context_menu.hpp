@@ -41,13 +41,11 @@ enum class MessageContextAction : u32 {
     remove_embeds,
     speak_message,
     report_message,
-    // The touch sheet's own rows (message_context_sheet_order): Select text, the fifth quick reaction, the Edit of
-    // the nudge under the reactions (the double tap's setting), and For Later's Bookmark Message and Create Reminder.
+    // The touch sheet's own rows (message_context_sheet_order): Select text, the fifth quick reaction and the Edit of
+    // the nudge under the reactions (the double tap's setting).
     select_text,
     quick_reaction_4,
     double_tap_reaction,
-    bookmark_message,
-    create_reminder,
 };
 inline constexpr MessageContextAction kMessageContextLastAction = MessageContextAction::report_message;
 
@@ -62,8 +60,6 @@ struct MessageContextMenuExtras {
     Utf8View double_tap_name;
     u64 double_tap_id;
     bool double_tap_animated;
-    // For Later (app/chat/for_later.hpp): the message can be saved, and is a bookmark or a reminder.
-    bool for_later, bookmarked, reminder;
 #endif
 };
 

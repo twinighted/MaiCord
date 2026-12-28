@@ -108,7 +108,6 @@ inline UiAccountMenuIdentity identity(u64 self_user, u32* revision, u64* status_
     result.custom_status =
         custom_status_label(g_app.account_menu->custom_status, sizeof(g_app.account_menu->custom_status));
     result.user_id = self_user;
-    result.logout_available = application_account_logout_available();
     result.switch_available = application_account_switch_available();
     const auto& users = g_app.account_ui->user_store;
     const auto* user = user_store_find(users, self_user);
@@ -289,18 +288,9 @@ bool application_account_menu_action(u32 value) noexcept {
     }
     const auto user = owner->self_user;
     const auto anchor = owner->anchor;
-    const bool manage = value == static_cast<u32>(UiAccountSwitcherAction::manage_accounts);
 #if defined(MAICORD_TOUCH_SHELL)
-    // The touch sheet: its Manage link shows the Manage accounts panel, whose Back returns to the sheet, and an account
-    // row switches to that account.
+    // The touch sheet: an account row switches to that account.
     if (popup_scene_sheet(g_app.popup_scene, PopupKind::popover)) {
-        const bool back = owner->panel && value == static_cast<u32>(UiAccountSwitcherAction::back);
-        if ((!owner->panel && manage) || back) {
-            owner->panel = back ? u8{0} : static_cast<u8>(1 + static_cast<u8>(UiAccountSwitcherPanel::manage_accounts));
-            if (publish(*owner, anchor)) return true;
-            application_account_menu_clear();
-            return false;
-        }
         if (!owner->panel && ui_account_switcher_account_index(value) != ~0u) {
             application_account_menu_clear();
             return application_account_switch_action(UiAccountSwitcherPanel::switch_accounts, value);
@@ -308,9 +298,8 @@ bool application_account_menu_action(u32 value) noexcept {
     }
 #endif
     if ((!owner->panel && value == static_cast<u32>(UiAccountMenuAction::switch_accounts)) ||
-        (owner->panel && (manage || value == static_cast<u32>(UiAccountSwitcherAction::back)))) {
-        owner->panel = static_cast<u8>(1 + static_cast<u8>(manage ? UiAccountSwitcherPanel::manage_accounts
-                                                                  : UiAccountSwitcherPanel::switch_accounts));
+        (owner->panel && value == static_cast<u32>(UiAccountSwitcherAction::back))) {
+        owner->panel = owner->panel ? u8{0} : static_cast<u8>(1 + static_cast<u8>(UiAccountSwitcherPanel::switch_accounts));
         if (publish(*owner, anchor)) return true;
         application_account_menu_clear();
         return false;
@@ -335,7 +324,6 @@ bool application_account_menu_action(u32 value) noexcept {
         return refresh_account_frame() && requested;
     }
     application_account_menu_clear();
-    if (value == static_cast<u32>(UiAccountMenuAction::log_out)) return application_account_logout_open();
     if (value == static_cast<u32>(UiAccountMenuAction::downloads)) return application_downloads_open();
     if (value == static_cast<u32>(UiAccountMenuAction::custom_status))
         return application_custom_status_open();

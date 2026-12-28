@@ -5,7 +5,6 @@
 #include "../chat/messages/components.hpp"
 #include "../chat/private_channel.hpp"
 #include "../chat/private_preview.hpp"
-#include "../chat/for_later.hpp"
 #include "../voice/stage.hpp"
 #include "../chat/application_channel_memory.hpp"
 #include "../shell/startup_history.hpp"
@@ -31,7 +30,6 @@
 #include "../shell/window_state.hpp"
 #include "custom_status.hpp"
 #include "../notifications/controls.hpp"
-#include "../chat/inbox.hpp"
 #include "application_account_logout.hpp"
 #include "application_account_switch.hpp"
 #include "../chat/scoped_read.hpp"
@@ -310,10 +308,6 @@ GatewayClientPopResult application_pop_account_gateway(void* source, GatewayClie
     application_private_preview_gateway(*event, popped.payload_bytes <= payload_output.count
                                                     ? ConstSlice<u8>{payload_output.data, popped.payload_bytes}
                                                     : ConstSlice<u8>{});
-    // For Later lists the saved messages on READY and follows SAVED_MESSAGE_CREATE and _DELETE.
-    application_for_later_gateway(*event, popped.payload_bytes <= payload_output.count
-                                              ? ConstSlice<u8>{payload_output.data, popped.payload_bytes}
-                                              : ConstSlice<u8>{});
 #endif
     application_stage_gateway(*event, {payload_output.data, popped.payload_bytes});
     application_voice_channels_gateway(*event, popped.payload_bytes <= payload_output.count
@@ -529,7 +523,6 @@ void application_prepare_account_stop() noexcept {
     application_custom_status_clear();
     application_activity_clear();
     application_notification_controls_clear();
-    application_inbox_release();
     application_tooltip_clear();
     application_account_menu_clear();
     application_message_navigation_release();

@@ -16,7 +16,6 @@
 #include "maicord/ui/chat/pinned_messages_avatar_media.hpp"
 #include "maicord/ui/chat/threads/forum_channel_media.hpp"
 #include "maicord/ui/voice/channel_rows.hpp"
-#include "maicord/ui/chat/inbox_avatar_media.hpp"
 #include "../../render/d3d11/renderer_interaction_state.hpp"
 #include "../account/account_ui_runtime.hpp"
 #include "maicord/ui/account/friends_media.hpp"
@@ -482,18 +481,8 @@ bool ApplicationMediaPump::media_key_is_current(const MediaAssetKey& key) noexce
         return true;
     if (key.kind == MediaAssetKind::embed && application_stream_preview_key_current(key)) return true;
     if (key.kind == MediaAssetKind::profile_image &&
-        (application_guild_card_key_current(key) || application_guild_banner_key_current(key) ||
-         application_guild_settings_preview_key_current(key)))
+        (application_guild_card_key_current(key) || application_guild_settings_preview_key_current(key)))
         return true;
-    if (key.kind == MediaAssetKind::profile_image && application.renderer.friends_scene &&
-        application.renderer.friends_scene->active &&
-        !(application.renderer.friends_requests_scene && application.renderer.friends_requests_scene->active) &&
-        friends_activity_media_current(*application.renderer.friends_scene, key))
-        return true;
-#if defined(MAICORD_TOUCH_SHELL)
-    if (key.kind == MediaAssetKind::profile_image && application_friends_touch_active_art_current(key))
-        return true;
-#endif
     if (application.renderer.settings_scene && application.renderer.settings_scene->active) return false;
     if (key.kind == MediaAssetKind::catalog_preview)
         return catalog_media_visible() && application_media_picker_preview_visible(key);
@@ -673,9 +662,6 @@ bool ApplicationMediaPump::avatar_key_is_current(const MediaAssetKey& key) noexc
                 return true;
         }
     }
-    if ((shown & d3d11_surface_inbox) &&
-        inbox_avatar_media_current(*application.renderer.inbox_scene, key))
-        return true;
     if ((shown & d3d11_surface_poll_voters) &&
         poll_voters_avatar_media_current(*application.renderer.poll_voters_scene, key))
         return true;
@@ -748,12 +734,6 @@ bool ApplicationMediaPump::avatar_key_is_current(const MediaAssetKey& key) noexc
                     matches(voice.state->user_id))
                     return true;
         }
-#if defined(MAICORD_TOUCH_SHELL)
-    if (const NavigationActiveNow* now = application.account_ui->navigation_view.touch_active_now;
-        now && ui_scene_node(application.shell_scene, UiSemantic::active_now))
-        for (u32 i = 0; i < now->count; ++i)
-            if (matches(now->cards[i].user_id)) return true;
-#endif
     if (application.popup_scene.active)
         for (u32 i = 0; i < application.popup_scene.item_count; ++i) {
             PopupMediaCommand command{};
@@ -925,17 +905,7 @@ bool ApplicationMediaPump::request_friends_avatars(bool* stop) noexcept {
     const auto visited =
         friends_avatar_media_visit(*scene, application.account_ui->user_store, callbacks);
     *stop = visited.stopped;
-    if (!visited.ok || *stop || scene != application.renderer.friends_scene) return visited.ok;
-    ProfileMedia media;
-    for (u32 i = 0; friends_activity_media_resolve(*scene, i, &media) && !*stop; ++i) {
-        if (!ui_rect_intersects(media.rectangle, media.clip)) continue;
-        if (message_media_controller_upload_budget_reached(&application.message_media, uploads)) {
-            *stop = true;
-            break;
-        }
-        if (!request_profile_media(media, stop, false)) return false;
-    }
-    return true;
+    return visited.ok;
 }
 
 bool ApplicationMediaPump::request_stream_previews(bool* stop) noexcept {

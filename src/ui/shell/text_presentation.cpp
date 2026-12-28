@@ -74,6 +74,35 @@ constexpr TextLook kLookDraft{.vertical = UiTextAlignment::start,
                               .overflow = TextOverflow::clip};
 constexpr TextLook kLookTop{.vertical = UiTextAlignment::start};
 constexpr TextLook kLookGroup{.style_flags = text_style_subtext | text_style_bold};
+// A member list letter tile's initials: centred, bold, copied from the caller's buffer.
+constexpr TextLook kLookInitials{.style_flags = text_style_bold,
+                                 .horizontal = UiTextAlignment::center,
+                                 .vertical = UiTextAlignment::center,
+                                 .overflow = TextOverflow::clip,
+                                 .owned = true};
+
+// Up to two initials from a member's display name for the letter-tile avatar (uppercased ASCII first letters).
+Utf8View member_initials(Utf8View label, const Slice<char>& storage) noexcept {
+    u32 used = 0, words = 0;
+    bool boundary = true;
+    for (u32 offset = 0; offset < label.bytes && words < 2;) {
+        const auto scalar = utf8_decode_one(label.data + offset, label.bytes - offset);
+        if (!scalar.valid) break;
+        const bool space = scalar.codepoint == ' ' || scalar.codepoint == '-' || scalar.codepoint == '_';
+        if (boundary && !space && words == 1 && scalar.codepoint >= 'a' && scalar.codepoint <= 'z') break;
+        if (boundary && !space) {
+            if (used + scalar.width > storage.count) break;
+            for (u32 i = 0; i < scalar.width; ++i) storage[used + i] = label.data[offset + i];
+            if (scalar.width == 1 && storage[used] >= 'a' && storage[used] <= 'z')
+                storage[used] = static_cast<char>(storage[used] - 32);
+            used += scalar.width;
+            ++words;
+        }
+        boundary = space;
+        offset += scalar.width;
+    }
+    return {storage.data, used};
+}
 constexpr TextLook kLookCount{.style_flags = kTextStyleSizeCodeXs, .overflow = TextOverflow::clip, .owned = true};
 constexpr TextLook kLookBoostCount{.style_flags = text_style_subtext | text_style_bold,
                                    .horizontal = UiTextAlignment::end,
@@ -496,30 +525,6 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
         if (!append_command(scene.widgets, ui_scene_widget(scene, UiSemantic::friends_button), label, g.label,
                             friends->rectangle, theme.text_primary, stream, look))
             return reject(stream);
-    }
-    // Active Now: each card's name and status line, and a custom status's emoji large in its art tile (when no
-    // activity picture shows there).
-    const auto* strip = touch_home ? ui_scene_node(scene, UiSemantic::active_now) : nullptr;
-    if (strip && navigation.touch_active_now) {
-        const NavigationActiveNow& now = *navigation.touch_active_now;
-        const UiWidgetHandle owner = ui_scene_widget(scene, UiSemantic::active_now);
-        TextLook emoji = kLookCentered;
-        emoji.style_flags = kTextStyleSizeCodeXxl;
-        TextLook line = kLookClipped;
-        line.style_flags = kShellTouchActiveLineStyle;
-        ShellTouchActiveGeometry g{};
-        for (u32 i = 0; shell_touch_active_card(strip->rectangle, now, i, &g); ++i) {
-            const NavigationActiveCard& card = now.cards[i];
-            if (!ui_rect_intersects(g.card, strip->rectangle)) continue;
-            if (!append_command(scene.widgets, owner, card.name, g.name, strip->rectangle, theme.text_primary, stream,
-                                kLookBold) ||
-                (card.line.bytes && !append_command(scene.widgets, owner, card.line, g.line, strip->rectangle,
-                                                    ui_background_muted_text_color(theme), stream, line)) ||
-                (card.emoji.bytes && !card.art &&
-                 !append_command(scene.widgets, owner, card.emoji, g.art, strip->rectangle, theme.text_primary, stream,
-                                 emoji)))
-                return reject(stream);
-        }
     }
 #else
     constexpr bool touch_home = false;
@@ -1130,6 +1135,18 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         const bool offline = !group && row.source_row.status == GuildMemberStatus::offline;
         const bool hovered = hovered_row == &row;
         if (offline && !hovered) color.alpha = .4f;
+        // Letter-tile avatars: no avatar image is decoded for member rows; the tile shows the name's initials.
+        if (const UiLayoutNode* avatar = group ? nullptr : member_list_scene_layout_node(*member_scene, row.avatar);
+            avatar && avatar->content_rectangle.right > avatar->content_rectangle.left) {
+            char initials_storage[16];
+            const auto initials = member_initials(name, {initials_storage, sizeof(initials_storage)});
+            Color ink = theme.text_primary;
+            if (offline && !hovered) ink.alpha = .4f;
+            if (initials.bytes &&
+                !append_command(member_scene->widgets, row.avatar, initials, avatar->content_rectangle,
+                                avatar->clip_rectangle, ink, stream, kLookInitials))
+                return false;
+        }
         auto r = label->content_rectangle;
         const auto* global = user_appearance_find(member_scene->users->appearance, row.user_id);
         const auto* guild = user_appearance_find(member_scene->users->appearance, row.user_id,
@@ -1177,8 +1194,8 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         if (!append_command(member_scene->widgets, row.label, shown, r, label->clip_rectangle, color, stream, look))
             return false;
         if (subtitle) {
-            // The activity glyph (shell_presentation_build_member_status_overlay) leads the line.
-            auto sub = ui_activity_glyph_text(member_list_row_status_line(label->content_rectangle), status.glyph);
+            // Activity text is plain: no music or game icon leads the line.
+            auto sub = member_list_row_status_line(label->content_rectangle);
             if (status.emoji_id || status.emoji.bytes) {
                 if (!status.emoji_id) {
                     auto emoji = sub;

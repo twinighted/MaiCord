@@ -70,7 +70,6 @@ struct UiGuildBannerView;
 struct UiGuildCardScene;
 struct UiChannelTopicText;
 struct UiImageViewer;
-struct UiInboxScene;
 struct UiGoLiveScene;
 struct UiMediaPickerScene;
 struct UiMessageForwardScene;
@@ -436,9 +435,6 @@ struct D3D11Renderer {
     u32 interaction_text_search_revision;
     const UiPinnedMessagesScene* pinned_messages_scene;
     u32 interaction_text_pinned_messages_revision;
-    // Inbox popout, painted in the popup layer.
-    const UiInboxScene* inbox_scene;
-    u32 interaction_text_inbox_revision;
     UiThreadBrowserScene* thread_browser_scene;
     u64 interaction_text_thread_browser_publication;
     u32 interaction_text_thread_browser_revision;
@@ -828,7 +824,7 @@ static_assert(offsetof(D3D11Renderer, dpi) < 128);
 // The whole D3D11Renderer of the Windows x64 desktop client: all fields above, the inline text, glyph and media
 // state, and the Win32 NativeWindow with 8-byte pointers. tools/check_windows_layout.py compiles this target on the
 // build host, because the Linux build does not define _WIN32 and skips this assert.
-static_assert(sizeof(D3D11Renderer) == 128160);
+static_assert(sizeof(D3D11Renderer) == 128144);
 #endif
 
 // Starts hardware device and draw-pipeline creation on a worker at process

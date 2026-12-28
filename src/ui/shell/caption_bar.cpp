@@ -48,19 +48,16 @@ bool paint_glyph(PaintStream* paint, UiCaptionPart part, bool maximized, const U
 } // namespace
 
 UiCaptionTitle ui_caption_title(const UiCaptionTitleInput& in) noexcept {
-    if (!in.signed_in) return {utf8_literal("MaiCord"), UiIcon::count, {}};
-    // The loader-circle glyph keeps the mark's place: the paint draws a spinner there.
+    // No title text in the bar: only the connection indicator keeps its glyph mark.
+    if (!in.signed_in) return {{}, UiIcon::count, {}};
     switch (in.connection) {
-    case UiConnectionStatus::connecting: return {in.connection_text, UiIcon::sending, {}};
-    case UiConnectionStatus::connected: return {in.connection_text, UiIcon::circle_check, {}};
+    case UiConnectionStatus::connecting: return {{}, UiIcon::sending, {}};
+    case UiConnectionStatus::connected: return {{}, UiIcon::circle_check, {}};
     case UiConnectionStatus::disconnected:
     case UiConnectionStatus::failed:
-    case UiConnectionStatus::stopped: return {in.connection_text, UiIcon::signal_zero, {}};
+    case UiConnectionStatus::stopped: return {{}, UiIcon::signal_zero, {}};
     case UiConnectionStatus::hidden: break;
     }
-    if (!in.friends && in.home && (in.private_type == 1 || in.private_type == 3))
-        return {utf8_literal("Direct Messages"), UiIcon::direct_message, {}};
-    if (in.friends) return {utf8_literal("Friends"), UiIcon::members, {}};
     return {{}, UiIcon::count, {}};
 }
 float ui_caption_title_text_limit(const UiCaptionBarLayout& layout, bool icon, float icon_extent) noexcept {
@@ -109,6 +106,16 @@ UiCaptionBarLayout ui_caption_bar_layout(const Theme& theme, float width, const 
         layout.fills[i] = fill(layout.buttons[i]);
         right = left;
     }
+    // Clear RAM and Deep Sleep sit right beside the window buttons.
+    const float actions[2]{kUiCaptionClearRamWidth, kUiCaptionDeepSleepWidth};
+    UiRect* const action_rects[2]{&layout.clear_ram, &layout.deep_sleep};
+    UiRect* const action_fills[2]{&layout.clear_ram_fill, &layout.deep_sleep_fill};
+    for (u32 i = 0; i < 2; ++i) {
+        const float left = maximum(0.0f, right - actions[i]);
+        *action_rects[i] = {left, 0, right, height};
+        *action_fills[i] = fill(*action_rects[i]);
+        right = left;
+    }
     const float padding = theme.scale.caption_padding;
     const float icon = theme.scale.caption_icon;
     // As far from the visible left edge as from the top.
@@ -153,6 +160,8 @@ UiCaptionPart ui_caption_bar_part(const UiCaptionBarLayout& layout, float x, flo
     if (!(x >= 0 && y >= 0 && x < layout.width && y < layout.height)) return UiCaptionPart::none;
     for (u32 i = 0; i < kUiCaptionButtonCount; ++i)
         if (x >= layout.buttons[i].left && x < layout.buttons[i].right) return button_part(i);
+    if (x >= layout.clear_ram.left && x < layout.clear_ram.right) return UiCaptionPart::clear_ram;
+    if (x >= layout.deep_sleep.left && x < layout.deep_sleep.right) return UiCaptionPart::deep_sleep;
     if (x >= layout.settings.left && x < layout.settings.right) return UiCaptionPart::settings;
     if (x >= layout.update.left && x < layout.update.right) return UiCaptionPart::update;
     if (ui_tab_strip_hit(layout.tabs, x, y).kind != UiTabHitKind::none) return UiCaptionPart::tab;
@@ -185,6 +194,8 @@ Utf8View ui_caption_bar_part_name(UiCaptionPart part, const UiCaptionBarState& s
     case UiCaptionPart::tab:
         return state.tabs ? ui_tab_strip_hit_name(*state.tabs, state.tabs->hovered) : Utf8View{};
     case UiCaptionPart::settings: return state.settings ? utf8_literal("Settings") : Utf8View{};
+    case UiCaptionPart::clear_ram: return utf8_literal("Clear RAM (wipes saved deleted and edited messages)");
+    case UiCaptionPart::deep_sleep: return utf8_literal("Deep Sleep (wipes saved deleted and edited messages)");
     case UiCaptionPart::minimize: return utf8_literal("Minimize");
     case UiCaptionPart::maximize:
         return state.maximized ? utf8_literal("Restore") : utf8_literal("Maximize");
@@ -199,6 +210,8 @@ UiRect ui_caption_bar_part_rect(const UiCaptionBarLayout& layout, UiCaptionPart 
     case UiCaptionPart::tab: return layout.tab_hover;
     case UiCaptionPart::update: return layout.update;
     case UiCaptionPart::settings: return layout.settings;
+    case UiCaptionPart::clear_ram: return layout.clear_ram;
+    case UiCaptionPart::deep_sleep: return layout.deep_sleep;
     case UiCaptionPart::minimize:
     case UiCaptionPart::maximize:
     case UiCaptionPart::close:
@@ -299,6 +312,15 @@ bool ui_caption_bar_paint(PaintStream* paint, const Theme& theme, const UiCaptio
                 return false;
         }
     }
+    const auto action_button = [&](UiCaptionPart part, const UiRect& target, const UiRect& r) noexcept {
+        if (target.right <= target.left) return true;
+        bool pressed = false;
+        const bool lit = lit_part(part, &pressed);
+        return !lit || push_fill(r, pressed ? tokens.pressed : tokens.hover);
+    };
+    if (!action_button(UiCaptionPart::clear_ram, layout.clear_ram, layout.clear_ram_fill) ||
+        !action_button(UiCaptionPart::deep_sleep, layout.deep_sleep, layout.deep_sleep_fill))
+        return false;
     if (buttons_first) *buttons_first = paint->count;
     for (u32 i = 0; i < kUiCaptionButtonCount; ++i) {
         const UiCaptionPart part = button_part(i);

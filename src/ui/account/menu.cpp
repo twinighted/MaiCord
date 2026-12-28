@@ -153,9 +153,6 @@ bool ui_account_menu_build(UiAccountMenuModel* model, const UiAccountMenuIdentit
     if (identity.switch_available)
         action(&model->items[model->count++], utf8_literal("Switch accounts"), UiAccountMenuAction::switch_accounts,
                UiIcon::members, popup_item_separator_before);
-    if (identity.logout_available)
-        action(&model->items[model->count++], utf8_literal("Log out"), UiAccountMenuAction::log_out, UiIcon::log_out,
-               static_cast<u16>((identity.switch_available ? 0u : u32{popup_item_separator_before}) | popup_item_danger));
     return true;
 }
 ConstSlice<PopupItem> ui_account_menu_items(const UiAccountMenuModel& model) noexcept {

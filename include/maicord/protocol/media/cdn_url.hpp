@@ -337,9 +337,10 @@ CdnTargetResult write_channel_icon_cdn_target(u64 channel_id, Utf8View icon_hash
 
 // Hash-addressed avatar/icon requests default to 128 px.
 inline constexpr u32 kCdnIdentityDefaultSize = 128;
-// Largest DIP extent at which shared user-avatar and group-icon identities are
-// drawn (message authors and settings rows: 40; member, DM and voter rows: 32).
-inline constexpr u32 kCdnIdentityDisplayDips = 40;
+// DIP extent the shared user-avatar and group-icon identities are requested and
+// decoded for: deliberately small (24 DIP, 32 px at 96 DPI) so avatars cost
+// little memory and bandwidth; the interface draws them slightly upscaled.
+inline constexpr u32 kCdnIdentityDisplayDips = 24;
 // Smallest documented power-of-two CDN size covering display_dips at dpi, at
 // least 16 and at most kCdnIdentityDefaultSize. One size per DPI keeps a single
 // shared atlas identity per avatar.

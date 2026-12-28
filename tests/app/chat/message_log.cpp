@@ -84,6 +84,37 @@ void message_log_records() noexcept {
               data_path(previous, 512, L"message-log\\messages.previous.jsonl", false).ok() &&
               file_path_kind(previous, &previous_kind) && previous_kind == FileKind::regular,
           "message log: storage is capped at 4 MiB per file and rotates to messages.previous.jsonl");
+    // On-demand lookup reads saved text from disk: a delete keeps the last text, an edit keeps the original text.
+    MessageLogLookup lookup{};
+    char text[256];
+    check(message_log_lookup(9001, text, sizeof(text), &lookup) && lookup.found && lookup.deleted && !lookup.edited &&
+              utf8_equal(Utf8View{text, lookup.bytes}, utf8_literal("fixed")),
+          "message log: lookup of a deleted message returns its last saved text");
+    r = {};
+    r.operation = message_log_create;
+    r.id = 9003;
+    r.channel_id = 500;
+    r.content = utf8_literal("before");
+    message_log_observe(nullptr, r);
+    r.operation = message_log_edit;
+    r.edited_timestamp_ms = 1700000009000ull;
+    r.content = utf8_literal("after");
+    message_log_observe(nullptr, r);
+    check(message_log_lookup(9003, text, sizeof(text), &lookup) && lookup.found && lookup.edited && !lookup.deleted &&
+              utf8_equal(Utf8View{text, lookup.bytes}, utf8_literal("before")),
+          "message log: lookup of an edited message returns the original text");
+    const bool plain = message_log_lookup(100000, text, sizeof(text), &lookup);
+    check(plain && lookup.found, "message log: lookup finds a regular message");
+    check(!lookup.deleted && !lookup.edited && lookup.bytes == 0,
+          "message log: lookup of an unedited message returns no saved text");
+    message_log_wipe();
+    wchar_t current[512];
+    FileKind kind{};
+    check(message_log_status().records == 0 && !message_log_status().open &&
+              !message_log_lookup(9001, text, sizeof(text), &lookup) &&
+              data_path(current, 512, L"message-log\\messages.jsonl", false).ok() &&
+              !file_path_kind(current, &kind) && !file_path_kind(previous, &kind),
+          "message log: wipe deletes both files and resets the counters");
     message_log_close();
     check(!message_log_status().open, "message log: close releases the file");
 }

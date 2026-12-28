@@ -34,6 +34,8 @@ bool application_dm_profile_response(const RestClientResponse& response, Utf8Vie
 // Pointer input (content DIPs). Hover: true inside the panel. A press inside the panel is the panel's: on a bio
 // spoiler or link it arms it (application_profile_bio_pointer), else it activates the part under it. The release
 // and the cancel of an armed bio press are the panel's wherever the pointer is; false for every other event.
+bool application_dm_profile_panel_open() noexcept;
+void application_dm_profile_panel_set(bool open) noexcept;
 bool application_dm_profile_hover(UiPoint point) noexcept;
 bool application_dm_profile_pointer(UiButtonPointerEvent event, UiPoint point) noexcept;
 void application_dm_profile_release() noexcept;

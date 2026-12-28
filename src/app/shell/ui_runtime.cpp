@@ -11,7 +11,6 @@
 #include "../voice/stage.hpp"
 #include "../voice/channels.hpp"
 #include "../voice/soundboard.hpp"
-#include "../chat/inbox.hpp"
 #include "../chat/channel_topic.hpp"
 #include "../media/downloads.hpp"
 #include "../chat/channel_snapshots.hpp"
@@ -39,7 +38,6 @@
 #include "../chat/read_state.hpp"
 #include "../chat/messages/interaction.hpp"
 #include "../chat/private_preview.hpp"
-#include "../chat/for_later.hpp"
 #include "../chat/scoped_read.hpp"
 #include "../chat/scoped_read_menu.hpp"
 #include "../chat/messages/history.hpp"
@@ -135,7 +133,6 @@ void release_overlay_owners() noexcept {
     application_account_menu_release();
     application_search_release();
     application_pinned_messages_release();
-    application_inbox_release();
     application_thread_browser_release();
     application_content_page_release();
     application_media_picker_release();
@@ -256,7 +253,6 @@ void application_release_account_ui(Application& application) noexcept {
     application_friends_release();
 #if defined(MAICORD_TOUCH_SHELL)
     application_private_preview_release();
-    application_for_later_release();
 #endif
     application_theme_editor_release();
     application_settings_release();

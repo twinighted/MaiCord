@@ -14,10 +14,10 @@ constexpr char kSemanticNames[] =
     "Shell\0GuildRail\0ChannelSidebar\0ChannelHeader\0ChannelNavigation\0ChannelFooter\0Content\0TitleBar\0"
     "TitleLabel\0MemberToggle\0MessageView\0Composer\0MemberSidebar\0Home\0GuildNavigation\0UserSettings\0"
     "Friends\0PinnedMessages\0Threads\0ThreadHeader\0ThreadStatus\0ThreadPrimaryAction\0ThreadActions\0"
-    "ThreadFeedback\0ThreadCancel\0CreateDirectMessage\0AddPeople\0StartCall\0ViewProfile\0Inbox\0ServerMenu\0InvitePeople\0"
+    "ThreadFeedback\0ThreadCancel\0CreateDirectMessage\0AddPeople\0StartCall\0ViewProfile\0ServerMenu\0InvitePeople\0"
     "FindConversation\0DirectMessagesHeading\0"
 #if defined(MAICORD_TOUCH_SHELL)
-    "Back\0PageHeader\0PageBack\0Status\0Bookmarks\0Reminders\0ActiveNow\0"
+    "Back\0PageHeader\0PageBack\0Status\0"
 #endif
     ;
 static_assert(name_list_count(kSemanticNames) == static_cast<u32>(UiSemantic::count));
@@ -51,13 +51,12 @@ bool semantic_button(UiSemantic semantic) noexcept {
            semantic == UiSemantic::friends_button || semantic == UiSemantic::thread_primary ||
            semantic == UiSemantic::thread_overflow || semantic == UiSemantic::thread_cancel ||
            semantic == UiSemantic::private_create || semantic == UiSemantic::private_add ||
-           semantic == UiSemantic::private_call || semantic == UiSemantic::inbox_toggle ||
+           semantic == UiSemantic::private_call ||
            semantic == UiSemantic::guild_menu || semantic == UiSemantic::guild_invite ||
            semantic == UiSemantic::private_search || semantic == UiSemantic::private_identity
 #if defined(MAICORD_TOUCH_SHELL)
            || semantic == UiSemantic::back_button || semantic == UiSemantic::page_back ||
-           semantic == UiSemantic::chat_search || semantic == UiSemantic::page_bookmarks ||
-           semantic == UiSemantic::page_reminders
+           semantic == UiSemantic::chat_search
 #endif
         ;
 }
@@ -125,7 +124,7 @@ bool shell_metrics_valid(const UiShellLayoutMetrics& metrics) noexcept {
                          ui_shell_layout_pins | ui_shell_layout_threads | ui_shell_layout_private |
                          ui_shell_layout_guild_invite | ui_shell_layout_page | ui_shell_layout_rail_top
 #if defined(MAICORD_TOUCH_SHELL)
-                         | ui_shell_layout_guild_members | ui_shell_layout_guild_banner | ui_shell_layout_active_now
+                         | ui_shell_layout_guild_members | ui_shell_layout_guild_banner
 #endif
         );
     const bool navigation = shell_flag(metrics, ui_shell_layout_navigation);
@@ -159,7 +158,7 @@ u8 shell_variant(const UiShellLayoutMetrics& metrics, float width) noexcept {
     const float content_left = shell_content_left(metrics, shell_flag(metrics, ui_shell_layout_navigation));
     // Keep the requested pane width and preference. A narrow transition can
     // arrive without a native resize (for example, restoring the member pane).
-    // A content page holds its title alone: no member list and no inbox.
+    // A content page holds its title alone: no member list.
     const bool page = shell_flag(metrics, ui_shell_layout_page);
     const bool members =
         !page && shell_flag(metrics, ui_shell_layout_members) &&
@@ -170,16 +169,12 @@ u8 shell_variant(const UiShellLayoutMetrics& metrics, float width) noexcept {
                                     (shell_flag(metrics, ui_shell_layout_pins) ? 44.f : 0.f);
     const bool threads =
         shell_flag(metrics, ui_shell_layout_threads) && header_width >= existing_controls + 44.f;
-    // The inbox joins only while a readable label (72) and, in conversation
-    // views, the search field (120) still fit; Friends has no search.
-    const float placed = existing_controls + (threads ? 44.f : 0.f) +
-                         (shell_flag(metrics, ui_shell_layout_private) ? 88.f : 0.f);
-    const float search = shell_flag(metrics, ui_shell_layout_composer) || metrics.member_sidebar_width > 0.f ? 120.f : 0.f;
-    const bool inbox = !page && header_width >= placed + 40.f + 72.f + search;
+    (void)page;
+    (void)header_width;
     return static_cast<u8>((shell_flag(metrics, ui_shell_layout_navigation) ? 1u : 0u) |
                            (members ? 2u : 0u) | (shell_flag(metrics, ui_shell_layout_composer) ? 4u : 0u) |
                            (shell_flag(metrics, ui_shell_layout_pins) ? 8u : 0u) | (threads ? 16u : 0u) |
-                           (shell_flag(metrics, ui_shell_layout_private) ? 32u : 0u) | (inbox ? 64u : 0u) |
+                           (shell_flag(metrics, ui_shell_layout_private) ? 32u : 0u) |
                            (shell_flag(metrics, ui_shell_layout_guild_invite) ? 128u : 0u));
 }
 
@@ -202,16 +197,12 @@ void update_header_controls(UiScene* scene, const UiShellLayoutMetrics& metrics,
     const float existing_width = (toggle.generation ? 52.f : 8.f) + (pins.generation ? 44.f : 0.f) +
                                  (threads.generation ? 44.f : 0.f);
     const float controls_width = existing_width + (add.generation ? 44.f : 0.f) + (call.generation ? 44.f : 0.f);
-    // The inbox sits after the search field at the trailing edge; every margin
-    // measured from the field's left edge includes it.
-    const float trailing = scene->semantics[static_cast<u32>(UiSemantic::inbox_toggle)].generation ? 40.f : 0.f;
     const float search_width =
         shell_flag(metrics, ui_shell_layout_page)
             ? 0.f
             : header_search_width(
                   maximum(0.f, width - left - metrics.title_bar_padding.left - metrics.title_bar_padding.right),
-                  controls_width + trailing) +
-                  trailing;
+                  controls_width);
     const auto set_margin = [&](UiWidgetHandle handle, float right) noexcept {
         if (handle.generation) scene->widgets.layout.storage[handle.slot].spec.style.margin.right = right;
     };
@@ -442,13 +433,6 @@ bool build_shell(UiScene* scene, UiShellView view, const UiShellLayoutMetrics& m
                 !add_node(scene, UiSemantic::friends_button, header, friends) ||
                 !add_node(scene, UiSemantic::private_create, header, create))
                 return false;
-            // Active Now: friends' activities as cards under the header while any shows.
-            if (shell_flag(metrics, ui_shell_layout_active_now)) {
-                UiLayoutStyle strip = fixed_height(kUiTouchActiveNowCard);
-                strip.margin.bottom = kUiTouchActiveNowBottom;
-                strip.flags |= ui_layout_node_clip_children;
-                if (!add_node(scene, UiSemantic::active_now, channels, strip)) return false;
-            }
         } else
 #endif
         if (view == UiShellView::friends || view == UiShellView::private_channels) {
@@ -506,12 +490,7 @@ bool build_shell(UiScene* scene, UiShellView view, const UiShellLayoutMetrics& m
         if (!add_node(scene, UiSemantic::channel_navigation, channels, navigation_style) ||
             !add_node(scene, UiSemantic::channel_footer, root, footer_style))
             return false;
-        if constexpr (kTouch) {
-            // The bell (Notifications) ends the You Bar.
-            if (!add_touch_button(scene, UiSemantic::inbox_toggle,
-                                  scene->semantics[static_cast<u32>(UiSemantic::channel_footer)], true))
-                return false;
-        } else {
+        if constexpr (!kTouch) {
             UiLayoutStyle settings_style = fixed_width(32.f);
             settings_style.height = ui_layout_fixed(32.f);
             settings_style.horizontal_alignment = UiLayoutAlignment::end;
@@ -592,8 +571,6 @@ bool build_shell(UiScene* scene, UiShellView view, const UiShellLayoutMetrics& m
         identity.flags |= static_cast<u16>(ui_layout_node_clip_children);
         if (!add_node(scene, UiSemantic::private_identity, title, identity)) return false;
     }
-    if (!kTouch && (variant & 64u) && !add_title_button(scene, UiSemantic::inbox_toggle, title))
-        return false;
     UiLayoutStyle message_style =
         ui_layout_fill_style(ui_layout_node_visible | ui_layout_node_clip_children | ui_layout_node_scroll_vertical);
     message_style.margin.bottom = metrics.message_bottom_margin;
@@ -648,17 +625,6 @@ bool build_shell(UiScene* scene, UiShellView view, const UiShellLayoutMetrics& m
                                 scene->semantics[static_cast<u32>(UiSemantic::page_header)], false)) ||
              (page == UiTouchPage::details && !add_node(scene, UiSemantic::member_sidebar, root, members))))
             return false;
-        // Notifications' Bookmarks and Reminders end its header.
-        if (page == UiTouchPage::notifications) {
-            const UiWidgetHandle row = scene->semantics[static_cast<u32>(UiSemantic::page_header)];
-            UiLayoutStyle first = fixed_width(kUiTouchTarget);
-            first.height = ui_layout_fixed(kUiTouchTarget);
-            first.margin.left = maximum(0.f, page_width - 8 - 3 * kUiTouchTarget);
-            first.flags |= static_cast<u16>(ui_layout_node_clip_children);
-            if (!add_node(scene, UiSemantic::page_bookmarks, row, first) ||
-                !add_touch_button(scene, UiSemantic::page_reminders, row, true))
-                return false;
-        }
     }
 #endif
     return true;
@@ -781,8 +747,7 @@ UiRect ui_scene_touch_page_body(const UiScene& scene) noexcept {
 
 Utf8View ui_scene_touch_page_title(const UiScene& scene) noexcept {
     const UiTouchPage page = ui_scene_touch_page(scene);
-    return page == UiTouchPage::notifications ? utf8_literal("Notifications")
-           : page == UiTouchPage::you         ? utf8_literal("You")
+    return page == UiTouchPage::you         ? utf8_literal("You")
            : scene.side_panel_profile         ? utf8_literal("Profile")
                                               : utf8_literal("Members");
 }
@@ -826,15 +791,13 @@ UiShellHeaderGeometry ui_scene_header_geometry(const UiScene& scene) noexcept {
     geometry.member_toggle = rectangle(UiSemantic::member_toggle);
     geometry.pins = rectangle(UiSemantic::pins_toggle);
     geometry.threads = rectangle(UiSemantic::threads_toggle);
-    geometry.inbox = rectangle(UiSemantic::inbox_toggle);
     const auto content = title->content_rectangle;
     const float controls_width = (ui_rect_has_area(geometry.member_toggle) ? 52.f : 8.f) +
                                  (ui_rect_has_area(geometry.pins) ? 44.f : 0.f) +
                                  (ui_rect_has_area(geometry.threads) ? 44.f : 0.f);
-    const float trailing = ui_rect_has_area(geometry.inbox) ? 40.f : 0.f;
-    const float field_width = header_search_width(ui_rect_width(content), controls_width + trailing);
-    geometry.search_field = {maximum(content.left, content.right - trailing - field_width), geometry.title.top + 8.f,
-                             content.right - trailing, geometry.title.top + 40.f};
+    const float field_width = header_search_width(ui_rect_width(content), controls_width);
+    geometry.search_field = {maximum(content.left, content.right - field_width), geometry.title.top + 8.f,
+                             content.right, geometry.title.top + 40.f};
     return geometry;
 }
 

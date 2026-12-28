@@ -31,7 +31,7 @@ const UiLayoutNode* shell_node(UiSemantic semantic) noexcept {
 // The header's controls (pins, threads, DM actions) by what the selected
 // channel allows now: its type and permissions may arrive after the layout.
 // A content page (the Server Hub) shows its title alone: no channel's pins,
-// threads, member toggle, search field or inbox.
+// threads, member toggle or search field.
 u16 shell_header_flags(bool friends) noexcept {
     u16 flags = 0;
     const bool page = application_content_page_active();
@@ -63,10 +63,6 @@ u16 shell_header_flags(bool friends) noexcept {
     const GuildRecord* guild = server ? chat_state_store_find_guild(ui->chat_state, ui->chat_state.selected_guild_id)
                                       : nullptr;
     if (guild && chat_state_store_guild_banner_hash(*guild).bytes) flags |= ui_shell_layout_guild_banner;
-    // Touch Home shows Active Now while a friend's status shows something.
-    const NavigationActiveNow* active =
-        ui && ui->chat_state.home_selected ? application_friends_touch_active_now() : nullptr;
-    if (active && active->count) flags |= ui_shell_layout_active_now;
 #endif
     return flags;
 }

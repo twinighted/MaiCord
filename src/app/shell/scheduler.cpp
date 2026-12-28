@@ -53,8 +53,6 @@
 #include "../settings/account_settings.hpp"
 #include "../notifications/controls.hpp"
 #include "../account/custom_status.hpp"
-#include "../chat/inbox.hpp"
-#include "../chat/for_later.hpp"
 #include "../chat/game_lookup.hpp"
 #include "frame_presentation.hpp"
 
@@ -103,18 +101,12 @@ constexpr WakeSource kWakeSources[]{
     application_channel_prefetch_next_wake, application_startup_history_next_wake,
     application_startup_shell_next_wake, application_author_hydration_next_wake,
     application_mention_member_query_next_wake, application_navigation_next_wake,
-#if defined(MAICORD_TOUCH_SHELL)
-    application_for_later_clock_wake,
-#endif
 };
 constexpr WakeSource kDetailsWakeSources[]{
     application_pinned_messages_next_wake, application_thread_browser_next_wake, application_thread_creation_next_wake,
     application_forum_post_next_wake,      application_poll_next_wake,            application_member_moderation_next_wake,
-    application_account_settings_next_wake, application_game_lookup_next_wake,   application_inbox_next_wake,
+    application_account_settings_next_wake, application_game_lookup_next_wake,
     application_stream_preview_next_wake,  application_private_channel_next_wake,
-#if defined(MAICORD_TOUCH_SHELL)
-    application_for_later_next_wake,
-#endif
 };
 
 u64 application_next_wake_at_ms() noexcept {
@@ -169,7 +161,7 @@ u64 application_next_wake_at_ms() noexcept {
 // blocked logout has its own two.
 constexpr WakeSource kVisualWakeSources[]{
     application_video_next_wake,         application_tooltip_next_wake,          application_toast_next_wake,
-    application_guild_banner_next_wake,  application_voice_invite_next_wake,     application_surface_motion_next_wake,
+    application_voice_invite_next_wake,  application_surface_motion_next_wake,
     application_search_edit_next_wake,   application_media_picker_caret_wake,    application_downloads_next_wake,
     application_message_forward_caret_wake, application_quick_switcher_caret_wake, application_channel_overview_caret_wake,
     application_connection_indicator_next_wake

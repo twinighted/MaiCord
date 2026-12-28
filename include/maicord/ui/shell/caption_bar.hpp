@@ -20,6 +20,9 @@ enum class UiCaptionPart : u8 {
     settings,
     // The channel tabs, "+" and "..." (tab_strip.hpp resolves which).
     tab,
+    // Clear RAM and Deep Sleep: beside the window buttons, before minimize.
+    clear_ram,
+    deep_sleep,
     minimize,
     maximize,
     close,
@@ -30,6 +33,8 @@ enum class UiCaptionPart : u8 {
 enum class UiCaptionUpdate : u8 { hidden, downloading, installing, ready, failed };
 
 inline constexpr u32 kUiCaptionButtonCount = 3;
+// The two action buttons' widths in DIPs (labels drawn by the renderer).
+inline constexpr float kUiCaptionClearRamWidth = 76.f, kUiCaptionDeepSleepWidth = 84.f;
 
 struct UiCaptionBarState {
     UiCaptionPart hovered;
@@ -76,6 +81,11 @@ struct UiCaptionBarLayout {
     UiRect fills[kUiCaptionButtonCount];
     UiRect update_fill;
     UiRect settings_fill;
+    // Clear RAM and Deep Sleep buttons (left of the window buttons), empty in fallback layouts.
+    UiRect clear_ram;
+    UiRect clear_ram_fill;
+    UiRect deep_sleep;
+    UiRect deep_sleep_fill;
     float fill_radius;
     // The tab strip's place and, for the hovered tab or button, its rectangle (the tooltip's anchor); empty
     // without tabs.
@@ -91,11 +101,9 @@ struct UiCaptionBarLayout {
     bool title_leading;
 };
 
-// What the bar's centre names, as the official client's app title bar: the
-// selected server (its icon and name), "Direct Messages" while a DM or group
-// DM is open, "Friends" on Home without one, and nothing elsewhere (message
-// requests). Settings keep the title of the view beneath. Signed out, the
-// app's name. A shown connection indicator takes the place of all of these.
+// The caption bar carries no title text (MaiCord shows no server logo, server
+// name or view label at the top). The connection indicator keeps its glyph
+// mark; the text is empty.
 struct UiCaptionTitleInput {
     bool signed_in, friends, home;
     // The selected conversation's channel type (1 DM, 3 group DM), 0 none.

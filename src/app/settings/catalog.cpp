@@ -83,9 +83,9 @@ constexpr u32 bind(SettingBinding binding) noexcept { return static_cast<u32>(bi
 #include <settings_catalog_pack.inc>
 static_assert(kSettingsCatalogPanels == kSettingsCatalogPanelCount);
 
-// The sidebar's order: a group header (kNavigationHeader | section), a panel (kNavigationPinned pins it to the
-// foot) or the Log Out action; both lists are in the same order.
-constexpr u8 kNavigationHeader = 0x80, kNavigationPinned = 0x40, kNavigationLogOut = 0xff;
+// The sidebar's order: a group header (kNavigationHeader | section) or a panel (kNavigationPinned pins it to the
+// foot); both lists are in the same order.
+constexpr u8 kNavigationHeader = 0x80, kNavigationPinned = 0x40;
 constexpr u8 header(u32 section) noexcept { return static_cast<u8>(kNavigationHeader | section); }
 constexpr u8 page(SettingsPanel panel, bool pinned = false) noexcept {
     return static_cast<u8>(static_cast<u32>(panel) | (pinned ? kNavigationPinned : 0));
@@ -103,13 +103,11 @@ constexpr u8 kNavigation[]{
     page(SettingsPanel::appearance),
     page(SettingsPanel::accessibility),
     page(SettingsPanel::system),
-    page(SettingsPanel::language_time),
     header(2),
     page(SettingsPanel::registered_games),
-    page(SettingsPanel::game_status),
     page(SettingsPanel::activity_privacy),
-    page(SettingsPanel::authorized_apps),
-    kNavigationLogOut,
+    header(3),
+    page(SettingsPanel::plugins),
 };
 constexpr u8 kSignedOutNavigation[]{
     header(1),
@@ -117,7 +115,6 @@ constexpr u8 kSignedOutNavigation[]{
     page(SettingsPanel::appearance),
     page(SettingsPanel::accessibility),
     page(SettingsPanel::system),
-    page(SettingsPanel::language_time),
 };
 constexpr u32 kNavigationCount = sizeof(kNavigation), kSignedOutNavigationCount = sizeof(kSignedOutNavigation);
 static_assert(kNavigationCount <= kUiSettingsNavigationMaximum);
@@ -288,19 +285,17 @@ const Utf8View* label_set(u32 set) noexcept {
                       : lens_labels.values;
 }
 void build_navigation(UiSettingsNavEntry* out, const u8* steps, u32 count) noexcept {
+    // No sidebar icons: every entry (and header) carries UiIcon::count, so the list draws labels only.
     for (u32 i = 0; i < count; ++i) {
         const u32 step = steps[i];
-        if (step == kNavigationLogOut) {
-            out[i] = {UiSettingsNavKind::action, true, UiIcon::log_out, utf8_literal("Log Out"), {}, kSettingsLogOutAction,
-                      true};
-        } else if (step & kNavigationHeader) {
+        if (step & kNavigationHeader) {
             out[i] = {UiSettingsNavKind::header, false, UiIcon::count, g.sections[step & ~u32{kNavigationHeader}].header,
                       {}, 0};
         } else {
             const u32 panel = step & ~u32{kNavigationPinned};
             out[i] = {UiSettingsNavKind::page,
                       false,
-                      g.panels[panel].icon,
+                      UiIcon::count,
                       g.panels[panel].title,
                       {kSettingsNativeOwner, static_cast<u64>(panel) + 1},
                       0,
@@ -333,7 +328,6 @@ constexpr char kLinuxNodeText[] =
     // No speech rate on Android (a desktop row): the description does not point to it.
     "notifications.tts_command\0" "\0" "Using the /tts command speaks your message out loud. Turn this off if you "
     "prefer to see /tts messages as text only.\0" "\0"
-    "language.time_format\0" "\0" "Auto follows your system locale.\0" "\0"
     // Discord mobile's Noise Suppression switch where Krisp is not supported. The Voice Processing section follows.
     "voice.processing_category\0" "Noise Suppression\0" "\0" "\0"
     "voice.processing\0" "Noise Suppression\0" "Remove background noise from your microphone.\0"
@@ -353,7 +347,6 @@ constexpr char kLinuxNodeText[] =
     "Flashes the app's icon in your dock or panel when you have new notifications.\0"
     "dock launcher panel icon flash attention blink urgent\0"
     "notifications.unread_badge\0" "\0" "\0" "dock launcher icon overlay badge count dot\0"
-    "language.time_format\0" "\0" "Auto follows your system locale.\0" "\0"
     "voice.push_to_talk_key\0" "\0"
     "Hold this key to talk. Where your desktop allows global shortcuts it works in the background too.\0" "\0"
         "keybinds.custom\0" "\0"
@@ -573,6 +566,8 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::game_detection, &ClientPreferences::game_detection},
     {SettingBinding::game_status, &ClientPreferences::game_status_on},
     {SettingBinding::hide_typing, &ClientPreferences::hide_typing},
+    {SettingBinding::silent_typer, &ClientPreferences::hide_typing},
+    {SettingBinding::message_logger, &ClientPreferences::message_logger_enabled},
     {SettingBinding::deep_sleep, &ClientPreferences::deep_sleep},
     {SettingBinding::pause_server_messages, &ClientPreferences::pause_server_messages},
     {SettingBinding::underline_links, &ClientPreferences::underline_links},
@@ -613,7 +608,6 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     switch (binding) {
     case SettingBinding::theme_base:
     case SettingBinding::theme_color:
-    case SettingBinding::accent_color:
     case SettingBinding::background_effect:
     case SettingBinding::gradient_direction:
     case SettingBinding::gradient_intensity:
@@ -645,6 +639,8 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::game_status:
     case SettingBinding::game_status_pick:
     case SettingBinding::hide_typing:
+    case SettingBinding::silent_typer:
+    case SettingBinding::message_logger:
     case SettingBinding::chat_font_size:
     case SettingBinding::underline_links:
     case SettingBinding::display_name_styles:
@@ -826,8 +822,8 @@ const UiSettingsSchemaPanel& settings_catalog_panel(SettingsPanel panel) noexcep
     return g.panels[static_cast<u32>(panel)];
 }
 
-ConstSlice<UiSettingsNavEntry> settings_catalog_navigation(bool log_out) noexcept {
-    return ready() ? ConstSlice<UiSettingsNavEntry>{g.navigation, log_out ? kNavigationCount : kNavigationCount - 1}
+ConstSlice<UiSettingsNavEntry> settings_catalog_navigation(bool) noexcept {
+    return ready() ? ConstSlice<UiSettingsNavEntry>{g.navigation, kNavigationCount}
                    : ConstSlice<UiSettingsNavEntry>{};
 }
 ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_signed_out() noexcept {
@@ -841,7 +837,7 @@ namespace {
 // with nothing behind them in MaiCord are left out: Get Nitro, Family Center, Clips, the Billing Settings, Typing
 // Indicator, App Icon, Phoenix, the Support group, Device Info, Client Info, Logs, Cache Actions, What's New and
 // Developer Settings. Each row opens a page of its own, so App Settings has no Advanced row.
-enum class TouchRow : u8 { title, page, scan_qr, log_out };
+enum class TouchRow : u8 { title, page, scan_qr };
 enum class TouchValue : u8 { none, voice, appearance, version };
 struct TouchStep {
     TouchRow row;
@@ -862,18 +858,15 @@ constexpr TouchStep kTouchNavigation[]{
     row(SettingsPanel::content_social, utf8_literal("Content & Social")),
     row(SettingsPanel::data_privacy, utf8_literal("Data & Privacy")),
     row(SettingsPanel::devices, utf8_literal("Devices")),
-    row(SettingsPanel::authorized_apps, utf8_literal("Connected Apps")),
     row(SettingsPanel::activity_privacy, utf8_literal("Activity Privacy")),
     {TouchRow::scan_qr, SettingsPanel::count, utf8_literal("Scan QR Code"), TouchValue::none},
     title(utf8_literal("App Settings")),
     row(SettingsPanel::voice, utf8_literal("Voice & Video"), TouchValue::voice),
     row(SettingsPanel::appearance, utf8_literal("Appearance"), TouchValue::appearance),
     row(SettingsPanel::accessibility, utf8_literal("Accessibility")),
-    row(SettingsPanel::language_time, utf8_literal("Time")),
     row(SettingsPanel::chat, utf8_literal("Chat")),
     row(SettingsPanel::web_browser, utf8_literal("Web Browser")),
     row(SettingsPanel::notifications, utf8_literal("Notifications")),
-    {TouchRow::log_out, SettingsPanel::count, {}, TouchValue::none},
 };
 static_assert(sizeof(kTouchNavigation) / sizeof(kTouchNavigation[0]) <= kUiSettingsNavigationMaximum);
 }
@@ -894,10 +887,8 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_touch(ConstSlice<UiSe
         const UiSettingsNavEntry* found = nullptr;
         for (u32 i = 0; !found && i < navigation.count; ++i) {
             const auto& e = navigation[i];
-            if (step.row == TouchRow::log_out ? e.kind == UiSettingsNavKind::action && e.action == kSettingsLogOutAction
-                                              : e.kind == UiSettingsNavKind::page &&
-                                                    e.page.owner_id == kSettingsNativeOwner &&
-                                                    e.page.page_id == static_cast<u64>(step.panel) + 1)
+            if (e.kind == UiSettingsNavKind::page && e.page.owner_id == kSettingsNativeOwner &&
+                e.page.page_id == static_cast<u64>(step.panel) + 1)
                 found = &e;
         }
         if (step.row == TouchRow::scan_qr) {
@@ -917,8 +908,7 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_touch(ConstSlice<UiSe
                      navigation[0].kind == UiSettingsNavKind::page))) {
             // Devices is the Account entry's subpage in the catalog's list, and Chat and Web Browser are a touch
             // screen's pages: Discord lists them on their own. Web Browser, the device's choice, needs no account.
-            const auto& panel = settings_catalog_panel(step.panel);
-            entry = {UiSettingsNavKind::page, false, panel.icon, step.label,
+            entry = {UiSettingsNavKind::page, false, UiIcon::count, step.label,
                      {kSettingsNativeOwner, static_cast<u64>(step.panel) + 1}, 0};
         } else continue;
         storage[count++] = entry;
@@ -1026,9 +1016,6 @@ bool settings_store_read(const ClientPreferences& p, SettingBinding binding, Set
     case SettingBinding::theme_color:
         value->choice = theme_index(color_theme_values, 5, p.theme);
         return true;
-    case SettingBinding::accent_color:
-        value->choice = client_preferences_accent(p);
-        return true;
     case SettingBinding::background_effect:
         value->choice = static_cast<u32>(p.gradient.effect);
         return true;
@@ -1105,12 +1092,6 @@ bool settings_store_write(ClientPreferences* p, SettingBinding binding, SettingV
     case SettingBinding::theme_color:
         if (value.choice >= (binding == SettingBinding::theme_base ? 3u : 5u)) return false;
         p->theme = settings_theme_choice(binding, value.choice);
-        return true;
-    case SettingBinding::accent_color:
-        if (value.choice >= kClientAccentCount) return false;
-#if !defined(MAICORD_TOUCH_SHELL)
-        p->accent = static_cast<u8>(value.choice);
-#endif
         return true;
     case SettingBinding::background_effect: {
         if (value.choice >= kBackgroundEffectCount) return false;

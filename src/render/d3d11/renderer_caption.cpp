@@ -226,6 +226,28 @@ bool append_title(D3D11Renderer* renderer, RendererCaption* caption, UiCaptionBa
                        (layout->height - line.shape.height) * .5f, count);
 }
 
+// The Clear RAM and Deep Sleep labels, centred in their pill buttons.
+bool append_actions(D3D11Renderer* renderer, RendererCaption* caption, const UiCaptionBarLayout& layout, Color color,
+                    u32* count) noexcept {
+    if (!renderer->glyph_text.ready) return true;
+    const UiRect rects[2]{layout.clear_ram, layout.deep_sleep};
+    for (u32 i = 0; i < 2; ++i) {
+        if (!(rects[i].right > rects[i].left)) continue;
+        CaptionLineOf<40>& line = caption->action_lines[i];
+        const Utf8View text = i == 0 ? utf8_literal("Clear RAM") : utf8_literal("Deep Sleep");
+        const float limit = maximum(0.0f, rects[i].right - rects[i].left - 8.0f);
+        if (!shape_line(renderer, &line, text, text_style_bold, text_size_xs, limit, layout.height)) return false;
+        u32 written = 0;
+        const float left = (rects[i].left + rects[i].right - line.shape.width) * .5f;
+        const float top = (layout.height - line.shape.height) * .5f;
+        if (!append_line(renderer, line.shape, caption->glyphs + *count, color, left, top, &written,
+                         kCaptionGlyphCapacity * 2 - *count))
+            return false;
+        *count += written;
+    }
+    return true;
+}
+
 // The tab labels. Each is shaped and rasterized into its quads only when its text, its room or the atlas changed;
 // every build moves and tints them in place to where the tab is, so hover and sliding never shape again. The
 // drawn tabs' quads go to one buffer, the dragged tab's last.
@@ -476,7 +498,8 @@ bool renderer_set_caption(D3D11Renderer* renderer, const UiCaptionBarState& stat
     if (!caption) {
         caption = static_cast<RendererCaption*>(commit_pages(sizeof(RendererCaption)));
         if (!caption || !paint_stream_initialize(&caption->paint, capacity) || !initialize_line(&caption->title_line) ||
-            !initialize_line(&caption->tooltip_line)) {
+            !initialize_line(&caption->tooltip_line) || !initialize_line(&caption->action_lines[0]) ||
+            !initialize_line(&caption->action_lines[1])) {
             if (caption) {
                 paint_stream_release(&caption->paint);
                 pages_release(caption);
@@ -607,6 +630,8 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
         if (!(++stage, append_tabs(renderer, caption, theme, layout)) ||
             !(++stage, append_title(renderer, caption, &layout, ui_caption_bar_title_color(theme, caption->state),
                                     &glyph_count, &image)) ||
+            !(++stage, append_actions(renderer, caption, layout, ui_caption_bar_title_color(theme, caption->state),
+                                      &glyph_count)) ||
             !(++stage, paint_stream_reset(&caption->paint, layout.width,
                                           layout.height + dips(renderer->height, renderer->dpi))) ||
             !(++stage, ui_caption_bar_paint(&caption->paint, theme, layout, caption->state, scale,
@@ -842,6 +867,8 @@ void d3d11_renderer_caption_release(D3D11Renderer* renderer) noexcept {
     release_tabs(caption);
     shaped_text_reset(&caption->title_line.shape);
     shaped_text_reset(&caption->tooltip_line.shape);
+    shaped_text_reset(&caption->action_lines[0].shape);
+    shaped_text_reset(&caption->action_lines[1].shape);
     paint_stream_release(&caption->paint);
     pages_release(caption);
     renderer->caption = nullptr;

@@ -89,7 +89,8 @@ static_assert(!kDefaults.chat_font_size && !kDefaults.desaturation && kDefaults.
               kDefaults.streamer_hide_personal && kDefaults.streamer_hide_invites && kDefaults.streamer_disable_sounds &&
               kDefaults.streamer_disable_notifications && !kDefaults.streamer_hide_window && !kDefaults.speak_messages &&
               !kDefaults.tabs_enabled && !kDefaults.server_list_top && !kDefaults.legacy_reserved &&
-              !kDefaults.legacy_application && !kDefaults.deep_sleep && kDefaults.pause_server_messages);
+              !kDefaults.legacy_application && !kDefaults.deep_sleep && kDefaults.pause_server_messages &&
+              kDefaults.message_logger_enabled && kDefaults.hide_typing);
 }
 
 bool client_preferences_valid(const ClientPreferences& preferences) noexcept {
@@ -133,7 +134,7 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
     // Image zoom: flags (bit 0 off, bit 1 square lens), zoom in halves, size in tens of DIPs.
     out[60] = static_cast<u8>(gather_switches(preferences, AT(image_zoom), 2) ^ kInverted60);
     copy_bytes(out + 61, &preferences.image_zoom_factor, 2);
-    out[63] = client_preferences_accent(preferences);
+    out[63] = 0; // Reserved: the removed accent choice (the accent is fixed pink).
     out[65] = static_cast<u8>(gather_switches(preferences, AT(role_colors_everywhere), 6) ^ kInverted65);
     out[66] = static_cast<u8>(gather_switches(preferences, AT(taskbar_flash), 7) ^ kInverted66);
     out[67] = preferences.message_group_spacing;
@@ -148,16 +149,17 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
     out[79] = static_cast<u8>(preferences.tabs_enabled | !preferences.double_tap_react << 1 |
                               preferences.data_saving << 2 | preferences.video_uploads << 3 |
                               preferences.external_browser << 5 | preferences.server_list_top << 6 |
-                              preferences.hide_typing << 7);
+                              !preferences.hide_typing << 7);
 #else
     out[79] = static_cast<u8>(preferences.tabs_enabled | preferences.server_list_top << 6 |
-                              preferences.hide_typing << 7);
+                              !preferences.hide_typing << 7);
 #endif
-    // Byte 80: Deep Sleep mode (bit 0) and "check server messages" on (bit 1; stored inverted, so older records
-    // with zero reserved bytes start with server messages not checked). Bytes 81..87 stay zero (they held a removed
-    // Application Test Mode id).
+    // Byte 80: Deep Sleep mode (bit 0), "check server messages" on (bit 1, inverted) and Message Logger on (bit 2,
+    // inverted), so older records with zero reserved bytes start with server messages not checked and the logger on.
+    // Bytes 81..87 stay zero (they held a removed Application Test Mode id).
     clear_bytes(out + 80, 8);
-    out[80] = static_cast<u8>((preferences.deep_sleep ? 1 : 0) | (!preferences.pause_server_messages ? 2 : 0));
+    out[80] = static_cast<u8>((preferences.deep_sleep ? 1 : 0) | (!preferences.pause_server_messages ? 2 : 0) |
+                              (!preferences.message_logger_enabled ? 4 : 0));
     out[88] = static_cast<u8>((preferences.game_status_on ? 1 : 0) | (preferences.game_status_game << 1));
     byte_store_le64(record.data + kChecksumOffset, hash64_bytes(kHash64Seed, record.data, kChecksumOffset));
     return {};
@@ -187,13 +189,11 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
 #if defined(MAICORD_TOUCH_SHELL)
     if ((data[79] >> 3 & 3) > client_video_uploads_data_saver)
         return failure(ClientPreferencesError::format);
-#else
-    if (data[63] >= kClientAccentCount) return failure(ClientPreferencesError::format);
 #endif
     // Byte 88: bit 0 the Game status switch, bits 1..4 the picked game (0..9); bytes 89..95 are zero. Version 10
     // records have no Game status.
     if (current) {
-        if ((data[80] & ~3u) != 0 || data[88] > 19) return failure(ClientPreferencesError::format);
+        if ((data[80] & ~7u) != 0 || data[88] > 19) return failure(ClientPreferencesError::format);
         for (u32 i = 81; i < 88; ++i)
             if (data[i]) return failure(ClientPreferencesError::format);
         for (u32 i = 89; i < 96; ++i)
@@ -210,7 +210,7 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     decoded.output_volume = data[18];
     copy_bytes(&decoded.image_zoom_factor, data + 61, 2);
 #if !defined(MAICORD_TOUCH_SHELL)
-    decoded.accent = data[63];
+    decoded.accent = 0; // Reserved: the removed accent choice (the accent is fixed pink).
 #endif
     decoded.message_group_spacing = data[67];
     gradient_record_load(data, &decoded.gradient, decoded.effect_profiles);
@@ -238,11 +238,14 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     decoded.tabs_enabled = (data[79] & 1) != 0;
 #endif
     decoded.server_list_top = (data[79] & 64) != 0;
-    decoded.hide_typing = (data[79] & 128) != 0;
+    // Bit 7 is Silent Typer off (stored inverted): older records (zero bit) load silent.
+    decoded.hide_typing = (data[79] & 128) == 0;
     decoded.legacy_application = 0; // Bytes 81..87 are reserved; older records may hold a removed test mode id.
     decoded.deep_sleep = current && (data[80] & 1) != 0;
     // Bit 1 is "check server messages on", stored inverted: older records (zero bytes) load with it off.
     decoded.pause_server_messages = !current || (data[80] & 2) == 0;
+    // Bit 2 is Message Logger off (stored inverted): older records load with the logger on.
+    decoded.message_logger_enabled = !current || (data[80] & 4) == 0;
     decoded.game_status_on = current && (data[88] & 1) != 0;
     decoded.game_status_game = current ? static_cast<u8>(data[88] >> 1) : 0;
     if (!decoded.image_zoom_factor) decoded.image_zoom_factor = kClientPreferencesDefaultZoomFactor;

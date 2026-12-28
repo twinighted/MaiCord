@@ -165,7 +165,6 @@ enum class MessageHistoryRequestOwner : u8 {
     account_settings,
     private_channel,
     guild_notification_settings,
-    inbox_mentions,
     stream_preview,
     stage,
     message_components,
@@ -180,7 +179,6 @@ enum class MessageHistoryRequestOwner : u8 {
     channel_follow,
 #if defined(MAICORD_TOUCH_SHELL)
     private_preview,
-    saved_messages,
 #endif
     count,
 };
@@ -210,7 +208,6 @@ enum class PopupOwnerKind : u8 {
     tab,                // A title bar tab's menu (owner_id is its channel) or the list of every tab (zero).
     channel_follow,     // An announcement channel's Follow picker (owner_id is the channel).
 #if defined(MAICORD_TOUCH_SHELL)
-    for_later,
     forum_sheet, // A forum's Sort & View and tag filter sheets (chat/threads/browser.hpp; owner_id is the forum).
 #endif
 #if defined(__ANDROID__)

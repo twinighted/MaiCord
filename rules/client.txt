@@ -71,7 +71,7 @@ set client_sources
     account/profile account/dm_profile guild/member_moderation chat/messages/reaction chat/messages/send
     chat/composer/mention_confirmation chat/messages/history chat/read_state chat/scoped_read chat/scoped_read_menu
     notifications/notifications notifications/controls notifications/guild_page account/custom_status account/activity
-    account/game_detection account/game_detection_system account/detectable_list chat/inbox chat/game_lookup
+    account/game_detection account/game_detection_system account/detectable_list chat/game_lookup
     chat/game_profile chat/composer/game_search chat/messages/interaction chat/messages/interaction_popups
     account/user_actions chat/report shell/scheduler shell/shutdown_metrics shell/scrolling shell/scroll_host
     shell/input shell/content_page shell/pane_resize shell/main windows/entry accessibility/accessibility

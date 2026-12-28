@@ -9,6 +9,8 @@
 #include "composer/input.hpp"
 #include "messages/edit.hpp"
 #include "messages/history_decode.hpp"
+#include "maicord/app/chat/messages/message_log.hpp"
+#include "maicord/ui/chat/messages/text_presentation.hpp"
 #include "../shell/state.hpp"
 #include "../shell/quick_switcher.hpp"
 #include "../media/video.hpp"
@@ -59,6 +61,9 @@ void application_cache_clear() noexcept {
     if (g_app.renderer_ready) renderer_channel_media_release(&g_app.renderer);
     // Visible pictures and avatars are loaded again by the next media scan.
     g_app.message_media.scan_pending = true;
+    // The deleted and edited message log is part of the cache: Clear RAM and Deep Sleep wipe it from disk.
+    message_log_wipe();
+    message_log_reveal_clear();
     heap_trim();
     application_repaint();
     LogEvent("cache_cleared").write(LogLevel::info, "media");
@@ -152,6 +157,7 @@ bool synchronize_selected_channel() noexcept {
     // Leaving a channel frees everything the left channel held: every other retained snapshot, media
     // cache bytes, decoded history pools, GPU media atlas entries and animation frames, parsed emoji memos
     // and the image popout. The selected channel's snapshot (when prefetched) stays until the restore.
+    message_log_reveal_clear();
     application_channel_snapshots_begin_switch(state.selected_channel_id);
     application_channel_snapshot_capture(ui.active_channel_id);
     reset_value<MessageHistoryCatchup>(&g_app.message_catchup);

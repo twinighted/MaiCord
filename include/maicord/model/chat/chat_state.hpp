@@ -679,7 +679,7 @@ bool chat_state_store_channel_visible(const ChatStateStore& store,
 // such a channel is ever requested.
 bool chat_state_store_channel_hidden(const ChatStateStore& store, const ChannelRecord& channel) noexcept;
 u32 channel_actions(u8 type, u64 permissions, bool resolved) noexcept;
-// Whether the channel counts toward its guild's unread aggregate (and so the server's pill, the badge and the inbox).
+// Whether the channel counts toward its guild's unread aggregate (and so the server's unread pill and badge).
 bool chat_state_store_channel_unread(const ChatStateStore& store,
                                         const ChannelRecord& channel) noexcept;
 // Whether the channel's own row (channel list, tab) shows it unread. A muted server's channels still show theirs, as

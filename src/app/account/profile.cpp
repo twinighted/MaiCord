@@ -85,17 +85,10 @@ bool sync_relation(ProfileScene& s, u64 user) noexcept {
 #endif
     return changed;
 }
-// The profile's widget games (the Board, the popout's Game Collection): asked
-// for while the card shows; true when the cache changed since the last layout.
+// The Game Collection and the Board are removed: no game lookups are asked for.
 bool sync_games(ApplicationProfile& p) noexcept {
-    u64 ids[kProfileWidgetGameMaximum];
-    const u32 count = profile_widget_game_ids(p.data, ids, kProfileWidgetGameMaximum);
-    for (u32 i = 0; i < count; ++i) game_lookup_want(ids[i]);
-    p.scene.games = application_games();
-    const u32 revision = game_lookup_revision();
-    const bool changed = count && revision != p.games_revision;
-    p.games_revision = revision;
-    return changed;
+    static_cast<void>(p);
+    return false;
 }
 // Visible: the window is shown and not minimized (tests run without one).
 bool window_shown() noexcept { return !g_app.window || application_window_shown(); }
@@ -330,8 +323,8 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
     auto& s = p->scene;
     const auto* part = profile_scene_part(s, target);
 #if defined(MAICORD_TOUCH_SHELL)
-    if (s.sheet > 0 && (action == ProfileAction::main_tab || action == ProfileAction::widgets)) {
-        s.section = action == ProfileAction::main_tab ? ProfileTab::main : ProfileTab::widgets;
+    if (s.sheet > 0 && action == ProfileAction::main_tab) {
+        s.section = ProfileTab::main;
         s.scroll = 0;
         return profile_scene_layout(&s, application_viewport_dips(), true) && repaint(true);
     }
@@ -348,29 +341,20 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
 #endif
     switch (action) {
     case ProfileAction::note: return s.note_editing || begin_note(*p);
-    case ProfileAction::open_note: return show_modal(*p, ProfileTab::widgets, true);
-    // The full profile opens on its first tab (the Board, else Activity).
+    case ProfileAction::open_note: return show_modal(*p, ProfileTab::activity, true);
+    // The full profile opens on its Activity tab.
     case ProfileAction::expand:
     case ProfileAction::view_bio:
-    case ProfileAction::widgets: return show_modal(*p, ProfileTab::widgets);
     case ProfileAction::card:
     case ProfileAction::activity: return show_modal(*p, ProfileTab::activity);
     case ProfileAction::friends: return show_modal(*p, ProfileTab::friends);
     case ProfileAction::servers: return show_modal(*p, ProfileTab::servers);
+    case ProfileAction::widgets:
     case ProfileAction::widget_more:
-        if (part) s.widgets_expanded = static_cast<u8>(s.widgets_expanded ^ (1u << (part->source & 7)));
-        break;
-    case ProfileAction::game: {
-        const u64 game = part ? part->target : 0;
-        if (!game) return true;
-        application_profile_close();
-        return application_game_profile_open(game) || true;
-    }
+    case ProfileAction::game:
     case ProfileAction::add_game:
-        application_profile_close();
-        return application_settings_open_page(
-                   {kSettingsNativeOwner, static_cast<u64>(SettingsPanel::registered_games) + 1}) ||
-               true;
+    case ProfileAction::connection:
+    case ProfileAction::activity_spotify: return true;
     case ProfileAction::command: {
         // The chip closes the profile, then fills the composer
         // (closing keeps the profile's data).
@@ -421,27 +405,17 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
         application_profile_close();
         return select_content_guild(id);
     }
-    case ProfileAction::activity_button:
-    case ProfileAction::activity_spotify: {
+    case ProfileAction::activity_button: {
         const auto* set = s.activity_set;
-        const bool spotify = action == ProfileAction::activity_spotify;
-        if (!part || !set || part->source >= set->count || (!spotify && part->target > 1)) return true;
+        if (!part || !set || part->source >= set->count || part->target > 1) return true;
         const auto& a = set->items[part->source];
-        const bool album = spotify && part->media == ProfileMediaKind::activity_large;
-        if (spotify && !album) {
-            char url[128];
-            const u32 bytes = user_activity_spotify_url(a, {url, sizeof(url)});
-            if (bytes) application_link_open({url, bytes}, true);
-            return true;
-        }
-        // A button's URL, or the album behind Spotify's art, lives in the
-        // activity's metadata, fetched on click.
+        // A button's URL lives in the activity's metadata, fetched on click.
         const auto session = user_activity_text(a, UserActivityField::session);
         if (p->metadata_pending || !session.bytes || session.bytes > sizeof(p->metadata_session.data))
             return true;
         copy_bytes(p->metadata_session.data, session.data, session.bytes);
         p->metadata_session.bytes = static_cast<u16>(session.bytes);
-        p->metadata_button = album ? kMetadataAlbum : static_cast<u8>(part->target);
+        p->metadata_button = static_cast<u8>(part->target);
         p->metadata_user = p->data.user_id;
         p->metadata_application = a.application_id;
         p->metadata_pending = true;
@@ -460,15 +434,6 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
         if (!part || !part->target) return true;
         application_profile_close();
         return select_content_guild(part->target);
-    case ProfileAction::connection:
-        // A known service's page opens at once; a domain asks first (the official client's rule).
-        if (part && part->source < p->data.connection_count) {
-            char url[512];
-            const auto& connection = p->data.connections[part->source];
-            const u32 bytes = profile_connection_url(connection, {url, sizeof(url)});
-            if (bytes) application_link_open({url, bytes}, profile_connection_link_trusted(connection));
-        }
-        return true;
     case ProfileAction::activity_watch: {
         // The stream page opens like the official client's, without a warning.
         const auto* set = s.activity_set;

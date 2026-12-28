@@ -11,7 +11,7 @@ void application_record_presentation_failure(const char* stage) noexcept;
 void application_record_presentation_success() noexcept;
 void application_resize_client() noexcept;
 void application_resize_surface(u32 width, u32 height) noexcept;
-// Shared visual step clock: loading spinners (pins, inbox, thread browser, the caption's connection indicator)
+// Shared visual step clock: loading spinners (pins, thread browser, the caption's connection indicator)
 // and the composer's typing dots. Sampled once per presented frame; zero while
 // neither is on screen.
 u64 application_loading_spinner_wake() noexcept;

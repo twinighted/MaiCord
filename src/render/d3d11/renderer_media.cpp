@@ -751,26 +751,14 @@ constexpr u64 kHiddenMediaReleaseMs = 10'000;
 constexpr u64 kHiddenMemoryReturnMs = 11'000;
 #endif
 
-// Nothing shows the animations while the window is hidden: the frame caches start empty, and the owners request the
-// frames again when the window shows them. On Android the preview pages go too (the preview atlas forgets its entries,
-// so its rows are decommitted) and the driver returns their memory: the activity draws its first frame after the
-// return into a new window surface, which the previews' requests outrun. A desktop window shows its next frame as soon
-// as it is restored, so it keeps the previews its last frame showed (the idle trim already took the others). The
-// identity media (avatars, emoji) stay.
+// Nothing shows media while the window is hidden: every media GPU surface goes (the media and preview atlases, their
+// backups, the animation frame caches), and the media atlas forgets its entries so its pages are decommitted. The
+// owners request visible pictures, avatars and emoji again when the window shows them (the show path clears the
+// media controller and marks a rescan), and lazy initialization recreates the GPU surfaces. The driver returns its
+// internal buffers after that. Glyphs keep their own idle trim.
 void release_hidden_media(D3D11Renderer* renderer) noexcept {
     renderer->hidden_media_released = true;
-#if defined(__ANDROID__)
-    if (MediaAtlas* atlas = renderer->preview_media_atlas) {
-        media_atlas_reset(atlas);
-        if (renderer->media_gpu.preview_surface &&
-            !media_atlas_gpu_sync(&renderer->media_gpu, renderer->graphics.context1, *atlas, true))
-            log_write(LogLevel::warning, "render", "media_atlas_decommit_failed");
-    }
-#endif
-    media_atlas_gpu_release_backup(&renderer->media_gpu, true);
-    animation_frame_cache_gpu_reset(&renderer->animation_gpu);
-    animation_frame_cache_gpu_reset(&renderer->preview_animation_gpu);
-    presentation_damage_invalidate_full(&renderer->presentation_damage);
+    renderer_release_media_surfaces(renderer);
 #if defined(__ANDROID__)
     gpu_return_released_memory();
 #endif

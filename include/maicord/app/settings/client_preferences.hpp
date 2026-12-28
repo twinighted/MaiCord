@@ -128,12 +128,14 @@ struct ClientPreferences {
     // Discord mobile's Web Browser: a web link opens in the External Browser instead of the In-App Browser (a Custom
     // Tab over MaiCord; src/platform/desktop/android/link_open.hpp).
     bool external_browser = false;
-    // Appearance: don't send typing indicators to other users (preferences byte 79, bit 7).
+    // Silent Typer (Settings > Plugins): don't send typing indicators to other users (preferences byte 79, bit 7,
+    // stored inverted so older records load with it ON). On by default (client_preferences_defaults).
     bool hide_typing = false;
 #else
-    // Appearance: don't send typing indicators to other users (preferences byte 79, bit 7).
+    // Silent Typer (Settings > Plugins): don't send typing indicators to other users (preferences byte 79, bit 7,
+    // stored inverted so older records load with it ON). On by default (client_preferences_defaults).
     bool hide_typing = false;
-    // Appearance > Accent color (ClientAccent): zero keeps the theme's own brand accent.
+    // Reserved (was Appearance > Accent color): the accent is fixed pink; written as zero, any value loads ignored.
     u8 accent = 0;
     // Zero. With them every byte is a member.
     u8 reserved[2] = {};
@@ -150,8 +152,11 @@ struct ClientPreferences {
     // by default (client_preferences_defaults). DMs and group DMs are always checked.
     bool deep_sleep = false;
     bool pause_server_messages = false;
+    // Settings > Plugins > Message Logger: on by default (client_preferences_defaults), stored inverted in byte 80
+    // bit 2 so older records load with it ON.
+    bool message_logger_enabled = false;
     // Zero. With the members above every byte is a member.
-    u8 reserved_tail[4] = {};
+    u8 reserved_tail[3] = {};
 };
 // Every byte is a member (no padding), so two preferences are equal exactly when their bytes are.
 static_assert(sizeof(ClientPreferences) == 112 && __has_unique_object_representations(ClientPreferences));
@@ -162,23 +167,18 @@ inline bool client_preferences_equal(const ClientPreferences& a, const ClientPre
 enum ClientRoleStyle : u8 { client_role_style_names, client_role_style_dot, client_role_style_hidden };
 // Which messages are read aloud besides /tts ones: none, those of the selected channel, or all.
 enum ClientSpeakMessages : u8 { client_speak_messages_never, client_speak_messages_selected, client_speak_messages_all };
-// Appearance > Accent color (desktop): the accent of buttons, highlights, links, selection and badges. Brand keeps
-// the theme's own accent (Discord blurple on the built-in Dark, AMOLED and Light themes); the others replace Theme's
-// accent colour before its semantic tokens resolve, so everything derived from it follows. Index order is the
-// settings catalog's accent_colors list.
+// The accent colour is fixed pink (0xeb459e); the accent picker is removed. The values stay for the theme's
+// resolution, which uses this one index for every build and ignores the saved byte.
 enum class ClientAccent : u8 { brand, red, orange, yellow, green, teal, blue, violet, pink };
 inline constexpr u8 kClientAccentCount = 9;
+inline constexpr u8 kClientAccentFixed = 8;
 // 0xRRGGBB per ClientAccent (brand has none: the theme's own).
 inline constexpr u32 kClientAccentColors[kClientAccentCount]{0,       0xed4245, 0xe67e22, 0xf1c40f, 0x23a55a,
                                                             0x1abc9c, 0x3498db, 0x8b5cf6, 0xeb459e};
-// The chosen accent index (0 on a touch build, which has no accent row).
+// The fixed accent index (pink); the saved accent byte is ignored.
 constexpr u8 client_preferences_accent(const ClientPreferences& preferences) noexcept {
-#if defined(MAICORD_TOUCH_SHELL)
     (void)preferences;
-    return 0;
-#else
-    return preferences.accent;
-#endif
+    return kClientAccentFixed;
 }
 #if defined(MAICORD_TOUCH_SHELL)
 // Video Uploads: Standard (recommended, the default), Best Quality or Data Saver (UploadVideoChoice's order).
@@ -254,6 +254,8 @@ constexpr ClientPreferences client_preferences_defaults() noexcept {
     preferences.streamer_hide_personal = preferences.streamer_hide_invites = true;
     preferences.streamer_disable_sounds = preferences.streamer_disable_notifications = true;
     preferences.pause_server_messages = true;
+    preferences.message_logger_enabled = true;
+    preferences.hide_typing = true;
 #if defined(MAICORD_TOUCH_SHELL)
     preferences.double_tap_react = true;
 #endif
@@ -286,8 +288,10 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept;
 // automatic, 2 hide personal information, 3 hide invite links, 4 disable sounds,
 // 5 disable notifications, 6 hide the window from capture. Byte 78 is Speak all messages out loud
 // (ClientSpeakMessages), 79 bit 0 shows the title bar's channel tabs, on a touch screen bit 1 turns double tap to
-// react off, bit 6 puts the desktop's server list along the top, and bit 7 hides your typing indicator from other
-// users (other bits must be zero). Bytes 80..87 are reserved (ignored when loaded, zero when written).
+// react off, bit 6 puts the desktop's server list along the top, and bit 7 is Silent Typer OFF (stored inverted:
+// cleared means no typing events are sent; other bits must be zero). Byte 80 bits: 0 Deep Sleep, 1 "check server
+// messages" OFF (inverted), 2 Message Logger OFF (inverted); bytes 81..87 are reserved (ignored when loaded, zero
+// when written). Byte 63 (the removed accent choice) is written zero and ignored when loaded.
 // Byte 88 holds Game status (bit 0 on, bits 1..4 the picked game's index in kGameStatusGames, 0..9; other bits must
 // be zero) and bytes 89..95 are zero. Exactly 104 bytes; portable byte encoding, zero reserved fields, accidental
 // corruption checksum at 96..103. Version 10 records (96 bytes, checksum at 88..95) load too, with Game status off.

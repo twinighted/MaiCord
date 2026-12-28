@@ -233,10 +233,6 @@
         application_voice_invite_tick(restart_now_ms);
         application_toast_tick(restart_now_ms);
         application_dm_profile_tick(restart_now_ms);
-        application_inbox_trim();
-#if defined(MAICORD_TOUCH_SHELL)
-        application_for_later_tick(clock_unix_milliseconds());
-#endif
         const u64 poll_wake = application_poll_next_wake();
         if (poll_wake && restart_now_ms >= poll_wake) {
             application_poll_synchronize();

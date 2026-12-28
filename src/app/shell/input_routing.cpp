@@ -1,4 +1,3 @@
-#include "../chat/inbox.hpp"
 #include "../media/downloads.hpp"
 #include "../account/profile.hpp"
 
@@ -89,7 +88,6 @@ UiInputDisposition content_input(void*, const UiInputEvent& event) noexcept {
         return UiInputDisposition::handled;
     if (application_media_picker_input(event.kind, event.code, event.repeated))
         return UiInputDisposition::handled;
-    if (application_inbox_input(event.kind, event.code, event.repeated)) return UiInputDisposition::handled;
     if (application_pinned_messages_input(event.kind, event.code, event.repeated))
         return UiInputDisposition::handled;
     if (application_search_input(event.kind, event.code, event.repeated)) {

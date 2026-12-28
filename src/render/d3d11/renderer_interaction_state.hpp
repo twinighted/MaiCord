@@ -17,7 +17,6 @@
 #endif
 #include "maicord/ui/chat/pinned_messages_scene.hpp"
 #include "maicord/ui/shell/quick_switcher_scene.hpp"
-#include "maicord/ui/chat/inbox_scene.hpp"
 #include "maicord/ui/widgets/tooltip.hpp"
 #include "maicord/ui/chat/threads/browser_scene.hpp"
 #include "maicord/ui/shell/popup_scene.hpp"
@@ -119,7 +118,6 @@ inline u32 d3d11_renderer_settings_overlay_revision(const D3D11Renderer& rendere
 // what lies above it). A pass computes the mask once, so all its decisions agree and nothing is re-derived per use.
 enum : u32 {
     d3d11_surface_quick_switcher = 1u << 0,
-    d3d11_surface_inbox = 1u << 1,
     d3d11_surface_thread_browser = 1u << 2,
     d3d11_surface_call = 1u << 3,
     d3d11_surface_guild_card = 1u << 4,
@@ -302,7 +300,7 @@ __forceinline bool d3d11_renderer_covered(const D3D11Renderer& renderer, u32 bit
 // three that others read, the quick switcher, the thread browser and the media page. Any set of them can be asked
 // for by itself.
 constexpr u32 d3d11_surface_simple =
-    d3d11_surface_quick_switcher | d3d11_surface_inbox | d3d11_surface_thread_browser | d3d11_surface_call |
+    d3d11_surface_quick_switcher | d3d11_surface_thread_browser | d3d11_surface_call |
     d3d11_surface_guild_card | d3d11_surface_stream_card | d3d11_surface_names_card |
     d3d11_surface_expression_card | d3d11_surface_message_forward | d3d11_surface_shortcuts |
     d3d11_surface_download | d3d11_surface_go_live | d3d11_surface_media_picker | d3d11_surface_search |
@@ -310,9 +308,8 @@ constexpr u32 d3d11_surface_simple =
     d3d11_surface_media_page | d3d11_surface_content_page;
 // Every surface but the inline poll (see d3d11_renderer_frame_surfaces).
 constexpr u32 d3d11_surface_all = ((1u << 31) - 1) & ~d3d11_surface_poll;
-constexpr u32 d3d11_surfaces_popup = d3d11_surface_quick_switcher | d3d11_surface_inbox |
-                                     d3d11_surface_message_forward | d3d11_surface_shortcuts |
-                                     d3d11_surface_download | d3d11_surface_go_live;
+constexpr u32 d3d11_surfaces_popup = d3d11_surface_quick_switcher | d3d11_surface_message_forward |
+                                     d3d11_surface_shortcuts | d3d11_surface_download | d3d11_surface_go_live;
 
 // Every surface rule, from the scene bindings. Paint, text emission, stamps and stale guards of a pass all read the
 // one answer of d3d11_renderer_surfaces. Login, the settings pages and the theme editor replace the shell; a text or
@@ -367,11 +364,7 @@ __declspec(noinline) inline u32 d3d11_renderer_shown(const D3D11Renderer& render
         over(0);
         shown = above & (settings | editor | form);
     }
-    // The surfaces that read the quick switcher, the thread browser or the media page take its bit when the mask
-    // has it, else its rule.
-    const auto quick_up = [&]() __attribute__((always_inline)) noexcept {
-        return full ? (shown & d3d11_surface_quick_switcher) != 0 : quick_rule();
-    };
+    // The surfaces that read the thread browser or the media page take its bit when the mask has it, else its rule.
     const auto browser_up = [&]() __attribute__((always_inline)) noexcept {
         return full ? (shown & d3d11_surfaces_content_panel) != 0 : browser_rule() || content_rule();
     };
@@ -380,18 +373,6 @@ __declspec(noinline) inline u32 d3d11_renderer_shown(const D3D11Renderer& render
     };
     if constexpr (kWant & d3d11_surface_quick_switcher) {
         if (quick_rule()) shown |= d3d11_surface_quick_switcher;
-    }
-    if constexpr (kWant & d3d11_surface_inbox) {
-#if defined(MAICORD_TOUCH_SHELL)
-        // The Notifications page's inbox stays under a menu (a sheet over the page).
-        const u32 covers = renderer.inbox_scene && renderer.inbox_scene->page ? page | profile | viewer | form
-                                                                             : page | profile | viewer | popup | form;
-        if (d3d11_renderer_active(renderer.inbox_scene) && !over(covers) &&
-#else
-        if (d3d11_renderer_active(renderer.inbox_scene) && !over(page | profile | viewer | popup | form) &&
-#endif
-            !quick_up() && d3d11_current<ui_inbox_scene_current>(*renderer.inbox_scene))
-            shown |= d3d11_surface_inbox;
     }
     if constexpr (kWant & d3d11_surface_thread_browser) {
         if (browser_rule()) shown |= d3d11_surface_thread_browser;
@@ -564,7 +545,6 @@ __declspec(noinline) inline const UiWidgetManager* d3d11_renderer_visible_focus_
     }
     if (shown & d3d11_surface_quick_switcher)
         return owner == &renderer.quick_switcher_scene->widgets ? owner : nullptr;
-    if ((shown & d3d11_surface_inbox) && owner == &renderer.inbox_scene->widgets) return owner;
     if (shown & d3d11_surface_message_forward)
         return owner == &renderer.message_forward_scene->widgets ? owner : nullptr;
     if (shown & d3d11_surface_shortcuts)

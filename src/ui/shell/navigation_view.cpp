@@ -216,9 +216,7 @@ bool voice_subtitle(const NavigationView& view, u64 channel_id, u8 type) noexcep
     const auto* info = extras->info ? voice_channel_info_store_find(*extras->info, channel_id) : nullptr;
     return info && info->status_bytes;
 }
-inline bool voice_invite(const NavigationView& view, u64 channel_id, u8 type) noexcept {
-    return type == 2 && view.voice_extras && channel_id == view.voice_extras->invite_channel_id;
-}
+inline bool voice_invite(const NavigationView&, u64, u8) noexcept { return false; }
 
 u16 voice_count(const NavigationView& view, u64 channel_id, u8 type) noexcept {
     if (!view.voice_states || (type != 2 && type != 13)) return 0;
@@ -541,19 +539,9 @@ NavigationViewResult navigation_view_rebuild(NavigationView* view,
         ++channel_count;
     }
 
-    // Synthetic rows lead the list: message requests at home, or a server's Server Guide, Boost Goal, Server Hub and
-    // events rows when the host asks for them.
+    // Synthetic rows lead the list: message requests at home only (the server rows are removed).
     const bool requests_lead = view->requests_row && state.home_selected;
-    const bool guild_lead = !state.home_selected && state.selected_guild_id;
-    const bool events_lead = view->events_row && guild_lead;
-    const bool lead_shown[]{view->guide_row && guild_lead, view->boost_row && guild_lead,
-                            events_lead, view->channels_roles_row && guild_lead};
-    static constexpr u64 kLeadIds[]{kNavigationGuideRowId, kNavigationBoostRowId,
-                                    kNavigationEventsRowId, kNavigationChannelsRolesRowId};
-    static constexpr u8 kLeadTypes[]{kNavigationGuideRowType, kNavigationBoostRowType,
-                                     kNavigationEventsRowType, kNavigationChannelsRolesRowType};
-    u32 lead = requests_lead;
-    for (const bool shown : lead_shown) lead += shown;
+    const u32 lead = requests_lead ? 1u : 0u;
     if (channel_count + lead > view->channel_capacity)
         return view_error(NavigationViewError::channel_capacity);
     bool guild_changed = view->selected_guild_id != state.selected_guild_id;
@@ -574,34 +562,6 @@ NavigationViewResult navigation_view_rebuild(NavigationView* view,
         row.selectable = false;
         channel_changed = channel_changed || row_changed(view->channel_rows[0], row);
         view->channel_rows[0] = row;
-    } else {
-        if (events_lead) {
-            u32 used = 0;
-            const auto add = [&](const char* text) noexcept {
-                while (*text && used < sizeof(view->events_label)) view->events_label[used++] = *text++;
-            };
-            if (view->event_count) {
-                char digits[11];
-                digits[decimal_write(digits, view->event_count)] = 0;
-                add(digits);
-                add(view->event_count == 1 ? " Event" : " Events");
-            } else {
-                add("Events");
-            }
-            view->events_label_bytes = static_cast<u8>(used);
-        }
-        u32 at = 0;
-        for (u32 i = 0; i < sizeof(lead_shown); ++i) {
-            if (!lead_shown[i]) continue;
-            ChannelViewRow row{};
-            row.id = kLeadIds[i];
-            row.type = kLeadTypes[i];
-            row.revision = view->events_revision;
-            // A divider closes the band, and parts the Boost Goal from the rows after it (the official client's).
-            row.collapsed = at + 1 == lead || row.type == kNavigationBoostRowType;
-            channel_changed = channel_changed || row_changed(view->channel_rows[at], row);
-            view->channel_rows[at++] = row;
-        }
     }
     for (u32 order = 0; order < channel_count; ++order) {
         const ChannelSortKey& key = view->channel_sort_keys[view->channel_scratch[order]];
@@ -634,8 +594,7 @@ NavigationViewResult navigation_view_rebuild(NavigationView* view,
             stage_live(*view, channel.id, channel.type),
             voice_subtitle(*view, channel.id, channel.type),
             voice_invite(*view, channel.id, channel.type),
-            static_cast<u8>((channel_controls_can_invite(state, channel) ? channel_row_invite : 0u) |
-                            (channel_controls_can_edit(channel) ? channel_row_settings : 0u) |
+            static_cast<u8>((channel_controls_can_edit(channel) ? channel_row_settings : 0u) |
                             (channel_controls_can_create_in(channel) ? channel_row_create : 0u)),
             locked,
             channel.user_limit,

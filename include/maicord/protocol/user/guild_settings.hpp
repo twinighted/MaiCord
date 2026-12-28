@@ -75,7 +75,7 @@ struct UserGuildSettingsWriteResult {
 UserGuildSettingsWriteResult user_guild_settings_write(const UserGuildSettingsPatch&, Slice<u8> target,
                                                        Slice<u8> body) noexcept;
 
-// GET /users/@me/mentions. The inbox pages with limit 25 and before=<oldest>.
+// GET /users/@me/mentions, paged with limit 25 and before=<oldest>.
 inline constexpr u8 kMentionsPageLimit = 25;
 inline constexpr u32 kMentionsMaximumTargetBytes = 160;
 inline constexpr u64 kMentionsRouteId = 0x4d454e54494f4e53ull;

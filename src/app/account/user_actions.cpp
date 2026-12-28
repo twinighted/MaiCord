@@ -30,7 +30,6 @@
 #include "../settings/user_settings.hpp"
 #endif
 #if defined(MAICORD_TOUCH_SHELL)
-#include "../chat/for_later.hpp"
 #include "../shell/touch_layout.hpp"
 #endif
 
@@ -397,7 +396,6 @@ bool application_user_menu_open(u64 user_id, UiRect anchor, u64 guild_id, UserMe
     facts.can_edit_roles = guild && collect_roles(guild, user_id, scratch, held, 1) != 0;
     if (!self && g_app.account_ui->active_channel_id) facts.has_apps = apps_available(kCommandTypeUser);
     facts.can_report = !self;
-    // From a profile card the first row is View Full Profile; the full profile itself has none.
 #if defined(MAICORD_TOUCH_SHELL)
     // On a touch screen the profile sheet is the full profile, and every profile surface opens it: no such row.
     if (source == UserMenuSource::profile)
@@ -539,8 +537,6 @@ bool application_user_menu_activate(u32 action) noexcept {
     switch (static_cast<A>(action)) {
     case A::profile:
         dismiss_popup();
-        // From a profile card this is View Full Profile.
-        if (s.source == UserMenuSource::profile) return application_profile_view_full(user, anchor) || true;
         return application_profile_open(user, anchor) || true;
     case A::mention: {
         dismiss_popup();
@@ -620,12 +616,6 @@ MessageContextMenuExtras application_user_actions_message_extras(const MessageRe
     extras.double_tap_name = double_tap.name;
     extras.double_tap_id = double_tap.id;
     extras.double_tap_animated = double_tap.animated;
-#endif
-#if defined(MAICORD_TOUCH_SHELL)
-    // For Later's rows: a sent message saves as a bookmark or a reminder (Discord's sheet).
-    extras.for_later = true;
-    extras.bookmarked = application_for_later_bookmarked(record.id);
-    extras.reminder = application_for_later_due(record.id) != 0;
 #endif
     return extras;
 }

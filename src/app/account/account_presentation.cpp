@@ -86,7 +86,6 @@ bool synchronize_navigation_view() noexcept {
     ui.navigation_view.voice_states = &ui.voice_states;
     ui.navigation_view.private_rows = application_private_channel_rows();
 #if defined(MAICORD_TOUCH_SHELL)
-    ui.navigation_view.touch_active_now = application_friends_touch_active_now();
 #endif
     const StageInstanceStore* stages = application_stage_instances();
     ui.navigation_view.stage_instances = stages;
@@ -299,8 +298,6 @@ bool synchronize_shell_widget_scenes() noexcept {
                              read_channel->last_read_message_id < read_channel->last_message_id;
     const auto* selected_row =
         navigation ? navigation_view_find_channel(*navigation, navigation->selected_channel_id) : nullptr;
-    // The selected server's banner sets the channel list's top inset.
-    application_guild_banner_project(clock_monotonic_milliseconds());
 #if defined(MAICORD_TOUCH_SHELL)
     // The touch shell's rail holds Discord's 48-DIP tiles (rail_scene.cpp).
     g_app.guild_rail_scene.touch_tile =

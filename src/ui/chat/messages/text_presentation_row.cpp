@@ -253,8 +253,16 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
 
     Utf8View content{};
     Color content_color = theme.text_primary;
-    if (record->content_availability == MessageContentAvailability::available) {
-        content = message_store_content(*store, row.message);
+    const MessageLogReveal& log_reveal = message_log_reveal();
+    const bool revealed = log_reveal.active && log_reveal.message_id == record->id && log_reveal.bytes;
+    if (record->delivery == MessageDeliveryState::retained) {
+        // A kept deleted row: a clear mark, with the saved text read from disk only after a click.
+        content = revealed ? Utf8View{log_reveal.text, log_reveal.bytes} : utf8_literal("Message deleted");
+        content_color = ui_background_muted_text_color(theme);
+    } else if (record->content_availability == MessageContentAvailability::available) {
+        content = revealed && record->edited_timestamp_ms
+                      ? Utf8View{log_reveal.text, log_reveal.bytes}
+                      : message_store_content(*store, row.message);
     } else if (record->content_availability == MessageContentAvailability::restricted) {
         content = utf8_literal("Message content is unavailable");
         content_color = ui_background_muted_text_color(theme);
@@ -262,7 +270,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
         content = utf8_literal("Loading…");
         content_color = ui_background_muted_text_color(theme);
     }
-    if (record->delivery == MessageDeliveryState::pending || record->delivery == MessageDeliveryState::retained) {
+    if (record->delivery == MessageDeliveryState::pending) {
         content_color = ui_background_muted_text_color(theme);
     } else if (record->delivery == MessageDeliveryState::failed) {
         content_color = theme.notification;

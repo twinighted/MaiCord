@@ -179,8 +179,8 @@ void synchronize_icon(u32 dpi) noexcept {
 // The bar's own items: client area, but the bar consumes their input before content coordinates apply. The window
 // buttons are among them wherever the platform does not draw them as frame.
 bool bar_item(UiCaptionPart part) noexcept {
-    return part == UiCaptionPart::settings || part == UiCaptionPart::tab ||
-           part == UiCaptionPart::minimize || part == UiCaptionPart::close ||
+    return part == UiCaptionPart::settings || part == UiCaptionPart::tab || part == UiCaptionPart::clear_ram ||
+           part == UiCaptionPart::deep_sleep || part == UiCaptionPart::minimize || part == UiCaptionPart::close ||
            (part == UiCaptionPart::maximize && !window_native_caption_buttons());
 }
 
@@ -260,6 +260,12 @@ bool application_caption_command(UiCaptionPart part) noexcept {
         window_show_system_menu(g_app.window, 0, static_cast<float>(g_app.renderer.caption_height));
         return true;
     case UiCaptionPart::settings: return application_settings_open();
+    case UiCaptionPart::clear_ram:
+        application_cache_clear();
+        return true;
+    case UiCaptionPart::deep_sleep:
+        application_deep_sleep_enter();
+        return true;
     case UiCaptionPart::minimize:
         window_minimize(g_app.window);
         return true;
@@ -356,24 +362,12 @@ bool item_pointer(const WindowEvent& event) noexcept {
     }
 }
 
-// The current place, as the official client's title bar names it, or the connection indicator while it shows.
+// The caption bar shows no title text: only the connection indicator's glyph mark, while signed in.
 UiCaptionTitle caption_title() noexcept {
     UiCaptionTitleInput in{};
     const auto* ui = g_app.account_ui;
     in.signed_in = ui && !g_app.login.visible;
-    if (in.signed_in) {
-        const auto& state = ui->chat_state;
-        in.friends = application_friends_active();
-        in.home = state.home_selected;
-        const ChannelRecord* channel = chat_state_store_find_channel(state, state.selected_channel_id);
-        in.private_type = channel && channel_is_private(channel->type) ? channel->type : 0;
-    }
-    // The renderer copies the line before this buffer changes again.
-    static char connection_text[kUiConnectionTextBytes];
     in.connection = g_caption.frame.connection;
-    if (in.connection != UiConnectionStatus::hidden)
-        in.connection_text = ui_connection_indicator_text(application_connection_indicator(clock_monotonic_milliseconds()),
-                                                          {connection_text, sizeof(connection_text)});
     return ui_caption_title(in);
 }
 
@@ -445,6 +439,10 @@ UiCaptionBarLayout application_caption_layout() noexcept {
     lift(&layout.icon);
     lift(&layout.icon_target);
     lift(&layout.settings);
+    lift(&layout.clear_ram);
+    lift(&layout.clear_ram_fill);
+    lift(&layout.deep_sleep);
+    lift(&layout.deep_sleep_fill);
     lift(&layout.title);
     lift(&layout.tabs.area);
     lift(&layout.tabs.plus);

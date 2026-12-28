@@ -14,7 +14,6 @@
 #include "maicord/ui/chat/messages/touch.hpp"
 #include "../settings/user_settings.hpp"
 #include "../media/picker.hpp"
-#include "../chat/for_later.hpp"
 #include "../chat/composer/reply_draft.hpp"
 
 namespace maicord {
@@ -26,7 +25,7 @@ namespace {
 enum : jint { kLongPress = 0, kContextClick = 6, kConfirm = 16, kThresholdOn = 23, kThresholdOff = 24 };
 
 // The Copy row of the Select text sheet.
-constexpr u32 kCopySelection = static_cast<u32>(MessageContextAction::create_reminder) + 1;
+constexpr u32 kCopySelection = static_cast<u32>(MessageContextAction::double_tap_reaction) + 1;
 
 struct State {
     UiTouchSheet sheet;
@@ -145,16 +144,6 @@ bool sheet_row(float x, float y) noexcept {
         g_app.popup_owner_kind == PopupOwnerKind::message) {
         dismiss_popup();
         application_media_picker_open_double_tap({x, y, x + 1, y + 1});
-        return true;
-    }
-    if ((hit.action == static_cast<u32>(MessageContextAction::bookmark_message) ||
-         hit.action == static_cast<u32>(MessageContextAction::create_reminder)) &&
-        g_app.popup_owner_kind == PopupOwnerKind::message && g_app.account_ui) {
-        const u64 channel = g_app.account_ui->active_channel_id;
-        dismiss_popup();
-        if (hit.action == static_cast<u32>(MessageContextAction::bookmark_message))
-            application_for_later_bookmark(channel, message);
-        else application_for_later_remind(channel, message, {x, y, x + 1, y + 1});
         return true;
     }
     if (hit.action != kCopySelection || !g.selecting) return false;

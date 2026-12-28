@@ -430,7 +430,7 @@ float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
     const float name_width =
         maximum(24.f, text_width(s, display, width - (note ? 28.f : 0.f), name_flags, name_face));
     auto* name = add(s, owner, {left, top, left + name_width, top + line}, display,
-                     large ? ProfileAction::none : ProfileAction::expand, name_flags);
+                     large || s->presentation == ProfilePresentation::panel ? ProfileAction::none : ProfileAction::expand, name_flags);
     s->name_widget = name->widget;
     if (note) icon(s, owner, {left + name_width + 4, top, left + name_width + 28, top + 24}, UiIcon::file_text,
                   ProfileAction::open_note);
@@ -470,7 +470,8 @@ float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
         append(&tag, Utf8View{digits, 4});
         username = tag.view();
     }
-    add(s, owner, slot(text_width(s, username, width, kSm), 18), username, large ? ProfileAction::none : ProfileAction::expand,
+    add(s, owner, slot(text_width(s, username, width, kSm), 18), username,
+        large || s->presentation == ProfilePresentation::panel ? ProfileAction::none : ProfileAction::expand,
         kSm, ProfileLook::plain, ProfileTone::strong);
     if (pronouns.bytes) {
         auto dot = slot(6, 18);
@@ -620,58 +621,6 @@ float biography(ProfileScene* s, UiWidgetHandle owner, float left, float top, fl
     caption(s, owner, {left + 12, top + height + 8, left + w - 12, top + height + 40}, label, kXs);
     return height + 40;
 }
-// The Game Collection row (the client's widget breadcrumb): with any game-list widget, a card titled "Game
-// Collection" with the first four of the widgets' loaded games that have an icon, 24 DIPs and 4 apart at its end;
-// past four games the last icon dims under "+N" (the games not shown). The card opens the full profile's Board.
-float game_collection(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
-    const auto& p = *s->profile;
-    // The editor's preview card leaves it out.
-    bool listed = false;
-    for (u32 i = 0; s->presentation != ProfilePresentation::preview && i < p.widget_count; ++i)
-        listed |= p.widgets[i].kind != ProfileWidgetKind::application;
-    if (!listed) return 0;
-    u64 ids[kProfileWidgetGameMaximum];
-    const u32 total = profile_widget_game_ids(p, ids, kProfileWidgetGameMaximum);
-    u64 shown[4];
-    u32 count = 0;
-    for (u32 i = 0; i < total && count < 4; ++i) {
-        const auto* game = s->games ? game_store_find(*s->games, ids[i]) : nullptr;
-        GameImageMedia media;
-        if (game && game->state == GameState::known && game_icon_media(game->game, 24, s->media_dpi, &media))
-            shown[count++] = ids[i];
-    }
-    // The DM panel (the sidebar redesign) keeps the 8 DIP padding but titles it a size larger.
-    const bool sidebar = panel(*s);
-    const float pad = 8, height = 24 + 2 * pad;
-    const auto action = interactive(*s) ? ProfileAction::widgets : ProfileAction::none;
-    blank(s, owner, {left, top, left + width, top + height}, action, ProfileLook::card);
-    const float icons = count ? count * 28.f - 4 : 0;
-    const float right = left + width - pad, x0 = right - icons;
-    caption(s, owner, {left + pad, top + pad, x0 - 4, top + pad + 24}, utf8_literal("Game Collection"),
-            sidebar ? kSm : kXs, ProfileTone::strong);
-    // Only the card takes keyboard focus; its icons share its click.
-    for (u32 i = 0; i < count; ++i) {
-        const float x = x0 + i * 28.f;
-        const UiRect r{x, top + pad, x + 24, top + pad + 24};
-        unfocusable(s, blank(s, owner, r, action, ProfileLook::game_plate));
-        const bool more = i == count - 1 && total > 4;
-        auto* icon = blank(s, owner, r, action);
-        icon->media = ProfileMediaKind::collection_game;
-        icon->target = shown[i];
-        icon->style = more;
-        unfocusable(s, icon);
-        if (more) {
-            unfocusable(s, blank(s, owner, r, action, ProfileLook::count_veil));
-            auto* label = caption(s, owner, r, plus_count(&labels(s).games_more, total - count), kXs,
-                                  ProfileTone::on_accent);
-            label->centered = true;
-        }
-    }
-    return height;
-}
-
-// A primary or secondary button with an optional leading icon; zero-width
-// labels make a square icon button. Returns its width.
 float button(ProfileScene* s, UiWidgetHandle owner, float left, float top, const Utf8View& label, UiIcon glyph,
              ProfileAction action, bool primary, float width) noexcept {
     const float text = label.bytes ? text_width(s, label, 400, kSm | text_style_bold) : 0;

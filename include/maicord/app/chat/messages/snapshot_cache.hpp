@@ -9,7 +9,7 @@ namespace maicord {
 // packed back to back in one bounded pool (strings relocated, rich data packed
 // by the rich store) and restored into the live timeline on return.
 inline constexpr u32 kMessageSnapshotCacheEntries = 6;
-inline constexpr u32 kMessageSnapshotCacheBudgetBytes = 1536 * 1024;
+inline constexpr u32 kMessageSnapshotCacheBudgetBytes = 384 * 1024;
 inline constexpr u32 kMessageSnapshotRichBankBytes = 64 * 1024;
 
 struct MessageSnapshotRow {

@@ -1,4 +1,3 @@
-#include "../chat/inbox.hpp"
 #include "../media/downloads.hpp"
 #include "surface_motion.hpp"
 #include "state.hpp"
@@ -68,14 +67,6 @@ ObservedSurface observe(RendererLayerSurface surface, bool allowed) noexcept {
         if (shown & d3d11_surface_quick_switcher)
             return {{reinterpret_cast<u64>(renderer.quick_switcher_scene), g_app.account.status.profile_id,
                      g_app.quick_switcher_lifetime_serial, 0x51554943u}, allowed && !form};
-        // The touch shell's Notifications page slides in with the stack instead of a popout's entrance.
-        if (shown & d3d11_surface_inbox)
-            return {{reinterpret_cast<u64>(renderer.inbox_scene), g_app.account.status.profile_id,
-                     application_inbox_opens(), 0x494e4258u}, allowed && !form
-#if defined(MAICORD_TOUCH_SHELL)
-                                                                  && !renderer.inbox_scene->page
-#endif
-            };
     }
     if (!popup || !popup->active || renderer.login_visible) return {};
     const bool choice = popup->kind == PopupKind::settings_choice;

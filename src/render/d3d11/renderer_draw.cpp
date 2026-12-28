@@ -1556,7 +1556,7 @@ bool d3d11_renderer_draw_stream(D3D11Renderer* renderer, const Theme& theme, boo
                     d3d11_surface_tooltip | d3d11_surface_search | d3d11_surface_unread_banner |
                     d3d11_surface_toast | kNoticeSurface | d3d11_surface_pinned_messages |
                     d3d11_surface_quick_switcher |
-                    d3d11_surface_inbox | d3d11_surface_message_forward | d3d11_surface_download |
+                    d3d11_surface_message_forward | d3d11_surface_download |
                     d3d11_surface_shortcuts | d3d11_surface_media_picker |
                     d3d11_surface_call | d3d11_surface_stream_card | d3d11_surface_names_card |
                     d3d11_surface_guild_card | d3d11_surface_expression_card | d3d11_surface_media_page)) ||
@@ -1690,9 +1690,8 @@ bool d3d11_renderer_draw_stream(D3D11Renderer* renderer, const Theme& theme, boo
     const bool gallery_current = (shown & d3d11_surface_media_picker) != 0;
     const u32 gallery_foreground = maximum(
         gallery_paint_first, minimum(renderer->media_picker_foreground_first_batch, gallery_paint_end));
-    const bool popup_current = (shown & (d3d11_surface_quick_switcher | d3d11_surface_inbox |
-                                         d3d11_surface_message_forward | d3d11_surface_download |
-                                         d3d11_surface_shortcuts)) ||
+    const bool popup_current = (shown & (d3d11_surface_quick_switcher | d3d11_surface_message_forward |
+                                         d3d11_surface_download | d3d11_surface_shortcuts)) ||
                                (d3d11_renderer_active(renderer->popup_scene) &&
                                 !renderer->login_visible && !settings_active);
     const bool choice_current = settings_active && d3d11_renderer_settings_popup(*renderer);
@@ -1772,12 +1771,9 @@ bool d3d11_renderer_draw_stream(D3D11Renderer* renderer, const Theme& theme, boo
     const bool lifted = !paged && !renderer->login_visible && !settings_active && renderer->lift != 0;
     const bool stacked = paged || lifted;
     LayerBatchRange popup = surface_pose(*renderer, RendererLayerSurface::popup, popup_opacity, popup_current);
-    // The popup scene's menu keeps the layer's own pose (its opacity comes from the layer once); the inbox is the
-    // Notifications page's: it slides in and out with it, always the upper page.
+    // The popup scene's menu keeps the layer's own pose (its opacity comes from the layer once).
     LayerBatchRange menu = popup;
     menu.opacity = 1;
-    if (stacked && !settings_active && (shown & d3d11_surface_inbox))
-        popup.shift_x = renderer->stack_over_shift;
     LayerBatchRange profile = surface_pose(*renderer, RendererLayerSurface::profile, profile_opacity, profile_current);
     LayerBatchRange gallery = surface_pose(*renderer, RendererLayerSurface::gallery, gallery_opacity, gallery_current);
     // A bottom sheet (the menu, the picker, or a popout moved into its container: renderer_set_sheet_card) slides and

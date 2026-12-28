@@ -16,8 +16,8 @@ struct ProgressiveVideoFetch;
 struct EmbedResolver;
 struct AccountMediaCollection;
 
-inline constexpr u32 kAccountMediaCacheEntryCapacity = 2'048;
-inline constexpr u32 kAccountMediaCachePageCapacity = 4'096;
+inline constexpr u32 kAccountMediaCacheEntryCapacity = 1'024;
+inline constexpr u32 kAccountMediaCachePageCapacity = 2'048;
 inline constexpr u32 kAccountMediaCacheIndexCapacity = 4'096;
 // Negative media results are cached in small four-way hash tables (AccountMediaFailureTable): one per media lane, and
 // the worker's admission table. A visible channel can contain far more than sixteen unsupported external embed URLs,

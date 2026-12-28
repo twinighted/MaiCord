@@ -31,7 +31,6 @@
 #include "friends_storage.hpp"
 #include "../chat/composer/text_edit_keys.hpp"
 #include "user_actions.hpp"
-#include "maicord/model/user/active_now.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "maicord/ui/shell/navigation_view.hpp"
 #include "maicord/ui/shell/presentation.hpp"
@@ -59,8 +58,6 @@
 namespace maicord::app_detail {
 namespace {
 constexpr u32 relationship_capacity = kFriendsRelationshipCapacity;
-// An Active Now card's details span the column less its 16-DIP margins and the card's 14-DIP insets.
-constexpr float kActiveDetailWidth = kUiFriendsActiveNowWidth - 2 * 16 - 2 * 14;
 // The Message Requests page lists at most this many request DMs per tab, newest first.
 constexpr u32 kFriendsDmRequestCapacity = 256;
 enum class FriendsRequestPhase : u8 { idle, queued, awaiting, retry, failed };
@@ -133,19 +130,6 @@ struct ApplicationFriends {
     bool note_focused;
     bool requests_visible, collapsed[2], confirmation_hidden;
     float thumb_grab;
-    ActiveNowCard active_projection[kActiveNowMaximumCards];
-    u32 active_projection_count;
-    UiFriendsActiveCard active_cards[kUiFriendsActiveNowCards];
-    char active_text[kUiFriendsActiveNowCards][2][256];
-    UiFriendsActiveNow active_now;
-    u32 active_store_revision, active_user_revision, active_voice_revision, active_activity_revision;
-    bool active_collapsed, active_projected;
-    // Each card's activity (a copy the laid-out card's timer reads) and its
-    // compact layout; the next once-a-second timer refresh, zero for none.
-    UserActivity active_sources[kUiFriendsActiveNowCards];
-    UiActivityCard active_details[kUiFriendsActiveNowCards];
-    ProfileMedia active_images[kUiFriendsActiveNowCards][2];
-    u64 active_tick_at;
     // Add Friend: the last send's result line and its colour; the incoming
     // requests badging Pending; a friend whose DM opens into a voice call.
     char add_status[192];
@@ -558,219 +542,6 @@ bool search_pointer(ApplicationFriends& friends, float x, float y, bool extend, 
         message_composer_set_selection(model, extend ? model->anchor : offset, offset);
     return result != MessageComposerResult::invalid_input && application_friends_search_changed(false);
 }
-// Card text, cut on a UTF-8 boundary when the buffer fills.
-struct ActiveText : TextBank {
-    void add(const Utf8View& text) noexcept {
-        used += utf8_copy_truncated(data + used, capacity - used, text);
-    }
-    void add_after_dot(const Utf8View& text) noexcept {
-        add(utf8_literal(" \xC2\xB7 "));
-        add(text);
-    }
-};
-Utf8View friend_name(u64 user_id) noexcept {
-    const auto& users = g_app.account_ui->user_store;
-    const auto* user = user_store_find(users, user_id);
-    return user ? user_store_name(users, *user) : utf8_literal("A friend");
-}
-// "Ada", "Ada and Bo", "Ada and 3 others".
-void member_names(ActiveText& text, const ActiveNowCard& card) noexcept {
-    text.add(friend_name(card.members[0]));
-    if (card.total == 2 && card.member_count > 1) {
-        text.add(utf8_literal(" and "));
-        text.add(friend_name(card.members[1]));
-    } else if (card.total > 2) {
-        text.add(utf8_literal(" and "));
-        text.number(card.total - 1);
-        text.add(utf8_literal(" others"));
-    }
-}
-// An activity image the card shows (its art or the art's corner badge), keyed
-// by URL as the profile card keys the same image; false without one.
-bool active_image(const UserActivity& activity, const UiActivityCardItem& item, bool large, ProfileMedia* out) noexcept {
-    reset_value(out);
-    MediaAttachmentFormat format{};
-    const u32 bytes = user_activity_image_url(activity, large, {out->url.data, sizeof(out->url.data)}, &format);
-    if (!bytes) return false;
-    out->url.bytes = static_cast<u16>(bytes);
-    out->key = media_asset_embed(hash64_words(kHash64Seed, out->url.data, bytes), 1, 0, MediaEmbedResource::image,
-                                 format, false, MediaResolutionTier::px512);
-    out->key.kind = MediaAssetKind::profile_image;
-    out->rectangle = out->mask = item.rect;
-    out->circular = item.role == UiActivityCardRole::badge;
-    out->mask_radius = out->circular ? ui_rect_width(item.rect) * .5f : 4.f;
-    return media_asset_key_valid(out->key);
-}
-void active_card_images(ApplicationFriends& friends, u32 slot, UiFriendsActiveCard* out) noexcept {
-    const auto& detail = friends.active_details[slot];
-    out->images = friends.active_images[slot];
-    out->image_count = 0;
-    for (u32 j = 0; j < detail.count && out->image_count < 2; ++j) {
-        const auto& part = detail.items[j];
-        const bool art = part.role == UiActivityCardRole::art && detail.art.large != UserActivityArt::application;
-        if ((art || part.role == UiActivityCardRole::badge) &&
-            active_image(friends.active_sources[slot], part, art && detail.art.large == UserActivityArt::large,
-                         &friends.active_images[slot][out->image_count]))
-            ++out->image_count;
-    }
-}
-// The activity behind an Active Now card (its first member's), laid out as the
-// shared compact activity card in the card's slot with its images; nothing
-// when it has no details to show. A ticking timer schedules the column's
-// once-a-second refresh.
-void active_detail(ApplicationFriends& friends, u32 slot, const ActiveNowCard& card, UiFriendsActiveCard* out) noexcept {
-    UserActivitySet set{};
-    if (!card.member_count || !user_activity_find(g_app.account_ui->user_store.activities, card.members[0], &set))
-        return;
-    const Utf8View name{card.name, card.name_bytes};
-    for (u32 i = 0; i < set.count; ++i) {
-        const auto& item = set.items[i];
-        if (item.type != card.activity_type ||
-            (card.application_id ? item.application_id != card.application_id
-                                 : !utf8_equal(user_activity_text(item, UserActivityField::name), name)))
-            continue;
-        auto& source = friends.active_sources[slot];
-        auto& detail = friends.active_details[slot];
-        source = item;
-        const UiActivityCardInput input{UiActivityCardSize::compact, kActiveDetailWidth, clock_unix_milliseconds(),
-                                        false, false, false, false, nullptr, nullptr};
-        if (!ui_activity_card_layout(source, input, &detail) || !detail.count) return;
-        out->activity = &detail;
-        active_card_images(friends, slot, out);
-        if (ui_activity_card_timed(detail) && !friends.active_tick_at)
-            friends.active_tick_at = deadline_after(clock_monotonic_milliseconds(), 1000);
-        return;
-    }
-}
-// Rebuilds the projection when friends, presence, voice or activities moved;
-// called from synchronize right before the scene update.
-void project_active(ApplicationFriends& friends) noexcept {
-    auto& ui = *g_app.account_ui;
-    const u32 voice_revision = ui.voice_states.revision, activity_revision = ui.user_store.activities.revision;
-    const bool users_changed = friends.active_user_revision != ui.user_store.revision;
-    if (friends.active_projected && friends.active_store_revision == friends.store.revision &&
-        friends.active_user_revision == ui.user_store.revision && friends.active_voice_revision == voice_revision &&
-        friends.active_activity_revision == activity_revision && friends.active_now.collapsed == friends.active_collapsed)
-        return;
-    friends.active_store_revision = friends.store.revision;
-    friends.active_user_revision = ui.user_store.revision;
-    friends.active_voice_revision = voice_revision;
-    friends.active_activity_revision = activity_revision;
-    friends.active_projected = true;
-    // Scratch on the UI thread, not re-entered: on the stack it cost a guard-page walk on every
-    // call, including the unchanged ones above; only as many entries as there are friends are touched.
-    static u64 online[1024];
-    u32 count = 0;
-    for (u32 i = 0; i < friends.store.count && count < sizeof(online) / sizeof(online[0]); ++i) {
-        const auto& record = friends.records[i];
-        if (record.type == RelationshipType::friend_ && (record.presence == RelationshipPresence::online ||
-                                                          record.presence == RelationshipPresence::idle ||
-                                                          record.presence == RelationshipPresence::dnd))
-            online[count++] = record.user_id;
-    }
-    static ActiveNowCard cards[kActiveNowMaximumCards];
-    const u32 projected = active_now_project({{online, count}, &ui.voice_states, &ui.user_store.activities},
-                                             {cards, kActiveNowMaximumCards});
-    const bool same = active_now_equal({cards, projected}, {friends.active_projection, friends.active_projection_count});
-    if (same && !users_changed && friends.active_now.collapsed == friends.active_collapsed && friends.active_now.revision)
-        return;
-    for (u32 i = 0; i < projected; ++i) friends.active_projection[i] = cards[i];
-    friends.active_projection_count = projected;
-    friends.active_tick_at = 0;
-    const u32 shown = minimum(projected, kUiFriendsActiveNowCards);
-    for (u32 i = 0; i < shown; ++i) {
-        const auto& card = cards[i];
-        auto& out = friends.active_cards[i];
-        reset_value(&out);
-        ActiveText title{{friends.active_text[i][0], sizeof(friends.active_text[i][0]), 0}};
-        ActiveText subtitle{{friends.active_text[i][1], sizeof(friends.active_text[i][1]), 0}};
-        if (card.kind == ActiveNowKind::voice) {
-            const auto* channel = chat_state_store_find_channel(ui.chat_state, card.channel_id);
-            const auto* guild = card.guild_id ? chat_state_store_find_guild(ui.chat_state, card.guild_id) : nullptr;
-            if (channel && card.guild_id) title.add(chat_state_store_channel_name(ui.chat_state, *channel));
-            else title.add(card.guild_id ? utf8_literal("Voice channel") : utf8_literal("In a call"));
-            member_names(subtitle, card);
-            if (guild) subtitle.add_after_dot(chat_state_store_guild_name(ui.chat_state, *guild));
-            else if (card.name_bytes) subtitle.add_after_dot({card.name, card.name_bytes});
-            out.kind = UiFriendsActiveKind::voice;
-        } else {
-            char heading[160];
-            const u32 bytes = user_activity_summary(card.activity_type, {card.name, card.name_bytes}, {},
-                                                    {heading, sizeof(heading)});
-            const Utf8View summary = bytes ? Utf8View{heading, bytes} : Utf8View{card.name, card.name_bytes};
-            // One friend: their name over "Playing X", as the official column heads a card; a
-            // shared activity names it over who is in it.
-            if (card.total == 1) {
-                title.add(friend_name(card.members[0]));
-                subtitle.add(summary);
-            } else {
-                title.add(summary);
-                member_names(subtitle, card);
-            }
-            active_detail(friends, i, card, &out);
-            if (card.detail_bytes && !out.activity)
-                subtitle.add_after_dot({card.detail, card.detail_bytes});
-            out.kind = UiFriendsActiveKind::activity;
-        }
-        out.title = title.view();
-        out.subtitle = subtitle.view();
-        out.member_count = minimum(card.member_count, kUiFriendsActiveNowAvatars);
-        for (u32 m = 0; m < out.member_count; ++m) out.members[m] = card.members[m];
-        out.total = card.total;
-    }
-    friends.active_now.cards = friends.active_cards;
-    friends.active_now.count = shown;
-    friends.active_now.collapsed = friends.active_collapsed;
-    if (++friends.active_now.revision == 0) ++friends.active_now.revision;
-}
-#if defined(MAICORD_TOUCH_SHELL)
-// Touch Home's Active Now: one card for each online friend whose status shows something (ui_user_activity_status),
-// in the friends list's order, built again when the friends, users, appearances or activities change.
-struct TouchActiveNow {
-    NavigationActiveCard cards[kNavigationActiveNowCards];
-    char lines[kNavigationActiveNowCards][kAppearanceActivityBytes];
-    ProfileMedia art[kNavigationActiveNowCards];
-    NavigationActiveNow now;
-    u32 store_revision, user_revision, appearance_revision, activity_revision, dpi;
-    bool built;
-};
-TouchActiveNow g_touch_active;
-// The art of a friend's first activity (the one its status line names): the large image, else the small one in the
-// large slot (user_activity_artwork), at the art tile's pixel size rounded up to the CDN's power of two, keyed by URL
-// as the profile keys activity images. False without an image this client can fetch.
-bool touch_active_art(u64 user_id, ProfileMedia* out) noexcept {
-    UserActivitySet set{};
-    if (!user_activity_find(g_app.account_ui->user_store.activities, user_id, &set) || !set.count)
-        return false;
-    const UserActivity& activity = set.items[0];
-    const UserActivityArt art = user_activity_artwork(activity, false).large;
-    if (art != UserActivityArt::large && art != UserActivityArt::small_image) return false;
-    const u32 pixels = static_cast<u32>(kShellTouchActiveArt * static_cast<float>(g_app.renderer.dpi) / 96.f + .5f);
-    const u32 size = pixels <= 128 ? 128 : pixels <= 256 ? 256 : 512;
-    reset_value(out);
-    MediaAttachmentFormat format{};
-    const u32 bytes = user_activity_image_url_sized(activity, art == UserActivityArt::large, size,
-                                                    {out->url.data, sizeof(out->url.data)}, &format);
-    if (!bytes) return false;
-    out->url.bytes = static_cast<u16>(bytes);
-    out->key = media_asset_embed(hash64_words(kHash64Seed, out->url.data, bytes), 1, 0, MediaEmbedResource::image,
-                                 format, false,
-                                 size == 128   ? MediaResolutionTier::px128
-                                 : size == 256 ? MediaResolutionTier::px256
-                                               : MediaResolutionTier::px512);
-    out->key.kind = MediaAssetKind::profile_image;
-    out->mask_radius = kShellTouchActivePictureRadius;
-    return media_asset_key_valid(out->key);
-}
-// A custom status's server emoji (it has no Unicode form) in the art slot: its still picture, by the key the messages
-// and the profile's status line give it. The card draws it in the middle of the tile (queue_touch_active_now).
-bool touch_emoji_art(u64 emoji_id, ProfileMedia* out) noexcept {
-    reset_value(out);
-    out->key = media_asset_custom_emoji(emoji_id, false);
-    out->mask_radius = kShellTouchActivePictureRadius;
-    return media_asset_key_valid(out->key);
-}
-#endif
 constexpr u32 friends_popup_action_base = 0xF100;
 bool more(ApplicationFriends& friends, const UiFriendsTarget& target, UiRect anchor = {}) noexcept {
     auto& scene = input_scene(friends);
@@ -1017,14 +788,6 @@ bool activate(const UiFriendsTarget& target) noexcept {
     auto* friends = g_app.friends;
     UiFriendsTarget checked{};
     if (!friends || !ui_friends_scene_activation(input_scene(*friends), target, &checked)) return false;
-    if (checked.action == UiFriendsAction::active_toggle) {
-        friends->active_collapsed = !friends->active_collapsed;
-        return repaint();
-    }
-    if (checked.action == UiFriendsAction::active_card) {
-        const auto& scene = input_scene(*friends);
-        return application_profile_open(checked.user_id, scene.active_rect);
-    }
     if (checked.action == UiFriendsAction::toggle_section) {
         const u32 index = checked.section == UiFriendsSectionKind::incoming ? 0 : 1;
         friends->collapsed[index] = !friends->collapsed[index];project(*friends, true);return repaint();
@@ -1262,46 +1025,8 @@ bool application_friends_popup_action(u32 action) noexcept {
         !ui_friends_scene_activation(input_scene(*friends), target, &checked)) { dismiss_popup();return true; }
     dismiss_popup();return activate(checked);
 }
-namespace {
-bool active_timed(const ApplicationFriends& friends) noexcept {
-    if (!friends.scene.active_visible || friends.scene.active_collapsed) return false;
-    for (u32 i = 0; i < friends.active_now.count; ++i)
-        if (friends.active_cards[i].activity && ui_activity_card_timed(friends.active_details[i])) return true;
-    return false;
-}
-void tick_active(ApplicationFriends& friends, u64 now) noexcept {
-    friends.active_tick_at = 0;
-    if (!application_friends_active() || !active_timed(friends)) return;
-    bool changed = false, timed = false;
-    const u64 unix_now = clock_unix_milliseconds();
-    for (u32 i = 0; i < friends.active_now.count; ++i) {
-        auto& card = friends.active_cards[i];
-        if (!card.activity) continue;
-        auto& detail = friends.active_details[i];
-        const auto tick = ui_activity_card_tick(&detail, friends.active_sources[i], unix_now);
-        if (tick == UiActivityCardTick::relayout) {
-            if (ui_activity_card_layout(friends.active_sources[i], {UiActivityCardSize::compact, kActiveDetailWidth,
-                                                                    unix_now, false, false, false, false, nullptr,
-                                                                    nullptr}, &detail))
-                active_card_images(friends, i, &card);
-            else {
-                card.activity = nullptr;
-                card.image_count = 0;
-            }
-        }
-        changed = changed || tick != UiActivityCardTick::unchanged;
-        timed = timed || (card.activity && ui_activity_card_timed(detail));
-    }
-    if (timed) friends.active_tick_at = deadline_after(now, 1000);
-    if (changed) {
-        if (++friends.active_now.revision == 0) ++friends.active_now.revision;
-        repaint();
-    }
-}
-}
 void application_friends_tick(u64 now) noexcept {
     auto* friends = g_app.friends;if (!friends) return;
-    if (friends->active_tick_at && deadline_due(now, friends->active_tick_at)) tick_active(*friends, now);
     if (!friends->search_blink_at || !deadline_due(now, friends->search_blink_at)) return;
     if (!application_friends_search_focused() || (g_app.window && !application_window_keyboard_focus())) {
         friends->search_blink_at = 0;friends->search_caret_visible = false;
@@ -1314,9 +1039,7 @@ void application_friends_tick(u64 now) noexcept {
 u64 application_friends_search_next_wake() noexcept {
     const auto* friends = g_app.friends;
     if (!friends) return 0;
-    const u64 caret = application_friends_search_focused() ? friends->search_blink_at : 0;
-    const u64 timers = application_friends_active() ? friends->active_tick_at : 0;
-    return !caret ? timers : !timers ? caret : minimum(caret, timers);
+    return application_friends_search_focused() ? friends->search_blink_at : 0;
 }
 bool application_friends_active() noexcept {
     return g_app.friends && g_app.friends->visible && g_app.account_ui && g_app.account_ui->chat_state.home_selected && !g_app.login.visible;
@@ -1357,61 +1080,6 @@ bool application_friends_show_requests() noexcept {
 }
 #if defined(MAICORD_TOUCH_SHELL)
 bool application_friends_show_add() noexcept { return show(UiFriendsTab::add_friend); }
-const NavigationActiveNow* application_friends_touch_active_now() noexcept {
-    const RelationshipStore* store = application_friends_relationships();
-    if (!store || !g_app.account_ui) return nullptr;
-    const UserStore& users = g_app.account_ui->user_store;
-    TouchActiveNow& active = g_touch_active;
-    const u32 dpi = g_app.renderer.dpi;
-    if (active.built && active.store_revision == store->revision && active.user_revision == users.revision &&
-        active.appearance_revision == users.appearance.revision &&
-        active.activity_revision == users.activities.revision && active.dpi == dpi)
-        return &active.now;
-    active.built = true;
-    active.store_revision = store->revision;
-    active.user_revision = users.revision;
-    active.appearance_revision = users.appearance.revision;
-    active.activity_revision = users.activities.revision;
-    active.dpi = dpi;
-    static constexpr UiPresence kPresence[]{UiPresence::offline, UiPresence::online, UiPresence::idle,
-                                            UiPresence::busy};
-    u32 count = 0;
-    for (u32 i = 0; i < store->count && count < kNavigationActiveNowCards; ++i) {
-        const RelationshipRecord& record = store->records[i];
-        if (record.type != RelationshipType::friend_ || record.presence == RelationshipPresence::unknown ||
-            record.presence == RelationshipPresence::offline)
-            continue;
-        UiActivityStatus status{};
-        if (!ui_user_activity_status(users, record.user_id,
-                                     user_appearance_find_activity(users.appearance, record.user_id),
-                                     {active.lines[count], kAppearanceActivityBytes}, &status))
-            continue;
-        // A custom emoji has no Unicode form: its card shows its picture (touch_emoji_art), which is why a custom
-        // emoji alone is a card.
-        const Utf8View emoji = status.emoji_id ? Utf8View{} : status.emoji;
-        if (!emoji.bytes && !status.emoji_id && status.glyph == UiActivityGlyph::none && !status.text.bytes)
-            continue;
-        const bool art = touch_active_art(record.user_id, &active.art[count]) ||
-                         (status.emoji_id && touch_emoji_art(status.emoji_id, &active.art[count]));
-        active.cards[count] = {record.user_id, friend_name(record.user_id), status.text, emoji,
-                               art ? &active.art[count] : nullptr, static_cast<u8>(status.glyph),
-                               static_cast<u8>(kPresence[static_cast<u8>(record.presence)])};
-        ++count;
-    }
-    active.now.cards = active.cards;
-    active.now.measure = &g_app.account_ui->text_measure_cache;
-    active.now.count = count;
-    if (++active.now.revision == 0) ++active.now.revision;
-    return &active.now;
-}
-void application_friends_touch_active_scroll(float scroll) noexcept { g_touch_active.now.scroll = scroll; }
-bool application_friends_touch_active_art_current(const MediaAssetKey& key) noexcept {
-    if (!ui_scene_node(g_app.shell_scene, UiSemantic::active_now)) return false;
-    const NavigationActiveNow& now = g_touch_active.now;
-    for (u32 i = 0; i < now.count; ++i)
-        if (now.cards[i].art && media_asset_key_equal(now.cards[i].art->key, key)) return true;
-    return false;
-}
 #endif
 #if defined(MAICORD_ACCOUNT_IMAGE)
 bool application_friends_restore(ConstSlice<RelationshipRecord> records) noexcept {
@@ -1486,7 +1154,6 @@ bool application_friends_synchronize() noexcept {
         !friends->ready || (request_busy(*friends) && friends->request.operation == RelationshipOperation::list) ? UiFriendsPhase::loading :
         friends->incomplete ? UiFriendsPhase::error : UiFriendsPhase::ready;
     ui_friends_scene_set_focus_visible(&friends->scene, g_app.keyboard_focus_visible);
-    project_active(*friends);
     const auto* bar = ui_scene_node(g_app.shell_scene, UiSemantic::title_bar);
     const auto* label = ui_scene_node(g_app.shell_scene, UiSemantic::title_label);
     const UiRect toolbar = bar && label ? UiRect{label->rectangle.left, bar->rectangle.top, label->rectangle.right,
@@ -1494,10 +1161,8 @@ bool application_friends_synchronize() noexcept {
     if (!ui_friends_scene_update(&friends->scene, requests_page ? &friends->dm_source : &friends->source, friends->tab,
         requests_page ? UiFriendsPhase::ready : phase, requests_page ? Utf8View{} : friends->status,
         ui_scene_content_rectangle(g_app.shell_scene, UiSemantic::message_view), &friends->content,
-        friends->tab == UiFriendsTab::pending ? &friends->sections : nullptr, requests_page ? nullptr : &friends->active_now,
+        friends->tab == UiFriendsTab::pending ? &friends->sections : nullptr,
         toolbar)) return false;
-    if (!friends->active_tick_at && active_timed(*friends))
-        friends->active_tick_at = deadline_after(clock_monotonic_milliseconds(), 1000);
     // Row plates fade with the pointer (the shared hover motion; reduced motion snaps). The
     // renderer keys its presentation on the fade, so input revisions stay put while it runs.
     friends->scene.row_hover = &friends->row_hover;
@@ -1861,9 +1526,7 @@ bool application_friends_window_event(const WindowEvent& event) noexcept {
             ui_friends_scene_scroll(&scene, -static_cast<i16>(event.wheel.dy120) * .8f);repaint();
         } else {
             const auto hit = ui_friends_scene_hit_test(scene, x, y);
-            if (hit.action == UiFriendsAction::active_card)
-                application_user_menu_open(hit.user_id, {x, y, x + 1, y + 1}, 0, UserMenuSource::profile);
-            else if (hit.user_id) more(*friends, hit, {x, y, x + 1, y + 1});
+            if (hit.user_id) more(*friends, hit, {x, y, x + 1, y + 1});
         }
         return true;
     }
@@ -1880,8 +1543,6 @@ bool application_friends_window_event(const WindowEvent& event) noexcept {
     const auto double_hit = input_double(event) && inside ? ui_friends_scene_hit_test(scene, x, y).action : UiFriendsAction::none;
     const bool search_double = double_hit == UiFriendsAction::search || double_hit == UiFriendsAction::note;
     const bool press = input_press(event) || (input_double(event) && !search_double);
-    if (event.type == EventType::pointer_move && ui_friends_scene_active_hover(&scene, inside ? x : -1.f, inside ? y : -1.f))
-        application_request_frame();
     if (event.type == EventType::pointer_move) {
         const auto hit = inside && ui_friends_scene_hit_test(scene, x, y).action != UiFriendsAction::none ?
             ui_widget_manager_hit_test(scene.widgets, x, y) : ui_widget_invalid_handle();

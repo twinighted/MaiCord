@@ -247,9 +247,9 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     }
     check(spoofs, "preferences: every Game status pick roundtrips");
     decoded = sentinel;
-    check(refuses_byte(88, 20) && refuses_byte(88, 0x20) && refuses_byte(88, 0x80) && refuses_byte(89, 1) &&
-              refuses_byte(95, 1),
-          "preferences: an unknown Game status pick or a set reserved byte is rejected on decode");
+    check(refuses_byte(80, 8) && refuses_byte(88, 20) && refuses_byte(88, 0x20) && refuses_byte(88, 0x80) &&
+              refuses_byte(89, 1) && refuses_byte(95, 1),
+          "preferences: an unknown Game status pick, byte 80 bit or reserved byte is rejected on decode");
     auto invalid_pick = defaults;
     invalid_pick.game_status_game = kGameStatusCount;
     check(!client_preferences_valid(invalid_pick),
@@ -277,11 +277,22 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
                   ClientPreferencesError::checksum &&
               client_preferences_equal(decoded, sentinel),
           "preferences: a damaged version 10 checksum is refused intact");
+    // Silent Typer is on by default and stored inverted: OFF sets bit 7, and an older record (zero bit) loads silent.
     auto typing = defaults;
-    typing.hide_typing = true;
-    check(reset() && !(record[79] & 128) && round(typing) && (record[79] & 128) && decoded.hide_typing &&
+    typing.hide_typing = false;
+    check(reset() && !(record[79] & 128) && round(typing) && (record[79] & 128) && !decoded.hide_typing &&
               !decoded.tabs_enabled && !decoded.server_list_top,
-          "preferences: hide typing roundtrips at byte 79 bit 7 without touching its neighbours");
+          "preferences: Silent Typer off roundtrips at byte 79 bit 7 without touching its neighbours");
+    check(round(defaults) && defaults.hide_typing && !(record[79] & 128) && decoded.hide_typing,
+          "preferences: Silent Typer is on by default");
+    // Message Logger is on by default and stored inverted in byte 80 bit 2 (set = off).
+    auto logger = defaults;
+    logger.message_logger_enabled = false;
+    check(reset() && !(record[80] & 4) && round(logger) && (record[80] & 4) && !decoded.message_logger_enabled &&
+              decoded.pause_server_messages && !decoded.deep_sleep,
+          "preferences: Message Logger off roundtrips at byte 80 bit 2");
+    check(round(defaults) && defaults.message_logger_enabled && !(record[80] & 4) && decoded.message_logger_enabled,
+          "preferences: Message Logger is on by default");
     decoded = sentinel;
     bool zoom_bounds = true;
     constexpr u8 invalid_zoom[][2]{{60, 4}, {60, 0x80}, {61, 1}, {61, 101}, {61, 255}, {62, 4}, {62, 101}, {62, 255}};
@@ -343,7 +354,7 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     decoded = sentinel;
     bool access_bounds = true;
     constexpr u8 invalid_access[][2]{{72, 11}, {72, 25}, {73, 101}, {74, 49}, {74, 201}, {75, 41},
-                                     {76, 3 << 3}, {76, 128}, {77, 128}, {78, 3}, {79, 3 << 3}, {79, 0x80}};
+                                     {76, 3 << 3}, {76, 128}, {77, 128}, {78, 3}, {79, 3 << 3}, {79, 0x02}};
     for (const auto& entry : invalid_access)
         access_bounds = access_bounds && refuses_byte(entry[0], entry[1]);
     check(access_bounds, "preferences: out-of-range accessibility values are rejected on decode");

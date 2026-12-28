@@ -28,7 +28,7 @@ inline constexpr float kRendererMaximumLayerShift = 64;
 bool renderer_set_layer_transform(D3D11Renderer*, RendererLayerSurface, float scale, float origin_x, float origin_y,
                                   float shift_x, float shift_y) noexcept;
 // The touch shell's stack groups (ui/shell/touch_stack.hpp; MAICORD_TOUCH_SHELL): the shell's own batches (every
-// surface below the media picker; the popup layer's inbox with the upper page) draw twice, as the lower page shifted
+// surface below the media picker) draw twice, as the lower page shifted
 // by under_shift DIPs left of `split` and as the upper page shifted by over_shift right of it, with a black scrim at
 // opacity `scrim` over the lower page between them. Over the settings scene the same holds for its pages; with
 // `backdrop` the lower page is instead the frozen shell (the settings backdrop) shifted by under_shift. Shifts are

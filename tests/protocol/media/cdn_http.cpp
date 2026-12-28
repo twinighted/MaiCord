@@ -71,11 +71,11 @@ void test_cdn_targets() noexcept {
                !media_asset_key_equal(channel_icon_key,
                                       media_asset_user_avatar(789, user_avatar_variant(guild_icon_hash), false)),
            "media_asset_channel_icon_identity");
-    // Shared avatar/icon identities: the CDN size covers the 40-DIP display
-    // extent at the DPI, as a power of two, never above the 128px default.
-    expect(cdn_image_size(kCdnIdentityDisplayDips, 96) == 64 &&
+    // Shared avatar/icon identities: the CDN size covers the low-resolution
+    // 24-DIP display extent at the DPI, as a power of two, never above 128 px.
+    expect(kCdnIdentityDisplayDips == 24 && cdn_image_size(kCdnIdentityDisplayDips, 96) == 32 &&
                cdn_image_size(kCdnIdentityDisplayDips, 144) == 64 &&
-               cdn_image_size(kCdnIdentityDisplayDips, 168) == 128 &&
+               cdn_image_size(kCdnIdentityDisplayDips, 168) == 64 &&
                cdn_image_size(kCdnIdentityDisplayDips, 288) == 128 &&
                cdn_image_size(16, 96) == 16 && cdn_image_size(24, 96) == 32 &&
                cdn_image_size(32, 96) == 32 && cdn_image_size(33, 96) == 64 &&

@@ -239,8 +239,8 @@ namespace {
 // Each MessageContextAction's place in the sheet: its card in the high four bits (0 the reaction tiles and the nudge,
 // 3 the dangerous rows), its rank in the low four; 0x27 is the media rows' place.
 constexpr u8 kSheetPlace[] = {0x27, 0x00, 0x01, 0x02, 0x03, 0x05, 0x23, 0x10, 0x11, 0x20, 0x28, 0x30, 0x11, 0x30,
-                              0x26, 0x24, 0x24, 0x12, 0x22, 0x13, 0x25, 0x29, 0x2A, 0x31, 0x21, 0x04, 0x06, 0x24, 0x24};
-static_assert(sizeof(kSheetPlace) == action(MessageContextAction::create_reminder) + 1);
+                              0x26, 0x24, 0x24, 0x12, 0x22, 0x13, 0x25, 0x29, 0x2A, 0x31, 0x21, 0x04, 0x06};
+static_assert(sizeof(kSheetPlace) == action(MessageContextAction::double_tap_reaction) + 1);
 u8 sheet_place(const PopupItem& item) noexcept {
     return item.action < sizeof(kSheetPlace) ? kSheetPlace[item.action] : u8{0x27};
 }
@@ -302,17 +302,6 @@ u32 message_context_sheet_order(Slice<PopupItem> items, u32 count, const Message
             row->media_id = extras.double_tap_id;
             row->media_flags = extras.double_tap_animated ? 1 : 0;
         }
-    }
-    // For Later after Pin (Discord's sheet; this sheet's sentence case): Bookmark message or Remove bookmark, then
-    // Create or Edit reminder, which opens Remind Me.
-    if (extras.for_later && count + 2 <= items.count) {
-        add(extras.bookmarked ? utf8_literal("Remove bookmark") : utf8_literal("Bookmark message"),
-            MessageContextAction::bookmark_message, popup_item_enabled)
-            ->presentation = ui_menu_row_presentation(UiIcon::bookmark);
-        PopupItem* remind = add(extras.reminder ? utf8_literal("Edit reminder") : utf8_literal("Create reminder"),
-                                MessageContextAction::create_reminder, popup_item_enabled);
-        remind->presentation = ui_menu_row_presentation(UiIcon::recent);
-        remind->media_flags |= kPopupItemSheetChevron;
     }
     popup_items_sheet_cards(items, count, sheet_place);
     return count;

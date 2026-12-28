@@ -6,7 +6,6 @@
 #include "maicord/ui/chat/search/avatar_media.hpp"
 #include "maicord/ui/chat/pinned_messages_avatar_media.hpp"
 #include "maicord/ui/chat/threads/forum_channel_media.hpp"
-#include "maicord/ui/chat/inbox_avatar_media.hpp"
 #include "maicord/ui/chat/polls/voters_avatar_media.hpp"
 #include "maicord/core/log_event.hpp"
 #include "maicord/core/time.hpp"
@@ -475,42 +474,6 @@ bool queue_media_quad(D3D11Renderer* renderer, const MediaAtlasResult& allocatio
     return true;
 }
 
-// A rail server icon: the still rendition unless the row animates, when the
-// animation replaces it once resident. Either stands in while the other loads.
-MediaAtlasResult guild_icon_rail_allocation(MediaAtlas* atlas, const GuildRecord& guild,
-                                            bool animate) noexcept {
-    const bool animated = asset_hash_animated(chat_state_store_guild_icon_hash(guild));
-    const MediaAssetKey still = media_asset_guild_icon(guild.id, guild.icon_variant, false);
-    const MediaAssetKey moving = media_asset_guild_icon(guild.id, guild.icon_variant, true);
-    // A value-initialized MediaAtlasResult reads as ok (MediaAtlasError::none
-    // is zero), so every branch returns a peek, never a default.
-    if (animated && animate) {
-        const MediaAtlasResult allocation = media_atlas_peek(atlas, moving);
-        if (allocation.ok()) return allocation;
-    }
-    const MediaAtlasResult allocation = media_atlas_peek(atlas, still);
-    return allocation.ok() || !animated || animate ? allocation : media_atlas_peek(atlas, moving);
-}
-
-// Collapsed folder tiles preview their first four member icons as small
-// rounded squares.
-bool queue_folder_preview(D3D11Renderer* renderer, const GuildRailRowWidget& row, const UiRect& tile,
-                          float radius) noexcept {
-    const auto* view = renderer->navigation_view;
-    for (u32 k = 0; view && k < 4 && k < row.view.folder_size; ++k) {
-        const u32 source = row.source_index + 1 + k;
-        if (source >= view->guild_count || renderer->media_quad_count >= kRendererMediaQuadCapacity) break;
-        const auto* guild = chat_state_store_find_guild(*renderer->chat_state, view->guild_rows[source].id);
-        if (!guild || !guild->icon_variant || !guild->icon_hash_bytes) continue;
-        const auto allocation = guild_icon_rail_allocation(renderer->media_atlas, *guild, false);
-        if (!allocation.ok()) continue;
-        const UiRect mini = guild_rail_folder_preview_rectangle(tile, k);
-        if (!queue_media_quad(renderer, allocation, mini, renderer->guild_rail_scene->viewport, false, false,
-                              MediaQuadStyle{{}, 1.f, radius, 0.f, 0.f, 0}))
-            return false;
-    }
-    return true;
-}
 bool find_user_avatar(const D3D11Renderer& renderer, const UserRecord& user,
                       MediaAtlasResult* allocation) noexcept {
     MediaAssetKey key;
@@ -1161,75 +1124,20 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
     // avatars) belongs to the shell segment; the block is left unindented.
     PaintStream& paint = renderer->paint_stream;
     if (!segment_replayed) {
+    // Server tiles are letters only (navitew rows never carry an icon): only conversations pinned in the rail
+    // draw their avatar.
     if (renderer->guild_rail_scene->active && renderer->chat_state &&
         renderer->media_atlas && renderer->media_gpu.texture_view) {
-        const GuildRailRowWidget* hovered_row =
-            guild_rail_scene_resolve(*renderer->guild_rail_scene, renderer->guild_rail_scene->widgets.hovered);
         for (u32 index = 0; index < renderer->guild_rail_scene->count; ++index) {
             if (renderer->media_quad_count >= kRendererMediaQuadCapacity) break;
             const GuildRailRowWidget& row = renderer->guild_rail_scene->rows[index];
+            if (row.view.folder_role != GuildFolderRole::conversation) continue;
             const UiLayoutNode* layout = guild_rail_scene_layout_node(*renderer->guild_rail_scene, row);
-            if (layout && row.view.folder_role == GuildFolderRole::header && !row.view.folder_expanded &&
-                !queue_folder_preview(renderer, row, guild_rail_icon_rectangle(layout->rectangle), theme.scale.radius_sm))
-                return layout_step_failed(__LINE__);
-            if (layout && row.view.folder_role == GuildFolderRole::conversation) {
-                if (!queue_conversation_pin(renderer, row, guild_rail_icon_rectangle(layout->rectangle), theme))
-                    return layout_step_failed(__LINE__);
-                continue;
-            }
-            const GuildRecord* guild =
-                chat_state_store_find_guild(*renderer->chat_state, row.view.id);
-            if (!guild || !layout || guild->icon_variant == 0 || guild->icon_hash_bytes == 0) continue;
-            const bool hovered = hovered_row == &row;
-            const MediaAtlasResult allocation = guild_icon_rail_allocation(renderer->media_atlas, *guild, hovered);
-            if (!allocation.ok()) continue;
-            // Server artwork is a cover surface, not a glyph inset inside a
-            // second placeholder. The media takes the rail tile's rounded square.
-            const UiRect icon = guild_rail_icon_rectangle(layout->rectangle);
-            // Muted servers sit back in the rail until hovered or selected.
-            // A dragged server sits back too.
-            const auto& drag = renderer->guild_rail_scene->drag;
-            const bool dimmed = (drag.active && drag.source_id == row.view.id) ||
-                                (row.view.muted && !row.view.selected && !hovered);
-            if (!queue_media_quad(renderer, allocation, icon, renderer->guild_rail_scene->viewport, false, false,
-                                  MediaQuadStyle{{}, dimmed ? .5f : 1.f,
-                                                 guild_rail_tile_radius(icon, theme.scale.radius_lg),
-                                                 0.f, 0.f, 0}))
+            if (layout && !queue_conversation_pin(renderer, row, guild_rail_icon_rectangle(layout->rectangle), theme))
                 return layout_step_failed(__LINE__);
         }
     }
 
-    // The selected server's banner over the top of the channel sidebar,
-    // header included: cover-fit in its fixed 130 DIP area, clipped by its
-    // sliding container and faded with the list's scroll. The header glass is
-    // the same picture blurred under the header while scrolled or hovered.
-    if (renderer->guild_banner && renderer_guild_banner_drawn(*renderer) && renderer->media_atlas &&
-        renderer->media_gpu.texture_view) {
-        const auto& shell_scene = *renderer->ui_scene;
-        const UiLayoutNode* sidebar = ui_scene_node(shell_scene, UiSemantic::channel_sidebar);
-        const UiLayoutNode* header = ui_scene_node(shell_scene, UiSemantic::channel_header);
-        MediaAtlasResult allocation = media_atlas_find(renderer->media_atlas, renderer->guild_banner->key);
-        if (!allocation.ok())
-            allocation = media_atlas_find(renderer->media_atlas, renderer->guild_banner->fallback);
-        if (sidebar && header && allocation.ok() && allocation.width && allocation.height) {
-            const auto& channels = *renderer->shell_navigation_scene;
-            const UiGuildBannerGeometry banner = ui_guild_banner_geometry(
-                sidebar->rectangle, header->rectangle, channels.scroll_dips, channels.banner_header_hovered);
-            const UiRect picture = ui_call_video_fit(banner.image, allocation.width, allocation.height, true);
-            const UiRect clip = ui_rect_intersection(banner.clip, sidebar->rectangle);
-            const UiRect glass = ui_rect_intersection(
-                clip, {banner.header.left, banner.header.top, banner.header.right, banner.header.bottom + 1});
-            const float glass_opacity = banner.glass * banner.opacity;
-            if ((banner.opacity > 0 && ui_rect_has_area(clip) &&
-                 !queue_media_quad(renderer, allocation, picture, clip, false, false,
-                                   MediaQuadStyle{{}, banner.opacity, 0.f, 0.f, 0.f, 0})) ||
-                (glass_opacity > 0 && ui_rect_has_area(glass) &&
-                 !queue_media_quad(renderer, allocation, picture, glass, false, false,
-                                   MediaQuadStyle{{}, glass_opacity, 0.f, 0.f, kUiGuildBannerGlassBlur, 0})))
-                return layout_step_failed(__LINE__);
-        }
-    }
-    MAICORD_TOUCH_LAYOUT(if (!queue_touch_active_now(renderer, theme)) return layout_step_failed(__LINE__);)
     if (renderer->shell_navigation_scene->active &&
         renderer->chat_state && renderer->user_store && renderer->media_atlas &&
         renderer->media_gpu.texture_view) {
@@ -1402,13 +1310,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                 !queue_avatar_media(renderer, media, theme.interactive))
                 return layout_step_failed(__LINE__);
         }
-        // Active Now's activity art and badges over their placeholders (the requests dialog dims them away).
-        ProfileMedia art;
-        for (u32 i = 0; renderer->media_quad_count < kRendererMediaQuadCapacity &&
-                        friends_activity_media_resolve(scene, i, &art);
-             ++i)
-            if (ui_rect_intersects(art.rectangle, art.clip) && !queue_profile_part(renderer, art, art.mask, art.mask_radius, false))
-                return layout_step_failed(__LINE__);
     }
     if (!content_hidden && d3d11_renderer_active(renderer->member_list_scene) &&
         renderer->member_list_scene->users && renderer->media_atlas && renderer->media_gpu.texture_view) {
@@ -1471,10 +1372,7 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
          !shell_presentation_build_member_status_overlay(renderer->member_list_scene, theme, &paint)) ||
         !shell_presentation_build_guild_rail_overlay(*renderer->ui_scene, renderer->guild_rail_scene, theme, &paint) ||
         !shell_presentation_build_account_status_overlay(*renderer->ui_scene, renderer->navigation_view, theme,
-                                                         &paint) ||
-        !shell_presentation_build_guild_banner_overlay(*renderer->ui_scene, renderer->navigation_view,
-                                                       renderer->shell_navigation_scene, theme, &paint,
-                                                       {renderer->chat_state, renderer->message_measure_cache}))
+                                                         &paint))
         return layout_step_failed(__LINE__);
     if (renderer->navigation_view && renderer->navigation_view->private_rows) {
         const auto& rows = *renderer->navigation_view->private_rows;
@@ -1793,11 +1691,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                                            &renderer->media_picker_edit_geometry, renderer->dpi))
             return layout_step_failed(__LINE__);
     }
-    if (shown & d3d11_surface_inbox) {
-        const UnfilteredPaint scope(&renderer->paint_stream);
-        if (!ui_inbox_scene_paint(*renderer->inbox_scene, theme, &renderer->paint_stream))
-            return layout_step_failed(__LINE__);
-    }
     if ((shown & d3d11_surface_stream_card) &&
         !ui_stream_card_paint(*renderer->stream_card_scene, theme, &renderer->paint_stream))
         return layout_step_failed(__LINE__);
@@ -1915,18 +1808,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                                   MediaQuadStyle{{}, 1.f, media.radius, 0.f, 0.f, 0}))
                 return layout_step_failed(__LINE__);
             first_interaction_media = false;
-        }
-    }
-    if ((shown & d3d11_surface_inbox) && renderer->media_atlas &&
-        renderer->media_gpu.texture_view) {
-        const auto& inbox = *renderer->inbox_scene;
-        for (u32 slot = 0; slot < inbox.count && slot < kUiInboxVisibleRows; ++slot) {
-            AvatarMedia media;
-            if (!inbox_avatar_media_resolve(inbox, slot, &media)) continue;
-            const u32 before = renderer->media_quad_count;
-            if (!queue_avatar_media(renderer, media, theme.avatar_placeholder, first_interaction_media))
-                return layout_step_failed(__LINE__);
-            first_interaction_media = first_interaction_media && renderer->media_quad_count == before;
         }
     }
     if (shown & d3d11_surface_stream_card) {
@@ -2332,34 +2213,6 @@ bool queue_touch_viewer_avatar(D3D11Renderer* renderer, const UiImageViewer& vie
     return !user || opacity <= 0 || !find_user_avatar(*renderer, *user, &picture) ||
            queue_media_quad(renderer, picture, avatar, viewer.viewport, true, false,
                             MediaQuadStyle{{}, opacity, 0.f, 0.f, 0.f, 0});
-}
-// Touch Home's Active Now: each shown card's activity picture in its art tile and its avatar over the placeholder,
-// clipped to the strip. False only when queuing failed.
-bool queue_touch_active_now(D3D11Renderer* renderer, const Theme& theme) noexcept {
-    const UiLayoutNode* strip = ui_scene_node(*renderer->ui_scene, UiSemantic::active_now);
-    const NavigationActiveNow* now = renderer->navigation_view ? renderer->navigation_view->touch_active_now : nullptr;
-    if (!strip || !now || !renderer->user_store || !renderer->media_atlas || !renderer->media_gpu.texture_view)
-        return true;
-    ShellTouchActiveGeometry g{};
-    for (u32 i = 0; renderer->media_quad_count < kRendererMediaQuadCapacity &&
-                    shell_touch_active_card(strip->rectangle, *now, i, &g);
-         ++i) {
-        if (!ui_rect_intersects(g.card, strip->rectangle)) continue;
-        if (const ProfileMedia* art = now->cards[i].art) {
-            ProfileMedia picture = *art;
-            // A custom emoji sits in the middle of the tile, as a Unicode emoji's text does (shell_text_presentation).
-            const bool emoji = art->key.kind == MediaAssetKind::custom_emoji;
-            picture.rectangle = picture.mask =
-                emoji ? ui_rect_shrink(g.picture, kShellTouchActiveEmojiInset) : g.picture;
-            picture.mask_radius = emoji ? 0.f : art->mask_radius;
-            picture.clip = strip->rectangle;
-            if (!queue_profile_part(renderer, picture, picture.mask, picture.mask_radius, false))
-                return false;
-        }
-        if (!queue_user_avatar(renderer, now->cards[i].user_id, g.avatar, strip->rectangle, theme.avatar_placeholder))
-            return false;
-    }
-    return true;
 }
 } // namespace maicord::renderer_layout_detail
 #endif

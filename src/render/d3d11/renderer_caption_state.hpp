@@ -15,13 +15,13 @@
 namespace maicord {
 
 // The connection indicator's spinner (kUiSpinnerSegments quads) adds to both paint capacities.
-inline constexpr u32 kCaptionPaintCapacity = 64 + kUiSpinnerSegments;
+inline constexpr u32 kCaptionPaintCapacity = 68 + kUiSpinnerSegments;
 inline constexpr u32 kCaptionGlyphCapacity = 128;
 inline constexpr u32 kCaptionRunCapacity = 8;
 inline constexpr u32 kCaptionTitleCapacity = 256;
 // With the tab strip showing: more quads, the glyph quads each tab label may use, and the glyphs its scratch line
 // shapes (the label's first kCaptionTabLineGlyphs bytes; the app keeps at most kChannelMemoryTabLabelBytes).
-inline constexpr u32 kCaptionTabPaintCapacity = 128 + kUiSpinnerSegments;
+inline constexpr u32 kCaptionTabPaintCapacity = 132 + kUiSpinnerSegments;
 inline constexpr u32 kCaptionTabGlyphs = 16;
 inline constexpr u32 kCaptionTabLineGlyphs = 48;
 // The effect pass's canvas index for the caption band (content quads use theirs).
@@ -55,6 +55,8 @@ struct RendererCaption {
     PaintStream paint;
     CaptionLine title_line;
     CaptionLine tooltip_line;
+    // The Clear RAM and Deep Sleep labels, shaped once and moved in place.
+    CaptionLineOf<40> action_lines[2];
     // Title glyphs, then the tooltip's.
     GlyphQuad glyphs[kCaptionGlyphCapacity * 2];
     // OpenGL ES (kGpuPagedBindings): the glyph page each quad samples; the uploaded quads hold v in its rows.

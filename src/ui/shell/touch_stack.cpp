@@ -21,7 +21,7 @@ bool begin(UiTouchStack* stack, UiTouchPage page) noexcept {
     const bool home = ui_touch_home(stack->width) > 0;
     page = page == UiTouchPage::root && home ? UiTouchPage::chat : page;
     if (stack->moving) return page == stack->lower || page == stack->upper;
-    if (home && (page == UiTouchPage::you || page == UiTouchPage::notifications) && stack->top != page &&
+    if (home && page == UiTouchPage::you && stack->top != page &&
         stack->top > UiTouchPage::chat && stack->top < UiTouchPage::settings) {
         stack->top = UiTouchPage::chat;
         rest(stack);
@@ -29,7 +29,7 @@ bool begin(UiTouchStack* stack, UiTouchPage page) noexcept {
     const bool settings = page == UiTouchPage::settings && stack->top < UiTouchPage::settings;
     const bool push = page != UiTouchPage::root &&
                       (settings || touch_stack_below(*stack, page) == stack->top ||
-                       (page == UiTouchPage::chat && stack->top == UiTouchPage::notifications && !home));
+                       false);
     if (!push && (stack->top == UiTouchPage::root || touch_stack_below(*stack, stack->top) != page))
         return false;
     if (settings) stack->under = stack->top;
@@ -416,8 +416,7 @@ UiTouchShellAction touch_stack_gesture(UiTouchStack* stack, const UiScene& scene
             touch_stack_go(stack, UiTouchPage::details, now_us);
             return {};
         }
-        if ((is(UiSemantic::inbox_toggle) && touch_stack_go(stack, UiTouchPage::notifications, now_us)) ||
-            (is(UiSemantic::channel_footer) && touch_stack_go(stack, UiTouchPage::you, now_us)) ||
+        if ((is(UiSemantic::channel_footer) && touch_stack_go(stack, UiTouchPage::you, now_us)) ||
             (is(UiSemantic::settings) && touch_stack_go(stack, UiTouchPage::settings, now_us)))
             return {};
         return {is(UiSemantic::chat_search) || is(UiSemantic::private_search)

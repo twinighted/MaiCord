@@ -10,7 +10,6 @@
 #include "../../guild/member_moderation.hpp"
 #include "../application_private_conversation.hpp"
 #include "../channel_follow.hpp"
-#include "../for_later.hpp"
 #include "../../account/account_menu.hpp"
 #include "../../shell/scrolling.hpp"
 #include "../../shell/tabs.hpp"
@@ -41,7 +40,6 @@ static bool activate_popup_action(u32 action, bool shift_pressed) noexcept {
     if (application_channel_follow_menu_action(action))
         return application_channel_follow_menu_activate(action);
 #if defined(MAICORD_TOUCH_SHELL)
-    if (application_for_later_popup_action(action)) return true;
     if (application_thread_browser_sheet_action(action)) return true;
 #endif
     if (application_guild_menu_action(action)) return application_guild_menu_activate(action);

@@ -132,7 +132,22 @@ __declspec(noinline) static void apply_visible_author_interest(AccountUiRuntime&
             owner.user_pin_revision == ui.user_store.revision && (!owner.next_at_ms || owner.next_at_ms > now_ms))
             break;
         g_author_people = people;
-        follow_visible_members(ui, selected ? selected->guild_id : 0, ids, count);
+        // Presence follows only what the chat shows (visible authors and voice users) and the one member the user
+        // clicked; the rest of the member list is not followed, so no activity is fetched for all its rows.
+        u64 follow_ids[kGatewayGuildSubscriptionMaximumMembers];
+        u32 follow_count = minimum(voice_end, kGatewayGuildSubscriptionMaximumMembers);
+        for (u32 i = 0; i < follow_count; ++i) follow_ids[i] = ids[i];
+        const u64 selected_member =
+            g_app.member_list_scene.active && g_app.member_list_scene.source == &ui.member_list
+                ? g_app.member_list_scene.selected_user_id
+                : 0;
+        if (selected_member && selected_member != ui.chat_state.self_user_id &&
+            follow_count < kGatewayGuildSubscriptionMaximumMembers) {
+            bool duplicate = false;
+            for (u32 i = 0; i < follow_count && !duplicate; ++i) duplicate = follow_ids[i] == selected_member;
+            if (!duplicate) follow_ids[follow_count++] = selected_member;
+        }
+        follow_visible_members(ui, selected ? selected->guild_id : 0, follow_ids, follow_count);
         u64* const missing = ids; // In place: each entry is read before a later write reaches it.
         u32 missing_count = 0;
         // Rebuild only finite resident interest, retaining positional range pins.

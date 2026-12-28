@@ -67,6 +67,8 @@ struct DmProfilePanel {
 #endif
 };
 DmProfilePanel* g_panel;
+// The panel opens only when the user clicks for it: a click on the DM header's profile button opens or closes it.
+bool g_panel_open;
 // The panel as the shell's retained text last projected it.
 const ProfileScene* g_text_scene;
 u32 g_text_revision;
@@ -255,12 +257,7 @@ bool show(u64 user, UiRect slot) noexcept {
     const auto* call = application_voice_call();
     const bool call_moved = s.connected_channel != (call ? call->channel_id : 0);
     s.connected_channel = call ? call->channel_id : 0;
-    u64 games[kProfileWidgetGameMaximum];
-    const u32 game_count = profile_widget_game_ids(entry->data, games, kProfileWidgetGameMaximum);
-    for (u32 i = 0; i < game_count; ++i) game_lookup_want(games[i]);
-    s.games = application_games();
-    const bool games_changed = game_count && game_lookup_revision() != g_panel->games_revision;
-    g_panel->games_revision = game_lookup_revision();
+    const bool games_changed = false;
     if (changed) {
         g_panel->shown = user;
         // Fetched on showing when stale, never on a timer while shown.
@@ -314,7 +311,7 @@ bool show(u64 user, UiRect slot) noexcept {
     g_app.renderer.dm_profile_panel = &s;
     return true;
 }
-bool open_full(u64 user, const UiRect& anchor, ProfileTab tab = ProfileTab::widgets) noexcept {
+bool open_full(u64 user, const UiRect& anchor, ProfileTab tab = ProfileTab::activity) noexcept {
     if (!application_profile_open(user, anchor)) return false;
     application_profile_expand(user, tab);
     return true;
@@ -358,15 +355,12 @@ bool activate_page(const ProfileScene& s, ProfileAction action) noexcept {
     case ProfileAction::note:
         application_user_note_open(user);
         return true;
-    case ProfileAction::add_game:
-        application_settings_open_page({kSettingsNativeOwner, static_cast<u64>(SettingsPanel::registered_games) + 1});
-        return true;
-    case ProfileAction::widgets:
     case ProfileAction::activity:
-        g_panel->scene.section = action == ProfileAction::activity ? ProfileTab::activity : ProfileTab::widgets;
+        g_panel->scene.section = ProfileTab::activity;
         g_panel->scene.scroll = 0;
         relayout();
         return true;
+    case ProfileAction::widgets: return true;
     case ProfileAction::close:
     case ProfileAction::settings:
     case ProfileAction::friends: return true;
@@ -386,7 +380,6 @@ bool activate(const ProfileScene& s, UiWidgetHandle target) noexcept {
     switch (part->action) {
     case ProfileAction::expand:
     case ProfileAction::view_bio:
-    case ProfileAction::widgets: return open_full(user, s.rectangle);
     case ProfileAction::card:
     case ProfileAction::activity:
     case ProfileAction::activity_button: return open_full(user, s.rectangle, ProfileTab::activity);
@@ -403,14 +396,7 @@ bool activate(const ProfileScene& s, UiWidgetHandle target) noexcept {
         if (part->source < s.profile->badge_count && s.profile->badges[part->source].link.bytes)
             application_open_content_url(s.profile->badges[part->source].link.view());
         return true;
-    case ProfileAction::connection:
-        if (part->source < s.profile->connection_count) {
-            char url[512];
-            const auto& connection = s.profile->connections[part->source];
-            const u32 bytes = profile_connection_url(connection, {url, sizeof(url)});
-            if (bytes) application_link_open({url, bytes}, profile_connection_link_trusted(connection));
-        }
-        return true;
+    case ProfileAction::connection: return true;
     case ProfileAction::activity_watch:
         if (s.activity_set && part->source < s.activity_set->count)
             application_link_open(user_activity_text(s.activity_set->items[part->source], UserActivityField::url),
@@ -423,18 +409,7 @@ bool activate(const ProfileScene& s, UiWidgetHandle target) noexcept {
         }
         return true;
     case ProfileAction::voice_guild: return !part->target || select_content_guild(part->target);
-    case ProfileAction::activity_spotify: {
-        // The track opens here; the album needs the activity's metadata, which
-        // the full profile fetches.
-        char url[128];
-        const u32 bytes = part->media != ProfileMediaKind::activity_large && s.activity_set &&
-                                  part->source < s.activity_set->count
-                              ? user_activity_spotify_url(s.activity_set->items[part->source], {url, sizeof(url)})
-                              : 0;
-        if (!bytes) return open_full(user, s.rectangle);
-        application_link_open({url, bytes}, true);
-        return true;
-    }
+    case ProfileAction::activity_spotify: return true;
     case ProfileAction::add_friend:
     case ProfileAction::accept_friend:
         if (!application_friends_user_action(user, part->action == ProfileAction::add_friend
@@ -463,7 +438,7 @@ bool activate(const ProfileScene& s, UiWidgetHandle target) noexcept {
 UiSidePanelInput application_side_panel_input() noexcept {
     UiSidePanelInput in{};
     in.members_visible = g_app.member_pane_visible;
-    in.profile_visible = g_app.preferences.dm_profile_visible;
+    in.profile_visible = g_panel_open && g_app.preferences.dm_profile_visible;
     in.member_width = g_app.member_pane_width > 0.0f
                           ? g_app.member_pane_width
                           : ui_theme_metrics(application_theme().styles).shell_member_width;
@@ -481,6 +456,8 @@ UiSidePanelInput application_side_panel_input() noexcept {
     in.channel_type = channel ? (channel->type ? channel->type : 0xFE) : kUiSidePanelNoChannel;
     return in;
 }
+bool application_dm_profile_panel_open() noexcept { return g_panel_open; }
+void application_dm_profile_panel_set(bool open) noexcept { g_panel_open = open; }
 void application_dm_profile_synchronize(bool text_follows) noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
     // The touch shell's You page: the account's own profile (ProfilePresentation::page) fills the page, behind the
@@ -494,6 +471,7 @@ void application_dm_profile_synchronize(bool text_follows) noexcept {
                        ui_rect_width(slot) >= kUiDmProfilePanelWidth - 1 && ui_rect_height(slot) > 0;
 #else
     const u64 user = selected_peer();
+    if (g_panel_open && g_panel && g_panel->shown && user && g_panel->shown != user) g_panel_open = false;
     const UiRect slot = slot_rectangle();
     const bool shown = user && g_app.account_ui && !g_app.login.visible && !application_search_active() &&
                        ui_side_panel_plan(application_side_panel_input()).panel == UiSidePanel::profile &&

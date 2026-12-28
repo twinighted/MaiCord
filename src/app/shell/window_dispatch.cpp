@@ -15,7 +15,6 @@
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
 #include "../guild/banner.hpp"
-#include "../chat/inbox.hpp"
 #include "cursor.hpp"
 #include "../chat/unread_banner.hpp"
 #include "../media/downloads.hpp"
@@ -114,6 +113,14 @@ inline void observe_window_state(const WindowEvent& event) noexcept {
             const bool was_shown = application_window_shown();
             application_window_observe_position(g_app.window, event.window_state.state);
             if (was_shown && !application_window_shown()) heap_trim();
+            if (!was_shown && application_window_shown() && g_app.renderer_ready &&
+                g_app.renderer.hidden_media_released) {
+                // The hidden window returned its media GPU surfaces and forgot their residency: the visible scan
+                // requests the pictures, avatars and emoji on screen again.
+                message_media_controller_clear_channel(&g_app.message_media);
+                g_app.message_media.scan_pending = true;
+                application_repaint();
+            }
 #if defined(__ANDROID__)
             application_effects_note_stopped(!g_window_state.visible);
 #endif
@@ -122,7 +129,9 @@ inline void observe_window_state(const WindowEvent& event) noexcept {
     case EventType::activation_changed: {
         const bool was_foreground = application_window_foreground();
         application_window_observe_activation(event.focus.gained, clock_monotonic_milliseconds());
-        if (was_foreground && !event.focus.gained) heap_trim();
+        // The working set is trimmed only on minimize and hide, not when another window takes focus: an unfocused
+        // window at idle keeps its pages warm and does no work.
+        static_cast<void>(was_foreground);
         break;
     }
     case EventType::focus_changed:
@@ -263,7 +272,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
             input_vertical_wheel(event) || input_plain_key_down(event) || input_plain_key_up(event))
             application_cursor_invalidate();
         application_tooltip_input(content);
-        application_guild_banner_pointer(content);
         // An active splitter drag owns the pointer until release, whichever
         // panel (thread browser, search, pins) lies under it.
         if (!kUiTouchShell && g_app.pane_resize != PaneResizeKind::none) {
@@ -314,7 +322,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
         if (application_image_viewer_event(content)) return consumed();
         if (application_message_forward_window_event(content)) return consumed();
         if (application_quick_switcher_window_event(content)) return consumed();
-        if (application_inbox_window_event(content)) return consumed();
         // The server tag popout traps clicks outside it while open.
         if (application_guild_card_window_event(content)) return consumed();
         // The emoji/sticker popout; a click outside closes it and still acts.

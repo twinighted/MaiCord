@@ -30,7 +30,6 @@ enum AccessSurface : u8 {
     surface_search,
     surface_pins,
     surface_threads,
-    surface_inbox,
     surface_call,
     surface_forum,
     surface_form,

@@ -39,7 +39,7 @@ bool application_touch_shell_settings_hidden() noexcept;
 // ordinary routes as a click and a long press as a context menu (a bottom sheet), both dispatched here.
 void application_touch_shell_gesture(const UiGestureEvent& event, u64 now_us) noexcept;
 // Steps the stack to the frame's expected presentation time and poses the renderer's stack groups; lays the shell out
-// again when the stack's pane spaces changed, and opens or closes what its pages show (the inbox, Settings). True
+// again when the stack's pane spaces changed, and opens or closes what its pages show (Settings). True
 // while it moves: the window layer requests the next frame.
 bool application_touch_shell_frame(u64 present_us) noexcept;
 // The next tick of the voice session timers on the channel list (Discord's: each whole second), a monotonic

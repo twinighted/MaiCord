@@ -15,7 +15,6 @@ constexpr Utf8View kLoading = utf8_literal("Loading reactions…");
 constexpr Utf8View kFailed = utf8_literal("Couldn’t load reactions");
 constexpr Utf8View kEmpty = utf8_literal("No reactions");
 constexpr Utf8View kTruncated = utf8_literal("Some reactions aren't shown");
-constexpr Utf8View kApp = utf8_literal("APP");
 
 #if defined(MAICORD_TOUCH_SHELL)
 // The touch sheet (reaction_viewer.hpp, ReactionViewer::touch): the sheet with its top corners and drag handle (its host
@@ -45,9 +44,6 @@ bool touch_paint(const ReactionViewer& viewer, const Theme& theme, PaintStream* 
         if (!ui_rect_has_area(row)) break;
         const float mid = (row.top + row.bottom) * 0.5f, half = kReactionViewerTouchAvatar * 0.5f;
         pen.rounded({row.left, mid - half, row.left + kReactionViewerTouchAvatar, mid + half}, c.tile, half);
-        if ((viewer.users[index].flags & reaction_viewer_user_bot) != 0)
-            pen.rounded({row.right - 42.0f, mid - 8.0f, row.right, mid + 8.0f}, theme.tokens.accent.app_badge,
-                        theme.scale.radius_sm);
     }
     return pen.end();
 }
@@ -86,13 +82,8 @@ bool touch_text(const ReactionViewer& viewer, const Theme& theme, UiTextOutput* 
         const UiRect row = reaction_viewer_user_rectangle(viewer, index);
         if (!ui_rect_has_area(row)) break;
         const ReactionViewerUser& user = viewer.users[index];
-        const bool bot = (user.flags & reaction_viewer_user_bot) != 0;
-        body(owner, reaction_viewer_user_name(viewer, user),
-             UiRect{row.left + left, row.top, bot ? row.right - 50.0f : row.right, row.bottom}, c.label,
-             kTextStyleSizeCodeMd | text_style_bold);
-        if (bot)
-            body(owner, kApp, UiRect{row.right - 42.0f, row.top, row.right, row.bottom}, theme.tokens.text.on_accent,
-                 text_style_subtext | text_style_bold, ui_text_center);
+        body(owner, reaction_viewer_user_name(viewer, user), UiRect{row.left + left, row.top, row.right, row.bottom},
+             c.label, kTextStyleSizeCodeMd | text_style_bold);
     }
     const Utf8View status = viewer.failed                               ? kFailed
                             : viewer.loading                            ? kLoading
@@ -182,16 +173,11 @@ bool reaction_viewer_text_presentation_build_output(const ReactionViewer& viewer
         if (!ui_rect_has_area(row)) break;
         const ReactionViewerUser& user = viewer.users[index];
         const float text_left = row.left + 44.0f;
-        const bool bot = (user.flags & reaction_viewer_user_bot) != 0;
-        const float text_right = bot ? row.right - 50.0f : row.right;
-        body(owner, reaction_viewer_user_name(viewer, user), UiRect{text_left, row.top + 2.0f, text_right, row.top + 24.0f},
+        body(owner, reaction_viewer_user_name(viewer, user), UiRect{text_left, row.top + 2.0f, row.right, row.top + 24.0f},
              theme.text_primary, text_style_bold);
         body(owner, reaction_viewer_user_username(viewer, user),
-             UiRect{text_left, row.top + 22.0f, text_right, row.bottom - 1.0f}, ui_background_muted_text_color(theme),
+             UiRect{text_left, row.top + 22.0f, row.right, row.bottom - 1.0f}, ui_background_muted_text_color(theme),
              text_style_subtext);
-        if (bot)
-            body(owner, kApp, UiRect{row.right - 42.0f, row.top, row.right, row.bottom}, theme.tokens.text.on_accent,
-                 text_style_subtext | text_style_bold, ui_text_center);
     }
     const Utf8View status = viewer.failed                               ? kFailed
                             : viewer.loading                            ? kLoading

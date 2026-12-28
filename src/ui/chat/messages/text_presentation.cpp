@@ -17,6 +17,8 @@
 namespace maicord {
 using namespace text_presentation_detail;
 namespace {
+MessageLogReveal g_message_log_reveal;
+
 MessageTextPresentationResult result(const MessageTextPresentation& presentation,
                                      MessageTextPresentationError error) noexcept {
     return MessageTextPresentationResult{presentation.command_count, presentation.measurement_count, error};
@@ -269,6 +271,21 @@ bool message_text_presentation_bind_guild_members(MessageTextPresentation* prese
     presentation->guild_members = members;
     return true;
 }
+
+const MessageLogReveal& message_log_reveal() noexcept { return g_message_log_reveal; }
+
+void message_log_reveal_set(u64 message_id, Utf8View text) noexcept {
+    g_message_log_reveal = {};
+    if (!message_id || !text.data || !text.bytes) return;
+    const u32 bytes = minimum<u32>(text.bytes, kMessageLogRevealBytes - 1);
+    copy_bytes(g_message_log_reveal.text, text.data, bytes);
+    g_message_log_reveal.text[bytes] = 0;
+    g_message_log_reveal.message_id = message_id;
+    g_message_log_reveal.bytes = bytes;
+    g_message_log_reveal.active = true;
+}
+
+void message_log_reveal_clear() noexcept { g_message_log_reveal = {}; }
 
 MessageTextPresentationResult message_text_presentation_build(
     MessageTextPresentation* presentation, const MessageScene& scene, const ChatStateStore& state,

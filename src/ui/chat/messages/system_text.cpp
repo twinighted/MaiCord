@@ -52,10 +52,10 @@ Pattern pattern(const MessageSystemTextInput& input, u32* tier) noexcept {
                    : Pattern{"{a} removed {t}.", UiIcon::arrow_left, T::negative};
     case message_type_call:
         if (input.call_present && !input.call_participated && input.call_ended)
-            return {"You missed a call from {a} that lasted {d}.", UiIcon::phone_off, T::negative};
+            return {"You missed a call from {a} that lasted {d}.", UiIcon::count, T::neutral};
         if (input.call_present && input.call_ended)
-            return {"{a} started a call that lasted {d}.", UiIcon::phone, T::positive};
-        return {"{a} started a call.", UiIcon::phone, T::positive};
+            return {"{a} started a call that lasted {d}.", UiIcon::count, T::neutral};
+        return {"{a} started a call.", UiIcon::count, T::neutral};
     case message_type_channel_name_change:
         return input.forum_post ? Pattern{"{a} renamed the post: {c}", UiIcon::edit, T::neutral}
                                 : Pattern{"{a} renamed the channel: {c}", UiIcon::edit, T::neutral};

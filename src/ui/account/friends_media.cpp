@@ -6,22 +6,16 @@
 
 namespace maicord {
 u32 friends_avatar_media_count(const UiFriendsScene& scene) noexcept {
-    return ui_friends_scene_visible_count(scene) + ui_friends_scene_active_avatar_count(scene);
+    return ui_friends_scene_visible_count(scene);
 }
 bool friends_avatar_media_resolve(const UiFriendsScene& scene, const UserStore& users,
     u32 slot, AvatarMedia* output) noexcept {
-    u64 user_id = 0;
-    UiRect avatar{}, clip{};
     const u32 rows = ui_friends_scene_visible_count(scene);
-    if (slot < rows) {
-        UiFriendsVisibleRow visible{};
-        if (!ui_friends_scene_visible_row(scene, slot, &visible)) return false;
-        user_id = visible.row.user_id;avatar = visible.avatar;clip = visible.clip;
-    } else {
-        UiFriendsActiveAvatar active{};
-        if (!ui_friends_scene_active_avatar(scene, slot - rows, &active)) return false;
-        user_id = active.user_id;avatar = active.rectangle;clip = active.clip;
-    }
+    if (slot >= rows) return false;
+    UiFriendsVisibleRow visible{};
+    if (!ui_friends_scene_visible_row(scene, slot, &visible)) return false;
+    const u64 user_id = visible.row.user_id;
+    const UiRect avatar = visible.avatar, clip = visible.clip;
     if (!ui_rect_intersects(avatar, clip)) return false;
     const auto* user = user_store_find(users, user_id);
     if (!user) return false;
@@ -56,33 +50,5 @@ FriendsAvatarMediaVisitResult friends_avatar_media_visit(const UiFriendsScene& s
         if (stop) { result.stopped = true;return result; }
     }
     return result;
-}
-bool friends_activity_media_resolve(const UiFriendsScene& scene, u32 index, ProfileMedia* output) noexcept {
-    if (!scene.active_now) return false;
-    UiRect card{};
-    UiPoint origin{};
-    for (u32 i = 0; ui_friends_scene_active_card(scene, i, &card, &origin); ++i) {
-        const auto& data = scene.active_now->cards[i];
-        if (!data.activity || !data.images) continue;
-        if (index >= data.image_count) {
-            index -= data.image_count;
-            continue;
-        }
-        copy_value(output, data.images[index]);
-        const auto place = [&](UiRect& r) noexcept {
-            r = {r.left + origin.x, r.top + origin.y, r.right + origin.x, r.bottom + origin.y};
-        };
-        place(output->rectangle);
-        if (ui_rect_has_area(output->mask)) place(output->mask);
-        output->clip = ui_rect_intersection(card, scene.active_rect);
-        return true;
-    }
-    return false;
-}
-bool friends_activity_media_current(const UiFriendsScene& scene, MediaAssetKey key) noexcept {
-    ProfileMedia media;
-    for (u32 i = 0; friends_activity_media_resolve(scene, i, &media); ++i)
-        if (media_asset_key_equal(key, media.key) && ui_rect_intersects(media.rectangle, media.clip)) return true;
-    return false;
 }
 } // namespace maicord

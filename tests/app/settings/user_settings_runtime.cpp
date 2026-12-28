@@ -294,26 +294,6 @@ void account_flow_cases(void (*check)(bool, const char*) noexcept, u64 now) noex
               project(SettingBinding::account_sms) && project(SettingBinding::account_backup_codes),
           "account flows: with the app on, Remove, SMS and backup codes show");
 
-    application_account_settings_visible(SettingsPanel::authorized_apps);
-    send();
-    answer(200, text_of("[]"));
-    send();
-    const bool connections = captured.operation == AccountSettingsOperation::connections;
-    answer(200, text_of("[{\"type\":\"steam\",\"id\":\"7656\",\"name\":\"rob\",\"verified\":true,\"visibility\":1,"
-                        "\"show_activity\":true,\"metadata_visibility\":0,\"revoked\":false}]"));
-    const u32 listed = application_account_settings_list(SettingBinding::connections_list, {rows, 8}, {looks, 8});
-    check(connections && listed == 4 && rows[1].kind == UiSettingsControlKind::toggle && rows[1].checked &&
-              !rows[2].checked && utf8_equal(rows[3].label, utf8_literal("Display Steam as your status")),
-          "account flows: a connection lists Disconnect and its three display options");
-    check(application_account_settings_activate_row(rows[1].id, false, 0) && send() &&
-              body_is(utf8_literal("/api/v9/users/@me/connections/steam/7656"), utf8_literal("{\"visibility\":0}")),
-          "account flows: hiding it from the profile PATCHes visibility");
-    application_account_settings_list(SettingBinding::connections_list, {rows, 8}, {looks, 8});
-    const bool switched = !rows[1].checked;
-    answer(500, {});
-    application_account_settings_list(SettingBinding::connections_list, {rows, 8}, {looks, 8});
-    check(switched && rows[1].checked, "account flows: a refused change switches back");
-
     application_account_settings_visible(SettingsPanel::data_privacy);
     send();
     answer(200, text_of("{\"usage_statistics\":{\"consented\":true},\"personalization\":{\"consented\":true}}"));
@@ -886,23 +866,6 @@ void test_application_user_settings_runtime(void (*check)(bool, const char*) noe
           "account settings runtime: the dialog closes and the list reloads after log out");
     application_account_settings_submit(1002, now);
     application_account_settings_response(reply(1002, 200), {sessions, sizeof(sessions) - 1});
-
-    application_account_settings_visible(SettingsPanel::authorized_apps);
-    application_account_settings_submit(1003, now);
-    constexpr char tokens[] = "[{\"id\":\"11\",\"scopes\":[\"identify\"],\"application\":{\"id\":\"5\",\"name\":\"Bot\"}}]";
-    const bool listed = captured.operation == AccountSettingsOperation::tokens;
-    application_account_settings_response(reply(1003, 200), {tokens, sizeof(tokens) - 1});
-    const u32 apps = application_account_settings_list(SettingBinding::apps_list, {rows, 4}, {looks, 4});
-    form = apps == 1 && application_account_settings_activate_row(rows[0].id, false, 0) ? settings_runtime_text_form()
-                                                                                          : nullptr;
-    check(listed && form && form->confirmation_only && !form->save(form->owner, {}) &&
-              application_account_settings_submit(1004, now) &&
-              captured.operation == AccountSettingsOperation::token_revoke && captured.id == 11,
-          "account settings runtime: deauthorize confirms, then revokes the listed token");
-    json = body_of(body, kUserSettingsPatchBytes, target, sizeof(target), &path);
-    check(utf8_equal(path, utf8_literal("/api/v9/oauth2/tokens/11")) && !json.bytes,
-          "account settings runtime: deauthorize sends DELETE without a body");
-    application_account_settings_response(reply(1004, 204), {});
 
     application_account_settings_visible(SettingsPanel::profiles);
     constexpr char self[] = "{\"id\":\"42\",\"username\":\"rob\",\"global_name\":\"Rob\",\"email\":\"rob@example.com\"}";

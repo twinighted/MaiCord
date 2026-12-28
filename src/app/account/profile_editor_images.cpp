@@ -367,7 +367,6 @@ void hand_off(const UiSettingsTarget& target) noexcept {
     if (!guard()) return;
     application_profile_editor_close(true);
     if (target.kind == UiSettingsTargetKind::action) {
-        if (target.control_id == kSettingsLogOutAction) application_account_logout_open();
 #if defined(MAICORD_TOUCH_SHELL)
         if constexpr (kUiTouchShell)
             if (target.control_id == kSettingsScanQrAction && application_settings_resume())

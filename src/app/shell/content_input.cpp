@@ -38,6 +38,8 @@
 #include "../chat/composer/composer.hpp"
 #include "../chat/messages/history.hpp"
 #include "../chat/messages/interaction.hpp"
+#include "maicord/app/chat/messages/message_log.hpp"
+#include "maicord/ui/chat/messages/text_presentation.hpp"
 #if defined(__ANDROID__)
 #include "../voice/call.hpp"
 #include "touch_shell.hpp"
@@ -710,6 +712,26 @@ bool application_received_attachment_open(u64 message_id, u64 attachment_id,
     return record && begin_received_attachment_open(*record, attachment_id, snapshot_origin_channel);
 }
 
+// Shows or hides the on-disk saved text of one deleted or edited message (click on a deleted row or its
+// "(edited)" label). The text stays on disk; only this one message is copied into a small fixed buffer while shown.
+bool toggle_message_log_reveal(u64 message_id) noexcept {
+    if (!message_id) return false;
+    char buffer[kMessageLogRevealBytes];
+    MessageLogLookup lookup{};
+    if (!message_log_lookup(message_id, buffer, sizeof(buffer), &lookup) || !(lookup.deleted || lookup.edited) ||
+        !lookup.bytes)
+        return false;
+    const MessageLogReveal& current = message_log_reveal();
+    if (current.active && current.message_id == message_id)
+        message_log_reveal_clear();
+    else
+        message_log_reveal_set(message_id, {buffer, lookup.bytes});
+    message_scene_invalidate_geometry(&g_app.message_scene);
+    application_focus_window();
+    application_request_frame();
+    return true;
+}
+
 bool handle_message_click(const WindowEvent& event) noexcept {
     if (application_thread_browser_read_blocked()) return false;
     if (!g_app.account_ui || !g_app.message_scene.active || g_app.login.visible) return false;
@@ -727,6 +749,17 @@ bool handle_message_click(const WindowEvent& event) noexcept {
     // inline media, while opening only their validated HTTPS download URL.
     const auto* row = message_scene_find_row(g_app.message_scene, hit.source_index);
     const auto* record = hit.message_id ? application_message_record(hit.message_id) : nullptr;
+    if (record && record->channel_id == g_app.account_ui->active_channel_id) {
+        if (record->delivery == MessageDeliveryState::retained) {
+            toggle_message_log_reveal(record->id);
+            return true;
+        }
+        if (record->edited_timestamp_ms) {
+            const RendererEditedLabelHit edited = renderer_edited_label_hit_test(g_app.renderer, x, y);
+            if (edited.valid && !edited.search && edited.message_id == record->id)
+                return toggle_message_log_reveal(record->id);
+        }
+    }
     const auto& rich_store = g_app.account_ui->message_rich_store;
     const auto* rich = record ? message_rich_store_find(rich_store, record->id) : nullptr;
     if (row && record && rich && rich->message_revision == record->revision && rich->thread.id &&

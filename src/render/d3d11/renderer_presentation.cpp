@@ -240,13 +240,6 @@ RendererPresentationStamp renderer_capture_presentation_stamp(const D3D11Rendere
             .widgets(pins.widgets)
             .bytes(&pins.panel, sizeof(pins.panel));
     }
-    if (shown & d3d11_surface_inbox) {
-        const auto& inbox = *renderer.inbox_scene;
-        s.push(renderer.inbox_scene, inbox.revision, inbox.spinner_phase,
-               inbox.source_revision, inbox.content_revision, renderer.interaction_text_inbox_revision)
-            .widgets(inbox.widgets)
-            .bytes(&inbox.panel, sizeof(inbox.panel));
-    }
     if (shown & d3d11_surface_quick_switcher) {
         const auto& quick = *renderer.quick_switcher_scene;
         s.push(renderer.quick_switcher_scene, quick.revision, quick.source_revision, quick.content_revision,

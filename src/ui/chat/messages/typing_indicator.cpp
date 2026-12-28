@@ -1,33 +1,16 @@
 #include "maicord/ui/chat/messages/typing_indicator.hpp"
 
 namespace maicord {
-namespace {
-// Pose by pulse position (0 rest .. 1 peak): small and dim until .4, growing
-// until .8, full from there.
-float ramp(float wave, float low) noexcept {
-    return wave <= .4f ? low : wave >= .8f ? 1.f : low + (1 - low) * (wave - .4f) / .4f;
-}
-// The next step while the dots animate; zero otherwise.
-u64 next_wake(u64 now_ms, bool animate) noexcept {
-    if (!animate) return 0;
-    return now_ms + kUiTypingDotsStepMs - now_ms % kUiTypingDotsStepMs;
-}
-} // namespace
 u16 ui_typing_dots_phase(u64 now_ms, bool animate) noexcept {
-    return animate ? static_cast<u16>((now_ms / kUiTypingDotsStepMs) % kUiTypingDotsPhases) : kUiTypingDotsRest;
+    static_cast<void>(now_ms);
+    static_cast<void>(animate);
+    // No animation anywhere: the dots always hold the resting full-size pose.
+    return kUiTypingDotsRest;
 }
 void ui_typing_dot_pose(u32 index, u16 phase, float* scale, float* opacity) noexcept {
-    if (phase >= kUiTypingDotsPhases) {
-        *scale = *opacity = 1;
-        return;
-    }
-    // A triangle wave over each pulse (its peak half way), later dots behind.
-    const u32 lag = (index % kUiTypingDotCount) * (kUiTypingDotsStaggerMs / kUiTypingDotsStepMs);
-    const u32 local = (phase + kUiTypingDotsPhases - lag % kUiTypingDotsPhases) % kUiTypingDotsPhases;
-    const float x = 2.f * static_cast<float>(local) / static_cast<float>(kUiTypingDotsPhases);
-    const float wave = 1.f - (x > 1 ? x - 1 : 1 - x);
-    *scale = ramp(wave, .8f);
-    *opacity = ramp(wave, .3f);
+    static_cast<void>(index);
+    static_cast<void>(phase);
+    *scale = *opacity = 1;
 }
 UiRect ui_typing_dots_row(UiRect row) noexcept {
     const float left = row.left + kUiTypingDotsInset;
@@ -36,18 +19,14 @@ UiRect ui_typing_dots_row(UiRect row) noexcept {
 void ui_typing_dots_quads(const UiRect& row_view, const Color& color_view, u16 phase, PaintQuad output[kUiTypingDotCount]) noexcept {
     const UiRect row = row_view; // the quads are written below
     const Color color = color_view;
+    static_cast<void>(phase);
     const float middle = (row.top + row.bottom) * .5f;
     for (u32 i = 0; i < kUiTypingDotCount; ++i) {
-        float scale = 1, opacity = 1;
-        ui_typing_dot_pose(i, phase, &scale, &opacity);
         const float cx = row.left + kUiTypingDotSize * .5f + static_cast<float>(i) * kUiTypingDotPitch;
-        const float half = kUiTypingDotSize * .5f * scale;
+        const float half = kUiTypingDotSize * .5f;
         const UiRect r{cx - half, middle - half, cx + half, middle + half};
-        Color ink = color;
-        ink.alpha *= opacity;
-        // As paint_stream_push_rounded stores it.
         const float radius = minimum(r.right - r.left, r.bottom - r.top) * .5f;
-        output[i] = {r.left, r.top, r.right, r.bottom, ink, ink, radius, 0, 0, 0};
+        output[i] = {r.left, r.top, r.right, r.bottom, color, color, radius, 0, 0, 0};
     }
 }
 bool ui_typing_dots_paint(PaintStream* paint, const UiRect& row, const Color& color, u16 phase) noexcept {
@@ -59,15 +38,18 @@ bool ui_typing_dots_paint(PaintStream* paint, const UiRect& row, const Color& co
     return true;
 }
 bool ui_typing_dots_clock_tick(UiTypingDotsClock* clock, u64 now_ms, bool visible, bool animate) noexcept {
-    animate = visible && animate;
-    const u16 phase = ui_typing_dots_phase(now_ms, animate);
+    static_cast<void>(now_ms);
+    static_cast<void>(animate);
+    const u16 phase = kUiTypingDotsRest;
     const bool changed = visible && (!clock->visible || clock->phase != phase);
     clock->phase = phase;
     clock->visible = visible;
-    clock->wake_ms = next_wake(now_ms, animate);
+    clock->wake_ms = 0;
     return changed;
 }
 bool ui_typing_dots_clock_due(const UiTypingDotsClock& clock, u64 now_ms) noexcept {
-    return clock.visible && clock.wake_ms && now_ms >= clock.wake_ms;
+    static_cast<void>(clock);
+    static_cast<void>(now_ms);
+    return false;
 }
 } // namespace maicord

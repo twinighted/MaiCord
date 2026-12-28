@@ -105,7 +105,6 @@ bool layout_popout(ProfileScene* s, const UiRect& viewport) noexcept {
     section(notices(s, s->body, x0, y, content, false));
     section(mutuals(s, s->body, x0, y, content));
     section(biography(s, s->body, x0, y, content, true));
-    section(game_collection(s, s->body, x0, y, content));
     // Only the first card (the activities, then the voice channel); more peek
     // 8 DIPs below it ("View More"). While the stack is hovered the first card
     // rises by stack_shift and the peek reaches stack_shift lower; the sections
@@ -181,7 +180,7 @@ bool layout_popout(ProfileScene* s, const UiRect& viewport) noexcept {
     const auto absolute = [&](UiRect r) noexcept {
         return UiRect{x + r.left, top + r.top, x + r.right, top + r.bottom};
     };
-    header_parts(s, ProfileAction::expand);
+    header_parts(s, panel(*s) ? ProfileAction::none : ProfileAction::expand);
     header_to_screen(s, x, top);
     if (live && !self_card) header_buttons(s, W - pad - 12 - 32, pad + 8);
 #if defined(MAICORD_TOUCH_SHELL)
@@ -229,107 +228,9 @@ float heading(ProfileScene* s, UiWidgetHandle owner, float left, float top, floa
 // Member Since, Created On and Friends Since are removed from every profile surface.
 // Parts one connected account's row can add at most: the tile, the name, its arrow and mark, the date line and
 // four statistics with their pictures, with room for wrapped lines.
-constexpr u32 kConnectionParts = 24;
 // A connected account as the official client's rows: its logo on a white tile, the name (it opens the account's
 // page) with an arrow and the verified mark, then "Member since <date>" and the service's statistics, which wrap.
 // Returns the row's height.
-float connection_row(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, u32 index) noexcept {
-    const auto& c = s->profile->connections[index];
-    auto& label = labels(s).connection[index];
-    const auto kind = profile_connection_kind(c.type.view());
-    const Utf8View service = kind == ProfileConnectionKind::unknown ? c.type.view() : profile_connection_name(kind);
-    char url[512];
-    const bool linked = profile_connection_url(c, {url, sizeof(url)}) != 0;
-    u64 created = 0;
-    label.since.bytes = 0;
-    if (c.created_at.bytes && parse_iso_timestamp({c.created_at.view(), 0, false}, &created)) {
-        append(&label.since, "Member since ");
-        append_date(&label.since, created / 1000);
-    }
-    const u32 chip_count = profile_connection_chips(c, label.chips);
-    // The tile is 32 DIPs; a name alone is centred on it, else the lines start at its top.
-    auto* tile = blank(s, owner, {left, top, left + 32, top + 32}, ProfileAction::hint, ProfileLook::connection_tile);
-    tile->media = ProfileMediaKind::connection_logo;
-    tile->source = static_cast<u16>(index);
-    tile->hint = service;
-    unfocusable(s, tile);
-    const float text_left = left + 44, right = left + width;
-    const float y = top + (label.since.bytes || chip_count ? 0.f : 6.f);
-    // The touch sheet's row ends in the arrow (sheet_main draws it there): the name keeps only its verified mark.
-    const bool arrow = linked && !sheet(*s);
-    const float room = maximum(0.f, right - text_left - (arrow ? 20.f : 0.f) - (c.verified ? 20.f : 0.f));
-    const float name_width = text_width(s, c.name.view(), room, kSm);
-    auto* name = add(s, owner, {text_left, y, text_left + name_width + (arrow ? 20.f : 0.f), y + 20}, c.name.view(),
-                     linked ? ProfileAction::connection : ProfileAction::none, kSm, ProfileLook::plain,
-                     ProfileTone::strong);
-    name->source = static_cast<u16>(index);
-    if (arrow)
-        icon(s, owner, {text_left + name_width + 4, y + 4, text_left + name_width + 16, y + 16},
-             UiIcon::external_link, ProfileAction::none, ProfileTone::strong)
-            ->source = 12;
-    if (c.verified) {
-        const bool twitter = kind == ProfileConnectionKind::twitter && (c.marks & profile_connection_verified);
-        const float x = text_left + name_width + (arrow ? 24.f : 4.f);
-        auto* mark = icon(s, owner, {x, y + 2, x + 16, y + 18}, UiIcon::badge_check, ProfileAction::hint,
-                          twitter ? ProfileTone::link : ProfileTone::subtle);
-        mark->hint = twitter ? utf8_literal("Verified on Twitter") : utf8_literal("Verified Connection");
-        unfocusable(s, mark);
-    }
-    // What a screen reader reads for the link: the service and the account, and where it leads.
-    label.access.bytes = 0;
-    append(&label.access, service);
-    append(&label.access, ": ");
-    append(&label.access, c.name.view());
-    if (linked) append(&label.access, ", opens in browser");
-    float bottom = y + 20;
-    if (label.since.bytes) {
-        caption(s, owner, {text_left, bottom, right, bottom + 16}, label.since.view(), kXs);
-        bottom += 16;
-    }
-    // Statistics: a game's picture, the figure in bold and its label, 16 apart, wrapping at the row's end.
-    float x = text_left, line = bottom + 4;
-    for (u32 i = 0; i < chip_count; ++i) {
-        const auto& chip = label.chips[i];
-        const Utf8View text = chip.text.view();
-        const Utf8View figure{text.data, chip.figure_bytes}, rest{text.data + chip.figure_bytes, text.bytes - chip.figure_bytes};
-        const float picture = chip.icon != ProfileConnectionChipIcon::none ? 24.f : 0.f;
-        const float figure_width = text_width(s, figure, 4096, kXs | text_style_bold);
-        const float rest_width = text_width(s, rest, 4096, kXs);
-        if (x > text_left && x + picture + figure_width + rest_width > right) {
-            x = text_left;
-            line += 24;
-        }
-        if (picture > 0) {
-            auto* game = blank(s, owner, {x, line, x + 20, line + 20}, ProfileAction::hint);
-            game->media = ProfileMediaKind::connection_chip;
-            game->source = static_cast<u16>(chip.icon);
-            game->hint = chip.icon == ProfileConnectionChipIcon::dota_2 ? utf8_literal("Dota 2")
-                                                                          : utf8_literal("Team Fortress 2");
-            unfocusable(s, game);
-        }
-        const float figure_left = x + picture, rest_left = figure_left + figure_width;
-        if (figure.bytes)
-            caption(s, owner, {figure_left, line + 2, minimum(rest_left, right), line + 18}, figure,
-                    kXs | text_style_bold);
-        if (rest.bytes)
-            caption(s, owner, {rest_left, line + 2, minimum(rest_left + rest_width, right), line + 18}, rest, kXs);
-        x = rest_left + rest_width + 16;
-        bottom = line + 20;
-    }
-    return maximum(32.f, bottom - top);
-}
-float connections(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
-    const auto& p = *s->profile;
-    if (!p.connection_count) return 0;
-    float y = top + heading(s, owner, left, top, width, utf8_literal("Connections"));
-    // Rows the card has no room for are left out, not the card.
-    for (u32 i = 0; i < p.connection_count && i < kConnectionMaximum && s->part_count + kConnectionParts < capacity;
-         ++i) {
-        if (i) y += 16;
-        y += connection_row(s, owner, left, y, width, i);
-    }
-    return y - top;
-}
 float note_section(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
     if (!s->note_visible || self(*s)) return 0;
     const float h = heading(s, owner, left, top, width, utf8_literal("Note (only visible to you)"));
@@ -376,16 +277,9 @@ float modal_buttons(ProfileScene* s, UiWidgetHandle owner, float left, float top
     next(button(s, owner, x, top, {}, UiIcon::ellipsis, ProfileAction::more, false));
     return 32;
 }
-// The Board lists the game widgets that hold games (application widgets are not drawn).
-bool board_shown(const UserProfile& p) noexcept {
-    for (u32 i = 0; i < p.widget_count; ++i)
-        if (p.widgets[i].kind != ProfileWidgetKind::application && p.widgets[i].game_count) return true;
-    return false;
-}
 // The tabs shown, in the official order.
 u32 tab_list(const ProfileScene& s, ProfileTab* tabs) noexcept {
     u32 count = 0;
-    if (board_shown(*s.profile)) tabs[count++] = ProfileTab::widgets;
     tabs[count++] = ProfileTab::activity;
     if (!self(s)) {
         if (!bot(s)) tabs[count++] = ProfileTab::friends;
@@ -469,123 +363,6 @@ float activity_tab(ProfileScene* s, UiWidgetHandle owner, float width, float hei
     return empty_tab(s, owner, width, height, title.view(), kNoActivityLine, &message,
                      interactive(*s) && can_message(*s) ? 1u : 0u);
 }
-// The Board's widget titles and the game tags it shows (the others stay hidden), by tag bit.
-Utf8View widget_title(ProfileWidgetKind kind) noexcept {
-    switch (kind) {
-    case ProfileWidgetKind::favorite_games: return utf8_literal("Favorite Game");
-    case ProfileWidgetKind::current_games: return utf8_literal("Playing Lately");
-    case ProfileWidgetKind::played_games: return utf8_literal("Liked Games");
-    default: return utf8_literal("Wish List");
-    }
-}
-constexpr char kTagNames[] = "\0\0Casual\0\0Intermediate\0Expert\0Very good\0Hooked\0Love it\0I like it\0"
-                             "Not for me\0Taking a break\0\0\0\0Want a group\0Up for a game\0Want tips\0"
-                             "Happy to teach\0Up for a chat";
-Utf8View game_name(const ProfileScene& s, u64 id) noexcept {
-    return s.games ? game_store_name(*s.games, id) : Utf8View{};
-}
-// A game's cover (its icon without one), named by the game in its tooltip.
-void game_cover(ProfileScene* s, UiWidgetHandle owner, const UiRect& r, u64 id) noexcept {
-    auto* cover = blank(s, owner, r, ProfileAction::game, ProfileLook::box);
-    cover->target = id;
-    cover->media = ProfileMediaKind::widget_game;
-    cover->hint = game_name(*s, id);
-}
-// A game's tags on one row of pills, "+N" for those that do not fit.
-void tag_row(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width, u32 tags,
-             ProfileString<8>* more) noexcept {
-    float x = left;
-    u32 hidden = 0;
-    for (u32 t = 0; t < profile_widget_tag_count; ++t) {
-        const auto text = c_string_list_entry(kTagNames, t);
-        if (!(tags & (1u << t)) || !text.bytes) continue;
-        const float w = text_width(s, text, width, kXs) + 16;
-        if (hidden || x + w > left + width) {
-            ++hidden;
-            continue;
-        }
-        add(s, owner, {x, top, x + w, top + 20}, text, ProfileAction::none, kXs, ProfileLook::pill);
-        x += w + 4;
-    }
-    if (hidden) {
-        const auto text = plus_count(more, hidden);
-        const float w = text_width(s, text, width, kXs) + 16;
-        add(s, owner, {x, top, x + w, top + 20}, text, ProfileAction::none, kXs, ProfileLook::pill);
-    }
-}
-// A detailed game: the cover in the grid's first column, then its name (its
-// game profile), the comment and the tags, centred beside the cover.
-float game_card(ProfileScene* s, UiWidgetHandle owner, float top, float width, float cell, float gap,
-                const ProfileWidgetGame& game, u32 index) noexcept {
-    const float cover_h = cell * 4 / 3, x = cell + gap, w = width - x;
-    game_cover(s, owner, {0, top, cell, top + cover_h}, game.game_id);
-    const auto name = game_name(*s, game.game_id);
-    const float comment_h =
-        game.comment.bytes ? maximum(18.f, measure(s, game.comment.view(), w, true, kSm).height) + 4 : 0.f;
-    bool tagged = false;
-    for (u32 t = 0; t < profile_widget_tag_count; ++t)
-        tagged |= ((game.tags >> t) & 1) && c_string_list_entry(kTagNames, t).bytes;
-    const float details = (name.bytes ? 24.f : 0.f) + comment_h + (tagged ? 28.f : 0.f) - 4;
-    float y = top + maximum(0.f, (cover_h - details) * .5f);
-    if (name.bytes) {
-        const float name_w = text_width(s, name, w, kMd | text_style_bold);
-        add(s, owner, {x, y, x + name_w, y + 20}, name, ProfileAction::game, kMd | text_style_bold, ProfileLook::plain,
-            ProfileTone::strong)
-            ->target = game.game_id;
-        y += 24;
-    }
-    if (comment_h > 0) {
-        caption(s, owner, {x, y, x + w, y + comment_h - 4}, game.comment.view(), kSm, ProfileTone::muted)->wrap = true;
-        y += comment_h;
-    }
-    if (tagged) tag_row(s, owner, x, y + 4, w, game.tags, &labels(s).tags_more[index]);
-    return maximum(cover_h, details);
-}
-float more_toggle(ProfileScene* s, UiWidgetHandle owner, float top, float width, u32 widget, bool expanded) noexcept {
-    const auto label = expanded ? utf8_literal("Show less") : utf8_literal("Show more");
-    const float w = text_width(s, label, width, kSm | text_style_bold) + 16;
-    auto* toggle = add(s, owner, {(width - w) * .5f, top, (width + w) * .5f, top + 24}, label,
-                       ProfileAction::widget_more, kSm | text_style_bold, ProfileLook::plain, ProfileTone::subtle);
-    toggle->centered = true;
-    toggle->source = static_cast<u16>(widget);
-    return 24;
-}
-// The Board: each game widget's title, then its favorite (one detailed game),
-// its games in rotation (two detailed, the rest behind Show more) or a grid
-// of five covers a row (eight, the rest behind Show more); widgets 24 apart.
-float board_tab(ProfileScene* s, UiWidgetHandle owner, float width) noexcept {
-    const auto& p = *s->profile;
-    const float gap = width >= 266 ? 12.f : 8.f, cell = (width - 4 * gap) / 5, cover_h = cell * 4 / 3;
-    float y = 0;
-    for (u32 w = 0; w < p.widget_count; ++w) {
-        const auto& widget = p.widgets[w];
-        const u32 count = widget.first_game < p.widget_game_count
-                              ? minimum<u32>(widget.game_count, p.widget_game_count - widget.first_game)
-                              : 0;
-        if (widget.kind == ProfileWidgetKind::application || !count) continue;
-        if (y > 0) y += 24;
-        caption(s, owner, {0, y, width, y + 20}, widget_title(widget.kind), kMd | text_style_bold,
-                ProfileTone::strong);
-        y += 32;
-        const auto* games = p.widget_games + widget.first_game;
-        const bool favorite = widget.kind == ProfileWidgetKind::favorite_games;
-        const bool detailed = favorite || widget.kind == ProfileWidgetKind::current_games;
-        const bool expanded = (s->widgets_expanded >> w) & 1;
-        const u32 folded = favorite ? 1u : detailed ? 2u : 8u;
-        const u32 shown = favorite ? 1u : expanded ? count : minimum(count, folded);
-        for (u32 i = 0; i < shown; ++i) {
-            if (detailed) {
-                y += game_card(s, owner, y, width, cell, gap, games[i], widget.first_game + i) + 12;
-                continue;
-            }
-            const float cx = (i % 5) * (cell + gap), cy = y + (i / 5) * (cover_h + gap);
-            game_cover(s, owner, {cx, cy, cx + cell, cy + cover_h}, games[i].game_id);
-        }
-        y = detailed ? y - 12 : y + ((shown + 4) / 5) * (cover_h + gap) - gap;
-        if (!favorite && count > folded) y += 12 + more_toggle(s, owner, y + 12, width, w, expanded);
-    }
-    return y;
-}
 void tab_panel(ProfileScene* s, const UiRect& panel, float bottom_pad, const u8* order, u32 cards) noexcept {
     const auto& p = *s->profile;
     auto& l = labels(s);
@@ -600,12 +377,12 @@ void tab_panel(ProfileScene* s, const UiRect& panel, float bottom_pad, const u8*
     float x = panel.left;
     const float tab_top = panel.top + 20;
     for (u32 i = 0; i < count; ++i) {
-        Utf8View title = utf8_literal("Board");
-        ProfileAction action = ProfileAction::widgets;
+        Utf8View title{};
+        ProfileAction action = ProfileAction::none;
         if (tabs[i] == ProfileTab::activity) {
             title = utf8_literal("Activity");
             action = ProfileAction::activity;
-        } else if (tabs[i] != ProfileTab::widgets) {
+        } else {
             const bool servers = tabs[i] == ProfileTab::servers;
             auto& text = l.tab_text[servers];
             const u32 n = servers ? p.mutual_guild_count : p.mutual_friend_count;
@@ -633,8 +410,7 @@ void tab_panel(ProfileScene* s, const UiRect& panel, float bottom_pad, const u8*
     auto* container = clipped(s, s->panel, list);
     const float width = ui_rect_width(list) - 16, height = ui_rect_height(list);
     const auto tab = tabs[s->tab];
-    if (tab == ProfileTab::widgets) s->secondary_height = board_tab(s, container->widget, width);
-    else if (tab == ProfileTab::activity)
+    if (tab == ProfileTab::activity)
         s->secondary_height = activity_tab(s, container->widget, width, height, order, cards);
     else {
         const bool friends = tab == ProfileTab::friends;
@@ -719,7 +495,6 @@ bool layout_modal(ProfileScene* s, const UiRect& viewport) noexcept {
         const float h = heading(s, s->body, cp, y, content, utf8_literal("Roles"));
         y += h + roles(s, s->body, cp, y + h, content, false) + 24;
     }
-    section(s->hide_personal ? 0.f : connections(s, s->body, cp, y, content));
     section(s->hide_personal ? 0.f : note_section(s, s->body, cp, y, content));
     s->content_height = (y > 0 ? y - 24 : 0) + cp;
     s->scroll_viewport = {s->card.left, top + header_bottom, s->card.right, s->card.bottom};
@@ -783,19 +558,14 @@ bool layout_panel(ProfileScene* s, const UiRect& viewport) noexcept {
                                   slot.bottom - viewport.top})
                    ->widget;
     header_geometry(s, {0, 0, W, kPanelBanner}, 16 - kPanelBorder, kPanelAvatarTop, 80);
-    header_parts(s, ProfileAction::expand);
+    header_parts(s, ProfileAction::hint);
     u8 order[kUserActivityMaximum];
     const u32 cards = activity_cards(s, order);
     const float bubble_left = x0 + 80 + 12;
     const float bubble = status_bubble(s, s->panel, bubble_left, kPanelBanner - 7, minimum(181.f, W - 12 - bubble_left));
     // Header: banner plus 39 (the avatar's lower half), 8 below.
     const float header_bottom = maximum(kPanelBanner + 39, bubble ? kPanelBanner - 7 + bubble : 0.f) + 8;
-#if defined(MAICORD_TOUCH_SHELL)
-    // A touch screen's panel has no View Full Profile bar: its body runs to the card's foot.
-    const float footer_top = s->touch_sheets ? H : H - kPanelFooter;
-#else
-    const float footer_top = H - kPanelFooter;
-#endif
+    const float footer_top = H;
     s->body = clipped(s, s->panel, {0, header_bottom, W, maximum(header_bottom + 1, footer_top)})->widget;
     float y = 0;
     const auto section = [&](float height) noexcept {
@@ -809,25 +579,11 @@ bool layout_panel(ProfileScene* s, const UiRect& viewport) noexcept {
     for (u32 i = 0; i < cards; ++i)
         section(activity_card(s, s->body, x0, y, x0 + content, i, order[i], activity_now(*s), ProfileAction::card));
     section(voice_card(s, s->body, x0, y, x0 + content, ProfileAction::card));
-    // The bio without a heading (three lines; "View Full Profile" below is the
-    // way to the rest), the account date, then the cards (a bot's commands).
+    // The bio without a heading (three lines), the account date, then the cards (a bot's commands).
     section(biography(s, s->body, x0, y, content, true, false));
-    section(game_collection(s, s->body, x0, y, content));
     section(commands_section(s, s->body, x0, y, content));
     // Streamer Mode hides the connections here as in the full profile.
-    section(s->hide_personal ? 0.f : connections(s, s->body, x0, y, content));
     const float body_content = y > 0 ? y - 20 + 16 : 16;
-#if defined(MAICORD_TOUCH_SHELL)
-    if (!s->touch_sheets) {
-#endif
-        blank(s, s->panel, {8, footer_top + 6, W - 8, H - 6}, ProfileAction::expand, ProfileLook::row);
-        constexpr auto label = utf8_literal("View Full Profile");
-        const float label_width = text_width(s, label, W - 32, kSm | text_style_bold) + 1;
-        caption(s, s->panel, {(W - label_width) * .5f, footer_top + 1, (W + label_width) * .5f, H}, label,
-                kSm | text_style_bold);
-#if defined(MAICORD_TOUCH_SHELL)
-    }
-#endif
     if (interactive(*s) && !self(*s)) header_buttons(s, W - 12 - 32, 12);
     const auto absolute = [&](UiRect r) noexcept {
         return UiRect{slot.left + r.left, slot.top + r.top, slot.left + r.right, slot.top + r.bottom};
@@ -928,41 +684,6 @@ float sheet_main(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
     if (profile_display(p).bio.bytes) {
         const float title = sheet_title(s, owner, left, y, width, utf8_literal("Bio"));
         gap(title + biography(s, owner, left, y + title, width, false, false));
-    }
-    if (p.connection_count) {
-        const float title = sheet_title(s, owner, left, y, width, utf8_literal("Connections"));
-        // The card first (its parts paint in order), sized once its rows are laid out.
-        auto* card = blank(s, owner, {left, y + title, left + width, y + title + 1}, ProfileAction::none,
-                           ProfileLook::card);
-        const UiWidgetHandle plate = card->widget;
-        float row = y + title;
-        for (u32 i = 0; i < p.connection_count && i < kConnectionMaximum &&
-                        s->part_count + kConnectionParts + 3 < capacity;
-             ++i) {
-            if (i)
-                blank(s, owner, {left + kUiTouchRowPadding + 44, row, left + width, row + 1}, ProfileAction::none,
-                      ProfileLook::rule);
-            // A linked account's arrow ends the row, centred in the square at its end (the trailing inset rule);
-            // the whole row opens the account's page.
-            char url[512];
-            const bool linked = profile_connection_url(p.connections[i], {url, sizeof(url)}) != 0;
-            constexpr float arrow = 20;
-            const float height = connection_row(s, owner, left + kUiTouchRowPadding, row + kUiTouchRowPadding,
-                                                width - 2 * kUiTouchRowPadding - (linked ? arrow : 0.f), i);
-            const float bottom = row + height + 2 * kUiTouchRowPadding;
-            if (linked) {
-                const float inset = ui_touch_row_inset(bottom - row, arrow), end = left + width - inset;
-                const float arrow_top = row + inset;
-                icon(s, owner, {end - arrow, arrow_top, end, arrow_top + arrow}, UiIcon::external_link,
-                     ProfileAction::connection, ProfileTone::strong)
-                    ->source = static_cast<u16>(i);
-                blank(s, owner, {left, row, left + width, bottom}, ProfileAction::connection)->source =
-                    static_cast<u16>(i);
-            }
-            row = bottom;
-        }
-        place(s, plate, {left, y + title, left + width, row});
-        gap(row - y);
     }
     // The Note card ends the tab, as Discord's.
     if (s->note_visible) gap(note_card(s, owner, left, y, width));
@@ -1098,7 +819,6 @@ bool layout_page(ProfileScene* s, const UiRect& viewport) noexcept {
     ProfileTab tabs[3];
     u32 count = 0;
     tabs[count++] = you ? ProfileTab::widgets : ProfileTab::main;
-    if (!you && board_shown(p)) tabs[count++] = ProfileTab::widgets;
     tabs[count++] = ProfileTab::activity;
     s->tab = 0;
     while (s->tab < count && tabs[s->tab] != s->section) ++s->tab;
@@ -1111,14 +831,10 @@ bool layout_page(ProfileScene* s, const UiRect& viewport) noexcept {
         const float left = x0 + i * cell;
         const ProfileTab kind = tabs[i];
         auto* tab = blank(s, s->body, {left + kUiTouchCardMargin, y, left + cell - kUiTouchCardMargin, y + kPageTabs},
-                          kind == ProfileTab::activity ? ProfileAction::activity
-                          : kind == ProfileTab::main   ? ProfileAction::main_tab
-                                                       : ProfileAction::widgets,
+                          kind == ProfileTab::activity ? ProfileAction::activity : ProfileAction::main_tab,
                           ProfileLook::tab);
         tab->source = static_cast<u16>(i);
-        const Utf8View title = kind == ProfileTab::activity            ? utf8_literal("Activity")
-                               : kind == ProfileTab::widgets && !you ? utf8_literal("Board")
-                                                                     : utf8_literal("Main");
+        const Utf8View title = kind == ProfileTab::activity ? utf8_literal("Activity") : utf8_literal("Main");
         caption(s, s->body, {left, y, left + cell, y + kPageTabs}, title, kMd | text_style_bold,
                 i != s->tab ? ProfileTone::muted : s->themed ? ProfileTone::strong : ProfileTone::selected)
             ->centered = true;
@@ -1126,12 +842,10 @@ bool layout_page(ProfileScene* s, const UiRect& viewport) noexcept {
     y += kPageTabs;
     blank(s, s->body, {x0, y, x0 + content, y + 1}, ProfileAction::none, ProfileLook::rule);
     y += 1 + kUiTouchCardMargin;
-    if (shown_tab == ProfileTab::activity || (!you && shown_tab == ProfileTab::widgets)) {
+    if (shown_tab == ProfileTab::activity) {
         const float shown = maximum(1.f, body_bottom - header_bottom - y);
         auto* tab = clipped(s, s->body, {x0, y, x0 + content, y + shown});
-        const float used = shown_tab == ProfileTab::activity
-                               ? activity_tab(s, tab->widget, content, shown, order, cards)
-                               : board_tab(s, tab->widget, content);
+        const float used = activity_tab(s, tab->widget, content, shown, order, cards);
         place(s, tab->widget, {x0, y, x0 + content, y + maximum(shown, used)});
         y += used;
     } else if (mutual) y += sheet_mutuals(s, s->body, x0, y, content, shown_tab == ProfileTab::friends);

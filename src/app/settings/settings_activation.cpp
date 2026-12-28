@@ -22,13 +22,6 @@ namespace maicord::app_detail {
 namespace settings_detail {
 
 bool resolve_palette(void*, u64 control, u32 choice, BackgroundTheme* output) noexcept {
-    if (choice == kUiSettingsAccentChoice && settings_list_control(control)) {
-        const Color accent = application_theme().accent;
-        *output = background_theme_defaults();
-        output->colors[0] = background_color_pack(accent);
-        output->color_count = 1;
-        return true;
-    }
     SettingBinding binding{};
     control_node(control, &binding);
 #if defined(MAICORD_TOUCH_SHELL)
@@ -251,10 +244,6 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
         ui_settings_scene_focus(&settings->scene, {UiSettingsTargetKind::search, {}, 0});
         return refresh();
     case UiSettingsTargetKind::action:
-        if (target.control_id == kSettingsLogOutAction) {
-            application_settings_close();
-            return application_account_logout_open();
-        }
 #if defined(MAICORD_TOUCH_SHELL)
         if constexpr (kUiTouchShell)
             if (target.control_id == kSettingsScanQrAction) {

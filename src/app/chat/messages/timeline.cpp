@@ -41,10 +41,23 @@ MessageTimelineError drop_row(MessageTimeline* timeline, UiScrollAnchor* anchor,
     return MessageTimelineError::none;
 }
 
-// A resident message already kept as a tombstone (delivery retained) stays in the timeline; the row repaints in place.
-bool retain_resident(MessageTimeline* timeline, const MessageRecord& record, MessageTimelineInvalidation* invalidation,
-                     u32 order_index) noexcept {
-    if (record.delivery != MessageDeliveryState::retained) return false;
+// A received resident message deleted by the server stays in the timeline as a tombstone (delivery retained): its
+// content is dropped from RAM (the on-disk message log keeps it) and the row repaints in place.
+bool retain_resident(MessageTimeline* timeline, u64 id, u32 order_index, const MessageRecord& record,
+                     MessageTimelineInvalidation* invalidation) noexcept {
+    if (record.delivery != MessageDeliveryState::retained) {
+        MessageInput input{};
+        input.id = record.id;
+        input.channel_id = record.channel_id;
+        input.author_id = record.author_id;
+        input.timestamp_ms = record.timestamp_ms;
+        input.content = {};
+        input.delivery = MessageDeliveryState::retained;
+        input.type = record.type;
+        const MessageStoreResult kept = message_store_upsert(timeline->store, input);
+        if (!kept.ok()) return false;
+        if (timeline->rich_store && !message_rich_store_delete(timeline->rich_store, id)) return false;
+    }
     *invalidation = MessageTimelineInvalidation{order_index, 1, false, false};
     ++timeline->applied;
     return true;
@@ -651,7 +664,7 @@ MessageTimelineApplyResult message_timeline_apply(
         const MessageStoreResult found = message_store_find(*timeline->store, message.id);
         if (found.ok()) {
             const MessageRecord* resident = message_store_resolve(*timeline->store, found.handle);
-            if (resident && retain_resident(timeline, *resident, &result.invalidation, found.order_index)) {
+            if (resident && retain_resident(timeline, message.id, found.order_index, *resident, &result.invalidation)) {
                 result.kind = GatewayMessageApplyKind::updated;
                 return result;
             }
@@ -694,7 +707,7 @@ MessageTimelineApplyResult message_timeline_apply(
                 return result;
             }
             if (record->channel_id != message.channel_id) continue;
-            if (retain_resident(timeline, *record, &result.invalidation, found.order_index)) {
+            if (retain_resident(timeline, bulk_ids[id_index], found.order_index, *record, &result.invalidation)) {
                 first_changed = minimum(first_changed, found.order_index);
                 ++retained;
                 continue;
@@ -795,7 +808,7 @@ MessageTimelineApplyResult message_timeline_reconcile_page(MessageTimeline* time
             continue;
         const GatewayMessageDeleteEvent gone{record->id, record->channel_id};
         MessageTimelineInvalidation kept{};
-        if (gone.id >= oldest && retain_resident(timeline, *record, &kept, index - 1)) {
+        if (gone.id >= oldest && retain_resident(timeline, record->id, index - 1, *record, &kept)) {
             first_changed = minimum(first_changed, index - 1);
             continue;
         }
