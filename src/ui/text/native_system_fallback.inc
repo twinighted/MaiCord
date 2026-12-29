@@ -25,18 +25,23 @@ struct SystemMapping {
 static_assert(sizeof(SystemMapping)==40+sizeof(RoutingTargets));
 // A catalog whose face left the coverage cache keeps its coverage set (coverage_evicted): it answers without the file.
 SfntStatus system_coverage(SystemMapping& m,const NativeFontCatalog& catalog,u32 token,u32 cp,bool* output,u32 scope) noexcept {
-    if(catalog.coverage)return sfnt_cmap_covers(catalog.coverage,cp,output);
+    // A cmap entry whose glyph ID is past the font's glyph count is not a usable glyph: the face does not cover the
+    // scalar, so fallback moves to the next family instead of failing the whole text.
+    if(catalog.coverage){const auto status=sfnt_cmap_covers(catalog.coverage,cp,output);if(status!=SfntStatus::glyph_out_of_range)return status;*output=false;return SfntStatus::ok;}
     *output=false;auto& cache=m.owner->coverage;
     // End the borrow before probing another face, which may evict it.
     if(!m.bound&&m.coverage.font&&m.coverage.candidate==token){
         u16 glyph=0;const auto status=sfnt_cmap_glyph(m.coverage.font->cmap,cp,0,&glyph);
-        if(status==SfntStatus::ok)*output=glyph!=0;return status;
+        if(status==SfntStatus::ok)*output=glyph!=0;
+        return status==SfntStatus::glyph_out_of_range?SfntStatus::ok:status;
     }
     if(!m.bound)m.coverage.font=nullptr;
     const NativeFontFace* borrowed=nullptr;
     const auto result=native_font_coverage_probe(&cache,catalog,cp,output,m.bound?nullptr:&borrowed);
     if(!m.bound)m.coverage={borrowed,token};
-    if(result.ok())return SfntStatus::ok;acquisition_failed(*m.owner,scope,result);
+    if(result.ok())return SfntStatus::ok;
+    if(result.error==NativeFontError::font&&result.font_status==SfntStatus::glyph_out_of_range){*output=false;return SfntStatus::ok;}
+    acquisition_failed(*m.owner,scope,result);
     return result.error==NativeFontError::font?result.font_status:SfntStatus::invalid_input;
 }
 // The candidates of one face share its cmap, so one probe covers them all and the

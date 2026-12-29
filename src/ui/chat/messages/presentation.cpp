@@ -205,7 +205,7 @@ __declspec(noinline) bool append_system_glyph(const MessageScene& scene, const M
     const float center = (avatar.rectangle.left + avatar.rectangle.right) * 0.5f;
     const float top = body.content_rectangle.top + 2.0f;
     const UiRect glyph{center - extent * 0.5f, top, center + extent * 0.5f, top + extent};
-    if (system.plain) return true;
+    if (system.plain || system.icon >= UiIcon::count) return true;
     return ui_icon_paint(paint, system.icon, glyph, tone_color(theme, system.tone));
 }
 

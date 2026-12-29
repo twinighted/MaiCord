@@ -5,7 +5,10 @@
 #include "maicord/model/chat/message_store.hpp"
 #include "maicord/model/chat/reaction_preferences.hpp"
 #include "maicord/ui/chat/messages/action_bar.hpp"
+#include "maicord/ui/chat/messages/presentation.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
+#include "maicord/ui/core/paint.hpp"
+#include "maicord/ui/theme/theme.hpp"
 #include "maicord/ui/widgets/spinner.hpp"
 #include "../../support/message_timeline_fixture.hpp"
 
@@ -79,9 +82,42 @@ void test_add_reaction_target(Check check) noexcept {
     check(hit.action == MessageActionBarAction::add_reaction && hit.message_id == f.scene.rows[1].message_id,
           "add reaction: the toolbar button targets its own message");
 }
+void test_dm_call_message_paints(Check check) noexcept {
+    static TimelineFixture f{};
+    const UiRect viewport{312.0f, 48.0f, 1040.0f, 700.0f};
+    const u32 units = ui_extent_units(kUiBootstrapMessageRowHeight);
+    MessageInput call{};
+    call.id = 72;
+    call.channel_id = 7;
+    call.author_id = 10;
+    call.timestamp_ms = 1'700'000'500'000ull;
+    call.content = utf8_literal("");
+    call.type = 3; // message_type_call
+    bool ok = f.open_store() &&
+              message_store_upsert(&f.store, MessageInput{71, 7, 9, 1'700'000'000'000ull, 0, utf8_literal("first"), 0}).ok() &&
+              message_store_upsert(&f.store, call).ok() &&
+              f.open_timeline(2, units, ui_extent_units(360.0f), true) &&
+              message_scene_initialize_owned(&f.scene, &f.timeline, kMessageSceneTestRows, 2,
+                                             Slice<UiWidget>{f.widgets, 2 * kMessageSceneWidgetsPerRow + 1},
+                                             Slice<UiLayoutNode>{f.layout_nodes, 2 * kMessageSceneWidgetsPerRow + 1});
+    MessageSceneIntro intro{};
+    ok = ok && message_scene_intro_compose(&intro, MessageSceneIntroKind::direct_message, 7,
+                                           utf8_literal("Bob"), utf8_literal("bob"), 9, false);
+    if (ok) message_scene_set_intro(&f.scene, &intro, nullptr);
+    ok = ok && message_scene_update(&f.scene, viewport).ok() && f.scene.count == 2 &&
+         f.scene.rows[1].message_id == 72;
+    check(ok, "DM call message: scene updates");
+    static PaintStream paint{};
+    const bool ready = paint_stream_initialize(&paint) && paint_stream_reset(&paint, 1400.0f, 900.0f);
+    MessageMediaCommand commands[16];
+    MessageMediaCommandStream media{{commands, 16}, 0};
+    const bool built = ready && message_presentation_build(f.scene, kDefaultTheme, &paint, &media, nullptr);
+    check(built && !paint.rejected, "DM call message: presentation builds without a rejected paint");
+}
 } // namespace
 
 void test_timeline_overlay_regressions(void (*check)(bool, const char*) noexcept) noexcept {
+    test_dm_call_message_paints(check);
     test_spinner_clock(check);
     test_add_reaction_target(check);
 }
