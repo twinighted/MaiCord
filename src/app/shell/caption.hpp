@@ -34,6 +34,7 @@ inline bool application_caption_access(u64) noexcept { return false; }
 inline void application_caption_describe_tabs(UiAccessTree*, u32, u8) noexcept {}
 inline UiCaptionBarState application_caption_state() noexcept { return {}; }
 inline u64 application_caption_tooltip_wake() noexcept { return 0; }
+inline void application_caption_tooltip_tick(u64) noexcept {}
 inline bool application_caption_spinner() noexcept { return false; }
 inline UiCaptionBarLayout application_caption_layout() noexcept { return {}; }
 inline FrameHit application_caption_hit(float, float) noexcept { return FrameHit::client; }
@@ -61,6 +62,8 @@ void application_caption_describe_tabs(UiAccessTree* tree, u32 parent, u8 surfac
 UiCaptionBarState application_caption_state() noexcept;
 // When the hovered part's tooltip is due, zero when none is pending.
 u64 application_caption_tooltip_wake() noexcept;
+// A due tooltip deadline asks for the frame that shows it (application_caption_state consumes it); a stale one is cleared.
+void application_caption_tooltip_tick(u64 now_ms) noexcept;
 // The shown bar draws the connection indicator's spinner (its phase comes from the shared spinner clock).
 bool application_caption_spinner() noexcept;
 // Caption buttons in content DIPs (negative rows), for accessibility.

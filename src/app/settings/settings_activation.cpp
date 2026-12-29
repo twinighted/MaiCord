@@ -1,4 +1,5 @@
 #include "maicord/ui/theme/background_color_math.hpp"
+#include "maicord/core/log.hpp"
 #include "settings_internal.hpp"
 #include "../effects/effects.hpp"
 #include "../account/account_ui_runtime.hpp"
@@ -234,6 +235,7 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
     }
     switch (target.kind) {
     case UiSettingsTargetKind::close:
+        log_write(LogLevel::info, "settings", "settings_close_action");
         application_settings_close();
         return true;
     case UiSettingsTargetKind::search:

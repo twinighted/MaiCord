@@ -1,5 +1,6 @@
 #include "maicord/ui/store/store_scene.hpp"
 #include "renderer_text_internal.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/ui/account/profile_appearance.hpp"
 #include "maicord/ui/theme/role_color.hpp"
 #include "maicord/model/guild/member_store.hpp"
@@ -309,11 +310,36 @@ bool project_shell_member_text(D3D11Renderer* renderer, u32 shown, const Theme& 
         (shown & (d3d11_surface_settings_page | d3d11_surfaces_content_panel)))
         return true;
     UiTextOutput output{nullptr, emitter};
+    const MemberListScene* members = renderer->member_list_scene;
+    const u32 before = emitter->count;
+    const bool rows_ok = !members || shell_text_presentation_member_output(*members, theme, &output);
+    // Release-build diagnostic, one line each time the member scene's text outcome changes: how many rows the
+    // scene lists, how many are resident and how many text commands they emitted (zero with resident rows explains
+    // a member pane drawn by paint and media but without names or headings).
+    if (members) {
+        u32 resident = 0;
+        for (u32 i = 0; i < members->count; ++i) resident += members->rows[i].resident ? 1u : 0u;
+        const u32 emitted = emitter->count - before;
+        const u64 state = u64{members->active} | u64{members->count} << 1 | u64{resident} << 17 |
+                          u64{emitted} << 33 | u64{rows_ok} << 47 | u64{members->first} << 48 |
+                          u64{members->source_count} << 57;
+        static u64 last_state;
+        if (state != last_state) {
+            last_state = state;
+            LogEvent("member_text_state")
+                .field("active", members->active ? 1u : 0u)
+                .field("rows", members->count)
+                .field("resident", resident)
+                .field("source_rows", members->source_count)
+                .field("first", members->first)
+                .field("emitted", emitted)
+                .field("ok", rows_ok ? 1u : 0u)
+                .write(LogLevel::info, "render");
+        }
+    }
     // The DM profile panel's text goes with the member slot's.
-    return (!renderer->member_list_scene ||
-            shell_text_presentation_member_output(*renderer->member_list_scene, theme, &output)) &&
-           (!d3d11_renderer_active(renderer->dm_profile_panel) ||
-            profile_scene_text_output(*renderer->dm_profile_panel, theme, &output, nullptr));
+    return rows_ok && (!d3d11_renderer_active(renderer->dm_profile_panel) ||
+                       profile_scene_text_output(*renderer->dm_profile_panel, theme, &output, nullptr));
 }
 // The composer's draft, after the member list rows: the last shell text, so a keystroke rasters it alone.
 bool project_shell_composer_text(D3D11Renderer* renderer, u32 shown, const Theme& theme,

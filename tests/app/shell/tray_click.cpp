@@ -4,6 +4,7 @@
 #include "../../support/test_output.hpp"
 #include "../../support/window_fixture.hpp"
 #include "shell/window_state.hpp"
+#include "shell/deep_sleep_wait.hpp"
 #include "maicord/app/shell/auto_deep_sleep_policy.hpp"
 
 MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
@@ -69,6 +70,18 @@ MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     // show, minimize/restore arm it again, and both tray click and an RPC forward share the leave-asleep path.
     check(kDeepSleepWaitTimeoutMs == 0xFFFF'FFFFu,
           "Deep Sleep has no periodic timeout of its own");
+    // Windows has no quit descriptor: adding a null handle to MsgWaitForMultipleObjectsEx fails and closed the
+    // process as soon as Deep Sleep began. The wait set only takes the signal when the platform has one.
+    Waitable deep_sleep_handles[4]{};
+    u32 deep_sleep_quit = 0;
+    deep_sleep_handles[0] = reinterpret_cast<Waitable>(static_cast<usize>(1));
+    check(deep_sleep_add_quit_signal(deep_sleep_handles, 1, &deep_sleep_quit, nullptr) == 1 &&
+              deep_sleep_quit == 1,
+          "Deep Sleep adds no null quit handle on a platform without a quit signal");
+    const Waitable quit_signal = reinterpret_cast<Waitable>(static_cast<usize>(2));
+    check(deep_sleep_add_quit_signal(deep_sleep_handles, 1, &deep_sleep_quit, quit_signal) == 2 &&
+              deep_sleep_quit == 1 && deep_sleep_handles[1] == quit_signal,
+          "Deep Sleep includes the quit signal when the platform has one");
     check(!auto_deep_sleep_due(sleep, true, 1, 119'999) && auto_deep_sleep_due(sleep, true, 1, 120'000),
           "a hidden minimized window sleeps at the chosen deadline");
     auto_deep_sleep_wait_shown(sleep);

@@ -315,8 +315,6 @@ bool application_present_frame() noexcept {
     if (!application_account_menu_synchronize()) return present_rejected("account_menu");
     now_ms = clock_monotonic_milliseconds();
     motion_ms = application_motion_now_ms();
-    application_message_forward_tick(now_ms);
-    application_quick_switcher_tick(now_ms);
     application_shortcuts_overlay_synchronize();
     if (!application_downloads_synchronize()) return present_rejected("panels");
     if (!application_message_forward_synchronize() ||

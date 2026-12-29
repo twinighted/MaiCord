@@ -389,6 +389,18 @@ u64 application_caption_tooltip_wake() noexcept {
     return g_caption.tooltip_shown ? 0 : g_caption.tooltip_at_ms;
 }
 
+void application_caption_tooltip_tick(u64 now_ms) noexcept {
+    if (g_caption.tooltip_shown || !g_caption.tooltip_at_ms || now_ms < g_caption.tooltip_at_ms) return;
+    // A part that no longer shows a tooltip (the pointer moved or a press began) leaves no due deadline behind.
+    if (g_caption.pressed != UiCaptionPart::none || !ui_caption_bar_part_tooltip(g_caption.hovered)) {
+        g_caption.tooltip_at_ms = 0;
+        return;
+    }
+    // The caption pass (application_caption_state, in a presented frame) marks the tooltip shown. Without this frame
+    // request the due deadline wakes every loop turn while no frame is pending (retained display permit).
+    application_request_frame();
+}
+
 UiCaptionBarState application_caption_state() noexcept {
     const u64 now_ms = clock_monotonic_milliseconds();
     if (!g_caption.tooltip_shown && g_caption.tooltip_at_ms && now_ms >= g_caption.tooltip_at_ms)

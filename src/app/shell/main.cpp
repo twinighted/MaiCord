@@ -10,6 +10,7 @@
 #include "maicord/app/shell/background_frame_policy.hpp"
 #include "maicord/app/gateway/wake_coalescing.hpp"
 #include "maicord/core/log.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/app/chat/messages/message_log.hpp"
 #include "maicord/core/os_text.hpp"
 #include "maicord/core/time.hpp"
@@ -38,6 +39,7 @@
 #include "../account/account_pump.hpp"
 #include "content_input.hpp"
 #include "frame_presentation.hpp"
+#include "deep_sleep_wait.hpp"
 #include "../chat/composer/composer.hpp"
 #include "../account/login/auth.hpp"
 #include "../account/login/captcha_auth.hpp"
@@ -75,6 +77,9 @@
 #include "../chat/search/search.hpp"
 #include "../chat/polls/poll.hpp"
 #include "../media/picker.hpp"
+#include "../chat/messages/forward.hpp"
+#include "quick_switcher.hpp"
+#include "caption.hpp"
 #include "background.hpp"
 #include "load_trace.hpp"
 #include "perf_mark.hpp"
@@ -394,6 +399,8 @@ __attribute__((minsize)) void stop_application(int exit_code) noexcept {
 
 constexpr u64 kFrameClockWatchdogUs = 100'000;
 constexpr u64 kFrameClockFallbackUs = 16'000;
+// Consecutive zero-wait turns with a retained display permit and nothing to present (loop_turn.inc logs the burst).
+u32 g_loop_spin_turns;
 
 }
 
@@ -422,8 +429,9 @@ int application_run() noexcept {
             Waitable handles[kAccountHostNotificationHandleCapacity + 1];
             const u32 account_count = account_host_notification_handles(&g_app.account, handles);
             u32 count = account_count;
-            const u32 quit_i = count;
-            handles[count++] = application_platform_quit_signal();
+            u32 quit_i = count;
+            count = deep_sleep_add_quit_signal(handles, count, &quit_i, application_platform_quit_signal());
+            const bool has_quit_signal = count != quit_i;
             // Sleep without a periodic timer: only account-owned deadlines (gateway restart/reconnect, media
             // worker timers, login browser waits) shorten the infinite base wait, so the connection stays healthy.
             const u64 deep_sleep_now_ms = clock_monotonic_milliseconds();
@@ -440,7 +448,7 @@ int application_run() noexcept {
                 exit_code = 5;
                 break;
             }
-            if (quit_i < count && wait_ready(waited, quit_i) && application_platform_quit_requested() &&
+            if (has_quit_signal && wait_ready(waited, quit_i) && application_platform_quit_requested() &&
                 g_app.window) {
                 application_desktop_request_quit();
                 window_request_close(g_app.window);

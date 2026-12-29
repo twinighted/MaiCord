@@ -483,6 +483,7 @@ void application_settings_close(bool restore_focus) noexcept {
     close_choice();
     auto* settings = g_app.settings;
     if (!settings || !settings->scene.active) return;
+    log_write(LogLevel::info, "settings", "settings_close");
     ui_scroll_host_cancel(&g_app.scroll_host);
     application_voice_settings_visible(false);
     application_settings_cancel_pointer();

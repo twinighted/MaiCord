@@ -20,6 +20,7 @@
 #include "../media/media_page.hpp"
 #include "maicord/core/heap.hpp"
 #include "maicord/core/log.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/chat/messages/action_bar.hpp"
 #include "maicord/ui/text/secure_edit.hpp"
@@ -644,6 +645,28 @@ void application_window_event(const WindowEvent& event, WindowEventResult* resul
     }
 #endif
     result->handled = chain(event, result);
+    // Release-build diagnostic: one line per left press or release shows whether Windows delivered the click, the
+    // coordinate spaces the handlers saw and whether the chain took it. A dead control with handled=1 was rejected
+    // inside a handler (their own warnings name it); handled=0 fell through to the system procedure.
+    if ((event.type == EventType::pointer_down || event.type == EventType::pointer_up) &&
+        event.button == static_cast<u8>(PointerButton::left) && (event.flags & ev_synthetic) == 0) {
+        const u32 caption = g_app.renderer.caption_height;
+        const u32 dpi = maximum(g_app.renderer.dpi, 1u);
+        const float content_y = event.pointer.y - (input_has_position(event) ? static_cast<float>(caption) : 0.0f);
+        const auto coord = [](float value) noexcept -> u64 {
+            return static_cast<u64>(static_cast<i64>(value < 0 ? -1.0f : value + 0.5f));
+        };
+        LogEvent("ui_pointer")
+            .field("action", event.type == EventType::pointer_down ? "down" : "up")
+            .field("client_x", coord(event.pointer.x))
+            .field("client_y", coord(event.pointer.y))
+            .field("caption_px", caption)
+            .field("dpi", dpi)
+            .field("dip_x", coord(event.pointer.x * 96.0f / static_cast<float>(dpi)))
+            .field("dip_y", coord(content_y * 96.0f / static_cast<float>(dpi)))
+            .field("handled", result->handled ? 1u : 0u)
+            .write(LogLevel::info, "ui");
+    }
 }
 
 }

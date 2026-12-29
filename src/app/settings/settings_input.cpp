@@ -4,6 +4,7 @@
 #include "../shell/input.hpp"
 #include "../shell/window_events.hpp"
 #include "maicord/ui/controls/settings_controls.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/ui/widgets/button.hpp"
 #include "maicord/ui/widgets/settings_choice.hpp"
 #include "maicord/platform/window/key.hpp"
@@ -417,12 +418,27 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
         } else if (step == PointerStep::release) {
             const auto pressed = settings->pressed;
             const u32 revision = settings->pressed_revision;
-            const u64 serial = settings->pressed_account_serial, profile = settings->pressed_profile;
+            const u64 serial = settings->pressed_account_serial, profile = g_app.account.status.profile_id;
+            const bool captured = application_pointer_captured();
+            const bool same_account = serial == profile && settings->pressed_profile == profile;
+            const bool same_target = ui_settings_target_equal(hit, pressed);
+            const bool same_revision = revision == settings->scene.revision;
             reset_value(&settings->pressed);
             application_release_capture();
-            if (g_app.settings == settings && settings->scene.active && serial == g_app.account.status.profile_id &&
-                profile == g_app.account.status.profile_id && pointer.activate &&
-                ui_settings_target_equal(hit, pressed) && revision == settings->scene.revision) {
+            const bool accepted = g_app.settings == settings && settings->scene.active && same_account &&
+                                  pointer.activate && same_target && same_revision;
+            if (!accepted)
+                LogEvent("settings_click_rejected")
+                    .field("hit", static_cast<u64>(hit.kind))
+                    .field("pressed", static_cast<u64>(pressed.kind))
+                    .field("activate", pointer.activate ? 1u : 0u)
+                    .field("same_target", same_target ? 1u : 0u)
+                    .field("same_revision", same_revision ? 1u : 0u)
+                    .field("same_account", same_account ? 1u : 0u)
+                    .field("captured", captured ? 1u : 0u)
+                    .field("active", settings->scene.active ? 1u : 0u)
+                    .write(LogLevel::warning, "ui");
+            if (accepted) {
                 UiSettingsActivation value{};
                 if (control && (control->kind == UiSettingsControlKind::palette ||
                                 control->kind == UiSettingsControlKind::radio || settings_option_row(control->kind))) {

@@ -131,6 +131,33 @@
                             application_nonvisual_wake_due(restart_now_ms) ||
                             application_notifications_gateway_pending(&g_app));
     if (account_work) application_pump_account();
+    // A retained display permit with a zero wait, no message, no account work and no pending frame is a spin: some
+    // visual deadline stays due without anyone asking for the frame that consumes it. Log once per burst what was due
+    // so the next Windows run names it; the due owners are ticked in the loop, which ends the burst.
+    if (const bool spin_turn = retained_frame_permit && timeout == 0 && !waited.window_input && waited.ready_mask == 0 &&
+                               !dispatched_messages && !account_work && !g_app.frame_pending; spin_turn) {
+        if (++g_loop_spin_turns == 60) {
+            LogEvent line("loop_spin_detected");
+            line.field("turns", g_loop_spin_turns)
+                .field("visual_requested", application_visual_frame_requested(restart_now_ms, restart_now_us) ? 1u : 0u)
+                .field("caption_tooltip_due", deadline_due(restart_now_ms, application_caption_tooltip_wake()) ? 1u : 0u)
+                .field("tooltip_due", deadline_due(restart_now_ms, application_tooltip_next_wake()) ? 1u : 0u)
+                .field("forward_caret_due",
+                       deadline_due(restart_now_ms, application_message_forward_caret_wake()) ? 1u : 0u)
+                .field("quick_switcher_caret_due",
+                       deadline_due(restart_now_ms, application_quick_switcher_caret_wake()) ? 1u : 0u)
+                .field("spinner_due", application_loading_spinner_due(restart_now_ms) ? 1u : 0u)
+                .field("surface_due",
+                       deadline_due(restart_now_ms, application_surface_motion_next_wake()) ? 1u : 0u)
+                .field("connection_due",
+                       deadline_due(restart_now_ms, application_connection_indicator_next_wake()) ? 1u : 0u)
+                .field("account_host_due", account_host_wake_due(&g_app.account, restart_now_ms) ? 1u : 0u)
+                .field("permit", g_app.renderer.begin_frame_permit ? 1u : 0u)
+                .write(LogLevel::warning, "app");
+        }
+    } else {
+        g_loop_spin_turns = 0;
+    }
     MAICORD_PERF_MARK("loop_account");
     // A rejected scroll projection is a presentation failure, not a reason
     // to quit: the scroll keeps its position and the next frame rebuilds
@@ -230,6 +257,11 @@
     application_search_tick(restart_now_ms);
     application_voice_invite_tick(restart_now_ms);
     application_toast_tick(restart_now_ms);
+    // Caret blink deadlines are consumed here, before a frame is pending: ticking them only in the presented frame
+    // left a due blink with no frame request, a zero-timeout loop while a focused forward or Quick Switcher field
+    // waited for its caret.
+    application_message_forward_tick(restart_now_ms);
+    application_quick_switcher_tick(restart_now_ms);
     application_dm_profile_tick(restart_now_ms);
     const u64 poll_wake = application_poll_next_wake();
     if (poll_wake && restart_now_ms >= poll_wake) {

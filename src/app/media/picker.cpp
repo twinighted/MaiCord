@@ -3,6 +3,7 @@
 #include "../chat/composer/text_input.hpp"
 #include "../settings/emoji_preferences.hpp"
 #include "maicord/core/deadline.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/core/decimal.hpp"
 #include "maicord/core/scratch_pages.hpp"
 #include "maicord/app/gateway/client_event.hpp"
@@ -203,7 +204,17 @@ bool application_media_picker_open(UiMediaPickerKind kind) noexcept {
         return true;
     }
 #endif
-    if (!front()) return false;
+    if (!front()) {
+        LogEvent("media_picker_open_rejected")
+            .field("stage", 1u)
+            .field("composer_active", g_app.message_composer_scene.active ? 1u : 0u)
+            .field("allows_send", g_app.message_composer_scene.channel_allows_send ? 1u : 0u)
+            .field("editor", g_app.message_edit.editor_active ? 1u : 0u)
+            .field("login", g_app.login.visible ? 1u : 0u)
+            .field("account_ui", g_app.account_ui ? 1u : 0u)
+            .write(LogLevel::warning, "ui");
+        return false;
+    }
     auto* owner = ensure_owner();
     if (!owner) return false;
     auto& p = *owner;
@@ -224,6 +235,11 @@ bool application_media_picker_open(UiMediaPickerKind kind) noexcept {
 #endif
         return true;
     }
+    LogEvent("media_picker_open_rejected")
+        .field("stage", 2u)
+        .field("kind", static_cast<u64>(kind))
+        .field("scene_active", p.scene.active ? 1u : 0u)
+        .write(LogLevel::warning, "ui");
     application_media_picker_close();
     return false;
 }

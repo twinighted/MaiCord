@@ -19,6 +19,7 @@
 
 #include "maicord/app/chat/composer/message_composer_controller.hpp"
 #include "maicord/core/log.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/chat/composer/message_composer_scene.hpp"
@@ -183,8 +184,17 @@ bool handle_composer_click(const WindowEvent& event) noexcept {
     const bool docked = touch && hit == MessageComposerControl::emoji;
     const auto focus = docked ? MessageComposerControl::edit : hit;
     if (keep_field) message_composer_scene_focus_edit(&g_app.message_composer_scene);
-    if (keep_field ? !activate_composer_control(hit)
-                   : focus_message_composer_control(focus) && !activate_composer_control(hit)) {
+    // Focus is not a condition for the action: a button whose focus is refused (a rebuild crossing the click, a
+    // disabled focus target) must still act. The picker and the reply actions take their own focus when they open.
+    const bool focused = keep_field || focus_message_composer_control(focus);
+    const bool activated = activate_composer_control(hit);
+    LogEvent("composer_click")
+        .field("control", static_cast<u64>(hit))
+        .field("focus", focused ? 1u : 0u)
+        .field("activated", activated ? 1u : 0u)
+        .field("allows_send", g_app.message_composer_scene.channel_allows_send ? 1u : 0u)
+        .write(LogLevel::info, "ui");
+    if (!focused || !activated) {
         log_write(LogLevel::warning, "ui", "composer_control_action_failed");
         refresh_message_composer_ui();
     }

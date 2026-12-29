@@ -910,6 +910,7 @@ u64 application_tooltip_next_wake() noexcept {
                              application_caption_tooltip_wake());
 }
 bool application_tooltip_synchronize(u64 now_ms) noexcept {
+    application_caption_tooltip_tick(now_ms);
     return !g_app.tooltip || refresh(*g_app.tooltip, now_ms);
 }
 void application_tooltip_input(const WindowEvent& event) noexcept {
