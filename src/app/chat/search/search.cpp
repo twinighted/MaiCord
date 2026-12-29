@@ -1236,7 +1236,7 @@ u64 application_search_next_wake() noexcept {
                : message_search_next_wake(&s->controller);
 }
 u64 application_search_edit_next_wake() noexcept {
-    return application_search_edit_focused() ? g_app.search->blink_at : 0;
+    return application_search_edit_focused() && application_window_keyboard_focus() ? g_app.search->blink_at : 0;
 }
 void application_search_tick(u64 now) noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
@@ -1244,7 +1244,12 @@ void application_search_tick(u64 now) noexcept {
     pages_follow();
 #endif
     auto* s = g_app.search;
-    if (s && application_search_edit_focused() && s->blink_at && now >= s->blink_at) {
+    const bool blinking = s && application_search_edit_focused() && application_window_keyboard_focus();
+    if (s && !blinking) {
+        s->blink_at = 0;
+        s->caret_visible = false;
+    }
+    if (blinking && s->blink_at && now >= s->blink_at) {
         s->caret_visible = !s->caret_visible;
         s->blink_at = deadline_after(now, kDefaultCaretBlinkMilliseconds);
         repaint();

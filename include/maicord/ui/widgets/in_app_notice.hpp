@@ -23,7 +23,7 @@ inline constexpr u32 kUiInAppNoticeQueueCapacity = 2, kUiInAppNoticeHoldMs = 5'0
                      kUiInAppNoticeThrowMs = 200;
 inline constexpr float kUiInAppNoticeMargin = 16, kUiInAppNoticeTop = 8, kUiInAppNoticeMaximumWidth = 480,
                        kUiInAppNoticeMaximumHeight = 96, kUiInAppNoticeRadius = 16, kUiInAppNoticePadding = 12,
-                       kUiInAppNoticeAvatar = 40, kUiInAppNoticeGap = 8, kUiInAppNoticeBar = 4,
+                       kUiInAppNoticeGap = 8, kUiInAppNoticeBar = 4,
                        kUiInAppNoticeLine = 20;
 // The upward drag that throws the card off, its velocity (DIP/s), and the travel over which it fades out.
 inline constexpr float kUiInAppNoticeThrowDistance = 25, kUiInAppNoticeThrowVelocity = 100,

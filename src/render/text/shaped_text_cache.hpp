@@ -20,13 +20,15 @@ struct ShapedTextCacheRequest {
     u8 overflow;
 };
 
-inline constexpr u32 kShapedTextCacheEntries = 512;
-inline constexpr u32 kShapedTextCacheBuckets = 1024;
-inline constexpr u32 kShapedTextCacheGlyphs = 8 * 1024;
-inline constexpr u32 kShapedTextCacheRuns = 1024;
-inline constexpr u32 kShapedTextCacheDecorations = 1024;
-inline constexpr u32 kShapedTextCacheHits = 1024;
-inline constexpr u32 kShapedTextCacheKeyBytes = 48 * 1024;
+// One frame can shape hundreds of labels and message pieces. The two generations each hold more than a whole dense
+// frame, so an unchanged frame hits the cache instead of flipping generations mid-frame and re-shaping every row.
+inline constexpr u32 kShapedTextCacheEntries = 2048;
+inline constexpr u32 kShapedTextCacheBuckets = 4096;
+inline constexpr u32 kShapedTextCacheGlyphs = 32 * 1024;
+inline constexpr u32 kShapedTextCacheRuns = 4096;
+inline constexpr u32 kShapedTextCacheDecorations = 4096;
+inline constexpr u32 kShapedTextCacheHits = 2048;
+inline constexpr u32 kShapedTextCacheKeyBytes = 256 * 1024;
 static_assert(kShapedTextCacheGlyphs <= 0xFFFFu && kShapedTextCacheRuns <= 0xFFFFu &&
               kShapedTextCacheDecorations <= 0xFFFFu && kShapedTextCacheHits <= 0xFFFFu);
 

@@ -747,10 +747,12 @@ bool application_pump_account() noexcept {
     if (status.running && (g_app.login.status == LoginStatus::restoring_session ||
                            application_startup_shell_take_release())) {
         application_trace_load_stage("authenticated_shell_released");
-        g_app.login.visible = false;
-        g_app.login.status = LoginStatus::idle;
-        if (!application_synchronize_login_view()) return false;
-        application_request_frame();
+        if (g_app.login.visible || g_app.login.status == LoginStatus::restoring_session) {
+            g_app.login.visible = false;
+            g_app.login.status = LoginStatus::idle;
+            if (!application_synchronize_login_view()) return false;
+            application_request_frame();
+        }
     }
     return true;
 }

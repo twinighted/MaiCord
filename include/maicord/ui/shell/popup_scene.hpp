@@ -75,13 +75,16 @@ enum PopupItemFlag : u16 {
     // Touch sheets (MAICORD_TOUCH_SHELL; touch_table.hpp): a separator starts a new card, kUiTouchCardGap below the
     // last. A group title over the card it starts, never actionable itself: its detail is an optional trailing link on
     // the same line, tapped as the row's action. A radio row: a radio at its end, filled when checked. A group title
-    // with popup_item_avatar or popup_item_guild_icon is a list sheet's header (popup_item_sheet_header).
+    // with popup_item_guild_icon is a list sheet's header (popup_item_sheet_header).
     popup_item_group_title = 1u << 4,
     popup_item_radio = 1u << 5,
     popup_item_emoji = 1u << 6,
     popup_item_custom_emoji = 1u << 7,
     popup_item_quick_reaction = 1u << 8,
-    popup_item_avatar = 1u << 9,
+    // A generic URL picture row (a game's icon): media_id is the URL's hash, media_variant its
+    // MediaAttachmentFormat, media_flags holds kPopupItemMediaUrl. It keeps its picture slot; it is
+    // not a user avatar (avatars are removed).
+    popup_item_picture = 1u << 9,
     // The command picker's section header (an app, Frequently Used, Built-in) or,
     // without a category rail, its "Commands matching" title. Never actionable.
     popup_item_command_section = 1u << 10,
@@ -135,17 +138,10 @@ inline constexpr u8 kPopupItemPlaceholder = 1u << 2;
 constexpr bool popup_item_placeholder(const PopupItem& item) noexcept {
     return (item.media_flags & kPopupItemPlaceholder) != 0 && !(item.flags & popup_item_enabled);
 }
-// media_flags bit with popup_item_avatar: a picture fetched by URL (a game's
-// icon, a generic picture) under a profile-image key; media_id is the URL's
-// hash, media_variant its MediaAttachmentFormat, and the popup's owner resolves
-// the URL.
+// media_flags bit with popup_item_picture: the picture is fetched by URL under a
+// profile-image key; media_id is the URL's hash, media_variant its
+// MediaAttachmentFormat, and the popup's owner resolves the URL.
 inline constexpr u8 kPopupItemMediaUrl = 1u << 3;
-// A generic picture row (a game's icon) fetched by URL: unlike a user avatar
-// row (popup_item_avatar without kPopupItemMediaUrl), it keeps its picture slot.
-constexpr bool popup_item_picture(const PopupItem& item) noexcept {
-    return (item.flags & popup_item_avatar) && (item.media_flags & kPopupItemMediaUrl) &&
-           !(item.flags & popup_item_guild_icon);
-}
 #if defined(MAICORD_TOUCH_SHELL)
 // media_flags bit for a touch sheet's row that opens another sheet: a trailing chevron in the place of a check, after
 // its leading icon (Discord's "Apps ›").
@@ -420,9 +416,8 @@ inline float popup_suggestion_label(const UiRect& row) noexcept {
 // A list sheet's header: its picture (a user's avatar, or a server's icon when it has one) and its name in bold beside
 // it, kUiTouchHeaderPicture high (touch_table.hpp); never actionable.
 constexpr bool popup_item_sheet_header(const PopupItem& item) noexcept {
-    // A user avatar is no header picture: only a server's icon still heads a sheet.
-    return (item.flags & popup_item_group_title) && (item.flags & popup_item_guild_icon) &&
-           !(item.flags & popup_item_avatar);
+    // Only a server's icon heads a sheet; user avatars are removed.
+    return (item.flags & popup_item_group_title) && (item.flags & popup_item_guild_icon);
 }
 // A sheet's reaction tiles: its kUiTouchReactionTiles leading popup_item_quick_reaction rows, side by side; a tile
 // with a presentation icon (Add reaction) shows its glyph. The nudge under them: a group title with popup_item_emoji,

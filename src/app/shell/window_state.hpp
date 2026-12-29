@@ -6,6 +6,9 @@
 
 namespace maicord::app_detail {
 
+// StateFlag state_covered: the window system reports the main window as fully covered by another top-level window.
+inline constexpr u32 kApplicationWindowStateCovered = 1u << 8;
+
 // The main window's show state, activation, keyboard focus, DPI and client
 // size, kept by the sink from the events that change them (state_changed,
 // activation_changed, focus_changed, scale_changed) so decisions read a flag
@@ -13,6 +16,8 @@ namespace maicord::app_detail {
 struct ApplicationWindowState {
     bool minimized;
     bool visible;
+    // Visible, not minimized, and another top-level window fully covers it: nothing drawn can be seen.
+    bool covered;
     bool foreground;
     bool keyboard_focus;
     // Zero until first queried; then the value of the last scale_changed.
@@ -29,6 +34,8 @@ inline ApplicationWindowState g_window_state{};
 inline void application_window_observe_position(Window window, u32 state) noexcept {
     g_window_state.minimized = (state & state_minimized) != 0;
     g_window_state.visible = (state & state_visible) != 0;
+    g_window_state.covered = (state & kApplicationWindowStateCovered) != 0 && g_window_state.visible &&
+                             !g_window_state.minimized;
     if (!(state & state_geometry)) return;
     const WindowMetrics client = window_metrics(window);
     g_window_state.client_width = static_cast<i32>(client.width_px);
@@ -45,6 +52,11 @@ inline bool application_window_visible() noexcept { return g_window_state.visibl
 // Visible and not minimized: the window can show a frame.
 inline bool application_window_shown() noexcept {
     return g_window_state.visible && !g_window_state.minimized;
+}
+// Shown but fully covered by another top-level window: no frame is visible, so the frame clock and visual timers
+// pause like a minimized window while the account, gateway and app state keep running.
+inline bool application_window_covered() noexcept {
+    return g_window_state.visible && !g_window_state.minimized && g_window_state.covered;
 }
 inline bool application_window_foreground() noexcept { return g_window_state.foreground; }
 inline bool application_window_keyboard_focus() noexcept { return g_window_state.keyboard_focus; }

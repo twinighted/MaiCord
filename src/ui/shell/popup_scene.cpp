@@ -108,8 +108,8 @@ inline const UiResolvedThemeStyles* scene_styles(const PopupScene& scene) noexce
     return scene.themed_menu ? scene.theme_styles : nullptr;
 }
 #endif
-// Mention lists mix member avatars with @everyone, @here and role rows: those
-// leading-glyph rows then take the avatar row's height and label column.
+// Mention lists once mixed member avatars with @everyone, @here and role rows: leading-glyph
+// rows keep the picture row's height and label column (avatars are removed; pictures remain).
 inline bool leading_icon_row(const PopupItem& item) noexcept {
     const auto presentation = popup_item_menu_presentation(item);
     return popup_item_menu_row(item) && presentation.icon_plus_one && !presentation.trailing_icon;
@@ -125,10 +125,10 @@ inline bool menu_avatar_column(const ConstSlice<PopupItem>& items) noexcept {
     for (u32 index = 0; index < items.count; ++index)
 #if defined(MAICORD_TOUCH_SHELL)
         // A sheet's header (a group title) is not a row of the list.
-        if (popup_item_menu_row(items[index]) && popup_item_picture(items[index]) &&
+        if (popup_item_menu_row(items[index]) && ((items[index].flags & popup_item_picture) != 0) &&
             !(items[index].flags & popup_item_group_title))
 #else
-        if (popup_item_menu_row(items[index]) && popup_item_picture(items[index]))
+        if (popup_item_menu_row(items[index]) && ((items[index].flags & popup_item_picture) != 0))
 #endif
             return true;
     return false;
@@ -214,13 +214,13 @@ inline u32 sheet_tiles(const ConstSlice<PopupItem>& items) noexcept {
     return (items[kPopupQuickReactionCount].flags & popup_item_quick_reaction) ? kUiTouchReactionTiles
                                                                                : kPopupQuickReactionCount;
 }
-// A sheet row's height: the nudge's, else its menu row's (at least an avatar row's beside avatars).
+// A sheet row's height: the nudge's, else its menu row's (at least a picture row's beside pictures).
 inline float sheet_row_height(const ConstSlice<PopupItem>& items, u32 index,
                               const UiResolvedThemeStyles* styles) noexcept {
     const PopupItem& item = items[index];
     if (popup_item_sheet_nudge(item)) return kUiTouchNudgeHeight;
     const float height = popup_item_menu_row_height(item, true, styles);
-    return popup_item_picture(item) || (menu_avatar_column(items) && leading_icon_row(item))
+    return ((item.flags & popup_item_picture) != 0) || (menu_avatar_column(items) && leading_icon_row(item))
                ? maximum(kPopupAvatarRowHeight, height)
                : height;
 }
@@ -373,7 +373,7 @@ UiLayoutStyle row_style(const PopupScene& scene, const PopupItem& item, u32 inde
     }
     style.width = ui_layout_fill();
     const bool compact = !scene.icon_column;
-    const bool avatar_height = popup_item_picture(item) || (leading_icon_row(item) && scene.avatar_column);
+    const bool avatar_height = ((item.flags & popup_item_picture) != 0) || (leading_icon_row(item) && scene.avatar_column);
     style.height =
         ui_layout_fixed(avatar_height
                             ? maximum(kPopupAvatarRowHeight, popup_item_menu_row_height(item, compact, styles))
@@ -458,7 +458,7 @@ float popup_height(const ConstSlice<PopupItem>& items, const UiResolvedThemeStyl
             height += (items[index].flags & popup_item_separator_before) != 0 ? menu_metrics(styles).menu_gap
                                                                                 : 0.0f;
         height +=
-            (popup_item_picture(items[index]) || (avatars && leading_icon_row(items[index]))
+            (((items[index].flags & popup_item_picture) != 0) || (avatars && leading_icon_row(items[index]))
                  ? maximum(kPopupAvatarRowHeight, popup_item_menu_row_height(items[index], compact, styles))
                  : popup_item_menu_row_height(items[index], compact, styles));
     }
@@ -825,8 +825,7 @@ PopupSceneResult open_popup(PopupScene* scene, PopupKind kind, u64 owner_id, con
     bool has_quick_reaction = false;
     for (u32 index = 0; index < items.count; ++index) {
         const PopupItem& item = items[index];
-        // A picker rail category or section header may carry a leading icon
-        // instead of an avatar; a pinned header is a discovery section header.
+        // A picker rail category or section header may carry a leading icon; a pinned header is a discovery section header.
         const bool picker_icon = (item.flags & (popup_item_command_category | popup_item_command_section)) &&
                                  item.presentation.icon_plus_one && !item.presentation.secondary_line &&
                                  !item.presentation.trailing_icon;
@@ -842,7 +841,7 @@ PopupSceneResult open_popup(PopupScene* scene, PopupKind kind, u64 owner_id, con
              (item.presentation.icon_plus_one || item.presentation.secondary_line ||
               item.presentation.trailing_icon)) ||
             (item.presentation.icon_plus_one &&
-             (item.flags & (popup_item_avatar | popup_item_emoji_preview | popup_item_guild_icon))) ||
+             (item.flags & (popup_item_picture | popup_item_emoji_preview | popup_item_guild_icon))) ||
             ((item.flags & popup_item_command_category) && !picker) ||
             ((item.flags & popup_item_command_section) && !picker) ||
             ((item.flags & popup_item_command_pinned) &&
@@ -852,7 +851,7 @@ PopupSceneResult open_popup(PopupScene* scene, PopupKind kind, u64 owner_id, con
         if (item.regional_flag) {
             char target[kRegionalFlagSvgTargetBytes];
             if (!(item.flags & popup_item_emoji_preview) || item.media_id ||
-                (item.flags & (popup_item_custom_emoji | popup_item_avatar | popup_item_guild_icon)) ||
+                (item.flags & (popup_item_custom_emoji | popup_item_picture | popup_item_guild_icon)) ||
                 !regional_flag_svg_target(item.regional_flag, {target, sizeof(target)}))
                 return failure(PopupSceneError::invalid_input);
         }
@@ -867,17 +866,17 @@ PopupSceneResult open_popup(PopupScene* scene, PopupKind kind, u64 owner_id, con
             (item.flags &
              static_cast<u16>(~(popup_item_enabled | popup_item_danger | popup_item_separator_before |
                                 popup_item_checked | popup_item_emoji | popup_item_custom_emoji |
-                                popup_item_quick_reaction | popup_item_avatar | popup_item_emoji_preview |
+                                popup_item_quick_reaction | popup_item_picture | popup_item_emoji_preview |
                                 popup_item_guild_icon | popup_item_command_row |
                                 popup_item_command_category | popup_item_command_section |
                                 popup_item_command_pinned | kSheetItemFlags))) != 0 ||
             ((!item.detail.data && item.detail.bytes) || !utf8_validate(item.detail).valid) ||
             item.status > 4 ||
-            (item.status && !(item.flags & popup_item_avatar) &&
-             (!popup_item_menu_row(item) || !item.presentation.icon_plus_one)) ||
-            ((item.flags & popup_item_avatar) &&
-             (!item.media_id ||
-              (item.flags & (popup_item_emoji | popup_item_custom_emoji | popup_item_quick_reaction)))) ||
+            (item.status && !popup_item_menu_row(item)) ||
+            ((item.flags & popup_item_picture) &&
+             (!item.media_id || !(item.media_flags & kPopupItemMediaUrl) ||
+              (item.flags & (popup_item_emoji | popup_item_custom_emoji | popup_item_quick_reaction |
+                             popup_item_guild_icon)))) ||
             ((item.flags & popup_item_custom_emoji) != 0 &&
              ((item.flags & popup_item_emoji) == 0 || item.media_id == 0))) {
             return failure(PopupSceneError::invalid_input);
@@ -1439,7 +1438,7 @@ bool popup_scene_menu_row_geometry(const PopupScene& scene, u32 index,
 #endif
         return layout.row->rectangle.left + 48;
     };
-    if (popup_item_picture(item) || (item.flags & popup_item_emoji_preview))
+    if (((item.flags & popup_item_picture) != 0) || (item.flags & popup_item_emoji_preview))
         content.left = minimum(content.right, picture_label());
     else if ((!popup_item_menu_presentation(item).icon_plus_one || popup_item_menu_presentation(item).trailing_icon) &&
              !(item.flags & (popup_item_guild_icon | kSheetTitleFlag)) && scene.icon_column) {
@@ -1464,11 +1463,11 @@ bool popup_scene_menu_row_geometry(const PopupScene& scene, u32 index,
     }
     const auto presentation = popup_item_menu_presentation(item);
     const bool avatar_lane = presentation.icon_plus_one && !presentation.trailing_icon &&
-                             !(item.flags & (popup_item_avatar | popup_item_emoji_preview | popup_item_guild_icon)) &&
+                             !(item.flags & (popup_item_picture | popup_item_emoji_preview | popup_item_guild_icon)) &&
                              scene.avatar_column;
     if (avatar_lane) {
-        // Centre the glyph where member avatars sit; the label starts in their column.
-        // popup_avatar_rectangle: a 24 DIP avatar 8 DIP into the row (popup_suggestion_picture on the suggestion card).
+        // Centre the glyph in the leading icon column; the label starts after it.
+        // popup_avatar_rectangle: a 24 DIP icon slot 8 DIP into the row (popup_suggestion_picture on the suggestion card).
 #if defined(MAICORD_TOUCH_SHELL)
         const float avatar_center = popup_scene_suggestions(scene)
                                         ? layout.row->rectangle.left + kUiTouchSuggestionInset +
@@ -1525,7 +1524,7 @@ UiMenuRowPresentation popup_item_menu_presentation(const PopupItem& item) noexce
     UiMenuRowPresentation presentation = item.presentation;
     if (item.flags & popup_item_command_row) {
         presentation.secondary_line = true;
-        if (!presentation.icon_plus_one && !(popup_item_picture(item) || (item.flags & popup_item_emoji_preview)))
+        if (!presentation.icon_plus_one && !(((item.flags & popup_item_picture) != 0) || (item.flags & popup_item_emoji_preview)))
             presentation = ui_menu_row_presentation(UiIcon::command, true);
     }
     return presentation;

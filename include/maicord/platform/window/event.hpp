@@ -105,6 +105,7 @@ enum StateFlag : u32 {
     state_tiled = 32,
     state_decorated = 64,
     state_geometry = 128,  // the size or the frame changed (WM_WINDOWPOSCHANGED without SWP_NOSIZE, or SWP_FRAMECHANGED)
+    state_covered = 256,   // Windows: fully covered by another top-level window (no visible frame)
 };
 
 // settings_changed areas: what to read again from PlatformSettings.

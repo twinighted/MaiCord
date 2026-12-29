@@ -27,11 +27,11 @@
     u32 frame_handle_index = 0xFFFFFFFFu;
     const u64 wait_now_ms = clock_monotonic_milliseconds();
     const u64 wait_now_us = application_now_us();
-    // A minimized or hidden window has no display slots: DXGI stops
+    // A minimized, hidden or covered window has no display slots: DXGI stops
     // signaling and the watchdog would tick a synthetic 16 ms clock for
     // frames nobody sees. Suspend the frame clock and visual timers; the
-    // pending damage presents once the window is restored.
-    const bool window_hidden = !application_window_shown();
+    // pending damage presents once the window is restored or uncovered.
+    const bool window_hidden = !application_window_shown() || application_window_covered();
     const bool frame_clock_available = !window_hidden && g_app.renderer_ready &&
                                        !g_app.renderer.live_resize &&
                                        gpu_frame_clock_waitable(&g_app.renderer.graphics.surface);

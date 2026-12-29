@@ -109,8 +109,11 @@ inline void observe_window_state(const WindowEvent& event) noexcept {
         // Creation-time events see a window not yet handed back to the application. The event carries the show state.
         if (g_app.window) {
             const bool was_shown = application_window_shown();
+            const bool was_covered = application_window_covered();
             application_window_observe_position(g_app.window, event.window_state.state);
             if (was_shown && !application_window_shown()) heap_trim();
+            // Uncovered by another window closing, moving or minimizing: draw the state that arrived while hidden.
+            if (was_covered && !application_window_covered() && application_window_shown()) application_repaint();
             if (!was_shown && application_window_shown() && g_app.renderer_ready &&
                 g_app.renderer.hidden_media_released) {
                 // The hidden window returned its media GPU surfaces and forgot their residency: the visible scan
@@ -368,8 +371,8 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
         // In Windows' sizing loop each resize step presents its own frame (application_resize_surface). A paint there
         // presents only what changed since: application_request_frame invalidates the window for it.
         if (g_app.renderer.live_resize && !g_app.frame_pending) return true;
-        if (!application_window_shown()) {
-            // A hidden window's damage waits for the one-per-second paced present.
+        if (!application_window_shown() || application_window_covered()) {
+            // A hidden or covered window's damage waits until it is restored or uncovered.
             application_request_frame();
             return true;
         }

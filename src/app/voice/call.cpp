@@ -80,7 +80,7 @@ struct CallView {
 #if defined(__ANDROID__)
     // A phone's voice panel (call_phone.hpp): `preview` is the pre-join sheet of channel_id (no join asked), `sheet`
     // its slide and drag (started once `sheet_shown`), `sheet_rect` its place at rest; `chrome` the call page's header
-    // and drawer; `tints` the avatars' dominant colours read so far (a GPU read each: kept).
+    // and drawer; `tints` are kept for compatibility (avatar colour reads are removed).
     bool preview, sheet_shown, scrolling; // scrolling: a vertical pan moves the call page's tiles
     UiTouchSheet sheet;
     UiRect sheet_rect;

@@ -80,7 +80,7 @@ bool paint_menu_row_check(const PopupScene& scene, u32 index, const Theme& theme
     PopupItemLayout layout{};
     if (!popup_scene_resolve_item_layout(scene, index, &layout)) return false;
     auto content = layout.label->content_rectangle;
-    if (popup_item_picture(item) || (item.flags & popup_item_emoji_preview))
+    if (((item.flags & popup_item_picture) != 0) || (item.flags & popup_item_emoji_preview))
 #if defined(MAICORD_TOUCH_SHELL)
         content.left = minimum(content.right, popup_scene_suggestions(scene)
                                                   ? popup_suggestion_label(layout.row->rectangle)
@@ -132,12 +132,12 @@ bool paint_menu_row_icon(const PopupScene& scene, u32 index, const Theme& theme,
     if (!ui_rect_has_area(icon_clip)) return true;
     UiPaint p{paint, theme};
     if (!p.clip(icon_clip)) return false;
-    const bool status_icon = item.status && !(item.flags & popup_item_avatar);
+    const bool status_icon = item.status && !(item.flags & popup_item_picture);
     const bool highlighted = (item.flags & popup_item_enabled) &&
                              (scene.selected_index == index || (item.flags & popup_item_checked));
     Color icon_color = menu_row_foreground(item, theme);
     if ((item.media_flags & kPopupItemMediaIconTint) && item.media_variant &&
-        !(item.flags & (popup_item_avatar | popup_item_emoji_preview)) && (item.flags & popup_item_enabled)) {
+        !(item.flags & (popup_item_picture | popup_item_emoji_preview)) && (item.flags & popup_item_enabled)) {
         // Role colours are server data and pass through every theme unchanged.
         icon_color = color_from_rgb24(item.media_variant);
     }
@@ -161,7 +161,7 @@ UiRect popup_avatar_rectangle(const UiLayoutNode& row) noexcept {
     const float y = (row.rectangle.top + row.rectangle.bottom) * .5f - 12;
     return {row.rectangle.left + 8, y, row.rectangle.left + 32, y + 24};
 }
-// A row's picture: the avatar's place, or on the suggestion card its own (popup_suggestion_picture).
+// A row's picture: the leading picture slot, or on the suggestion card its own (popup_suggestion_picture).
 #if defined(MAICORD_TOUCH_SHELL)
 UiRect row_picture(const PopupScene& scene, const UiLayoutNode& row) noexcept {
     return popup_scene_suggestions(scene) ? popup_suggestion_picture(row.rectangle) : popup_avatar_rectangle(row);
@@ -213,9 +213,9 @@ float picker_media_radius(const PopupScene& scene, u32 index, const UiRect& medi
     return extent * (morph ? .3f : .5f);
 }
 float picker_text_left(const PopupItem& item, const UiLayoutNode& row) noexcept {
-    // A generic URL picture or a leading glyph takes the icon slot; user avatars do not.
+    // A generic URL picture or a leading glyph takes the icon slot.
     const auto presentation = popup_item_menu_presentation(item);
-    const bool picture = popup_item_picture(item);
+    const bool picture = ((item.flags & popup_item_picture) != 0);
     if (item.flags & popup_item_command_section)
         return presentation.icon_plus_one || picture
                    ? row.rectangle.left + kPickerRowPadding + kPickerHeaderIcon + kPickerHeaderGap
@@ -378,14 +378,14 @@ bool paint_picker_item(const PopupScene& scene, u32 index, const PopupItemLayout
         else if (pointed) p.rounded(r, theme.tokens.state.hover, theme.scale.radius_md);
         if (picker_keyboard_focus(scene, index))
             p.rounded_border(ui_rect_shrink(r, -2), Color{}, theme.tokens.border.focus, theme.scale.radius_md + 2, 2);
-        if (popup_item_picture(item))
+        if (((item.flags & popup_item_picture) != 0))
             p.rounded(r, theme.interactive, picker_media_radius(scene, index, r));
         else if (presentation.icon_plus_one)
             p.icon(ui_menu_row_icon(presentation), ui_rect_shrink(r, (kCommandRailIcon - kPickerRailGlyph) * .5f),
                    active || pointed ? theme.text_primary : theme.text_secondary);
     } else if (item.flags & popup_item_command_section) {
         const UiRect icon = picker_media_rectangle(item, *layout.row);
-        if (popup_item_picture(item)) p.rounded(icon, theme.interactive, kPickerHeaderIcon * .5f);
+        if (((item.flags & popup_item_picture) != 0)) p.rounded(icon, theme.interactive, kPickerHeaderIcon * .5f);
         else if (presentation.icon_plus_one)
             p.icon(ui_menu_row_icon(presentation), icon, theme.text_primary);
     } else if (popup_item_placeholder(item)) {
@@ -403,14 +403,14 @@ bool paint_picker_item(const PopupScene& scene, u32 index, const PopupItemLayout
         // composer's game results with their icons).
         if (pointed)
             p.rounded(r, ui_background_hover_color(theme, theme.surface_high, .28f), theme.scale.radius_sm);
-        if (popup_item_picture(item))
+        if (((item.flags & popup_item_picture) != 0))
             p.rounded(picker_media_rectangle(item, *layout.row), theme.interactive, theme.scale.radius_sm);
         else if (presentation.icon_plus_one)
             p.icon(ui_menu_row_icon(presentation), picker_media_rectangle(item, *layout.row), theme.text_secondary);
     } else {
         if (pointed)
             p.rounded(r, ui_background_hover_color(theme, theme.surface_high, .28f), theme.scale.radius_sm);
-        if (popup_item_picture(item))
+        if (((item.flags & popup_item_picture) != 0))
             p.rounded(picker_media_rectangle(item, *layout.row), theme.interactive, kPickerImage * .5f);
         else if (presentation.icon_plus_one)
             p.icon(ui_menu_row_icon(presentation), picker_media_rectangle(item, *layout.row), theme.text_secondary);
@@ -510,13 +510,13 @@ void picker_text(UiTextPen<>& text, const PopupScene& scene, u32 index, const Th
                      kTextStyleSizeCodeSm);
 }
 #if defined(MAICORD_TOUCH_SHELL)
-// A list sheet's header picture (popup_item_sheet_header): kUiTouchHeaderPicture square at its row's start, a user's
-// avatar round, a server's icon with its corners rounded.
+// A list sheet's header picture (popup_item_sheet_header): kUiTouchHeaderPicture square at its row's start, a server's
+// icon with its corners rounded.
 UiRect sheet_header_picture(const UiRect& row) noexcept {
     return {row.left, row.top, row.left + kUiTouchHeaderPicture, row.top + kUiTouchHeaderPicture};
 }
 float sheet_header_radius(const PopupItem& item) noexcept {
-    return item.flags & popup_item_avatar ? kUiTouchHeaderPicture * .5f : kUiTouchHeaderPictureRadius;
+    return item.flags & popup_item_picture ? kUiTouchHeaderPicture * .5f : kUiTouchHeaderPictureRadius;
 }
 // A touch sheet (touch_table.hpp): its panel on the touch ground with its top corners rounded and its drag handle,
 // then, under the rows' content top, each run of rows between separators and group titles on a card, a divider
@@ -690,8 +690,8 @@ bool popup_presentation_build(const PopupScene& scene, const Theme& theme, Paint
             p.rounded_border(ui_menu_row_plate(layout->rectangle,
                                                item.flags & popup_item_quick_reaction ? 0.f : theme.scale.space_1),
                              highlight, highlight, row_radius, 0.0f);
-        // A generic URL picture row keeps its picture well; user avatars and their presence dots are removed.
-        if (popup_item_picture(item))
+        // A generic URL picture row keeps its picture well; avatar pictures are removed.
+        if (((item.flags & popup_item_picture) != 0))
             p.rounded(row_picture(scene, *layout), theme.interactive, theme.scale.radius_lg);
         if (p && (!paint_menu_row_icon(scene, index, theme, paint) || !paint_menu_row_check(scene, index, theme, paint)))
             p.fail();
@@ -763,7 +763,7 @@ bool popup_text_presentation_build_output(const PopupScene& scene, const Theme& 
         }
         if ((item.flags & popup_item_custom_emoji) != 0 ||
             ((item.flags & popup_item_emoji) &&
-             !(item.flags & (popup_item_custom_emoji | popup_item_avatar | popup_item_guild_icon)) &&
+             !(item.flags & (popup_item_custom_emoji | popup_item_picture | popup_item_guild_icon)) &&
              regional_flag_sequence(item.label)) ||
 #if defined(MAICORD_TOUCH_SHELL)
             ((item.flags & popup_item_guild_icon) && item.media_variant && !popup_item_sheet_header(item))) {
@@ -958,10 +958,6 @@ PopupMediaPresentationStatus popup_media_presentation_resolve(const PopupScene& 
     if (!scene.active || index >= scene.item_count || index >= scene.items.count)
         return PopupMediaPresentationStatus::invalid;
     const PopupItem& item = scene.items[index];
-    // User avatars are removed: only generic pictures fetched by URL (a game's icon) resolve; a plain avatar
-    // picture never resolves, is fetched or drawn.
-    if ((item.flags & popup_item_avatar) && !(item.flags & popup_item_guild_icon) && !popup_item_picture(item))
-        return PopupMediaPresentationStatus::skip;
     const bool unicode_cell =
         (item.flags & popup_item_emoji) &&
         !(item.flags & (popup_item_custom_emoji | popup_item_guild_icon));
@@ -970,9 +966,11 @@ PopupMediaPresentationStatus popup_media_presentation_resolve(const PopupScene& 
                                         : 0;
     // A Unicode emoji row without an image (its glyph is drawn as text in the icon column) has no media.
     if (!flag && !item.media_id && (item.flags & popup_item_emoji_preview) &&
-        !(item.flags & (popup_item_custom_emoji | popup_item_avatar | popup_item_guild_icon)))
+        !(item.flags & (popup_item_custom_emoji | popup_item_picture | popup_item_guild_icon)))
         return PopupMediaPresentationStatus::skip;
-    if (!flag && ((item.flags & (popup_item_custom_emoji | popup_item_avatar | popup_item_emoji_preview |
+    if ((item.flags & popup_item_picture) && !(item.media_flags & kPopupItemMediaUrl))
+        return PopupMediaPresentationStatus::skip;
+    if (!flag && ((item.flags & (popup_item_custom_emoji | popup_item_picture | popup_item_emoji_preview |
                                  popup_item_guild_icon)) == 0 ||
                   ((item.flags & popup_item_guild_icon) && !item.media_variant)))
         return PopupMediaPresentationStatus::skip;
@@ -987,33 +985,32 @@ PopupMediaPresentationStatus popup_media_presentation_resolve(const PopupScene& 
                                  item.media_id,
                                  item.media_flags,
                                  item.media_variant,
-                                 (item.flags & popup_item_avatar) != 0,
+                                 (item.flags & popup_item_picture) != 0,
                                  (item.flags & popup_item_guild_icon) != 0};
     command->regional_flag = flag;
     if (command->guild_icon) command->rectangle = ui_rect_centered(layout.row->rectangle, 32);
-    if (command->avatar || (item.flags & popup_item_emoji_preview)) {
+    if (command->picture || (item.flags & popup_item_emoji_preview)) {
         const bool picker = picker_scene(scene);
         command->rectangle =
             picker ? picker_media_rectangle(item, *layout.row) : row_picture(scene, *layout.row);
-        if (picker && command->avatar && (item.flags & popup_item_command_category))
+        if (picker && command->picture && (item.flags & popup_item_command_category))
             command->corner_radius = picker_media_radius(scene, index, command->rectangle);
         // A Generic row's icon (a game's) keeps its square, slightly rounded.
-        else if (picker && command->avatar &&
+        else if (picker && command->picture &&
                  !(item.flags & (popup_item_command_row | popup_item_command_section)))
             command->corner_radius = kPickerHeaderIcon * .25f;
     }
 #if defined(MAICORD_TOUCH_SHELL)
     if (popup_scene_sheet(scene, scene.kind) && popup_item_sheet_header(item)) {
         command->rectangle = sheet_header_picture(layout.row->rectangle);
-        command->corner_radius = command->avatar ? 0.f : kUiTouchHeaderPictureRadius;
+        command->corner_radius = command->picture ? 0.f : kUiTouchHeaderPictureRadius;
     }
 #endif
     return PopupMediaPresentationStatus::ready;
 }
 
 MediaAssetKey popup_media_url_key(u64 url_hash, MediaAttachmentFormat format) noexcept {
-    // As profile media and the settings rows' default avatars: a still image by
-    // URL at 512 px.
+    // As profile media and game icons: a still image by URL at 512 px.
     auto key = media_asset_embed(url_hash, 1, 0, MediaEmbedResource::image, format, false,
                                  MediaResolutionTier::px512);
     key.kind = MediaAssetKind::profile_image;
@@ -1025,9 +1022,8 @@ MediaAssetKey popup_media_asset_key(const PopupMediaCommand& command) noexcept {
     if (command.regional_flag) return media_asset_regional_flag(command.regional_flag);
     if (command.guild_icon)
         return media_asset_guild_icon(command.media_id, command.media_variant, animated);
-    if (command.avatar && (command.media_flags & kPopupItemMediaUrl))
+    if (command.picture)
         return popup_media_url_key(command.media_id, static_cast<MediaAttachmentFormat>(command.media_variant));
-    if (command.avatar) return media_asset_user_avatar(command.media_id, command.media_variant, animated);
     return media_asset_custom_emoji(command.media_id, animated);
 }
 } // namespace maicord

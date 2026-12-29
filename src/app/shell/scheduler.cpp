@@ -197,6 +197,9 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     // While a frame waits for its retry time, no visual deadline wakes the loop. The retry time does.
     const u64 frame_retry_at = application_frame_retry_waiting(now_ms) ? g_app.presentation_retry_at_ms : 0;
     frame_clock_armed = frame_clock_armed || visual_suspended || frame_retry_at;
+    // Hidden, minimized and covered windows suspend every visual-only timer; events (input, activation, state)
+    // wake the loop when the window is visible again.
+    const bool visual_paused = visual_suspended;
     // The visual deadlines include the downloads' wake, which also counts while the display clock paces frames.
     if (!frame_clock_armed && visual_wake == kVisualWakeUnknown)
         visual_wake = visual_deadlines(now_ms, application_background_next_wake(now_ms));
@@ -251,17 +254,21 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
         const u64 next_second = remaining == 0 ? 0 : remaining % 1'000 == 0 ? 1'000 : remaining % 1'000;
         timeout = minimum(timeout, next_second >= INFINITE ? INFINITE - 1 : static_cast<u32>(next_second));
     }
-    limit_timeout(timeout, now_ms, g_app.login.caret_blink_at_ms);
-    limit_timeout(timeout, now_ms, g_app.message_composer_caret_blink_at_ms);
+    if (!visual_paused) {
+        limit_timeout(timeout, now_ms, g_app.login.caret_blink_at_ms);
+        limit_timeout(timeout, now_ms, g_app.message_composer_caret_blink_at_ms);
+    }
     // Smooth scrolling and a theme glide step on display frames; without a display clock, on a 16 ms timer.
     if ((application_smooth_scroll_active() || application_theme_transition_active()) && !frame_clock_armed)
         timeout = minimum(timeout, 16u);
-    limit_timeout(timeout, now_ms, application_text_form_next_wake());
+    if (!visual_paused) {
+        limit_timeout(timeout, now_ms, application_text_form_next_wake());
+        limit_timeout(timeout, now_ms, application_theme_schedule_wake());
+        limit_timeout(timeout, now_ms, application_forum_form_next_wake());
+    }
     // A voice volume save that waits for the pointer: a loop turn, not account work (application_voice_save_tick).
     limit_timeout(timeout, now_ms, application_voice_save_next_wake());
-    limit_timeout(timeout, now_ms, application_theme_schedule_wake());
     limit_timeout(timeout, now_ms, application_message_interaction_next_wake(now_ms));
-    limit_timeout(timeout, now_ms, application_forum_form_next_wake());
     if (!frame_clock_armed) limit_timeout(timeout, now_ms, application_friends_search_next_wake());
     // A dirty frame must also run when no DXGI waitable clock is available.
     if (g_app.frame_pending && !frame_clock_armed) timeout = 0;

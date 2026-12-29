@@ -75,8 +75,8 @@ constexpr CommandLook kLookStampEnd{.themed = true,
 // Compact body: "Name content" as one flow. The name precedes the parsed
 // text in the retained buffers so styles and semantics shift by it; the name
 // stays the bold role-coloured span.
-// avatar_user leads with the author's avatar cell (a hair space, an em and a
-// four-per-em space, as the client's 1em avatar with .1em and .25em margins);
+// avatar_user is kept for compatibility (avatars are removed; no picture is drawn) and
+// leads with an empty lead cell only when set;
 // dot_rgb puts the role dot's cell (an en space and a four-per-em space)
 // right before the name.
 bool compact_content(MessageTextPresentation* presentation, BuildContext* context, Utf8View name,

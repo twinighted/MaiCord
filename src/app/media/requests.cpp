@@ -10,6 +10,7 @@
 #include "maicord/render/media/inline_media.hpp"
 #include "maicord/ui/chat/private_channel_rows.hpp"
 #include "maicord/ui/shell/popup_presentation.hpp"
+#include "maicord/ui/media/avatar_media.hpp"
 #include "maicord/ui/chat/search/avatar_media.hpp"
 #include "maicord/ui/chat/pinned_messages_avatar_media.hpp"
 #include "maicord/ui/chat/threads/forum_channel_media.hpp"
@@ -445,6 +446,7 @@ MediaAtlas* ApplicationMediaPump::upload_atlas(const MediaAssetKey& key) noexcep
 
 bool ApplicationMediaPump::media_key_is_current(const MediaAssetKey& key) noexcept {
     if (application.login.visible) return false;
+    if (avatar_media_removed(key)) return false;
     if (application_media_page_key_current(key)) return true;
     if (forum_thumbnail_key_current(*this, key)) return true;
     // The profile editor is itself an opaque Settings modal: its preview card,
@@ -483,9 +485,6 @@ bool ApplicationMediaPump::media_key_is_current(const MediaAssetKey& key) noexce
     if (application.renderer.settings_scene && application.renderer.settings_scene->active) return false;
     if (key.kind == MediaAssetKind::catalog_preview)
         return catalog_media_visible() && application_media_picker_preview_visible(key);
-    if (key.kind == MediaAssetKind::user_avatar) return avatar_key_is_current(key);
-    if (is_default_avatar_key(key) && avatar_key_is_current(key)) return true;
-    if (key.kind == MediaAssetKind::channel_icon) return channel_icon_key_is_current(key);
     if (content_media_visible() || key.kind == MediaAssetKind::guild_icon) return true;
     if (key.kind == MediaAssetKind::profile_image && private_row_media_is_current(key)) return true;
     if ((key.kind == MediaAssetKind::attachment || key.kind == MediaAssetKind::embed) &&
@@ -501,7 +500,7 @@ bool ApplicationMediaPump::media_key_is_current(const MediaAssetKey& key) noexce
             const auto& item = application.popup_scene.items[i];
             if (popup_media_presentation_resolve(application.popup_scene, i, &command) ==
                     PopupMediaPresentationStatus::ready &&
-                !command.avatar && !command.guild_icon &&
+                !command.picture && !command.guild_icon &&
                 media_asset_key_equal(
                     key, command.regional_flag
                              ? media_asset_regional_flag(command.regional_flag)
@@ -551,9 +550,7 @@ bool ApplicationMediaPump::request_settings_media(const UiSettingsAvatarMedia& m
     if (media.key.kind == MediaAssetKind::custom_emoji || media.key.kind == MediaAssetKind::sticker)
         return request_visible_static_media(media.key, stop, false, true);
     // User avatars and default avatars are removed: no avatar media request.
-    if (media.key.kind == MediaAssetKind::user_avatar || media.key.kind == MediaAssetKind::channel_icon ||
-        is_default_avatar_key(media.key))
-        return true;
+    if (avatar_media_removed(media.key)) return true;
     if (media.key.kind == MediaAssetKind::profile_image) {
         // Default avatars: the hash carries the CDN path, fetched by URL
         // under the profile card's key; a game cover carries its full URL.
@@ -631,9 +628,7 @@ bool ApplicationMediaPump::request_forward_identities(bool* stop) noexcept {
     return true;
 }
 bool ApplicationMediaPump::avatar_key_is_current(const MediaAssetKey& key) noexcept {
-    if (!application.account_ui || (key.kind != MediaAssetKind::user_avatar && !is_default_avatar_key(key)) ||
-        !media_asset_key_valid(key))
-        return false;
+    if (!application.account_ui || !avatar_media_removed(key) || !media_asset_key_valid(key)) return false;
     const auto& users = application.account_ui->user_store;
     const u32 shown = surfaces();
     if ((shown & d3d11_surface_search) &&
@@ -740,7 +735,7 @@ bool ApplicationMediaPump::avatar_key_is_current(const MediaAssetKey& key) noexc
             PopupMediaCommand command{};
             if (popup_media_presentation_resolve(application.popup_scene, i, &command) ==
                     PopupMediaPresentationStatus::ready &&
-                command.avatar && matches(command.media_id))
+                command.picture && media_asset_key_equal(key, popup_media_asset_key(command)))
                 return true;
         }
 #if defined(MAICORD_TOUCH_SHELL)

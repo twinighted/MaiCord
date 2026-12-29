@@ -29,6 +29,14 @@ void deliver(const WindowEvent& event, WindowEventResult* result) noexcept;
 void deliver_provisional_resize(HWND window, const RECT& client) noexcept;
 void set_main_window(HWND window) noexcept;
 
+// The StateFlag bits of `window` now, including whether another top-level window fully covers it.
+u32 win32_window_state_bits(HWND window) noexcept;
+// Updates the state cache translate.cpp keeps and returns the StateFlag bits that changed.
+u32 win32_window_observe_state(HWND window) noexcept;
+u32 win32_window_state_value() noexcept;
+// True when `window` is visible, not minimized and no sampled point of its rectangle belongs to it (or an owned window).
+bool win32_window_covered(HWND window) noexcept;
+
 // The frame messages of a window whose client extends over the system caption (caption_frame.cpp). True when handled;
 // *result is then the LRESULT.
 bool caption_frame_message(HWND window, UINT message, WPARAM wparam, LPARAM lparam, LRESULT* result) noexcept;

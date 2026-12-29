@@ -20,7 +20,7 @@ bool ApplicationMediaPump::request_url_picture(const MediaAssetKey& key, const U
                                                u64 playback_epoch) noexcept {
     *stop = false;
     // User avatars and their default pictures are removed: never fetch or decode one.
-    if (is_default_avatar_key(key)) return true;
+    if (avatar_media_removed(key)) return true;
     if (url.bytes > sizeof(ProfileMedia{}.url.data)) return true;
     const bool resident = media_atlas_find(application.renderer.media_atlas, key).ok();
     if (playback_epoch && resident)
@@ -87,9 +87,7 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_static_media(
     bool force_request, bool continue_on_busy) noexcept {
     *stop_scan = false;
     // User avatars and group DM icons are removed: never request, fetch or decode them.
-    if (key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
-        is_default_avatar_key(key))
-        return true;
+    if (avatar_media_removed(key)) return true;
     if (visibility_only) return true;
     if ((!force_request && media_atlas_find(application.renderer.media_atlas, key).ok()) || asset_backed_off(key))
         return true;
@@ -171,9 +169,7 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_hashed_identity(
     if (!application.account_ui) return false;
     *stop_scan = false;
     // Group DM icons and user avatars are removed; server icons keep loading.
-    if (key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
-        is_default_avatar_key(key))
-        return true;
+    if (avatar_media_removed(key)) return true;
     if (visibility_only || !media_asset_key_valid(key) || !hash.bytes) return true;
     const auto resident = media_atlas_find(application.renderer.media_atlas, key);
     if ((resident.ok() && (!force_request || !media_atlas_decoded_animation(

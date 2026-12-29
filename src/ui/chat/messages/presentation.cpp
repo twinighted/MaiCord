@@ -632,7 +632,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
 }
 
 // The channel-beginning circle and glyph; its text is a text-presentation
-// command and a DM avatar image is drawn over the circle by the renderer.
+// command. Avatars are removed, so a conversation circle keeps its plain plate.
 bool append_intro(const MessageScene& scene, const Theme& theme, PaintStream* paint) noexcept {
     const MessageSceneIntroGeometry geometry = message_scene_intro_geometry(scene);
     if (!ui_rect_has_area(geometry.icon) || scene.content_gated) return true;
@@ -643,7 +643,7 @@ bool append_intro(const MessageScene& scene, const Theme& theme, PaintStream* pa
     const bool conversation = kind == MessageSceneIntroKind::direct_message ||
                               kind == MessageSceneIntroKind::group_direct_message;
     // A channel's circle takes the theme's surface material; a conversation's
-    // is covered by its avatar.
+    // uses the plain avatar placeholder without any picture.
     if (conversation ? !paint_stream_push_rounded(paint, geometry.icon, theme.avatar_placeholder, extent * 0.5f)
                      : !push_material(paint, geometry.icon, theme, theme.surface_high, theme.surface_high,
                                       extent * 0.5f, 0.0f, UiBackgroundTier::highest))

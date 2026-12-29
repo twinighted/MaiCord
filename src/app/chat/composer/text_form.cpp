@@ -1300,6 +1300,16 @@ bool application_text_form_window_event(const WindowEvent& event) noexcept {
 void application_text_form_tick(u64 now_ms) noexcept {
     auto* form = current_form();
     if (!form) return;
+    const bool blinking = form->editable && text_form_focused(form->scene) == TextFormElement::edit &&
+                          application_window_keyboard_focus();
+    if (!blinking) {
+        if (form->blink_at_ms != 0 || form->caret_visible) {
+            form->caret_visible = false;
+            form->blink_at_ms = 0;
+            refresh(form);
+        }
+        return;
+    }
     if (form->blink_at_ms && now_ms >= form->blink_at_ms) {
         form->caret_visible = !form->caret_visible;
         form->blink_at_ms = now_ms + form->blink_ms;
@@ -1307,6 +1317,6 @@ void application_text_form_tick(u64 now_ms) noexcept {
     }
 }
 u64 application_text_form_next_wake() noexcept {
-    return g_app.text_form ? g_app.text_form->blink_at_ms : 0;
+    return g_app.text_form && application_window_keyboard_focus() ? g_app.text_form->blink_at_ms : 0;
 }
 }

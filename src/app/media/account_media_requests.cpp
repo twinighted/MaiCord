@@ -19,13 +19,10 @@ AccountMediaRequestResult account_media_request_static_asset(AccountMedia* media
         !media_asset_key_valid(key) || key.kind == MediaAssetKind::catalog_preview)
         return result(AccountMediaRequestState::invalid, AccountMediaError::invalid_input);
     // User avatars and group DM icons are removed: never fetch or decode one.
-    if (key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
-        is_default_avatar_key(key))
-        return result(AccountMediaRequestState::unsupported);
+    if (avatar_media_removed(key)) return result(AccountMediaRequestState::unsupported);
     if (!supported_key(key)) return result(AccountMediaRequestState::unsupported);
-    const bool hashed_identity = key.kind == MediaAssetKind::guild_icon ||
-                                 key.kind == MediaAssetKind::user_avatar ||
-                                 key.kind == MediaAssetKind::channel_icon;
+    // Only server icons remain of the hash-addressed identity assets.
+    const bool hashed_identity = key.kind == MediaAssetKind::guild_icon;
     if (hashed_identity) {
         const bool animated = asset_hash_animated(guild_icon_hash);
         const bool animated_key = key.flags == media_asset_flag_animated;
@@ -372,9 +369,7 @@ AccountMediaRequestResult request_url_media(AccountMedia* media,
     if (request.image_type == CdnImageType::gif || gif_asset(request.key))
         return result(AccountMediaRequestState::unsupported);
     // User avatars and group DM icons are removed: never fetch or decode one.
-    if (request.key.kind == MediaAssetKind::user_avatar || request.key.kind == MediaAssetKind::channel_icon ||
-        is_default_avatar_key(request.key))
-        return result(AccountMediaRequestState::unsupported);
+    if (avatar_media_removed(request.key)) return result(AccountMediaRequestState::unsupported);
     media->video_device = request.video_device;
     const MediaAttachmentFormat expected_format =
         request.image_type == CdnImageType::png           ? MediaAttachmentFormat::png

@@ -236,7 +236,7 @@ struct UiCallHit {
 struct UiCallTileMedia {
     u64 user_id;
     UiRect clip;
-    UiRect avatar;      // Empty: avatars are removed.
+    UiRect avatar;      // Empty: avatars are removed (avatar_media_removed).
     UiRect rounded_clip;
     float radius;
 };

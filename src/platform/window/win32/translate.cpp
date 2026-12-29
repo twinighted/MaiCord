@@ -211,10 +211,8 @@ bool win32_translate(HWND window, UINT message, WPARAM wparam, LPARAM lparam, Wi
         break;
     case WM_WINDOWPOSCHANGED: {
         event.type = EventType::state_changed;
-        // IsIconic and IsZoomed only test the WS_MINIMIZE and WS_MAXIMIZE bits of the style.
-        const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
-        const u32 state = ((style & WS_MINIMIZE) ? state_minimized : 0) |
-                          ((style & WS_MAXIMIZE) ? state_maximized : 0) | (IsWindowVisible(window) ? state_visible : 0);
+        // The show state includes whether another top-level window fully covers this one.
+        const u32 state = win32_detail::win32_window_state_bits(window);
         u32 changed = state ^ g_window_state;
         g_window_state = state;
         const auto& position = *reinterpret_cast<const WINDOWPOS*>(lparam);
@@ -279,5 +277,18 @@ bool win32_translate(HWND window, UINT message, WPARAM wparam, LPARAM lparam, Wi
     }
     return event.type != EventType::none;
 }
+
+namespace win32_detail {
+
+u32 win32_window_observe_state(HWND window) noexcept {
+    const u32 state = win32_window_state_bits(window);
+    const u32 changed = state ^ g_window_state;
+    g_window_state = state;
+    return changed;
+}
+
+u32 win32_window_state_value() noexcept { return g_window_state; }
+
+} // namespace win32_detail
 
 } // namespace maicord

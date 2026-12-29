@@ -132,6 +132,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         break;
     default: break;
     }
+    // Messages that can change which window is on top of this one without moving it update the coverage bit and tell
+    // the application before the message itself (so a loss of activation is seen with the new covered state).
+    if (message == WM_ACTIVATE || message == WM_NCACTIVATE || message == WM_PAINT || message == WM_SIZE) {
+        const u32 changed = win32_detail::win32_window_observe_state(window);
+        if (changed) {
+            WindowEvent state_event{};
+            state_event.type = EventType::state_changed;
+            state_event.window = window;
+            state_event.window_state.changed = changed;
+            state_event.window_state.state = win32_detail::win32_window_state_value();
+            deliver(state_event, nullptr);
+        }
+    }
     if (!modeled) {
         if (message == WM_SETCURSOR) win32_cursor_current_reset();
         return DefWindowProcW(window, message, wparam, lparam);

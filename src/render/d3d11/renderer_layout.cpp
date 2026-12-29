@@ -476,7 +476,7 @@ bool queue_media_quad(D3D11Renderer* renderer, const MediaAtlasResult& allocatio
 // User avatars are removed: no avatar picture is ever looked up or drawn.
 bool find_user_avatar(const D3D11Renderer&, const UserRecord&, MediaAtlasResult* allocation) noexcept {
     if (allocation) *allocation = {};
-    return false;
+    return !avatar_media_removed();
 }
 
 void reveal_media_underlay(D3D11Renderer& renderer, u32 media_before, const UiRect& rectangle,
@@ -516,15 +516,15 @@ void clear_placeholder_quads(PaintStream* paint, u32 first, u32 end, const UiRec
 
 // User avatars are removed: avatar media is never queued or drawn.
 bool queue_avatar(D3D11Renderer*, const MediaAtlasResult&, const UiRect&, const UiRect&, const Color&, bool) noexcept {
-    return true;
+    return avatar_media_removed();
 }
 
 bool queue_user_avatar(D3D11Renderer*, u64, const UiRect&, const UiRect&, const Color&) noexcept {
-    return true;
+    return avatar_media_removed();
 }
 
 bool queue_avatar_media(D3D11Renderer*, const AvatarMedia&, const Color&, bool = false) noexcept {
-    return true;
+    return avatar_media_removed();
 }
 
 // A header line's server tag icon over its chip. A text command's clip is only its row
@@ -1280,7 +1280,7 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
     // segment too, in batches of their own that move above the timeline below.
     shell.overlay_first = paint_stream_seal(&paint);
     if ((!content_hidden &&
-         !shell_presentation_build_member_status_overlay(renderer->member_list_scene, theme, &paint)) ||
+         !member_list_paint_status(renderer->member_list_scene, theme, &paint)) ||
         !shell_presentation_build_guild_rail_overlay(*renderer->ui_scene, renderer->guild_rail_scene, theme, &paint) ||
         !shell_presentation_build_account_status_overlay(*renderer->ui_scene, renderer->navigation_view, theme,
                                                          &paint))
@@ -1781,11 +1781,11 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
             // A morphing picker rail icon carries its own corner radius.
             const bool shaped = command.corner_radius > 0;
             if (!queue_media_quad(renderer, allocation, command.rectangle, command.clip,
-                                  (command.avatar || command.guild_icon) && !shaped, first_interaction_media,
+                                  (command.picture || command.guild_icon) && !shaped, first_interaction_media,
                                   shaped ? MediaQuadStyle{{}, 1.f, command.corner_radius, 0.f, 0.f, 0}
                                          : kPlainMediaQuad)) { return layout_step_failed(__LINE__); }
-            if (command.avatar && (popup.items[index].flags & (popup_item_command_row | popup_item_command_category |
-                                                                popup_item_command_section)))
+            if (command.picture && (popup.items[index].flags & (popup_item_command_row | popup_item_command_category |
+                                                                  popup_item_command_section)))
                 reveal_media_underlay(*renderer, before, command.rectangle, theme.interactive);
             first_interaction_media = false;
         }

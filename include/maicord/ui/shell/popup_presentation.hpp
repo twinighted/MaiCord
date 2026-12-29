@@ -16,10 +16,10 @@ struct PopupMediaCommand {
     u64 media_id;
     u8 media_flags;
     u32 media_variant;
-    bool avatar;
+    bool picture;
     bool guild_icon;
     u16 regional_flag;
-    // Corner radius of an avatar quad; zero keeps the round avatar mask.
+    // Corner radius of a picture quad; zero keeps the square corners.
     float corner_radius;
 };
 

@@ -48,7 +48,7 @@ constexpr UiRect ui_account_avatar_rectangle(UiRect footer) noexcept {
     const float middle = (footer.top + footer.bottom) * .5f;
     return {footer.left, middle, footer.left, middle};
 }
-// Speaking rings around avatars are removed: nothing is painted.
+// Speaking rings are removed (avatars are removed too): nothing is painted.
 bool ui_account_speaking_ring_paint(PaintStream* stream, const UiVoicePanelView* view, const UiRect& avatar,
                                     const Theme& theme) noexcept;
 } // namespace maicord

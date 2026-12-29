@@ -249,13 +249,59 @@ u32 window_display_count() noexcept {
     return count > 0 ? static_cast<u32>(count) : 0;
 }
 
-u32 window_state(Window window) noexcept {
-    const HWND hwnd = win32_hwnd(window);
+namespace win32_detail {
+
+bool win32_window_covered(HWND window) noexcept {
+    if (!window || !IsWindowVisible(window)) return false;
+    const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+    if ((style & WS_MINIMIZE) != 0) return false;
+    RECT rect{};
+    if (!GetWindowRect(window, &rect)) return false;
+    const LONG width = rect.right - rect.left, height = rect.bottom - rect.top;
+    if (width <= 0 || height <= 0) return false;
+    // The foreground window is this window: nothing covers it. This also keeps per-frame state checks cheap while
+    // the user works in the client.
+    const HWND foreground_window = GetForegroundWindow();
+    if (foreground_window == window) return false;
+    // The foreground window may cover this window before the z-order has caught up with the activation message.
+    if (const HWND foreground = foreground_window; foreground && foreground != window) {
+        HWND root = GetAncestor(foreground, 2); // GA_ROOT
+        if (!root) root = foreground;
+        RECT other{};
+        const LONG_PTR other_style = GetWindowLongPtrW(root, GWL_STYLE);
+        if (root != window && GetWindow(root, GW_OWNER) != window && IsWindowVisible(root) &&
+            (other_style & WS_MINIMIZE) == 0 && GetWindowRect(root, &other) && other.left <= rect.left &&
+            other.top <= rect.top && other.right >= rect.right && other.bottom >= rect.bottom)
+            return true;
+    }
+    // Sample a 5x5 grid inset from the frame: every point must belong to another top-level window (not this window and
+    // not an owned window of it). A point no window owns (off screen, desktop gap) means the window is not fully covered.
+    constexpr LONG kFractions[]{5, 27, 50, 73, 95};
+    for (const LONG fy : kFractions) {
+        for (const LONG fx : kFractions) {
+            POINT point{rect.left + width * fx / 100, rect.top + height * fy / 100};
+            const HWND hit = WindowFromPoint(point);
+            if (!hit) return false;
+            HWND root = GetAncestor(hit, 2); // GA_ROOT
+            if (!root) root = hit;
+            if (root == window || GetWindow(root, GW_OWNER) == window) return false;
+        }
+    }
+    return true;
+}
+
+u32 win32_window_state_bits(HWND hwnd) noexcept {
     // IsIconic and IsZoomed only test the WS_MINIMIZE and WS_MAXIMIZE bits of the style.
     const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    return ((style & WS_MINIMIZE) ? state_minimized : 0) | ((style & WS_MAXIMIZE) ? state_maximized : 0) |
-           (IsWindowVisible(hwnd) ? state_visible : 0) | (g_fullscreen.on ? state_fullscreen : 0);
+    u32 state = ((style & WS_MINIMIZE) ? state_minimized : 0) | ((style & WS_MAXIMIZE) ? state_maximized : 0) |
+                (IsWindowVisible(hwnd) ? state_visible : 0) | (g_fullscreen.on ? state_fullscreen : 0);
+    if (win32_window_covered(hwnd)) state |= state_covered;
+    return state;
 }
+
+} // namespace win32_detail
+
+u32 window_state(Window window) noexcept { return win32_detail::win32_window_state_bits(win32_hwnd(window)); }
 
 bool window_placement(Window window, WindowPlacement* placement) noexcept {
     const HWND hwnd = win32_hwnd(window);

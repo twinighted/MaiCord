@@ -20,7 +20,9 @@ inline constexpr u32 kMaximumMessageTextUtf8Bytes = 32 * 1'024;
 inline constexpr u32 kMaximumMessageTextStyleSpans = 1'024;
 inline constexpr u32 kMaximumMessageTextSemantics = 256;
 inline constexpr u32 kMaximumMessageTextMeasurements = 192;
-inline constexpr u32 kMaximumMessageTextMeasureCacheRecords = 256;
+// Four ways per set; 1024 sets hold the whole visible projection (hundreds of labels and message pieces) so an
+// unchanged frame measures no text again instead of evicting entries every rebuild.
+inline constexpr u32 kMaximumMessageTextMeasureCacheRecords = 4'096;
 inline constexpr u32 kMaximumMessageTextSpoilerReveals = 64;
 inline constexpr u32 kMessageTextByteStyleScratchCapacity = 16 * 1'024;
 inline constexpr u16 kInvalidMessageTextMeasurement = 0xFFFFu;

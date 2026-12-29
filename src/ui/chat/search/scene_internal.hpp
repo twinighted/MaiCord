@@ -114,7 +114,7 @@ constexpr UiRect touch_tile_avatar(const UiRect&) noexcept { return {}; }
 // thumbnail under rounded top corners with a hairline under it, then the title and its second line (the file's size,
 // or the link in the link colour), the author and the channel.
 inline constexpr float kTouchCardGap = 8, kTouchCardThumb = .72f, kTouchCardRadius = 16, kTouchCardPad = 12,
-                       kTouchCardTitle = 22, kTouchCardLine = 18, kTouchCardRow = 18, kTouchCardAvatar = 16,
+                       kTouchCardTitle = 22, kTouchCardLine = 18, kTouchCardRow = 18,
                        kTouchCardGlyph = 12, kTouchCardIcon = 32;
 inline constexpr float kTouchCardText = kTouchCardPad + kTouchCardTitle + kTouchCardLine + 4 + 4 + kTouchCardRow + 4 +
                                         kTouchCardRow + kTouchCardPad;

@@ -13,6 +13,8 @@
 #include "maicord/ui/core/scene.hpp"
 #include "maicord/ui/widgets/activity_status.hpp"
 #include "maicord/ui/widgets/presence.hpp"
+#include "maicord/ui/core/paint.hpp"
+#include "maicord/ui/theme/theme.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "maicord/ui/chat/channel_details_scene.hpp"
@@ -784,4 +786,43 @@ UiBadgeWidget member_list_badge(const MemberListScene& s, u64 stamp, u32 index) 
     b.rectangle = member_media_offset(entry->badge_rectangle, node->rectangle.left, node->rectangle.top);
     return b;
 }
+bool member_list_paint_status(const MemberListScene* member_scene, const Theme& theme,
+                              PaintStream* stream) noexcept {
+    if (!member_scene || !member_scene->active) return true;
+    if (!ui_rect_has_area(member_scene->viewport) || !paint_stream_push_clip(stream, member_scene->viewport))
+        return false;
+    const MemberListRowWidget* hovered_row = member_list_scene_resolve(*member_scene, member_scene->widgets.hovered);
+    // One owner for the member status layout and paint: the row's MemberStatus widget is the
+    // 14-DIP leading slot (desktop and touch details rows); the presence device icon paints there.
+    // The account's own row shows the frame's own status, as other rows show their live record.
+    const UiPresence self = member_scene->self_presence ? *member_scene->self_presence : UiPresence::unknown;
+    const u64 self_user = self != UiPresence::unknown && member_scene->state ? member_scene->state->self_user_id : 0;
+    for (u32 index = 0; index < member_scene->count; ++index) {
+        const MemberListRowWidget& row = member_scene->rows[index];
+        if (!member_list_scene_row_resident(*member_scene, index) || row.kind != MemberListRowKind::member) continue;
+        const UiLayoutNode* status = member_list_scene_layout_node(*member_scene, row.status);
+        if (!status) return false;
+        const bool hovered = hovered_row == &row;
+        if (hovered) {
+            const auto* node = member_list_scene_layout_node(*member_scene, row.widget);
+            if (node && !paint_stream_push_rounded(stream, node->rectangle.left + 4, node->rectangle.top + 2,
+                                                   node->rectangle.right - 4, node->rectangle.bottom - 2,
+                                                   theme.tokens.state.hover, theme.scale.radius_md))
+                return false;
+        }
+        const GuildMemberRecord* member = member_scene->members && row.source_row.member_slot < member_scene->members->capacity
+                                              ? &member_scene->members->records[row.source_row.member_slot]
+                                              : nullptr;
+        // Rows without a server record (private conversations) carry their resolved status.
+        const auto presence = row.user_id == self_user ? self
+                              : static_cast<UiPresence>(member ? member->status : row.source_row.status);
+        const u8 client_status =
+            member_scene->users ? user_store_client_status(*member_scene->users, row.user_id) : 0;
+        if (!ui_presence_device_paint(stream, status->rectangle, client_status, presence,
+                                      hovered ? theme.tokens.state.hover : theme.base_lower, theme))
+            return false;
+    }
+    return paint_stream_pop_clip(stream);
+}
+
 } // namespace maicord

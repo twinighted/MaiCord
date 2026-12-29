@@ -109,7 +109,8 @@ bool ui_account_menu_build(UiAccountMenuModel* model, const UiAccountMenuIdentit
               0};
     header.detail = {model->username, identity.username.bytes};
     header.presentation = {0, 1, 0};
-    // Avatars are removed: the account header shows the name and username alone, with no avatar status dot.
+    // Avatars are removed: the header keeps its leading slot for the presence mark beside the name and username.
+    header.status = static_cast<u8>(identity.shown);
     action(&model->items[1], utf8_literal("View profile"), UiAccountMenuAction::view_profile, UiIcon::user_circle,
            popup_item_separator_before);
     action(&model->items[2], utf8_literal("Edit profile"), UiAccountMenuAction::edit_profile, UiIcon::edit);

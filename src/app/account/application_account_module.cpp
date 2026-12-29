@@ -751,10 +751,6 @@ AccountModuleStartResult start_account_worker(const AccountPaths& paths) noexcep
 void publish_started_account(const AccountPaths& paths, const AccountModuleStartResult& started) noexcept {
     AccountHost& host = g_app.account;
     application_account_report_focus(application_window_focused());
-    g_app.login.visible = true;
-    g_app.login.status = LoginStatus::restoring_session;
-    g_app.login.focus = LoginControl::none;
-    if (!application_synchronize_login_view()) log_write(LogLevel::error, "ui", "login_view_hide_failed");
     const u32 observations = account_host_observe(&host, started.status);
     application_log_account_observations(started.status, observations);
     AccountUiRuntime& ui = *g_app.account_ui;
@@ -764,13 +760,23 @@ void publish_started_account(const AccountPaths& paths, const AccountModuleStart
     application_channel_memory_start(started.status.profile_id);
     application_startup_history_attach();
     if (application_startup_shell_apply()) {
+        // The saved channel shows at once: no restoring/startup page is shown
+        // before or behind it.
         g_app.login.visible = false;
         g_app.login.status = LoginStatus::idle;
+        g_app.login.focus = LoginControl::none;
         if (!application_synchronize_login_view() || !synchronize_navigation_view() ||
             !synchronize_selected_channel() || !synchronize_shell_layout() || !refresh_account_text(true))
             log_write(LogLevel::warning, "shell", "startup_shell_present_failed");
         application_trace_load_stage("startup_shell_released");
         MAICORD_PERF_MARK("startup_shell_released");
+    } else {
+        // Without a saved shell the normal restoring view is shown until READY.
+        g_app.login.visible = true;
+        g_app.login.status = LoginStatus::restoring_session;
+        g_app.login.focus = LoginControl::none;
+        if (!application_synchronize_login_view())
+            log_write(LogLevel::error, "ui", "login_view_hide_failed");
     }
     LogEvent("account_started")
         .field("profile_id", started.status.profile_id)

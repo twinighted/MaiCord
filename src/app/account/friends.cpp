@@ -1029,7 +1029,10 @@ void application_friends_tick(u64 now) noexcept {
     auto* friends = g_app.friends;if (!friends) return;
     if (!friends->search_blink_at || !deadline_due(now, friends->search_blink_at)) return;
     if (!application_friends_search_focused() || (g_app.window && !application_window_keyboard_focus())) {
+        const bool visible = friends->search_caret_visible;
         friends->search_blink_at = 0;friends->search_caret_visible = false;
+        // A caret that was already hidden has nothing to repaint; only its stale deadline is cleared.
+        if (!visible) return;
     } else {
         friends->search_caret_visible = !friends->search_caret_visible;
         friends->search_blink_at = deadline_after(now, friends->search_blink_ms);
@@ -1039,7 +1042,7 @@ void application_friends_tick(u64 now) noexcept {
 u64 application_friends_search_next_wake() noexcept {
     const auto* friends = g_app.friends;
     if (!friends) return 0;
-    return application_friends_search_focused() ? friends->search_blink_at : 0;
+    return application_friends_search_focused() && application_window_keyboard_focus() ? friends->search_blink_at : 0;
 }
 bool application_friends_active() noexcept {
     return g_app.friends && g_app.friends->visible && g_app.account_ui && g_app.account_ui->chat_state.home_selected && !g_app.login.visible;

@@ -528,6 +528,7 @@ extern "C" __declspec(dllimport) LONG WINAPI GetWindowLongW(HWND hWnd, int nInde
 extern "C" __declspec(dllimport) LONG_PTR WINAPI GetWindowLongPtrW(HWND hWnd, int nIndex);
 extern "C" __declspec(dllimport) LONG_PTR WINAPI SetWindowLongPtrW(HWND hWnd, int nIndex, LONG_PTR dwNewLong);
 extern "C" __declspec(dllimport) HWND WINAPI GetParent(HWND hWnd);
+extern "C" __declspec(dllimport) HWND WINAPI GetAncestor(HWND hWnd, UINT gaFlags);
 extern "C" __declspec(dllimport) HWND WINAPI FindWindowExW(HWND hWndParent, HWND hWndChildAfter, LPCWSTR lpszClass,
     LPCWSTR lpszWindow);
 extern "C" __declspec(dllimport) BOOL WINAPI EnumWindows(WNDENUMPROC lpEnumFunc, LPARAM lParam);

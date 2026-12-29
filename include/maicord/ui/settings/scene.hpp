@@ -55,8 +55,8 @@ enum class UiSettingsControlKind : u8 {
     markdown,
     // An info line under a card; action_label is an optional link at its end.
     footnote,
-    // Accessibility's preview card (UiSettingsControl::preview): two example messages of yours, then example
-    // avatars and a button, drawn with the current accessibility choices. Not focusable; label is "Preview".
+    // Accessibility's preview card (UiSettingsControl::preview): two example messages of yours and a button,
+    // drawn with the current accessibility choices (avatars are removed). Not focusable; label is "Preview".
     preview
 };
 // Selection sentinel for palette and radio controls showing no current value.
@@ -116,8 +116,7 @@ struct UiSettingsPreview {
     bool underline;  // Always underline links
     float group_gap; // Space Between Message Groups, DIPs
     float text_size; // Text size in chat, DIPs (the chat em); 0 is 16
-    // Null, or four avatars drawn over the sample's plain plates: yours (both messages), then the default avatars
-    // of the idle, do-not-disturb and mobile-online examples. An unusable entry keeps its placeholder.
+    // Avatars are removed: always null (no sample avatar pictures are drawn).
     const UiSettingsAvatarMedia* avatars;
 };
 struct UiSettingsControl {
@@ -144,13 +143,13 @@ enum UiSettingsPresentationFlag : u8 {
     ui_settings_presentation_grip = 1u << 2,
     // Segments: the tri-state permission switch (deny / neutral / allow).
     ui_settings_presentation_tristate = 1u << 3,
-    // Action rows: a circular avatar with the label's initials leads the row.
+    // Kept for compatibility: avatars are removed, so no avatar picture is drawn for this row.
     ui_settings_presentation_avatar = 1u << 4,
     // The row is drawn as the current selection of a list.
     ui_settings_presentation_selected = 1u << 5,
     // List rows use half the vertical row padding.
     ui_settings_presentation_compact = 1u << 6,
-    // Action rows: a leading colour dot (or the avatar fill) resolved through
+    // Action rows: a leading colour dot resolved through
     // the palette source with kUiSettingsAccentChoice.
     ui_settings_presentation_accent = 1u << 7,
 };
@@ -159,8 +158,8 @@ enum UiSettingsPresentationFlag : u8 {
 // Chips (action-row choices) ask for their choice index; a "+" label has no dot.
 inline constexpr u32 kUiSettingsAccentChoice = 0xFFFF'FFFEu;
 // Optional per-control presentation parallel to UiSettingsPageContent::controls.
-// default_choice marks a slider's default value; kUiSettingsNoDefault for none. On a touch page an avatar action row's
-// default_choice (other than zero and kUiSettingsNoDefault) is its avatar's size in DIPs.
+// default_choice marks a slider's default value; kUiSettingsNoDefault for none. An avatar action row's default_choice is
+// kept for compatibility (avatars are removed).
 inline constexpr u16 kUiSettingsNoDefault = 0xffff;
 inline constexpr u16 kUiSettingsNoMeter = 0xffff;
 // A status card's meter that runs without a level (a check in progress).
@@ -184,7 +183,7 @@ enum UiSettingsPresentationMore : u8 {
     // a line sharing its height. An edit cell (a Server Profile trait) has a leading button showing its detail text
     // (an emoji; empty shows a placeholder glyph) and, when action_label is set, a trailing clear button inside its
     // field: pointer activations report the clear button as choice 0 and the leading one as choice 1. An action cell
-    // (a game tile) is a cover (its avatar media, drawn square) with the label under it and, when checked, a check.
+    // (a game tile) is a cover (its picture media, drawn square) with the label under it and, when checked, a check.
     ui_settings_more_cell = 1u << 3,
     // Swatches drawn as profile-banner tiles: five to a line, each the radial banner gradient of its colour.
     ui_settings_more_banner_tiles = 1u << 4,
@@ -192,11 +191,11 @@ enum UiSettingsPresentationMore : u8 {
     // each the tile's icon outlined in its ink over its fill, with an optional corner mark (a lock on a badge the
     // server has not unlocked). A disabled row dims its tiles.
     ui_settings_more_glyphs = 1u << 5,
-    // An avatar action row that previews a name in chat: never focusable and never highlighted, its label (the
+    // A name-preview action row (formerly avatar action row): never focusable and never highlighted, its label (the
     // name, in the accent colour) followed by a server tag chip: the detail text led by the glyph tile at
-    // default_choice; the description is the message under it.
+    // default_choice; the description is the message under it. No avatar picture is drawn.
     ui_settings_more_name_tag = 1u << 6,
-    // With banner tiles: the last tile uploads a picture (a Discoverable server's custom banner). The row's avatar
+    // With banner tiles: the last tile uploads a picture (a Discoverable server's custom banner). The row's banner
     // media, when set, covers it, else an image glyph shows; a pencil sits over it either way.
     ui_settings_more_upload_tile = 1u << 7,
 };
@@ -212,7 +211,8 @@ struct UiSettingsControlPresentation {
     u8 more;
 };
 
-// Real image for an avatar row. An invalid key keeps the initials placeholder.
+// Real image for a settings row or tile (avatars are removed; non-avatar pictures such as a game cover or server
+// icon still resolve). An invalid key keeps the placeholder.
 // The hash (CDN asset hash, e.g. "a_" + 32 hex) is copied so the host's
 // user cache may change while the page borrows this record. A profile_image
 // key may instead name its picture by a full URL (url, borrowed like the
@@ -280,7 +280,7 @@ struct UiSettingsPageContent {
     // frame on change (an action row's bar also changes its height, so
     // publish a revision when one appears or goes).
     const u16* meters = nullptr;
-    // Null, or one entry per control: avatar rows whose key (user avatar or
+    // Null, or one entry per control: picture rows whose key (a game cover, banner or
     // server icon) is valid draw the resident image over their initials. Bump
     // revision when an entry changes.
     const UiSettingsAvatarMedia* avatar_media = nullptr;
@@ -666,7 +666,7 @@ bool ui_settings_scene_aside(const UiSettingsScene&, UiRect* heading, UiRect* ca
 // scene's aside is now: the scene lays out again with its host's pane spaces, which the touch stack changes when its
 // page settles, and a card left where it was draws off its page until the host lays it out once more.
 bool ui_settings_scene_aside_holds(const UiSettingsScene&, const UiRect& anchor, const UiRect& clip, bool shown) noexcept;
-// Visible avatar rows with media and glyph tiles with a picture (UiSettingsGlyphTile::media), in page coordinates
+// Visible non-avatar rows with media and glyph tiles with a picture (UiSettingsGlyphTile::media), in page coordinates
 // (before the modal layer transform), one each call; false after the last one.
 struct UiSettingsAvatarGeometry {
     const UiSettingsAvatarMedia* media;

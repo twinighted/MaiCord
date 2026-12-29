@@ -319,10 +319,8 @@ void application_startup_shell_settle() noexcept {
             log_write(LogLevel::error, "shell", "startup_page_clear_failed");
         return;
     }
-    // READY asks for a full resync of retained history and drops the old
-    // catch-up. The page shown before READY came from this session's
-    // handshake, as a held startup page would: when the restoration kept its
-    // channel, fetch only what is newer.
+    // The startup page is dropped: after READY the saved channel is resynced
+    // through the ordinary latest-page catch-up, so no stale page is kept.
     if (application_channel_messages_paused()) {
         // "Don't check server messages": READY asks for no history page of a server channel.
         g_app.message_pump.catchup_required = false;
@@ -330,22 +328,11 @@ void application_startup_shell_settle() noexcept {
         return;
     }
     if (channel == state.selected_channel_id && !state.restore_channel_id &&
-        ui.observed_selection_revision == state.selection_revision && g_app.message_view.store.count &&
-        catchup.state == MessageHistoryCatchupState::idle) {
+        ui.observed_selection_revision == state.selection_revision) {
         g_app.message_pump.catchup_required = true;
-#if defined(MAICORD_ACCOUNT_IMAGE)
-        // A page from the account image did not come from this session, and a page that did may predate READY: the
-        // latest page decides the window in place (message_timeline_reconcile_page), so a message deleted meanwhile
-        // goes and the rest stays on screen.
-        if (!message_history_catchup_begin_reconcile(&catchup, &g_app.message_pump, channel,
-                                                     kMessageHistoryRequestLimit))
-#else
-        if (!message_history_catchup_begin(&catchup, &g_app.message_pump, channel, kMessageHistoryRequestLimit))
-#endif
-            log_write(LogLevel::info, "shell", "startup_page_resynced");
-        TraceRecord kept("startup_page_kept");
-        kept.field("newer_only", catchup.cursor_after ? u64{1} : u64{0});
-        kept.write("load_trace");
+        g_app.message_pump.resync_required = true;
+        g_app.message_view.timeline.newer_refetch_required = true;
+        (void)catchup;
     }
 }
 

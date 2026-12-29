@@ -411,7 +411,7 @@ float message_scene_reply_line_height(const MessageScene&) noexcept;
 // Remeasures every row, e.g. after message_rich_set_display changed geometry.
 void message_scene_invalidate_geometry(MessageScene*) noexcept;
 constexpr bool message_scene_avatar_visible(const MessageScene&, const MessageSceneRowWidget&) noexcept {
-    // User avatars are removed from message rows.
+    // User avatars are removed from message rows (avatar_media_removed).
     return false;
 }
 

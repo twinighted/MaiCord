@@ -755,6 +755,11 @@ void application_profile_tick(u64 now) noexcept {
         profile_scene_tick(&p->scene, clock_unix_milliseconds()))
         repaint(true);
     if (!p || !p->scene.active || !p->message_blink_at || now < p->message_blink_at) return;
+    if (!application_window_keyboard_focus() || !p->scene.edit.focused) {
+        p->scene.edit.caret_visible = false;
+        p->message_blink_at = 0;
+        return;
+    }
     p->scene.edit.caret_visible = !p->scene.edit.caret_visible;
     p->message_blink_at = now + application_caret_blink_ms();
     repaint();
@@ -1117,7 +1122,9 @@ void application_profile_note_changed() noexcept {
     repaint(true);
 }
 u64 application_profile_next_wake() noexcept {
-    const auto blink = g_app.profile && g_app.profile->scene.active ? g_app.profile->message_blink_at : 0;
+    const auto blink = g_app.profile && g_app.profile->scene.active && application_window_keyboard_focus()
+                           ? g_app.profile->message_blink_at
+                           : 0;
     const auto network = g_app.details_request_owner == MessageHistoryRequestOwner::none &&
                                  g_app.profile && g_app.profile->scene.active &&
                                  (g_app.profile->pending ||

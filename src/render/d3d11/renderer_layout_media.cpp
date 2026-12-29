@@ -756,9 +756,7 @@ bool build_settings_page(D3D11Renderer* renderer, u32 shown, const Theme& theme)
             // Emoji and sticker previews keep their own shape; grid tiles (game covers) round their corners.
             const auto kind = avatar.media->key.kind;
             // User avatars and group DM icons are removed; emoji, sticker, guild icon, banner and game tiles stay.
-            if (kind == MediaAssetKind::user_avatar || kind == MediaAssetKind::channel_icon ||
-                is_default_avatar_key(avatar.media->key))
-                continue;
+            if (avatar_media_removed(avatar.media->key)) continue;
             const bool round = !avatar.tile && kind != MediaAssetKind::custom_emoji && kind != MediaAssetKind::sticker;
             if (!queue_media_quad(renderer, allocation, r, avatar.clip, round, first,
                                   avatar.cover  ? MediaQuadStyle{avatar.avatar, 1.f, 0.f, avatar.radius, 0.f, 0}

@@ -296,14 +296,19 @@ void settings_layer_shake(SettingsLayer* layer) noexcept {
 void settings_layer_tick(SettingsLayer* layer, u64 now_ms) noexcept {
     if (!layer->scene->active) return;
     const bool reduced_motion = application_reduced_motion();
-    if (settings_layer_editor(layer).model) {
-        if (!layer->blink_at) layer->blink_at = deadline_after(now_ms, kBlinkMs);
-        else if (deadline_due(now_ms, layer->blink_at)) {
+    if (settings_layer_editor(layer).model && application_window_keyboard_focus()) {
+        if (!layer->blink_at) {
+            layer->caret_visible = true;
+            layer->blink_at = deadline_after(now_ms, kBlinkMs);
+        } else if (deadline_due(now_ms, layer->blink_at)) {
             layer->caret_visible = !layer->caret_visible;
             layer->blink_at = deadline_after(now_ms, kBlinkMs);
             repaint(layer);
         }
-    } else layer->blink_at = 0;
+    } else {
+        layer->blink_at = 0;
+        layer->caret_visible = false;
+    }
     const u64 motion_ms = application_motion_now_ms();
     if (ui_settings_scene_tick(layer->scene, motion_ms, reduced_motion)) application_request_frame();
     if (layer->entrance_started) {
@@ -339,9 +344,11 @@ void settings_layer_tick(SettingsLayer* layer, u64 now_ms) noexcept {
 }
 
 u64 settings_layer_next_wake(const SettingsLayer& layer) noexcept {
+    if (!layer.scene || !layer.scene->active) return 0;
     if (layer.shake_started || layer.entrance_started || ui_settings_scene_animating(*layer.scene))
         return 1;
-    return layer.blink_at;
+    // A caret blinks only while the window has keyboard focus; an unfocused layer never wakes on a caret deadline.
+    return application_window_keyboard_focus() ? layer.blink_at : 0;
 }
 
 void settings_layer_cancel_pointer(SettingsLayer* layer) noexcept { end_pointer(layer, true); }

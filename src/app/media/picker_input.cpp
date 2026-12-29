@@ -63,7 +63,12 @@ u64 application_media_picker_caret_wake() noexcept {
     const auto* p = g_app.media_picker;
     const u64 paging = p && ui_media_picker_scene_paging(p->scene) ? kUiNextFrame : 0;
     return earliest_deadline(
-        application_media_picker_active() ? earliest_deadline(p->focused ? p->blink_at : 0, p->hover_at) : 0,
+        application_media_picker_active()
+            ? earliest_deadline(application_media_picker_edit_focused() && application_window_keyboard_focus()
+                                    ? p->blink_at
+                                    : 0,
+                                p->hover_at)
+            : 0,
         paging);
 }
 void application_media_picker_tick(u64 now) noexcept {
@@ -71,7 +76,15 @@ void application_media_picker_tick(u64 now) noexcept {
     // The account's emoji frecency comes after the first open asked for it: the open emoji tab shows its Frequently
     // Used and Favorites once it arrives (application_media_picker_emoji_preferences_changed), not at the next open.
     if (p && p->active && p->kind == UiMediaPickerKind::emoji) application_emoji_preferences_synchronize();
-    if (p && application_media_picker_edit_focused() && deadline_due(now, p->blink_at)) {
+    const bool blinking = p && application_media_picker_active() && application_media_picker_edit_focused() &&
+                          application_window_keyboard_focus();
+    if (p && application_media_picker_active() && !blinking) {
+        if (p->blink_at || p->caret_visible) {
+            p->blink_at = 0;
+            p->caret_visible = false;
+            repaint();
+        }
+    } else if (blinking && deadline_due(now, p->blink_at)) {
         p->caret_visible = !p->caret_visible;
         p->blink_at = deadline_after(now, kDefaultCaretBlinkMilliseconds);
         repaint();

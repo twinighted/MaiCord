@@ -52,8 +52,8 @@ enum class MessageMarkdownSemanticKind : u8 {
     // chip_icon): target is the game id. Drawn from the game's icon, else the
     // game placeholder glyph; never a hit target of its own.
     game_icon,
-    // A compact row's author avatar: an em cell before the name (target is the user id), drawn as the round avatar
-    // ("Show user avatars" in compact mode). Never a hit target of its own: the name's profile hit covers it.
+    // A compact row's author slot (target is the user id): avatars are removed, so no picture is drawn;
+    // the semantic is kept for layout compatibility. Never a hit target of its own.
     author_avatar,
     // A compact row's role dot: an en cell before the name (target is the role colour, 0xRRGGBB), drawn as an
     // 8-DIP disc (Role Colors "Next to names"). Never a hit target.

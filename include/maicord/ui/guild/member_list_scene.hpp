@@ -14,6 +14,8 @@ struct UiTextMeasureCache;
 struct UiChannelDetails;
 
 struct UiBadgeWidget;
+struct Theme;
+struct PaintStream;
 
 struct UiActivityStatus;
 
@@ -155,6 +157,10 @@ MemberListHit member_list_scene_page(MemberListScene* scene, bool reverse) noexc
 // stores it reads are unchanged.
 u64 member_media_scene_stamp(const MemberListScene&) noexcept;
 UiBadgeWidget member_list_badge(const MemberListScene&, u64 stamp, u32 index) noexcept;
+// Paints the member rows' hover tint and presence device icon in the scene-owned 14-DIP
+// status slot over the static member-list paint (desktop and touch details rows).
+bool member_list_paint_status(const MemberListScene* member_scene, const Theme& theme,
+                              PaintStream* stream) noexcept;
 // member_list_badge without the scene's media cache (the cache fills from it).
 UiBadgeWidget member_list_badge_resolve(const MemberListScene&, u32 index) noexcept;
 // The crown after the group owner's name in a group DM's list (empty on other rows and on a server's list). The

@@ -29,6 +29,7 @@
 #include "maicord/media/image/dominant_color.hpp"
 #include "maicord/ui/chat/private_channel_rows.hpp"
 #include "maicord/ui/shell/popup_presentation.hpp"
+#include "maicord/ui/media/avatar_media.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "maicord/ui/shell/presentation.hpp"
 #endif
@@ -451,23 +452,14 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
     }
     if (!proceed(application_media_page_pump(*this, &stop))) return outcome;
 
-    // A command app's picture (the commands module's fallback chain): its bot's
-    // avatar through the user store, or a picture fetched by the URL the
+    // A command app's or game search row's picture: fetched by the URL the
     // commands module (or the game search's rows) keeps under the key.
     const auto request_app_picture = [&](const MediaAssetKey& key) noexcept {
-        if (key.kind == MediaAssetKind::profile_image) {
-            char url[sizeof(ProfileMedia{}.url.data)];
-            u32 bytes = application_commands_icon_url(key.id, {url, sizeof(url)});
-            if (!bytes) bytes = application_game_search_icon_url(key.id, {url, sizeof(url)});
-            return !bytes || request_url_picture(key, {url, bytes}, &stop);
-        }
-        const auto* user =
-            key.kind == MediaAssetKind::user_avatar ? user_store_find(application.account_ui->user_store, key.id)
-                                                    : nullptr;
-        bool force = false;
-        const bool resident = (key.flags & media_asset_flag_animated) && animation_resident(key, &force);
-        return !user || resident ||
-               request_visible_user_avatar(*user, &stop, force);
+        if (key.kind != MediaAssetKind::profile_image) return true;
+        char url[sizeof(ProfileMedia{}.url.data)];
+        u32 bytes = application_commands_icon_url(key.id, {url, sizeof(url)});
+        if (!bytes) bytes = application_game_search_icon_url(key.id, {url, sizeof(url)});
+        return !bytes || request_url_picture(key, {url, bytes}, &stop);
     };
     // The open picker is an active interaction surface, so its visible custom
     // emoji cells outrank decorative identity media. The CDN serves all
@@ -508,27 +500,19 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
                 continue;
             const bool animated = (item.media_flags & custom_emoji_animated) != 0;
             const MediaAssetKey key = popup_media_asset_key(command);
-            if (command.avatar && (item.media_flags & kPopupItemMediaUrl)) {
+            if (command.picture) {
                 if (!proceed(request_app_picture(key))) return outcome;
                 continue;
             }
             bool force_request = false;
             if (animated && animation_resident(key, &force_request)) continue;
-            const auto* user =
-                command.avatar
-                    ? user_store_find(application.account_ui->user_store, command.media_id)
-                    : nullptr;
             const auto* guild = command.guild_icon
                                     ? chat_state_store_find_guild(application.account_ui->chat_state,
                                                                      command.media_id)
                                     : nullptr;
             if (!proceed(command.guild_icon
                              ? (!guild || request_visible_guild_icon(*guild, &stop, force_request))
-                         : command.avatar
-                             ? (!user || request_visible_user_avatar(*user,
-                                                                     &stop, force_request))
-                             : request_visible_static_media(key,
-                                                            &stop, force_request)))
+                             : request_visible_static_media(key, &stop, force_request)))
                 return outcome;
         }
     }
@@ -1019,9 +1003,7 @@ bool ApplicationMediaPump::pump_covered_animations(bool* repaint) noexcept {
         // Forum post cards are the browser's own content: their author avatars
         // upload here. Other completions are leased without being shown, exactly
         // like the browser-covered forum preview drain; normal reacquisition reloads them.
-        if (!consumed &&
-            (pending.key.kind == MediaAssetKind::user_avatar || is_default_avatar_key(pending.key) ||
-             pending.key.kind == MediaAssetKind::attachment) &&
+        if (!consumed && (avatar_media_removed(pending.key) || pending.key.kind == MediaAssetKind::attachment) &&
             (surfaces() & d3d11_surface_thread_browser) && application.renderer.thread_browser_scene->forum &&
             message_image_frame_is_current(pending)) {
             const auto upload = upload_account_media_frame(pending);

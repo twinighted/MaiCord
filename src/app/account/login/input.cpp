@@ -121,14 +121,20 @@ bool application_login_paste() noexcept {
 
 void application_login_tick_caret(u64 now_ms) noexcept {
     LoginRuntime& login = g_app.login;
-    if (login.caret_blink_at_ms == 0 || now_ms < login.caret_blink_at_ms) return;
-    if (!g_app.renderer_ready || !g_app.renderer.login_edit.active || !application_window_keyboard_focus() ||
-        login.caret_blink_ms == INFINITE) {
-        login.caret_blink_at_ms = 0;
-        login.caret_visible = false;
-        renderer_set_login_caret_visible(&g_app.renderer, false);
+    const bool active = g_app.renderer_ready && g_app.renderer.login_edit.active &&
+                        application_window_keyboard_focus();
+    // Clear an inactive caret before its deadline: losing focus or the login editor disarms the blink immediately.
+    if (!active) {
+        if (login.caret_blink_at_ms != 0 || login.caret_visible) {
+            login.caret_blink_at_ms = 0;
+            login.caret_visible = false;
+            renderer_set_login_caret_visible(&g_app.renderer, false);
+        }
         return;
     }
+    // A system blink interval of INFINITE keeps a solid caret with no timer.
+    if (login.caret_blink_ms == INFINITE || login.caret_blink_at_ms == 0 || now_ms < login.caret_blink_at_ms)
+        return;
     login.caret_visible = !login.caret_visible;
     renderer_set_login_caret_visible(&g_app.renderer, login.caret_visible);
     login.caret_blink_at_ms = now_ms + login.caret_blink_ms;

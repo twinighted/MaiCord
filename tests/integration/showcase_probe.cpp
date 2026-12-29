@@ -1348,7 +1348,7 @@ bool show_page(Fixture& f, D3D11Renderer& r, const app_detail::ContentPageOwner*
         return false;
     renderer_bind_content_page(&r, &g_page_scene, owner->row);
     r.retained_presentation.valid = false;
-    return check(upload_page_pictures(r, hub), "page_pictures_failed");
+    return check(upload_page_pictures(r, true), "page_pictures_failed");
 }
 void close_page(Fixture& f, D3D11Renderer& r) noexcept {
     renderer_bind_content_page(&r, nullptr, 0);
@@ -1458,7 +1458,8 @@ bool open_commands(Fixture& f, D3D11Renderer& r, Utf8View title = {},
         ui_widget_manager_layout_node(f.composer_scene.widgets, f.composer_scene.surface);
     if (!check(compose != nullptr, "picker_anchor_missing")) return false;
     const auto picture = [&](PopupItem& item) noexcept {
-        item.flags |= popup_item_avatar;
+        item.flags |= popup_item_picture;
+        item.media_flags = kPopupItemMediaUrl;
         item.media_id = kBot;
         item.media_variant = user_avatar_variant({f.avatar_hashes[kPeopleCount - 1], 32});
     };

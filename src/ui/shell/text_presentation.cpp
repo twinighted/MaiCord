@@ -161,16 +161,19 @@ static __declspec(noinline) bool title_output(const UiScene& scene, const ChatSt
     if (scene.view == UiShellView::friends && !visual_selected_channel_id) return true;
     Utf8View title_text = state.home_selected ? utf8_literal("Direct messages") : utf8_literal("MaiCord");
     char private_title[512];
-    const ChannelRecord* selected_channel =
-        chat_state_store_find_channel(state, visual_selected_channel_id
-            ? visual_selected_channel_id : navigation.selected_channel_id);
-    if (state.restore_channel_id && !visual_selected_channel_id) {
-        title_text = utf8_literal("Loading…");
+    // READY briefly clears the selected channel while the shown channel restores.
+    // Show the restoring channel's own name instead of a "Loading…" startup page,
+    // so the saved channel stays visible until the selection settles.
+    const u64 shown_channel_id = visual_selected_channel_id  ? visual_selected_channel_id
+                                  : state.restore_channel_id ? state.restore_channel_id
+                                                             : navigation.selected_channel_id;
+    const ChannelRecord* selected_channel = chat_state_store_find_channel(state, shown_channel_id);
 #if defined(MAICORD_TOUCH_SHELL)
-    } else if (visual_selected_channel_id == kNavigationServersRowId) {
+    if (visual_selected_channel_id == kNavigationServersRowId) {
         title_text = utf8_literal("Servers");
+    } else
 #endif
-    } else if (selected_channel) {
+    if (selected_channel) {
         const Utf8View name = channel_is_private(selected_channel->type)
                                   ? private_channel_title(state, users, *selected_channel,
                                                           {private_title, sizeof(private_title)})

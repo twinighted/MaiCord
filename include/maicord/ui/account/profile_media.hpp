@@ -28,9 +28,7 @@ struct ProfileMedia {
 // The functions of this header build their media in the output itself, so a failure may leave it partly written: a
 // caller reads it only on success.
 bool profile_media_resolve(const ProfileScene& scene, u32 index, ProfileMedia* output) noexcept;
-// A still picture of the card's saved avatar (the member's in a server, else the user's, else the default one),
-// `dips` wide on the card's display: an animated one's first frame, never a picked, unsaved one. Not drawn: the
-// host reads its colours (ProfileScene::avatar_color, avatar_theme). Only url and key are set.
+// Avatars are removed: kept for compatibility and always returns false (no picture resolves, is fetched or drawn).
 bool profile_avatar_still_media(const ProfileScene& scene, float dips, ProfileMedia* output) noexcept;
 bool user_guild_badge_media(const UserAppearance&, const UiRect& rectangle, const UiRect& clip, ProfileMedia*) noexcept;
 bool user_guild_badge_media(const UserAppearanceRecord&, const UiRect& rectangle, const UiRect& clip,
@@ -52,11 +50,10 @@ enum class MemberMedia : u8 {
     nameplate_still,
     decoration_still
 };
-// MemberMedia::avatar resolves only a per-guild avatar (its own URL identity).
-// Rows outside the viewport resolve nothing.
+// Avatars are removed: MemberMedia::avatar never resolves. Rows outside the viewport resolve nothing.
 bool member_media_resolve(const MemberListScene& scene, u32 index, MemberMedia layer, ProfileMedia* output) noexcept;
-// A visible member row without a guild avatar draws the shared user-avatar
-// identity, requested and cached like message authors.
+// Avatars are removed: member plain-avatar placement never resolves a picture
+// (kept for compatibility; avatar_media_removed() guards every caller).
 bool member_plain_avatar_resolve(const MemberListScene& scene, u32 index, AvatarMedia* output) noexcept;
 bool member_plain_avatar_current(const MemberListScene& scene, MediaAssetKey key) noexcept;
 // A rectangle moved by (dx, dy). Cache entries hold row-relative rectangles.

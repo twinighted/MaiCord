@@ -130,19 +130,12 @@ bool shell_presentation_build_chrome(
     const MessageComposerPresentationInput* composer_presentation = nullptr,
     u64 visual_selected_channel_id = 0, ShellTextMeasure measure = {}) noexcept;
 
-// Status badges are composited after avatar media so the avatar texture cannot
-// cover them; a distinct retained pass keeps the layer order independent of
-// whether an avatar is resident.
-bool shell_presentation_build_member_status_overlay(
-    const MemberListScene* member_scene, const Theme& theme,
-    PaintStream* stream) noexcept;
 // Server rail mention badges (with their rail-coloured cutout ring), likewise composited after the server icons'
 // media.
 bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const GuildRailScene* guild_scene,
                                                  const Theme& theme, PaintStream* stream) noexcept;
-// The account's own status (navigation->self_presence) at the account panel avatar's corner, likewise after the
-// avatar's media; nothing while the status is unknown. On touch Home also the Active Now cards' statuses, after their
-// avatars.
+// The account's own status (navigation->self_presence) in the account panel; nothing while the status is
+// unknown. Avatars are removed, so no avatar media sits beneath it.
 bool shell_presentation_build_account_status_overlay(const UiScene& scene, const NavigationView* navigation,
                                                      const Theme& theme, PaintStream* stream) noexcept;
 

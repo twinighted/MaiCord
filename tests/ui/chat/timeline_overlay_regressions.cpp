@@ -8,6 +8,9 @@
 #include "maicord/ui/chat/messages/presentation.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
 #include "maicord/ui/chat/messages/system_text.hpp"
+#include "maicord/ui/chat/messages/text_presentation.hpp"
+#include "maicord/model/chat/chat_state.hpp"
+#include "maicord/ui/shell/navigation_view.hpp"
 #include "maicord/ui/core/paint.hpp"
 #include "maicord/ui/theme/theme.hpp"
 #include "maicord/ui/widgets/spinner.hpp"
@@ -83,6 +86,97 @@ void test_add_reaction_target(Check check) noexcept {
     check(hit.action == MessageActionBarAction::add_reaction && hit.message_id == f.scene.rows[1].message_id,
           "add reaction: the toolbar button targets its own message");
 }
+void test_message_log_reveal_presentation(Check check) noexcept {
+    static TimelineFixture f{};
+    const UiRect viewport{312.0f, 48.0f, 1040.0f, 700.0f};
+    const u32 units = ui_extent_units(kUiBootstrapMessageRowHeight);
+    message_log_reveal_clear();
+    bool ok = f.open_store() &&
+              message_store_upsert(&f.store, MessageInput{71, 7, 9, 1'700'000'000'000ull, 0,
+                                                          utf8_literal("saved deleted"), 0,
+                                                          MessageContentAvailability::available,
+                                                          MessageDeliveryState::retained})
+                  .ok() &&
+              message_store_upsert(&f.store, MessageInput{72, 7, 10, 1'700'000'500'000ull, 1'700'000'900'000ull,
+                                                          utf8_literal("edited new"), 0})
+                  .ok() &&
+              f.open_timeline(2, units, ui_extent_units(360.0f), true) &&
+              message_scene_initialize_owned(&f.scene, &f.timeline, kMessageSceneTestRows, 2,
+                                             Slice<UiWidget>{f.widgets, 2 * kMessageSceneWidgetsPerRow + 1},
+                                             Slice<UiLayoutNode>{f.layout_nodes, 2 * kMessageSceneWidgetsPerRow + 1}) &&
+              message_scene_update(&f.scene, viewport).ok() && f.scene.count == 2;
+    check(ok, "message log reveal: timeline fixture builds deleted and edited rows");
+    if (!ok) return;
+
+    static MessageTextPresentation presentation{};
+    static MessageTextCommand commands[kMaximumMessageTextCommands];
+    static char utf8[kMaximumMessageTextUtf8Bytes];
+    static TextStyleSpan styles[kMaximumMessageTextStyleSpans];
+    static MessageMarkdownSemantic markdown[kMaximumMessageTextSemantics];
+    static MessageTextMeasurement measurements[kMaximumMessageTextMeasurements];
+    static MessageTextSpoilerReveal reveals[kMaximumMessageTextSpoilerReveals];
+    static u32 byte_styles[kMessageTextByteStyleScratchCapacity];
+    message_text_presentation_initialize(
+        &presentation, {commands, kMaximumMessageTextCommands}, {utf8, kMaximumMessageTextUtf8Bytes},
+        {styles, kMaximumMessageTextStyleSpans}, {markdown, kMaximumMessageTextSemantics},
+        {measurements, kMaximumMessageTextMeasurements}, {reveals, kMaximumMessageTextSpoilerReveals},
+        {byte_styles, kMessageTextByteStyleScratchCapacity});
+    static const ChatStateStore state{};
+    static const NavigationView navigation{};
+    constexpr u64 now = 1'700'001'000ull;
+    const auto same_color = [](const Color& a, const Color& b) noexcept {
+        return a.red == b.red && a.green == b.green && a.blue == b.blue && a.alpha == b.alpha;
+    };
+    const auto command_is = [&](Utf8View text, const Color& color) noexcept {
+        for (u32 i = 0; i < presentation.command_count; ++i) {
+            const MessageTextCommand& command = presentation.commands[i];
+            if (command.text_bytes != text.bytes) continue;
+            bool same = true;
+            for (u32 j = 0; j < text.bytes; ++j) same = same && command.text_data[j] == text.data[j];
+            if (same && same_color(command.color, color)) return true;
+        }
+        return false;
+    };
+    const auto build = [&]() noexcept {
+        return message_text_presentation_build(&presentation, f.scene, state, nullptr, navigation,
+                                               kDefaultTheme, now)
+            .ok();
+    };
+    const Utf8View placeholder = utf8_literal("Message deleted");
+    const Utf8View current_edited = utf8_literal("edited new");
+    const Utf8View saved_deleted = utf8_literal("saved deleted");
+    const Utf8View original_edited = utf8_literal("edited original");
+    const Color& red = kDefaultTheme.notification;
+    const Color& normal = kDefaultTheme.text_primary;
+
+    bool built = build();
+    check(built && command_is(placeholder, normal) && !command_is(placeholder, red) &&
+              command_is(current_edited, normal) && !command_is(current_edited, red),
+          "message log reveal: the unrevealed deleted row shows its placeholder and the edited row its new text");
+
+    message_log_reveal_set(71, saved_deleted);
+    built = built && build();
+    check(built && command_is(saved_deleted, red) && !command_is(placeholder, normal),
+          "message log reveal: the revealed deleted row renders its saved text in notification red");
+
+    message_log_reveal_set(72, original_edited);
+    built = built && build();
+    check(built && command_is(original_edited, red) && !command_is(current_edited, normal),
+          "message log reveal: the revealed edited row renders its original text in notification red");
+
+    message_log_reveal_clear();
+    built = built && build();
+    check(built && command_is(placeholder, normal) && command_is(current_edited, normal) &&
+              !command_is(saved_deleted, red) && !command_is(original_edited, red),
+          "message log reveal: clearing the reveal restores the placeholder and current edited text");
+    static PaintStream paint{};
+    MessageMediaCommand media_commands[16];
+    MessageMediaCommandStream media{{media_commands, 16}, 0};
+    const bool painted = built && paint_stream_initialize(&paint) && paint_stream_reset(&paint, 1400.0f, 900.0f) &&
+                         message_presentation_build(f.scene, kDefaultTheme, &paint, &media, &presentation);
+    check(painted && !paint.rejected, "message log reveal: the message presentation paints without a rejected draw");
+    message_log_reveal_clear();
+}
 void test_dm_call_message_paints(Check check) noexcept {
     static TimelineFixture f{};
     const UiRect viewport{312.0f, 48.0f, 1040.0f, 700.0f};
@@ -119,6 +213,7 @@ void test_dm_call_message_paints(Check check) noexcept {
 
 void test_timeline_overlay_regressions(void (*check)(bool, const char*) noexcept) noexcept {
     test_dm_call_message_paints(check);
+    test_message_log_reveal_presentation(check);
     test_spinner_clock(check);
     test_add_reaction_target(check);
 }

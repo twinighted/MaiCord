@@ -24,7 +24,7 @@ inline constexpr u32 kReactionViewerNoIndex = ~0u;
 // Discord Android's reactions sheet (MessageReactionsContent in the 358 bundle): a strip of tabs (an emoji and its count
 // each) that scrolls sideways, a 48-DIP line with the selected emoji's name, then 48-DIP user rows.
 inline constexpr float kReactionViewerTouchRowHeight = 48.0f, kReactionViewerTouchStrip = 56.0f,
-                       kReactionViewerTouchTab = 40.0f, kReactionViewerTouchAvatar = 32.0f;
+                       kReactionViewerTouchTab = 40.0f;
 #endif
 enum ReactionViewerUserFlag : u8 { reaction_viewer_user_bot = 1u << 0 };
 

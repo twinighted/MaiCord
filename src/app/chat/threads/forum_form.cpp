@@ -852,6 +852,11 @@ void application_forum_form_tick(u64 now_ms) noexcept {
         dispose(false, true, false);
         return;
     }
+    if (!application_window_keyboard_focus() || focused_field(f) < 0) {
+        f->caret_visible = false;
+        f->blink_at_ms = 0;
+        return;
+    }
     if (f->blink_at_ms && now_ms >= f->blink_at_ms) {
         f->caret_visible = !f->caret_visible;
         f->blink_at_ms = now_ms + f->blink_ms;
@@ -866,6 +871,6 @@ void application_forum_form_tick(u64 now_ms) noexcept {
     }
 }
 u64 application_forum_form_next_wake() noexcept {
-    return owner && !owner->child_suspended ? owner->blink_at_ms : 0;
+    return owner && !owner->child_suspended && application_window_keyboard_focus() ? owner->blink_at_ms : 0;
 }
 }

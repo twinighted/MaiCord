@@ -541,8 +541,7 @@ void project(ApplicationSettings& settings) noexcept {
         content.meters = nullptr;
         if (controls == settings.controls) {
             content.preview = &g_accessibility_preview;
-            // The account card draws the cached self avatar over its initials,
-            // through the same user-avatar key as the footer and message authors.
+            // Avatars are removed: the account card shows its initials alone (no self-avatar key).
             UiSettingsSchemaLocation card{};
             const u64 card_id = settings_catalog_binding(SettingBinding::account_card, &card)
                                     ? settings_control_id(card.panel, card.node)

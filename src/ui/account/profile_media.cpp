@@ -386,13 +386,12 @@ bool member_plain_avatar_resolve(const MemberListScene& s, u32 index, AvatarMedi
     (void)s;
     (void)index;
     (void)out;
-    return false;
+    return !avatar_media_removed();
 }
 bool member_plain_avatar_current(const MemberListScene& s, MediaAssetKey key) noexcept {
-    const bool shared = is_default_avatar_key(key);
-    if ((key.kind != MediaAssetKind::user_avatar && !shared) || !s.active) return false;
+    if (!avatar_media_removed(key) || !s.active) return false;
     return avatar_media_current(0, s.count, key, [&](u32 i, AvatarMedia* media) noexcept {
-        return (shared || s.rows[i].user_id == key.id) && member_plain_avatar_resolve(s, i, media);
+        return member_plain_avatar_resolve(s, i, media);
     });
 }
 // Profile effects are removed: no layer is ever resolved or fetched.

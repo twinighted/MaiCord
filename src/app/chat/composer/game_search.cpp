@@ -113,7 +113,7 @@ bool show(const GameSearchResults& results, Utf8View query) noexcept {
                        popup_item_enabled);
         GameImageMedia icon;
         if (game_chip_icon_media(games, s.shown[row], &icon)) {
-            item.flags |= popup_item_avatar;
+            item.flags |= popup_item_picture;
             item.media_id = icon.key.id;
             item.media_variant = static_cast<u32>(media_asset_embed_format(icon.key));
             item.media_flags = kPopupItemMediaUrl;

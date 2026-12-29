@@ -313,15 +313,19 @@ void reset_message_composer_caret_timing(bool edit_active) noexcept {
 void application_tick_message_composer_caret(u64 now_ms) noexcept {
     application_profile_tick(now_ms);
     application_mention_member_query_tick(now_ms);
-    if (g_app.message_composer_caret_blink_at_ms == 0 ||
-        now_ms < g_app.message_composer_caret_blink_at_ms)
-        return;
     const u32 blink_ms = caret_blink_ms();
-    if (!g_app.renderer_ready || !g_app.account_ui || !g_app.message_composer_scene.active ||
-        !g_app.message_composer.focused || !application_window_keyboard_focus() || blink_ms == INFINITE) {
-        reset_message_composer_caret_timing(false);
+    const bool editable = g_app.renderer_ready && g_app.account_ui && g_app.message_composer_scene.active &&
+                          g_app.message_composer.focused && application_window_keyboard_focus();
+    // A caret that lost its focus, editor or window stops blinking at once: no stale deadline wakes the loop and no
+    // frame is requested for a caret that cannot show.
+    if (!editable) {
+        if (g_app.message_composer_caret_blink_at_ms != 0 || g_app.message_composer_scene.caret_visible)
+            reset_message_composer_caret_timing(false);
         return;
     }
+    if (g_app.message_composer_caret_blink_at_ms == 0 || blink_ms == INFINITE ||
+        now_ms < g_app.message_composer_caret_blink_at_ms)
+        return;
     g_app.message_composer_scene.caret_visible = !g_app.message_composer_scene.caret_visible;
     g_app.message_composer_caret_blink_at_ms = now_ms + blink_ms;
     application_request_frame();

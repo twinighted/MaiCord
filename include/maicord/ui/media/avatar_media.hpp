@@ -51,16 +51,24 @@ inline void default_avatar_path(u32 index, char (&path)[kDefaultAvatarPathBytes]
         if (byte) path[at++] = byte;
 }
 
+// One shared no-avatar predicate: user avatars, group DM icons (channel_icon) and default avatar
+// pictures are removed throughout the client, so no layer fetches, decodes, places or draws them.
+constexpr bool avatar_media_removed() noexcept { return true; }
+constexpr bool avatar_media_removed(const MediaAssetKey& key) noexcept {
+    return key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
+           is_default_avatar_key(key);
+}
+
 // User avatars are removed: no avatar key or placement resolves, so no avatar image is drawn, fetched or
 // decoded. Callers keep their fields for compatibility.
 __forceinline MediaAssetKey user_avatar_key(u64, const Utf8View&) noexcept { return MediaAssetKey{}; }
 
 __forceinline bool avatar_media_key(u64, const Utf8View&, MediaAssetKey* key) noexcept {
     if (key) *key = MediaAssetKey{};
-    return false;
+    return !avatar_media_removed();
 }
 __forceinline bool avatar_media_place(u64, const Utf8View&, const UiRect&, const UiRect&, AvatarMedia*) noexcept {
-    return false;
+    return !avatar_media_removed();
 }
 
 // Whether resolve(slot, &media) admits `key` for a slot in [first, end).

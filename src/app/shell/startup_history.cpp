@@ -24,9 +24,6 @@ struct StartupHistory {
 };
 StartupHistory g_startup;
 
-// The account UI's first PRIMARY ID; attach advances its counter past it.
-constexpr u64 kStartupHistoryRequestId = 1;
-
 void release_body() noexcept {
     if (g_startup.body) pages_release(g_startup.body);
     g_startup.body = nullptr;
@@ -87,23 +84,17 @@ bool page_current(u64 channel_id, Utf8View body) noexcept {
 bool application_startup_history_submit(u64 channel_id) noexcept {
     release_body();
     reset_value(&g_startup);
-    if (!channel_id) return false;
-    const MessageHistoryQuery query{0, kMessageHistoryRequestLimit, MessageHistoryPosition::latest};
-    if (!account_module_history_submit(g_app.account.instance, channel_id, &query, kStartupHistoryRequestId).ok())
-        return false;
-    g_startup.channel_id = channel_id;
-    g_startup.request_id = kStartupHistoryRequestId;
-    g_startup.phase = StartupHistoryPhase::requested;
-    application_trace_load_stage("history_prefetch_submitted");
-    return true;
+    // The startup page is dropped: the saved channel shows at once and its
+    // history loads through the ordinary latest-page catch-up after READY.
+    (void)channel_id;
+    return false;
 }
 
 void application_startup_history_begin(u64 profile_id) noexcept {
-    wchar_t path[512];
-    ChannelMemory memory{};
-    if (!channel_memory_path(profile_id, path, 512) || !channel_memory_load_file(path, &memory)) return;
-    if (const ChannelMemoryEntry* latest = channel_memory_latest(memory))
-        application_startup_history_submit(latest->channel_id);
+    // No startup history page is prefetched or held across READY.
+    (void)profile_id;
+    release_body();
+    reset_value(&g_startup);
 }
 
 void application_startup_history_attach() noexcept {

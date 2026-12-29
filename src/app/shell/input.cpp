@@ -264,6 +264,7 @@ bool handle_shell_hover(const WindowEvent& event) noexcept {
         widget = nullptr;
     }
     if (!ui_widget_manager_hover(&g_app.shell_scene.widgets, hit)) return false;
+    const bool changed = !ui_widget_handle_equal(prior, hit);
     if (widget && (widget->id == static_cast<u32>(UiSemantic::member_toggle) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::private_create) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::private_search) + 1u ||
@@ -277,10 +278,11 @@ bool handle_shell_hover(const WindowEvent& event) noexcept {
                    widget->id == static_cast<u32>(UiSemantic::guild_invite) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::channel_footer) + 1u ||
                    widget->id == static_cast<u32>(UiSemantic::home_button) + 1u)) {
-        if (!ui_widget_handle_equal(prior, hit)) application_request_frame();
+        if (changed) application_request_frame();
         return true;
     }
-    if (prior.generation != 0) application_request_frame();
+    // Only an actual hover change repaints: moving over the same widget or empty shell does no work.
+    if (changed) application_request_frame();
     return false;
 }
 
