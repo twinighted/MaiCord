@@ -17,7 +17,7 @@ using namespace net_detail;
 NetworkResult fail(i32 error, NetworkError kind) noexcept { return failure(kind, error); }
 
 void start_operation(NetworkFile* file, NetworkOperationKind kind, u64 offset, Slice<u8> buffer) noexcept {
-    network_operation_initialize(&file->operation, file, kind, file->generation);
+    network_operation_initialize(file->loop, &file->operation, file, kind, file->generation);
     file->operation.buffer = {buffer.count, reinterpret_cast<char*>(buffer.data)};
     file->offset = offset;
     file->job_handle = file->handle;

@@ -59,6 +59,15 @@ struct NetworkWorker {
     NetworkWorkerError startup_error;
     bool started;
     bool asynchronous_start;
+#if defined(_WIN32)
+    // The one shared Windows network dispatcher: ownership and per-worker wait state.
+    HANDLE done_event;
+    u64 shared_deadline_ms;
+    NetworkWorker* shared_next;
+    bool shared_registered;
+    bool shared_pending_start;
+    bool shared_exited;
+#endif
 };
 
 // Handler callbacks run only on the worker thread. Returning exit=true asserts

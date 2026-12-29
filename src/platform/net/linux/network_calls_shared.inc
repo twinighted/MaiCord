@@ -6,8 +6,8 @@
 NetworkResult network_connection_receive(NetworkConnection* connection, Slice<u8> buffer) noexcept {
     if (connection->state != NetworkConnectionState::connected || connection->receive_pending)
         return failure(NetworkError::invalid_argument, WSAEINVAL);
-    network_operation_initialize(&connection->receive_operation, connection, NetworkOperationKind::receive,
-                                 connection->generation);
+    network_operation_initialize(connection->loop, &connection->receive_operation, connection,
+                                 NetworkOperationKind::receive, connection->generation);
     connection->receive_operation.buffer.buf = reinterpret_cast<char*>(buffer.data);
     connection->receive_operation.buffer.len = buffer.count;
     connection->receive_pending = true;
@@ -18,8 +18,8 @@ NetworkResult network_connection_receive(NetworkConnection* connection, Slice<u8
 NetworkResult network_connection_send(NetworkConnection* connection, ConstSlice<u8> buffer) noexcept {
     if (connection->state != NetworkConnectionState::connected || connection->send_pending)
         return failure(NetworkError::invalid_argument, WSAEINVAL);
-    network_operation_initialize(&connection->send_operation, connection, NetworkOperationKind::send,
-                                 connection->generation);
+    network_operation_initialize(connection->loop, &connection->send_operation, connection,
+                                 NetworkOperationKind::send, connection->generation);
     connection->send_operation.buffer.buf = reinterpret_cast<char*>(const_cast<u8*>(buffer.data));
     connection->send_operation.buffer.len = buffer.count;
     connection->send_pending = true;
@@ -45,7 +45,7 @@ void network_connection_reset(NetworkConnection* connection) noexcept { connecti
 NetworkResult network_signal_post(NetworkLoop* loop, NetworkSignal* signal, u32 value) noexcept {
     if (!loop->ready || InterlockedCompareExchange(&signal->pending, 1, 0) != 0)
         return failure(NetworkError::invalid_argument, ERROR_INVALID_PARAMETER);
-    network_operation_initialize(&signal->operation, signal, NetworkOperationKind::signal, 0);
+    network_operation_initialize(loop, &signal->operation, signal, NetworkOperationKind::signal, 0);
     signal->value = value;
     post(loop, &signal->operation, true, 0, 0);
     return success();

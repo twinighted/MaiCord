@@ -17,7 +17,7 @@ namespace {
 using namespace net_detail;
 
 constexpr u32 kJobCapacity = 32;
-constexpr u32 kPoolThreads = 2;
+constexpr u32 kPoolThreads = 1;
 constexpr u32 kHostCapacity = 256;
 constexpr u32 kServiceCapacity = 32;
 // getaddrinfo can load name service modules on the calling thread.

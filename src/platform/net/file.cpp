@@ -4,8 +4,8 @@
 
 namespace maicord {
 namespace {
-void start_operation(NetworkFile* file, NetworkOperationKind kind, u64 offset) noexcept {
-    network_operation_initialize(&file->operation, file, kind, file->generation);
+void start_operation(NetworkFile* file, NetworkLoop* loop, NetworkOperationKind kind, u64 offset) noexcept {
+    network_operation_initialize(loop, &file->operation, file, kind, file->generation);
     file->operation.overlapped.Offset = static_cast<DWORD>(offset);
     file->operation.overlapped.OffsetHigh = static_cast<DWORD>(offset >> 32);
     file->pending = true;
@@ -32,13 +32,14 @@ NetworkResult network_file_open(NetworkLoop* loop, NetworkFile* file, const wcha
     file->handle = handle;
     file->bytes = information.bytes;
     file->identity = information.identity;
+    file->loop = loop;
     if (++file->generation == 0) ++file->generation;
     return {};
 }
 // The upload reads inside the size it checked; the download writes below 2^63 bytes. Both give nonempty buffers.
 NetworkResult network_file_read(NetworkFile* file, u64 offset, Slice<u8> buffer) noexcept {
     if (!file->handle || file->pending) return {ERROR_INVALID_PARAMETER, NetworkError::invalid_argument};
-    start_operation(file, NetworkOperationKind::file_read, offset);
+    start_operation(file, file->loop, NetworkOperationKind::file_read, offset);
     if (!ReadFile(file->handle, buffer.data, buffer.count, nullptr, native(&file->operation.overlapped))) {
         const i32 error = static_cast<i32>(thread_last_error());
         if (error != ERROR_IO_PENDING) {
@@ -62,7 +63,7 @@ NetworkResult network_file_create(NetworkLoop* loop, NetworkFile* file, const wc
     const HANDLE handle = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW,
         FILE_FLAG_OVERLAPPED | FILE_FLAG_SEQUENTIAL_SCAN | FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE) return {static_cast<i32>(thread_last_error()), NetworkError::file_open};
-    file->handle = handle; file->bytes = 0; reset_value(&file->identity);
+    file->handle = handle; file->bytes = 0; reset_value(&file->identity); file->loop = loop;
     if (++file->generation == 0) ++file->generation;
     if (!CreateIoCompletionPort(handle, loop->completion_port, reinterpret_cast<ULONG_PTR>(file), 0))
         return {static_cast<i32>(thread_last_error()), NetworkError::file_open};
@@ -70,7 +71,7 @@ NetworkResult network_file_create(NetworkLoop* loop, NetworkFile* file, const wc
 }
 NetworkResult network_file_write(NetworkFile* file, u64 offset, ConstSlice<u8> buffer) noexcept {
     if (!file->handle || file->pending) return {ERROR_INVALID_PARAMETER, NetworkError::invalid_argument};
-    start_operation(file, NetworkOperationKind::file_write, offset);
+    start_operation(file, file->loop, NetworkOperationKind::file_write, offset);
     if (!WriteFile(file->handle, buffer.data, buffer.count, nullptr, native(&file->operation.overlapped))) {
         const auto error = static_cast<i32>(thread_last_error());
         if (error != ERROR_IO_PENDING) { file->pending = false; return {error, NetworkError::file_write}; }

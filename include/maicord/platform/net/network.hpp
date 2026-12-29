@@ -88,6 +88,7 @@ enum class NetworkOperationKind : u8 {
 
 struct NetworkConnection;
 struct NetworkResolver;
+struct NetworkLoop;
 struct NetworkSignal;
 struct NetworkFile;
 struct NetworkDatagram;
@@ -130,6 +131,8 @@ struct NetworkOperation {
     u32 generation;
     DWORD receive_flags;
     NetworkOperationKind kind;
+    // Generation-tagged route of the worker-visible loop this operation belongs to (0 for the canonical loop).
+    u32 route;
 };
 
 // An OVERLAPPED_ENTRY as GetQueuedCompletionStatusEx fills it; native.hpp checks the layout against the SDK.
@@ -153,6 +156,10 @@ struct NetworkLoop {
     NetworkOperation* ready_head;
     NetworkOperation* ready_tail;
     NetworkCompletionEntry batch[kNetworkLoopBatch];
+    // The one network dispatcher loop for this alias (null on the canonical loop itself).
+    NetworkLoop* canonical;
+    // Generation-tagged route slot of the worker that owns this alias (0 on the canonical loop).
+    u32 route;
 };
 #else
 // An operation is a submission entry of the loop's ring that the kernel serves (Android: a system call the loop makes
@@ -219,12 +226,17 @@ struct NetworkLoop {
 #endif
 
 // A cleared operation of `owner`, of the kind and the owner's generation.
-inline void network_operation_initialize(NetworkOperation* operation, void* owner, NetworkOperationKind kind,
-                                         u32 generation) noexcept {
+inline void network_operation_initialize(NetworkLoop* loop, NetworkOperation* operation, void* owner,
+                                         NetworkOperationKind kind, u32 generation) noexcept {
     *operation = {};
     operation->owner = owner;
     operation->generation = generation;
     operation->kind = kind;
+#if defined(_WIN32)
+    operation->route = loop ? loop->route : 0;
+#else
+    (void)loop;
+#endif
 }
 
 // Whether network_loop_initialize succeeded and the loop was not released since.
@@ -251,12 +263,12 @@ struct NetworkFile {
     u32 generation;
     bool pending;
     FileIdentity identity;
-#if !defined(_WIN32)
-    // The loop the operation runs on, and the file offset of the operation. The operation uses `job_handle`, not
-    // `handle`: a close while it is under way clears `handle` but leaves the descriptor open (`close_when_done`)
-    // for the completion to close, since closing a descriptor with an entry still to be submitted would let the
-    // number be reused.
+    // The loop the operation runs on.
     NetworkLoop* loop;
+#if !defined(_WIN32)
+    // The file offset of the operation. The operation uses `job_handle`, not `handle`: a close while it is under way
+    // clears `handle` but leaves the descriptor open (`close_when_done`) for the completion to close, since closing a
+    // descriptor with an entry still to be submitted would let the number be reused.
     u64 offset;
     HANDLE job_handle;
     bool close_when_done;
@@ -276,10 +288,13 @@ struct NetworkConnection {
     SOCKET socket;
     // The loop, when an operation of the socket that finishes at once queues no packet in the port; else null.
     NetworkLoop* loop;
+    // The owning worker loop for routing completions, even when `loop` is null.
+    NetworkLoop* route_loop;
 #else
     // The descriptor + 1; 0 when there is none.
     u32 socket;
     NetworkLoop* loop;
+    NetworkLoop* route_loop;
     // The address the connect request reads when the loop submits it (a sockaddr_in or sockaddr_in6).
     u8 connect_address[28];
 #endif
@@ -308,10 +323,12 @@ struct NetworkDatagram {
 #if defined(_WIN32)
     SOCKET socket;
     NetworkLoop* loop;
+    NetworkLoop* route_loop;
 #else
     // The descriptor + 1; 0 when there is none.
     u32 socket;
     NetworkLoop* loop;
+    NetworkLoop* route_loop;
     // The kernel serves one read at a time, so that a datagram goes to the slot posted first: the slots whose reads
     // are posted but not under way, oldest first, and whether one is under way.
     u8 receive_queue[kNetworkDatagramReceiveSlots];
@@ -401,6 +418,9 @@ enum class NetworkPollState : u8 { completion, timeout, error };
 
 // The owner of the operation, by `kind`: owners compare it with their own objects, which are distinct objects.
 struct NetworkCompletion {
+#if defined(_WIN32)
+    u32 route;
+#endif
     union {
         NetworkConnection* connection;
         NetworkResolver* resolver;

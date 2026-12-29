@@ -227,7 +227,7 @@ NetworkResult network_connection_connect(NetworkLoop* loop, NetworkConnection* c
     // The connect starts at once, as a Windows one does: a peer may accept it before the loop is polled. Each later
     // step of it reads the address again.
     copy_bytes(connection->connect_address, &target, address_bytes);
-    network_operation_initialize(&connection->connect_operation, connection, NetworkOperationKind::connect,
+    network_operation_initialize(loop, &connection->connect_operation, connection, NetworkOperationKind::connect,
                                  connection->generation);
     connection->state = NetworkConnectionState::connecting;
     connection->connect_pending = true;

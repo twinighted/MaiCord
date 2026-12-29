@@ -30,6 +30,7 @@ NetworkResult network_datagram_open(NetworkLoop* loop, NetworkDatagram* datagram
     datagram->socket = socket;
     datagram->generation = generation;
     datagram->open = true;
+    datagram->route_loop = loop;
     if (network_socket_skip_port(socket)) datagram->loop = loop;
     return {};
 }
@@ -41,7 +42,8 @@ NetworkResult network_datagram_receive_slot(NetworkDatagram* datagram, u32 slot,
     u8* const pending = slot ? &datagram->extra_receive_pending : reinterpret_cast<u8*>(&datagram->receive_pending);
     if (*pending & bit) return fail(NetworkError::invalid_argument);
     auto& receive = slot ? datagram->extra_receive_operations[slot - 1] : datagram->receive_operation;
-    network_operation_initialize(&receive, datagram, NetworkOperationKind::datagram_receive, datagram->generation);
+    network_operation_initialize(datagram->route_loop ? datagram->route_loop : datagram->loop, &receive, datagram,
+                                 NetworkOperationKind::datagram_receive, datagram->generation);
     receive.buffer = {buffer.count, reinterpret_cast<char*>(buffer.data)};
     // A read that finishes at once shows that the system finished every read posted before it.
     const bool earlier_reads = datagram->receive_pending || datagram->extra_receive_pending;
@@ -56,7 +58,8 @@ bool network_datagram_set_receive_buffer(NetworkDatagram* datagram, u32 bytes) n
 NetworkResult network_datagram_send(NetworkDatagram* datagram, ConstSlice<u8> buffer) noexcept {
     if (!datagram->open || datagram->send_pending) return fail(NetworkError::invalid_argument);
     auto& send = datagram->send_operation;
-    network_operation_initialize(&send, datagram, NetworkOperationKind::datagram_send, datagram->generation);
+    network_operation_initialize(datagram->route_loop ? datagram->route_loop : datagram->loop, &send, datagram,
+                                 NetworkOperationKind::datagram_send, datagram->generation);
     send.buffer = {buffer.count, reinterpret_cast<char*>(const_cast<u8*>(buffer.data))};
     return network_socket_start(datagram->socket, datagram->loop, &send, reinterpret_cast<u8*>(&datagram->send_pending),
                                 1, false);

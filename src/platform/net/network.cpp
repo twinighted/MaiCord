@@ -71,22 +71,23 @@ NetworkResult network_socket_start(SOCKET socket, NetworkLoop* loop, NetworkOper
             return failure(receive ? NetworkError::receive_start : NetworkError::send_start, native_error);
     } else if (loop) {
         operation->overlapped.Internal = 0;
+        NetworkLoop* const ready_loop = loop->canonical ? loop->canonical : loop;
         // The port also gets its turn: after a batch of ready operations with no wait on it, the next ones go
         // through it.
         const bool posted =
-            (after_port || loop->ready_since_wait >= kNetworkLoopBatch) &&
-            PostQueuedCompletionStatus(loop->completion_port, transferred,
+            (after_port || ready_loop->ready_since_wait >= kNetworkLoopBatch) &&
+            PostQueuedCompletionStatus(ready_loop->completion_port, transferred,
                                        reinterpret_cast<ULONG_PTR>(operation->owner), native(&operation->overlapped));
         if (!posted) {
-            ++loop->ready_since_wait;
+            ++ready_loop->ready_since_wait;
             operation->overlapped.InternalHigh = transferred;
             operation->overlapped.hEvent = nullptr;
-            if (loop->ready_tail) {
-                loop->ready_tail->overlapped.hEvent = operation;
+            if (ready_loop->ready_tail) {
+                ready_loop->ready_tail->overlapped.hEvent = operation;
             } else {
-                loop->ready_head = operation;
+                ready_loop->ready_head = operation;
             }
-            loop->ready_tail = operation;
+            ready_loop->ready_tail = operation;
         }
     }
     // Only the loop's thread polls, so no completion of the operation can be seen before this flag is set.
@@ -107,6 +108,10 @@ NetworkResult network_loop_initialize(NetworkLoop* loop) noexcept {
 }
 
 void network_loop_release(NetworkLoop* loop) noexcept {
+    if (loop->canonical) {
+        reset_value<NetworkLoop>(loop);
+        return;
+    }
     if (loop->completion_port) CloseHandle(loop->completion_port);
     reset_value<NetworkLoop>(loop);
 }
@@ -122,6 +127,7 @@ NetworkResult network_connection_connect(NetworkLoop* loop, NetworkConnection* c
     reset_value<NetworkConnection>(connection);
     connection->socket = INVALID_SOCKET;
     connection->generation = 1;
+    connection->route_loop = loop;
     const SOCKET socket_value = WSASocketW(family, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_OVERLAPPED);
     if (socket_value == INVALID_SOCKET) return failure(NetworkError::socket_create, thread_last_error());
     connection->socket = socket_value;
@@ -167,7 +173,7 @@ NetworkResult network_connection_connect(NetworkLoop* loop, NetworkConnection* c
         return failure(NetworkError::bind_local, native_error);
     }
 
-    network_operation_initialize(&connection->connect_operation, connection, NetworkOperationKind::connect,
+    network_operation_initialize(loop, &connection->connect_operation, connection, NetworkOperationKind::connect,
                                  connection->generation);
     connection->state = NetworkConnectionState::connecting;
     connection->connect_pending = true;
@@ -191,7 +197,8 @@ NetworkResult network_connection_connect(NetworkLoop* loop, NetworkConnection* c
 NetworkResult network_connection_receive(NetworkConnection* connection, Slice<u8> buffer) noexcept {
     if (connection->state != NetworkConnectionState::connected || connection->receive_pending)
         return failure(NetworkError::invalid_argument, WSAEINVAL);
-    network_operation_initialize(&connection->receive_operation, connection, NetworkOperationKind::receive,
+    network_operation_initialize(connection->route_loop ? connection->route_loop : connection->loop,
+                                 &connection->receive_operation, connection, NetworkOperationKind::receive,
                                  connection->generation);
     connection->receive_operation.buffer.buf = reinterpret_cast<char*>(buffer.data);
     connection->receive_operation.buffer.len = buffer.count;
@@ -202,7 +209,8 @@ NetworkResult network_connection_receive(NetworkConnection* connection, Slice<u8
 NetworkResult network_connection_send(NetworkConnection* connection, ConstSlice<u8> buffer) noexcept {
     if (connection->state != NetworkConnectionState::connected || connection->send_pending)
         return failure(NetworkError::invalid_argument, WSAEINVAL);
-    network_operation_initialize(&connection->send_operation, connection, NetworkOperationKind::send,
+    network_operation_initialize(connection->route_loop ? connection->route_loop : connection->loop,
+                                 &connection->send_operation, connection, NetworkOperationKind::send,
                                  connection->generation);
     connection->send_operation.buffer.buf = reinterpret_cast<char*>(const_cast<u8*>(buffer.data));
     connection->send_operation.buffer.len = buffer.count;
@@ -236,9 +244,11 @@ NetworkResult network_resolver_start(NetworkLoop* loop, NetworkResolver* resolve
 
     reset_value<NetworkResolver>(resolver);
     resolver->generation = 1;
+    resolver->operation = {};
     resolver->operation.owner = resolver;
     resolver->operation.generation = resolver->generation;
     resolver->operation.kind = NetworkOperationKind::resolve;
+    resolver->operation.route = loop->route;
     resolver->hints.ai_family = AF_UNSPEC;
     resolver->hints.ai_socktype = SOCK_STREAM;
     resolver->hints.ai_protocol = IPPROTO_TCP;
@@ -281,7 +291,7 @@ NetworkResult network_signal_post(NetworkLoop* loop, NetworkSignal* signal, u32 
     // A loop with no port fails the post below: the system refuses a null handle.
     if (InterlockedCompareExchange(&signal->pending, 1, 0) != 0)
         return failure(NetworkError::invalid_argument, ERROR_INVALID_PARAMETER);
-    network_operation_initialize(&signal->operation, signal, NetworkOperationKind::signal, 0);
+    network_operation_initialize(loop, &signal->operation, signal, NetworkOperationKind::signal, 0);
     signal->value = value;
     if (!PostQueuedCompletionStatus(loop->completion_port, 0, reinterpret_cast<ULONG_PTR>(signal),
                                     native(&signal->operation.overlapped))) {
@@ -339,6 +349,7 @@ NetworkPollResult network_loop_poll(NetworkLoop* loop, u32 timeout_milliseconds)
                completion_key == reinterpret_cast<ULONG_PTR>(owner);
     };
     result.state = NetworkPollState::completion;
+    result.completion.route = operation->route;
     if (operation->kind == NetworkOperationKind::signal) {
         auto* signal = static_cast<NetworkSignal*>(operation->owner);
         result.completion.signal = signal;
@@ -416,7 +427,8 @@ NetworkPollResult network_loop_poll(NetworkLoop* loop, u32 timeout_milliseconds)
         if (succeeded &&
             setsockopt(connection->socket, SOL_SOCKET, SO_UPDATE_CONNECT_CONTEXT, nullptr, 0) == 0) {
             connection->state = NetworkConnectionState::connected;
-            if (network_socket_skip_port(connection->socket)) connection->loop = loop;
+            if (network_socket_skip_port(connection->socket))
+                connection->loop = connection->route_loop ? connection->route_loop : loop;
         } else {
             if (succeeded) {
                 result.completion.succeeded = false;

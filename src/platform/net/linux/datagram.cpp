@@ -110,7 +110,8 @@ NetworkResult network_datagram_receive_slot(NetworkDatagram* datagram, u32 slot,
     u8* const pending = slot ? &datagram->extra_receive_pending : reinterpret_cast<u8*>(&datagram->receive_pending);
     if (*pending & bit) return fail(NetworkError::invalid_argument);
     NetworkOperation& receive = receive_operation(datagram, slot);
-    network_operation_initialize(&receive, datagram, NetworkOperationKind::datagram_receive, datagram->generation);
+    network_operation_initialize(datagram->loop, &receive, datagram, NetworkOperationKind::datagram_receive,
+                                 datagram->generation);
     receive.buffer = {buffer.count, reinterpret_cast<char*>(buffer.data)};
     *pending = static_cast<u8>(*pending | bit);
     datagram->receive_queue[datagram->receive_queued++] = static_cast<u8>(slot);
@@ -128,7 +129,8 @@ bool network_datagram_set_receive_buffer(NetworkDatagram* datagram, u32 bytes) n
 NetworkResult network_datagram_send(NetworkDatagram* datagram, ConstSlice<u8> buffer) noexcept {
     if (!datagram->open || datagram->send_pending) return fail(NetworkError::invalid_argument);
     NetworkOperation& send = datagram->send_operation;
-    network_operation_initialize(&send, datagram, NetworkOperationKind::datagram_send, datagram->generation);
+    network_operation_initialize(datagram->loop, &send, datagram, NetworkOperationKind::datagram_send,
+                                 datagram->generation);
     send.buffer = {buffer.count, reinterpret_cast<char*>(const_cast<u8*>(buffer.data))};
     datagram->send_pending = true;
     start(datagram->loop, &send);

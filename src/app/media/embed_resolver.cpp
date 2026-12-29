@@ -102,38 +102,15 @@ EmbedResolveResult public_metadata_exchange(EmbedResolver* r, const Utf8View& ho
     return fetch(r, host, target, limit, {{kBrowserHeaders, 1}}, headers);
 }
 // A YouTube Music resolve asks which kind of track the id is. The player response does not say it. The question
-// goes on its own connection and thread while the player request runs, so it does not delay the start.
+// runs on the calling media lane thread, not on another resolver thread: the shared network worker owns all
+// transport concurrency, and one extra thread per music resolve cost a thread and stack for a 250 ms lookup.
 struct MusicKind {
     UpdateHttpsTransport https;
-    Thread* thread;
     u32 body_bytes, answer_bytes;
     u8 body[256];
     char answer[kYoutubeMusicKindBytes], id[11];
-    bool art_track;
+    bool prepared, done, art_track;
 };
-u32 music_kind_main(void* opaque) noexcept {
-    auto& k = *static_cast<MusicKind*>(opaque);
-    static constexpr HttpsHeader headers[]{{utf8_literal("User-Agent"), kAgent},
-        {utf8_literal("Cookie"), utf8_literal("SOCS=CAI")}, {utf8_literal("Content-Type"), utf8_literal("application/json")},
-        {utf8_literal("Origin"), utf8_literal("https://music.youtube.com")}};
-    const UpdateHttpRequest request{UpdateHost::provider, utf8_literal("music.youtube.com"),
-        {kYoutubeMusicKindTarget.data, kYoutubeMusicKindTarget.bytes}, sizeof(k.answer),
-        +[](void* context, ConstSlice<u8> bytes) noexcept {
-            auto& kind = *static_cast<MusicKind*>(context);
-            if (bytes.count > sizeof(kind.answer) - kind.answer_bytes) return false;
-            copy_bytes(kind.answer + kind.answer_bytes, bytes.data, bytes.count);
-            kind.answer_bytes += static_cast<u32>(bytes.count);
-            return true;
-        }, &k};
-    HttpsExchangeOptions options{{headers, 4}};
-    options.body = {k.body, k.body_bytes};
-    UpdateHttpResponse response{};
-    k.art_track = embed_exchange(&k.https, request, options, &response) == UpdateTransportError::none &&
-        response.status == 200 && youtube_music_art_track({k.answer, k.answer_bytes}, {k.id, sizeof(k.id)});
-    return 0;
-}
-// The client waits this long for the kind after the player response arrives. Then it plays the video.
-constexpr u32 kMusicKindWaitMs = 250;
 struct MusicKindRequest {
     MusicKind* kind{};
     // A request that cannot start leaves the track a video.
@@ -144,23 +121,34 @@ struct MusicKindRequest {
         k->body_bytes = youtube_music_kind_body(id, r.music_version_bytes
             ? Utf8View{r.music_version, r.music_version_bytes} : utf8_literal("1.20261110.04.00"), {k->body, sizeof(k->body)});
         copy_bytes(k->id, id.data, sizeof(k->id));
-        if (k->body_bytes && update_https_initialize(&k->https)) k->thread = thread_start(music_kind_main, k, 256u * 1024u, nullptr);
+        k->prepared = k->body_bytes && update_https_initialize(&k->https);
     }
-    // True for an art track. An answer later than `wait_ms` counts as no answer.
-    bool finish(u32 wait_ms) noexcept {
+    // True for an art track; the lookup runs once, on the lane thread, before the player decides its kind.
+    bool finish(u32) noexcept {
         auto* k = kind;
-        if (!k || !k->thread) return false;
-        const bool answered = thread_wait(k->thread, wait_ms);
-        if (!answered) {
-            update_https_cancel(&k->https);
-            thread_wait(k->thread, INFINITE);
-        }
-        thread_close(k->thread);
-        k->thread = nullptr;
-        return answered && k->art_track;
+        if (!k || !k->prepared) return false;
+        if (k->done) return k->art_track;
+        k->done = true;
+        static constexpr HttpsHeader headers[]{{utf8_literal("User-Agent"), kAgent},
+            {utf8_literal("Cookie"), utf8_literal("SOCS=CAI")}, {utf8_literal("Content-Type"), utf8_literal("application/json")},
+            {utf8_literal("Origin"), utf8_literal("https://music.youtube.com")}};
+        const UpdateHttpRequest request{UpdateHost::provider, utf8_literal("music.youtube.com"),
+            {kYoutubeMusicKindTarget.data, kYoutubeMusicKindTarget.bytes}, sizeof(k->answer),
+            +[](void* context, ConstSlice<u8> bytes) noexcept {
+                auto& kind = *static_cast<MusicKind*>(context);
+                if (bytes.count > sizeof(kind.answer) - kind.answer_bytes) return false;
+                copy_bytes(kind.answer + kind.answer_bytes, bytes.data, bytes.count);
+                kind.answer_bytes += static_cast<u32>(bytes.count);
+                return true;
+            }, k};
+        HttpsExchangeOptions options{{headers, 4}};
+        options.body = {k->body, k->body_bytes};
+        UpdateHttpResponse response{};
+        k->art_track = embed_exchange(&k->https, request, options, &response) == UpdateTransportError::none &&
+            response.status == 200 && youtube_music_art_track({k->answer, k->answer_bytes}, {k->id, sizeof(k->id)});
+        return k->art_track;
     }
     ~MusicKindRequest() noexcept {
-        finish(0);
         if (kind) pages_release(kind, sizeof(*kind));
     }
 };
@@ -279,7 +267,7 @@ static EmbedResolveResult resolve(EmbedResolver* r, const Utf8View& id, u16 heig
                               : streamable ? streamable_video_streams(json, id, height, now, scratch, out)
                               : twitter ? twitter_video_streams(json, id, height, media_index, scratch, out)
                                        : youtube_player_streams(json, id, height, scratch, out, &r->offer,
-                                                                music && kind.finish(kMusicKindWaitMs));
+                                                                music && kind.finish(0));
     return {error, UpdateTransportError::none, fetched.status};
 }
 EmbedResolveResult pornhub_resolve(EmbedResolver* r, Utf8View id, u16 height, u64 now, EmbedStreams* out) noexcept {

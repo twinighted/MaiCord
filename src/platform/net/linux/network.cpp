@@ -318,7 +318,7 @@ NetworkResult network_connection_connect(NetworkLoop* loop, NetworkConnection* c
     // The request reads the address when it is submitted, so it lives in the connection. A connect is submitted at
     // once, as a Windows one starts: a peer may accept it before the loop is polled. Other requests wait for the poll.
     copy_bytes(connection->connect_address, &target, address_bytes);
-    network_operation_initialize(&connection->connect_operation, connection, NetworkOperationKind::connect,
+    network_operation_initialize(loop, &connection->connect_operation, connection, NetworkOperationKind::connect,
                                  connection->generation);
     connection->state = NetworkConnectionState::connecting;
     connection->connect_pending = true;
