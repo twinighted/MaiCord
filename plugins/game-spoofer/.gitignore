@@ -1,0 +1,2 @@
+# The root .gitignore ignores DLLs; keep the prebuilt plugin in the repo.
+!build/game-spoofer.dll
