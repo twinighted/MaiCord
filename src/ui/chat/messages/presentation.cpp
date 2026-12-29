@@ -17,6 +17,7 @@
 #include "maicord/model/chat/message_poll_store.hpp"
 #include "maicord/model/guild/scheduled_event_store.hpp"
 #include "maicord/core/hash.hpp"
+#include "maicord/core/log_event.hpp"
 #include "maicord/ui/theme/styles.hpp"
 #include "maicord/ui/voice/call_scene.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
@@ -29,6 +30,13 @@
 #pragma clang attribute push([[clang::no_outline]], apply_to = function)
 
 namespace maicord {
+namespace {
+u32 g_message_presentation_failure_line = 0;
+bool message_fail(u32 line) noexcept {
+    g_message_presentation_failure_line = line;
+    return false;
+}
+} // namespace
 UiRect message_media_picture_rectangle(const MessageMediaCommand& command, u32 width, u32 height,
                                       bool playing_embed) noexcept {
     if (playing_embed || command.cover || command.kind == MessageMediaCommandKind::embed) {
@@ -116,7 +124,7 @@ bool append_invite_cards(const MessageScene& scene, const MessageSceneRowWidget&
     for (u32 i = 0; i < count; ++i) {
         const UiWidgetHandle item_widget = message_scene_rich_item_widget(row, MessageSceneRichItemKind::invite, i);
         const UiLayoutNode* node = message_scene_layout_node(scene, item_widget);
-        if (!node) return false;
+        if (!node) return message_fail(__LINE__);
         const auto geometry = message_invite_card_geometry(node->rectangle);
         if (!ui_rect_intersects(geometry.card, row_clip)) continue;
         const UiWidgetReference owner{&scene.widgets, item_widget};
@@ -132,13 +140,13 @@ bool append_invite_cards(const MessageScene& scene, const MessageSceneRowWidget&
                                               : nullptr;
             if (!push_card(paint, geometry.card, theme, 8.0f, UiBackgroundTier::high) ||
                 !paint_stream_push_rounded(paint, geometry.icon, theme.surface_high, 12.0f))
-                return false;
+                return message_fail(__LINE__);
             url_bytes = event ? message_event_cover_url(*event, {url, sizeof(url)}) : 0;
             if (!url_bytes && !ui_icon_paint(paint, UiIcon::calendar, glyph,
                                              event && event->status == ScheduledEventStatus::active
                                                  ? theme.tokens.accent.success
                                                  : theme.text_secondary))
-                return false;
+                return message_fail(__LINE__);
             if (event) button = event->interested ? &theme.interactive : &theme.tokens.accent.brand;
         } else {
             const InviteCardEntry* entry =
@@ -148,13 +156,13 @@ bool append_invite_cards(const MessageScene& scene, const MessageSceneRowWidget&
             const bool known = entry && entry->invite.guild_id;
             if (!push_card(paint, geometry.card, theme, 8.0f, UiBackgroundTier::high) ||
                 !paint_stream_push_rounded(paint, geometry.icon, theme.surface_high, 16.0f))
-                return false;
+                return message_fail(__LINE__);
             if (!known) {
                 if (!ui_icon_paint(paint,
                                    entry && entry->state == InviteCardState::invalid ? UiIcon::circle_x
                                                                                       : UiIcon::guild,
                                    glyph, theme.text_secondary))
-                    return false;
+                    return message_fail(__LINE__);
                 continue;
             }
             url_bytes = message_invite_icon_url(entry->invite, {url, sizeof(url)});
@@ -165,9 +173,9 @@ bool append_invite_cards(const MessageScene& scene, const MessageSceneRowWidget&
                                                                   MediaAttachmentFormat::png);
             if (!append_media(media, key.id, MessageMediaCommandKind::component,
                               static_cast<u8>(MediaAttachmentFormat::png), false, geometry.icon, row_clip, owner))
-                return false;
+                return message_fail(__LINE__);
         }
-        if (button && !paint_stream_push_rounded(paint, geometry.button, *button, 4.0f)) return false;
+        if (button && !paint_stream_push_rounded(paint, geometry.button, *button, 4.0f)) return message_fail(__LINE__);
     }
     return true;
 }
@@ -217,16 +225,16 @@ __declspec(noinline) bool append_poll(const MessageScene& scene, const MessageSc
                                      ui_theme_metrics(scene.theme_styles).message_rich_gap},
                                 theme, ui_theme_metrics(scene.theme_styles).control_radius,
                                 UiBackgroundTier::high))
-            return false;
+            return message_fail(__LINE__);
     } else if (!message_scene_poll_projection(scene, row, theme, {answers, kUiPollMaximumAnswers}, &poll) ||
                !ui_poll_controls_paint(poll, poll_style, row_clip, theme, owner, paint))
-        return false;
+        return message_fail(__LINE__);
     for (u32 i = 0; i < poll.state.answers.count; ++i) {
         const auto& answer = poll.state.answers[i];
         if (answer.emoji_id &&
             !append_media(media, answer.emoji_id, MessageMediaCommandKind::custom_emoji, 0, answer.emoji_animated,
                           poll.geometry.answers[i].emoji, row_clip, owner))
-            return false;
+            return message_fail(__LINE__);
     }
     return true;
 }
@@ -253,19 +261,19 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
     const UiLayoutNode* body = message_scene_layout_node(scene, row.body);
     const UiLayoutNode* reply = message_scene_layout_node(scene, row.reply);
     const UiLayoutNode* row_layout = message_scene_layout_node(scene, row.widget);
-    if ((!row.forwarded_snapshot && !avatar) || !body || !reply || !row_layout) return false;
+    if ((!row.forwarded_snapshot && !avatar) || !body || !reply || !row_layout) return message_fail(__LINE__);
     const UiRect row_clip = ui_rect_intersection(scene.viewport, row_layout->rectangle);
     if (!ui_rect_has_area(row_clip)) return true;
     const UiRect message_rectangle = message_scene_message_rectangle(scene, row);
     const UiRect divider = message_scene_unread_divider_rectangle(scene, row);
     if (ui_rect_has_area(divider) &&
         !ui_unread_divider_paint(paint, divider, theme, scene.pixel_scale))
-        return false;
+        return message_fail(__LINE__);
     if (!row.forwarded_snapshot && hovered == &row) {
         Color hover_fill = theme.surface;
         hover_fill.alpha = 0.55f;
         if (ui_background_active(theme)) hover_fill = ui_background_hover_color(theme, theme.surface, .10f);
-        if (!paint_stream_push(paint, message_rectangle, hover_fill)) return false;
+        if (!paint_stream_push(paint, message_rectangle, hover_fill)) return message_fail(__LINE__);
     }
     const MessageRecord* record = message_store_resolve(*scene.timeline->store, row.message);
 #if defined(MAICORD_TOUCH_SHELL)
@@ -279,22 +287,22 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         const Color line = ui_touch_table_colors(theme).divider;
         if (!paint_stream_push(paint, {left, y - .5f, maximum(left, middle - half), y + .5f}, line) ||
             !paint_stream_push(paint, {minimum(right, middle + half), y - .5f, right, y + .5f}, line))
-            return false;
+            return message_fail(__LINE__);
     }
 #endif
     if (!row.forwarded_snapshot && record) {
         if (scene.highlight_message_id == record->id && scene.highlight_level > 0.0f &&
             !push_outline_tint(paint, message_rectangle, theme, kMessageSceneHighlightAlpha * scene.highlight_level))
-            return false;
+            return message_fail(__LINE__);
         if ((record->flags & kMessageSceneEphemeralFlag) != 0 &&
             !push_outline_tint(paint, message_rectangle, theme, kMessageSceneEphemeralAlpha))
-            return false;
+            return message_fail(__LINE__);
         if ((record->presentation_flags & message_presentation_mentions_current_user) != 0) {
             const UiRect edge{message_rectangle.left, message_rectangle.top, message_rectangle.left + 2.0f,
                               message_rectangle.bottom};
             if (!paint_stream_push(paint, message_rectangle, theme.tokens.mention.background) ||
                 !paint_stream_push(paint, edge, theme.tokens.mention.bar))
-                return false;
+                return message_fail(__LINE__);
         }
 #if defined(MAICORD_TOUCH_SHELL)
         // The message the composer replies to, on a phone (capture 31): its whole row, reply line included, in 15% of
@@ -302,22 +310,22 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         if (scene.reply_target_id == record->id) {
             Color tint = theme.accent;
             tint.alpha *= .15f;
-            if (!paint_stream_push(paint, message_rectangle, tint)) return false;
+            if (!paint_stream_push(paint, message_rectangle, tint)) return message_fail(__LINE__);
         }
 #endif
     }
     if (message_scene_avatar_visible(scene, row) &&
         !paint_stream_push_rounded(paint, avatar->rectangle, theme.avatar_placeholder,
                                    ui_rect_width(avatar->rectangle) * 0.5f))
-        return false;
+        return message_fail(__LINE__);
     if (!row.forwarded_snapshot && record && message_type_is_system(record->type) &&
         !append_system_glyph(scene, *record, *avatar, *body, theme, paint))
-        return false;
+        return message_fail(__LINE__);
 
     const MessageRichStore* rich_store = scene.timeline->rich_store;
     if (!row.forwarded_snapshot && row.poll_content_revision &&
         !append_poll(scene, row, theme, row_clip, paint, media))
-        return false;
+        return message_fail(__LINE__);
     const MessageRichRecord* rich =
         record && rich_store
             ? (row.forwarded_snapshot ? message_rich_store_snapshot(*rich_store, record->id)
@@ -326,7 +334,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
     if (rich && rich->message_revision != record->revision) rich = nullptr;
     if (!row.forwarded_snapshot && record && row.invite_item_count &&
         !append_invite_cards(scene, row, *record, theme, row_clip, paint, media))
-        return false;
+        return message_fail(__LINE__);
     // A rich record comes from the message record, so the rest of the row has both. The caller marks the commands
     // of a forwarded snapshot as snapshot commands.
     if (!rich) return true;
@@ -344,7 +352,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         if (!push_card(paint, row_layout->rectangle, theme, 8, UiBackgroundTier::low) ||
             !paint_stream_push_rounded(paint, edge, ui_background_line_color(theme), 1) ||
             !ui_icon_paint(paint, UiIcon::forwarded, glyph, theme.text_secondary))
-            return false;
+            return message_fail(__LINE__);
     }
     if (!row.forwarded_snapshot && message_rich_has_header(*rich)) {
         const float reference_extent = 16.0f;
@@ -368,7 +376,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                            paint, {spine_clip.left, spine_clip.top, spine_clip.right + 24.0f, spine_clip.bottom + 24.0f},
                            Color{}, line, 6.0f, 2.0f);
         painted = paint_stream_pop_clip(paint) && painted;
-        if (!painted) return false;
+        if (!painted) return message_fail(__LINE__);
         if (leading == MessageReplyLeading::avatar) {
             // The compact display, and a quote that is gone or not loaded, show
             // the reply arrow on a dark badge in the avatar's place; the
@@ -378,7 +386,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             if (!paint_stream_push_rounded(paint, reference_avatar,
                                            badge ? theme.base_lowest : theme.avatar_placeholder,
                                            reference_extent * 0.5f))
-                return false;
+                return message_fail(__LINE__);
             if (badge) {
                 const float arrow = 10.0f;
                 const float inset = (reference_extent - arrow) * 0.5f;
@@ -386,7 +394,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                                    {reference_avatar.left + inset, reference_avatar.top + inset,
                                     reference_avatar.left + inset + arrow, reference_avatar.top + inset + arrow},
                                    theme.text_primary))
-                    return false;
+                    return message_fail(__LINE__);
             }
         } else {
             // The poll chart fills the avatar slot; the join arrow and ticket are 12 DIPs.
@@ -400,7 +408,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             if (!ui_icon_paint(paint, icon, mark,
                                leading == MessageReplyLeading::join_arrow ? theme.tokens.text.positive
                                                                           : theme.text_primary))
-                return false;
+                return message_fail(__LINE__);
         }
         // Trailing reply icon (attachment/embed image, sticker, command, voice
         // message), 4 DIPs after the measured preview text.
@@ -422,7 +430,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             if (kind != MessageReplyIcon::none &&
                 ui_rect_intersects(glyph, row_clip) &&
                 !ui_icon_paint(paint, icon, glyph, theme.text_primary))
-                return false;
+                return message_fail(__LINE__);
         }
     }
 
@@ -430,7 +438,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         const UiWidgetHandle item_widget =
             message_scene_rich_item_widget(row, MessageSceneRichItemKind::attachment, index);
         const UiLayoutNode* item_layout = message_scene_layout_node(scene, item_widget);
-        if (!item_layout) return false;
+        if (!item_layout) return message_fail(__LINE__);
         const UiWidgetReference owner{&scene.widgets, item_widget};
         const float left = item_layout->rectangle.left;
         const float top = item_layout->rectangle.top;
@@ -448,7 +456,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             if (!ui_rect_intersects(card, row_clip)) continue;
             if (!paint_audio_attachment(*rich_store, attachment, *rich, card, row_clip, theme, audio_style, owner,
                                         paint))
-                return false;
+                return message_fail(__LINE__);
         } else if (const UiSize extent = message_rich_attachment_preview_extent(
                        *rich_store, attachment, ui_rect_width(item_layout->content_rectangle));
                    extent.width > 0.0f) {
@@ -460,17 +468,17 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                 message_rich_attachment_spoiler(*rich_store, attachment),
                 message_rich_attachment_explicit(attachment), true, format == MediaAttachmentFormat::mp4);
             if (message_media_obscure_notice(obscure)) {
-                if (!push_blocked(paint, preview, theme)) return false;
+                if (!push_blocked(paint, preview, theme)) return message_fail(__LINE__);
                 continue;
             }
             // On touch an attachment rounds 16, as its picture (renderer_layout_media.cpp) and Discord mobile's media.
             if (!paint_stream_push_rounded(paint, preview, theme.surface_high,
                                            kMessageTouchDisplay ? theme.scale.radius_xl : theme.scale.radius_md))
-                return false;
+                return message_fail(__LINE__);
             MessageMediaCommand* const command =
                 append_media(media, attachment.id, MessageMediaCommandKind::attachment, static_cast<u8>(format),
                              message_rich_attachment_animated(attachment), preview, row_clip, owner);
-            if (!command) return false;
+            if (!command) return message_fail(__LINE__);
             const bool visible = obscure == MessageMediaObscure::none;
             // A video without a decoder keeps its box but loses its play control: the text pass labels it.
             command->ordinary_video = format == MediaAttachmentFormat::mp4 && visible &&
@@ -487,7 +495,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                 (!scene.result_cards &&
                  !ui_attachment_save_paint(paint, owner, ui_attachment_save_rectangle(card, true), row_clip,
                                            theme, true))) {
-                return false;
+                return message_fail(__LINE__);
             }
         }
     }
@@ -496,7 +504,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         const UiWidgetHandle item_widget =
             message_scene_rich_item_widget(row, MessageSceneRichItemKind::embed, index);
         const UiLayoutNode* item_layout = message_scene_layout_node(scene, item_widget);
-        if (!item_layout) return false;
+        if (!item_layout) return message_fail(__LINE__);
         const UiWidgetReference owner{&scene.widgets, item_widget};
         // A merged embed draws nothing; its image is a tile of the first's gallery.
         if (message_rich_embed_merge_host(*rich_store, *rich, index) != index) continue;
@@ -514,7 +522,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         const Color accent_color = embed.has_color ? color_from_rgb24(embed.color) : theme.interactive;
         const MessageRichEmbedPlan plan = message_rich_embed_plan(*rich_store, embed);
         const bool media_only = plan.media_only;
-        if (!media_only && !push_embed_card(paint, card, theme, accent_color)) return false;
+        if (!media_only && !push_embed_card(paint, card, theme, accent_color)) return message_fail(__LINE__);
         MessageRichEmbedMediaSelection selected{};
         const UiSize thumb_extent = message_rich_embed_thumbnail_extent(
             *rich_store, embed, plan, maximum(1.f, ui_rect_width(card) - kMessageEmbedContentInset - kMessageEmbedEndInset),
@@ -522,7 +530,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         if (thumb_extent.width > 0.0f) {
             const UiRect thumb = message_rich_embed_thumbnail_rect(
                 card, thumb_extent.width, thumb_extent.height, embed.type == GatewayMessageEmbedType::components);
-            if (!append_embed_media(media, *record, index, selected, thumb, row_clip, owner)) return false;
+            if (!append_embed_media(media, *record, index, selected, thumb, row_clip, owner)) return message_fail(__LINE__);
         }
         // Author and footer icons: round, fetched by proxied URL like other
         // URL-keyed message images.
@@ -538,7 +546,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
             MessageMediaCommand* const command = append_media(media, key.id, MessageMediaCommandKind::component,
                                                               static_cast<u8>(format), false, rectangle, row_clip,
                                                               owner);
-            if (!command) return false;
+            if (!command) return message_fail(__LINE__);
             command->tile_radius = static_cast<u8>(ui_rect_width(rectangle) * 0.5f);
         }
         const float media_width = row.rich_item_layout.embed_media_widths[index];
@@ -560,13 +568,13 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                     false, message_rich_embed_explicit(rich->embeds[member]), true,
                     image.format == MediaAttachmentFormat::mp4);
                 if (message_media_obscure_notice(obscure)) {
-                    if (!push_blocked(paint, cell, theme)) return false;
+                    if (!push_blocked(paint, cell, theme)) return message_fail(__LINE__);
                     continue;
                 }
-                if (!paint_stream_push(paint, cell, theme.surface_high)) return false;
+                if (!paint_stream_push(paint, cell, theme.surface_high)) return message_fail(__LINE__);
                 MessageMediaCommand* const command =
                     append_embed_media(media, *record, member, image, cell, row_clip, owner);
-                if (!command) return false;
+                if (!command) return message_fail(__LINE__);
                 command->obscure = static_cast<u8>(obscure);
                 command->cover = 1;
             }
@@ -582,7 +590,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                 scene, media_policy, reveal_key, false, message_rich_embed_explicit(embed), true,
                 selected.format == MediaAttachmentFormat::mp4 && embed.type != GatewayMessageEmbedType::gifv);
             if (message_media_obscure_notice(obscure)) {
-                if (!push_blocked(paint, preview, theme)) return false;
+                if (!push_blocked(paint, preview, theme)) return message_fail(__LINE__);
                 continue;
             }
             MessageRichEmbedMediaSelection playback{};
@@ -595,10 +603,10 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                                            poster                 ? ui_theme_metrics(theme.styles).control_radius
                                            : kMessageTouchDisplay ? theme.scale.radius_xl
                                                                   : 4.0f))
-                return false;
+                return message_fail(__LINE__);
             MessageMediaCommand* const command =
                 append_embed_media(media, *record, index, selected, preview, row_clip, owner);
-            if (!command) return false;
+            if (!command) return message_fail(__LINE__);
             const bool visible = obscure == MessageMediaObscure::none;
             command->ordinary_video = playable && embed.type != GatewayMessageEmbedType::gifv && visible &&
                                       message_media_unplayable(scene.media_unplayable, reveal_key) ==
@@ -619,7 +627,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
 
     if (row.rich_layout.thread > 0.0f && rich->thread.id) {
         const auto* node = message_scene_layout_node(scene, row.thread);
-        if (!node) return false;
+        if (!node) return message_fail(__LINE__);
         const UiRect card = message_thread_card_rectangle(node->rectangle);
         const float icon_top = card.top + (kMessageThreadCardHeightDips - 20.0f) * 0.5f;
         const UiRect glyph{card.left + kMessageThreadCardPaddingDips, icon_top,
@@ -628,12 +636,12 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                        UiBackgroundTier::high) ||
             // Discord mobile's card shows no glyph (text_presentation_row.cpp).
             (!kMessageTouchDisplay && !ui_icon_paint(paint, UiIcon::thread, glyph, theme.text_secondary)))
-            return false;
+            return message_fail(__LINE__);
     }
     if (rich->reaction_count != 0 && message_rich_display().reactions) {
         for (u32 index = 0; index < rich->reaction_count; ++index) {
             MessageReactionVisualItem reaction{};
-            if (!message_reaction_presentation_resolve(scene, row, *rich, index, &reaction)) return false;
+            if (!message_reaction_presentation_resolve(scene, row, *rich, index, &reaction)) return message_fail(__LINE__);
             const UiWidgetReference owner{&scene.widgets, reaction.widget};
             if (kMessageTouchDisplay) {
                 // Discord's mobile pill (PhoenixRE.md §5.1): radius 6, a 1-DIP border; #97979F at 12% inside 20%, or
@@ -645,25 +653,25 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                                    reaction.selected ? brand : ui_theme_color_alpha(neutral, .2f),
                                    kTouchMessageReactionRadius, 1.0f, UiBackgroundTier::high,
                                    reaction.selected ? UiBackgroundBorderTone::semantic : UiBackgroundBorderTone::palette))
-                    return false;
+                    return message_fail(__LINE__);
             } else if (!push_material(paint, reaction.control_rectangle, theme,
                                       reaction.selected ? theme.surface_high : theme.surface,
                                       reaction.selected ? theme.tokens.emphasis.outline : theme.interactive, 8.0f, 1.0f,
                                       UiBackgroundTier::high,
                                       reaction.selected ? UiBackgroundBorderTone::semantic
                                                         : UiBackgroundBorderTone::palette)) {
-                return false;
+                return message_fail(__LINE__);
             }
             if (reaction.regional_flag &&
                 !append_media(media, reaction.regional_flag, MessageMediaCommandKind::regional_flag, 0,
                               reaction.animated, reaction.emoji_rectangle, row_clip, owner))
-                return false;
+                return message_fail(__LINE__);
         }
         // The touch client's add pill (message_rich_reaction_add): a pill as the reactions', a smiley in it.
         if (message_rich_reaction_add(*rich)) {
             const UiLayoutNode* node =
                 message_scene_layout_node(scene, message_scene_reaction_widget(row, rich->reaction_count));
-            if (!node) return false;
+            if (!node) return message_fail(__LINE__);
             const UiRect r = node->rectangle;
             const float x = (r.left + r.right) * .5f, y = (r.top + r.bottom) * .5f,
                         glyph = kTouchMessageReactionAddGlyph * .5f;
@@ -674,7 +682,7 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
                                UiBackgroundBorderTone::palette) ||
                 !ui_icon_paint(paint, UiIcon::emoji, {x - glyph, y - glyph, x + glyph, y + glyph},
                                theme.text_secondary))
-                return false;
+                return message_fail(__LINE__);
         }
     }
 
@@ -697,7 +705,7 @@ bool append_intro(const MessageScene& scene, const Theme& theme, PaintStream* pa
     if (conversation ? !paint_stream_push_rounded(paint, geometry.icon, theme.avatar_placeholder, extent * 0.5f)
                      : !push_material(paint, geometry.icon, theme, theme.surface_high, theme.surface_high,
                                       extent * 0.5f, 0.0f, UiBackgroundTier::highest))
-        return false;
+        return message_fail(__LINE__);
     // 42 px channel glyph in the strong icon colour; 32 px thread glyph in the subtle one.
     const bool thread = kind == MessageSceneIntroKind::thread;
     if (kind != MessageSceneIntroKind::channel && !thread) return true;
@@ -722,7 +730,7 @@ bool append_code_blocks(const MessageScene& scene, const MessageTextPresentation
         if (!paint_stream_push_rounded_border(paint, box, theme.tokens.background.secondary,
                                               theme.tokens.border.strong, theme.scale.radius_sm,
                                               kMessageCodeBlockBorder))
-            return false;
+            return message_fail(__LINE__);
     }
     return true;
 }
@@ -730,7 +738,7 @@ bool append_code_blocks(const MessageScene& scene, const MessageTextPresentation
 
 bool message_presentation_build(const MessageScene& scene, const Theme& theme, PaintStream* paint,
                                 MessageMediaCommandStream* media, const MessageTextPresentation* text) noexcept {
-    if (!scene.active || !scene.timeline || !ui_rect_has_area(scene.viewport)) return false;
+    if (!scene.active || !scene.timeline || !ui_rect_has_area(scene.viewport)) return message_fail(__LINE__);
     const u32 paint_count = paint->count;
     const u32 paint_clip_count = paint->clip_count;
     const u32 paint_batch_count = paint->batch_count;
@@ -743,18 +751,38 @@ bool message_presentation_build(const MessageScene& scene, const Theme& theme, P
         paint->clip_depth = paint_clip_depth;
         saturating_increment_if(paint->rejected == paint_rejected, paint->rejected);
         media->count = 0;
+        static u32 logged = 0;
+        if (logged < 8) {
+            ++logged;
+            LogEvent("message_presentation_failed")
+                .field("line", g_message_presentation_failure_line)
+                .field("paint_rejected_before", paint_rejected)
+                .field("paint_rejected_after", paint->rejected)
+                .field("paint_quads", paint->count)
+                .field("rows", scene.count)
+                .write(LogLevel::warning, "ui");
+        }
         return false;
     };
+    g_message_presentation_failure_line = 0;
     media->count = 0;
-    if (!paint_stream_push_clip(paint, scene.viewport) || !append_intro(scene, theme, paint))
+    if (!paint_stream_push_clip(paint, scene.viewport) || !append_intro(scene, theme, paint)) {
+        if (!g_message_presentation_failure_line) g_message_presentation_failure_line = __LINE__;
         return rollback();
+    }
     const MessageSceneRowWidget* hovered = message_scene_resolve(scene, scene.widgets.hovered);
     for (u32 index = 0; index < scene.count; ++index) {
         const u32 outer_media_begin = media->count;
-        if (!append_row(scene, scene.rows[index], theme, paint, media, hovered)) return rollback();
+        if (!append_row(scene, scene.rows[index], theme, paint, media, hovered)) {
+            if (!g_message_presentation_failure_line) g_message_presentation_failure_line = __LINE__;
+            return rollback();
+        }
         const auto* child = message_scene_snapshot_row(scene, scene.rows[index]);
         const u32 child_media_begin = media->count;
-        if (child && !append_row(scene, *child, theme, paint, media, hovered)) return rollback();
+        if (child && !append_row(scene, *child, theme, paint, media, hovered)) {
+            if (!g_message_presentation_failure_line) g_message_presentation_failure_line = __LINE__;
+            return rollback();
+        }
         for (u32 i = outer_media_begin; i < media->count; ++i) {
             media->storage[i].search_result = scene.result_cards;
             if (scene.result_cards) media->storage[i].message_revision = scene.rows[index].message_revision;
@@ -765,8 +793,10 @@ bool message_presentation_build(const MessageScene& scene, const Theme& theme, P
         ui_scrollbar_geometry(scene.viewport, ui_extent_dips(scene.timeline->scroll_units),
                               ui_extent_dips(scene.timeline->list->total_units));
     if ((text && !append_code_blocks(scene, *text, theme, paint)) ||
-        (!scene.result_cards && !ui_scrollbar_paint(paint, scrollbar, theme)) || !paint_stream_pop_clip(paint))
+        (!scene.result_cards && !ui_scrollbar_paint(paint, scrollbar, theme)) || !paint_stream_pop_clip(paint)) {
+        if (!g_message_presentation_failure_line) g_message_presentation_failure_line = __LINE__;
         return rollback();
+    }
     return true;
 }
 

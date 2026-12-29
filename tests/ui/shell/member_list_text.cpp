@@ -83,6 +83,21 @@ void member_list_projection() noexcept {
                                        GuildMemberStatus::online, i + 1, 70)
                  .ok();
     }
+    // A bot and a user with a server tag: their badges are removed (empty badge widgets), so the name takes the
+    // whole row instead of a negative right edge from an empty badge rectangle.
+    if (ok) {
+        UserAppearance bot{};
+        bot.user_id = 11;
+        bot.fields = appearance_bot;
+        bot.bot = true;
+        UserAppearance tag{};
+        tag.user_id = 12;
+        tag.fields = appearance_guild_tag;
+        tag.primary_enabled = true;
+        copy_bytes(tag.primary_tag.data, "TEST", 4);
+        tag.primary_tag.bytes = 4;
+        ok = user_appearance_upsert(&g_users.appearance, bot) && user_appearance_upsert(&g_users.appearance, tag);
+    }
     ok = ok && member_list_view_rebuild(&g_view, g_members, g_users, g_state, 7, 70).ok() &&
          member_list_scene_update(&g_scene, &g_view, &g_members, &g_users, &g_state, {600, 100, 860, 700}, 0).ok();
     check(ok && g_scene.active && g_scene.count == 4, "member_text: scene materializes heading and rows");

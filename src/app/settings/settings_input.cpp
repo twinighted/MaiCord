@@ -370,6 +370,9 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
         // clears it elsewhere, so a row never paints the option a previous row left hovered.
         if (step == PointerStep::move && ui_settings_scene_palette_hover(&settings->scene, hit, x, y))
             application_request_frame();
+        // Focus first: a reveal that scrolls the row rebuilds the widget storage, which drops a capture taken
+        // before it. The press capture then belongs to the rebuilt widgets the release will hit.
+        if (step == PointerStep::press) ui_settings_scene_focus(&settings->scene, hit);
         const auto pointer = ui_button_pointer(&settings->scene.widgets,
                                                step == PointerStep::press ? UiButtonPointerEvent::press
                                                : step == PointerStep::release ? UiButtonPointerEvent::release
@@ -379,7 +382,6 @@ bool application_settings_window_event(const WindowEvent& event) noexcept {
         if (step == PointerStep::press) {
             const u64 account_serial = g_app.account.status.profile_id, profile = g_app.account.status.profile_id;
             settings->pressed = hit;
-            ui_settings_scene_focus(&settings->scene, hit);
             application_focus_window();
             application_capture_pointer();
             refresh();

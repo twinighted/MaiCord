@@ -1110,9 +1110,11 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         const bool bot = global && global->bot;
         const bool tag = global && global->primary_enabled && global->primary_tag.bytes;
         const auto badge = member_list_badge(*member_scene, media_stamp, index);
+        // A removed badge (no widget) takes no room: the tag's box is only used when it exists.
+        const bool badge_visible = (bot || tag) && badge.owner.generation != 0;
         // The name's box ends a DIP past its measured width (member_list_badge_resolve puts the tag a gap after it):
         // a box short of the width cuts the name to an ellipsis, as a touch row's 4 DIP gap did with the 5 DIPs here.
-        if (bot || tag) r.right = badge.rectangle.left - (kUiMemberTagGap - 1);
+        if (badge_visible) r.right = maximum(r.left, badge.rectangle.left - (kUiMemberTagGap - 1));
         const auto* name_style = guild && guild->name.font_id ? guild : global;
         // As in the official client, a group DM's member list draws the display-name effect, animated while the row
         // is hovered. A server's keeps the style's font, and an enhanced role style paints its gradient over the
@@ -1162,7 +1164,7 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
                                 ui_background_muted_text_color(theme), stream, kLookSub))
                 return false;
         }
-        if ((bot || tag) && !ui_badge_text_output(badge, member_scene->widgets, theme, stream))
+        if (badge_visible && !ui_badge_text_output(badge, member_scene->widgets, theme, stream))
             return false;
     }
     return true;
