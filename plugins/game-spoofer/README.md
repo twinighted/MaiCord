@@ -39,6 +39,27 @@ Notes:
   shows the game name, its icon and the elapsed timer. The timer starts when
   you turn the spoofer on or change the game; there is no end timestamp.
 
+## Idle cost (ultra optimized)
+
+- **No timer at all** once the activity is applied, while the plugin is off,
+  while the pick is unchanged, and after retries are used up. Zero wakeups and
+  zero CPU in those states. State is 16 bytes.
+- Turning it on, changing the game or picking a new game calls `set_activity`
+  once and arms nothing.
+- Only a refused `set_activity` (host busy, Discord signing in or signed out)
+  arms the one retry timer. It is one-shot, with delays 2 s, 4 s, 8 s and
+  16 s (4 retries, about 30 s in total). It is cancelled on success, on off and
+  on stop. After the last retry the plugin is fully silent until you change a
+  setting or restart MaiCord. There is no sign-in hook in the plugin API, so
+  enabling the plugin while signed out gives these 4 short retries once and
+  then stops.
+- After sign-out and sign-in with the plugin already applied, nothing is sent:
+  the host keeps plugin activities across sign-out and sign-in, so the game
+  shows again by itself.
+- `check_idle.py` is a small static check of these rules (timer id, one-shot,
+  bounded retry delays, no timer when applied or off). Run
+  `python check_idle.py` in this folder; it prints `ok` and exits 0.
+
 ## Install (stock MaiCord build)
 
 1. Use the stock maiCord build, not the optimized fork (the fork removed
@@ -75,4 +96,5 @@ the new DLL straight into the dev folder for hot reload.
 Files:
 
 - `plugin.cpp` - the whole plugin.
+- `check_idle.py` - static check for the timer rules.
 - `build/game-spoofer.dll` - built copy for Windows x64.

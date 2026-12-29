@@ -4,6 +4,13 @@
 // sets a Playing activity with the picked game's Discord application id, so
 // friends see the game, its icon and the elapsed time. Turning the switch off
 // or unloading the plugin clears the activity.
+//
+// No timer runs while the activity is applied, while the plugin is off, or
+// after the few bounded retries of a failed apply. The one-shot retry timer is
+// armed only when the host refuses the activity (for example while MaiCord is
+// still signing in or signed out), and it stops for good after kRetryCount
+// tries. Signing out and back in after a successful apply needs no retry: the
+// host keeps the plugin activity and republishes it on the next session.
 #include <maicord/sdk/plugin.hpp>
 using namespace mc;
 
@@ -41,34 +48,30 @@ struct State {
     u64 started_ms;  // when the shown game began; kept while the same pick stays on
     u32 pick;        // index in kGames of the activity the host holds
     u8 applied;      // the host accepted the activity
-    u8 retry;        // the one-shot retry timer is armed
-    u8 reserved[2];
+    u8 timer;        // the one-shot retry timer is armed
+    u8 retries;      // retries used since the last refused apply
+    u8 reserved;
 };
-MC_STATE(State, .version = 2);
+MC_STATE(State, .version = 3);
 
 static constexpr u64 kRetryTimerId = 1;
-static constexpr u32 kRetryMs = 2000;
+// Bounded one-shot retries: covers a slow sign-in at app start, then stays silent.
+static constexpr u32 kRetryDelaysMs[] = {2000, 4000, 8000, 16000};
+static constexpr u32 kRetryCount = sizeof(kRetryDelaysMs) / sizeof(kRetryDelaysMs[0]);
 
 // Stops the one-shot retry timer when no retry is needed (activity accepted,
 // spoofer switched off, or plugin stopping).
 static void cancel_retry(Ctx& ctx) {
     State& state = ctx.state<State>();
-    if (!state.retry) return;
+    if (!state.timer) return;
     static_cast<void>(ctx.cancel_timer(kRetryTimerId));
-    state.retry = 0;
-}
-
-// Arms one one-shot retry; the timer callback re-arms it only if apply fails again.
-static void schedule_retry(Ctx& ctx) {
-    State& state = ctx.state<State>();
-    if (state.retry) return;
-    if (ctx.timer(kRetryTimerId, kRetryMs, false) == MC_OK) state.retry = 1;
+    state.timer = 0;
 }
 
 static void clear_activity(Ctx& ctx) {
     State& state = ctx.state<State>();
     cancel_retry(ctx);
-    if (state.applied) ctx.set_activity(nullptr);
+    if (state.applied) static_cast<void>(ctx.set_activity(nullptr));
     state = {};
 }
 
@@ -80,6 +83,8 @@ static void apply(Ctx& ctx) {
         clear_activity(ctx);
         return;
     }
+    // Nothing to do when the host already holds this pick with its elapsed timer.
+    if (state.applied && state.pick == pick && state.started_ms) return;
     // A new game, or the first time on, starts a new elapsed timer.
     if (!state.started_ms || state.pick != pick) {
         state.started_ms = ctx.now_ms();
@@ -93,11 +98,17 @@ static void apply(Ctx& ctx) {
     activity.start_ms = state.started_ms;
     if (ctx.set_activity(&activity) == MC_OK) {
         state.applied = 1;
+        state.retries = 0;
         cancel_retry(ctx);
-    } else {
-        // The account may not be ready (signed out or still connecting): retry later.
-        state.applied = 0;
-        schedule_retry(ctx);
+        return;
+    }
+    // The account may not be ready (still connecting, or signed out): retry a
+    // few times with one-shot timers. After the last try, or once accepted, the
+    // plugin has no timer at all.
+    state.applied = 0;
+    if (state.retries < kRetryCount && !state.timer) {
+        const u32 delay = kRetryDelaysMs[state.retries++];
+        if (ctx.timer(kRetryTimerId, delay, false) == MC_OK) state.timer = 1;
     }
 }
 
@@ -107,7 +118,7 @@ static void on_setting(Ctx& ctx, const SettingChanged&) { apply(ctx); }
 static void on_timer(Ctx& ctx, const Timer& timer) {
     if (timer.id != kRetryTimerId) return;
     State& state = ctx.state<State>();
-    state.retry = 0;
+    state.timer = 0;
     if (ctx.settings().enabled && !state.applied) apply(ctx);
 }
 
@@ -115,12 +126,7 @@ static void start(Ctx& ctx) { apply(ctx); }
 
 // The host also clears the plugin's activity when the plugin stops; doing it
 // here keeps the state and the host in step.
-static void stop(Ctx& ctx) {
-    State& state = ctx.state<State>();
-    cancel_retry(ctx);
-    ctx.set_activity(nullptr);
-    state = {};
-}
+static void stop(Ctx& ctx) { clear_activity(ctx); }
 
 MC_HOOKS(on_setting, on_timer);
 MC_PLUGIN(.owner = 0x6D63'6773'7075'6666, .name = "Game Spoofer", .version = "1.0.0",

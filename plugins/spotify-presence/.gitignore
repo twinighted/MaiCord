@@ -1,0 +1,2 @@
+# The root .gitignore ignores DLLs; keep the prebuilt plugin in the repo.
+!build/spotify-presence.dll
