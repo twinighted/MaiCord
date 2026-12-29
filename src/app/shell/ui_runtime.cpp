@@ -341,6 +341,8 @@ void application_release_account_ui(Application& application) noexcept {
         application.member_list_scene.media_cache = nullptr;
     pages_release(application.account_ui);
     application.account_ui = nullptr;
+    // The draft writer is process-wide: stop and free its thread, events and block when the account UI goes.
+    message_draft_session_shutdown();
 }
 
 bool application_initialize_account_ui(Application& application) noexcept {

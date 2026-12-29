@@ -229,10 +229,18 @@ void test_forwarded_message_snapshots(void (*check)(bool, const char*) noexcept)
     check(message_rich_store_apply(&lazy, 901, 1, plain).ok() && !owned.arena.committed &&
               !lazy.record_extent,
           "ordinary text-only message retains zero lazy rich commitment after snapshot extension");
-    check(message_rich_store_apply(&lazy, 900, 1, event).ok() && lazy.count == 1 &&
-              lazy.snapshot_count == 1 && message_rich_store_reset(&lazy) && !lazy.count &&
+    const bool applied = message_rich_store_apply(&lazy, 900, 1, event).ok() && lazy.count == 1 &&
+                         lazy.snapshot_count == 1;
+    bool side_committed = false;
+    for (const auto& pair : lazy.side.slabs)
+        for (const auto& slab : pair) side_committed = side_committed || slab.storage.arena.committed != 0;
+    check(applied && side_committed && message_rich_store_reset(&lazy) && !lazy.count &&
               !lazy.snapshot_count,
           "lazy typed child admission and account reset clear both lifetimes");
+    bool side_released = true;
+    for (const auto& pair : lazy.side.slabs)
+        for (const auto& slab : pair) side_released = side_released && !slab.storage.arena.committed;
+    check(side_released, "account reset returns rich side-slab committed pages and keeps their reservation");
     message_rich_store_release(&lazy);
     constexpr auto audio = utf8_literal(
         R"({"id":"950","channel_id":"7","author":{"id":"11"},"content":"","timestamp":"2026-10-05T00:00:00Z","flags":8192,"attachments":[{"id":"951","filename":"voice.ogg","content_type":"audio/ogg","size":128,"url":"https://example.com/voice.ogg","duration_secs":1.2349,"waveform":"AP+A"}],"message_snapshots":[{"message":{"flags":8192,"attachments":[{"id":"952","filename":"child.opus","size":64,"url":"https://example.com/child.opus","duration_secs":1.2e-3,"waveform":"AA=="}]}}]})");

@@ -367,6 +367,11 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
         // In Windows' sizing loop each resize step presents its own frame (application_resize_surface). A paint there
         // presents only what changed since: application_request_frame invalidates the window for it.
         if (g_app.renderer.live_resize && !g_app.frame_pending) return true;
+        if (!application_window_shown()) {
+            // A hidden window's damage waits for the one-per-second paced present.
+            application_request_frame();
+            return true;
+        }
         g_app.frame_pending = false;
         const bool ok = application_present_frame();
         if (!ok) {
@@ -605,6 +610,28 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
 
 void application_window_event(const WindowEvent& event, WindowEventResult* result) noexcept {
     observe_window_state(event);
+    // Any real input restarts Auto Deep Sleep's hidden-window timer; synthetic events do not.
+    if (!g_app.deep_sleep_active && (event.flags & ev_synthetic) == 0) {
+        switch (event.type) {
+        case EventType::pointer_move:
+        case EventType::pointer_down:
+        case EventType::pointer_up:
+        case EventType::wheel:
+        case EventType::key_down:
+        case EventType::key_up:
+        case EventType::character:
+        case EventType::ime_preedit:
+        case EventType::ime_commit:
+        case EventType::context_menu:
+        case EventType::drop_files:
+        case EventType::touch_down:
+        case EventType::touch_move:
+        case EventType::touch_up:
+            application_auto_deep_sleep_note_input(clock_monotonic_milliseconds());
+            break;
+        default: break;
+        }
+    }
     // Every close, also one to the tray or one that waits for downloads, saves the placement: the window is still
     // where the user left it. A handler of the chain may take the event, so the save comes first.
     if (event.type == EventType::close_requested) application_window_save_placement();

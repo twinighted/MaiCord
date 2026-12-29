@@ -190,8 +190,13 @@ bool transport_drained(CdnClientRuntime* runtime) noexcept {
 }
 
 u32 next_wait(const CdnClientRuntime* runtime, u64 now_ms) noexcept {
-    if (runtime->stopping || runtime->draining || runtime->deadline_ms == 0) return INFINITE;
-    return wait_milliseconds_until(now_ms, runtime->deadline_ms);
+    if (runtime->stopping || runtime->draining) return INFINITE;
+    u64 deadline = runtime->deadline_ms;
+    // No request owns the worker: wake once when the keep-alive connection has
+    // been idle for the reuse window, to close it and release its TLS buffers.
+    if (!deadline && runtime->command.request_id == 0 && runtime->transport_ready)
+        deadline = deadline_after(runtime->transport_idle_since_ms, kTlsStreamIdleReuseMs);
+    return deadline == 0 ? INFINITE : wait_milliseconds_until(now_ms, deadline);
 }
 
 void copy_policy_metadata(CdnClientRuntime* runtime, CdnClientResponse* response) noexcept {
@@ -588,6 +593,7 @@ NetworkWorkerStep worker_handler(void* opaque, NetworkLoop* loop,
                         WAIT_TIMEOUT);
             return finish_drain(client, runtime);
         }
+        retire_idle_transport(runtime, event.now_ms);
         return NetworkWorkerStep{next_wait(runtime, event.now_ms), false};
     }
     if (event.poll.completion.kind == NetworkOperationKind::signal) {

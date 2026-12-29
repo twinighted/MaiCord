@@ -133,7 +133,8 @@ bool append_record(Array* a, u64 id, JsonValue member_value, bool has_member,
         }
     }
     u64 role_ids[256];
-    GatewayMemberRoles roles{role_ids, 256, 0, GatewayEventDecodeError::none};
+    GatewayMemberRoles roles;
+    gateway_member_roles_init(&roles, role_ids, 256);
     if (member.roles_seen && !json_visit_indexed_array(*a->document, member.roles, a->depth, gateway_visit_member_roles, &roles).ok()) return reject(&a->error);
     GatewayClientMemberListMutation m{};
     m.user_id = id; m.operation = a->operation; m.role_count = static_cast<u16>(roles.count);

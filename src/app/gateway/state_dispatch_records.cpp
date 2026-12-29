@@ -8,6 +8,44 @@
 namespace maicord {
 namespace {
 
+// Open-addressed duplicate check for bounded snowflake arrays. Slots hold an index plus one (zero is empty); the id
+// of an entry is read from the array it indexes, so the table adds no per-entry key storage.
+inline u32 id_hash_slot(u64 id, u32 mask) noexcept {
+    u64 hash = id * 0x9E3779B97F4A7C15ull;
+    hash ^= hash >> 32;
+    return static_cast<u32>(hash) & mask;
+}
+inline constexpr u32 kIdIndexThreshold = 16;
+template <u32 Slots>
+inline bool insert_id_index(u16 (&slots)[Slots], const u64* ids, u64 id, u32 count) noexcept {
+    static_assert((Slots & (Slots - 1)) == 0 && Slots <= 65536u);
+    u32 at = id_hash_slot(id, Slots - 1);
+    for (;;) {
+        const u16 slot = slots[at];
+        if (!slot) {
+            slots[at] = static_cast<u16>(count + 1);
+            return true;
+        }
+        if (ids[slot - 1] == id) return false;
+        at = (at + 1) & (Slots - 1);
+    }
+}
+// Small arrays are cheaper to scan linearly; the hash index is built once the array reaches the threshold.
+template <u32 Slots>
+inline bool unique_id(u16 (&slots)[Slots], const u64* ids, u64 id, u32 count, u8* indexed) noexcept {
+    if (!*indexed) {
+        if (count < kIdIndexThreshold) {
+            for (u32 previous = 0; previous < count; ++previous)
+                if (ids[previous] == id) return false;
+            return true;
+        }
+        clear_bytes(slots, sizeof(slots));
+        for (u32 previous = 0; previous < count; ++previous) insert_id_index(slots, ids, ids[previous], previous);
+        *indexed = 1;
+    }
+    return insert_id_index(slots, ids, id, count);
+}
+
 // Decodes `source` (at most `maximum` bytes) into the writer; a full writer sets its overflow flag. One pass: the
 // decoder validates the whole string and reports its size before it writes, and writes nothing when it does not fit.
 // The output ends at `maximum` bytes, so a longer string writes nothing either.
@@ -77,6 +115,8 @@ struct RoleArrayContext {
     u32 count;
     GatewayEventDecodeError error;
     const JsonIndexedDocument* document;
+    u16 slots[512];
+    u8 indexed;
 };
 
 }
@@ -103,11 +143,9 @@ static bool visit_role(void* opaque, u32, JsonValue value) noexcept {
         context->error = decoded.ok() ? GatewayEventDecodeError::invalid_data : decoded.error;
         return false;
     }
-    for (u32 previous = 0; previous < context->count; ++previous) {
-        if (context->ids[previous] == object.mutation.id) {
-            context->error = GatewayEventDecodeError::invalid_data;
-            return false;
-        }
+    if (!unique_id(context->slots, context->ids, object.mutation.id, context->count, &context->indexed)) {
+        context->error = GatewayEventDecodeError::invalid_data;
+        return false;
     }
     GatewayClientRoleMutation role{};
     role.id = object.mutation.id;
@@ -133,8 +171,9 @@ static bool visit_role(void* opaque, u32, JsonValue value) noexcept {
 
 GatewayEventDecodeResult append_role_array(JsonValue array, u32 maximum_depth, PayloadWriter* writer, u32* count,
                                            const JsonIndexedDocument& document) noexcept {
-    RoleArrayContext context; // ids[] is read below count only
+    RoleArrayContext context; // ids[] is read below count only; slots only after indexed is set
     context.count = 0;
+    context.indexed = 0;
     context.error = GatewayEventDecodeError::none;
     context.writer = writer;
     context.maximum_depth = maximum_depth;
@@ -155,7 +194,12 @@ struct SnowflakeArrayContext {
     u32 count;
     GatewayEventDecodeError error;
     u32 limit;
+    // The first kSnowflakeIndexedMaximum entries are indexed for O(1) duplicate checks; larger arrays (thread sync
+    // parents, up to 4096) keep the linear check.
+    u16 slots[512];
+    u8 indexed;
 };
+inline constexpr u32 kSnowflakeIndexedMaximum = 256;
 
 bool visit_snowflake(void* opaque, u32, JsonValue value) noexcept {
     auto* context = static_cast<SnowflakeArrayContext*>(opaque);
@@ -164,19 +208,45 @@ bool visit_snowflake(void* opaque, u32, JsonValue value) noexcept {
         context->error = GatewayEventDecodeError::invalid_data;
         return false;
     }
-    for (u32 previous = 0; previous < context->count; ++previous) {
+    const auto resident = [&](u32 previous) noexcept {
         const u32 offset = context->start + previous * 8;
-        const u64 resident =
-            byte_load_le64(reinterpret_cast<const u8*>(context->writer->output.data + offset));
-        if (resident == id) {
-            context->error = GatewayEventDecodeError::invalid_data;
-            return false;
+        return byte_load_le64(reinterpret_cast<const u8*>(context->writer->output.data + offset));
+    };
+    const bool indexable = context->limit <= kSnowflakeIndexedMaximum;
+    u32 at = 0;
+    if (indexable && !context->indexed && context->count == kIdIndexThreshold) {
+        clear_bytes(context->slots, sizeof(context->slots));
+        for (u32 previous = 0; previous < context->count; ++previous) {
+            at = id_hash_slot(resident(previous), 511);
+            while (context->slots[at]) at = (at + 1) & 511u;
+            context->slots[at] = static_cast<u16>(previous + 1);
+        }
+        context->indexed = 1;
+    }
+    if (indexable && context->indexed) {
+        at = id_hash_slot(id, 511);
+        for (;;) {
+            const u16 slot = context->slots[at];
+            if (!slot) break;
+            if (resident(static_cast<u32>(slot - 1)) == id) {
+                context->error = GatewayEventDecodeError::invalid_data;
+                return false;
+            }
+            at = (at + 1) & 511u;
+        }
+    } else {
+        for (u32 previous = 0; previous < context->count; ++previous) {
+            if (resident(previous) == id) {
+                context->error = GatewayEventDecodeError::invalid_data;
+                return false;
+            }
         }
     }
     if (!gateway_payload_append_u64(context->writer, id)) {
         context->error = GatewayEventDecodeError::invalid_data;
         return false;
     }
+    if (indexable && context->indexed) context->slots[at] = static_cast<u16>(context->count + 1);
     ++context->count;
     return true;
 }
@@ -186,7 +256,13 @@ namespace state_dispatch_detail {
 
 GatewayEventDecodeResult append_snowflake_array(JsonValue array, u32 maximum_depth, PayloadWriter* writer,
                                                 u32* count, u32 limit, const JsonIndexedDocument& document) noexcept {
-    SnowflakeArrayContext context{writer, writer->used, 0, GatewayEventDecodeError::none, limit};
+    SnowflakeArrayContext context;
+    context.writer = writer;
+    context.start = writer->used;
+    context.count = 0;
+    context.limit = limit;
+    context.error = GatewayEventDecodeError::none;
+    context.indexed = 0;
     const GatewayEventDecodeResult result = visit_array(array, {}, maximum_depth, visit_snowflake, &context,
                                                         context.error, GatewayEventDecodeError::invalid_json, nullptr,
                                                         &document);
@@ -205,6 +281,8 @@ struct EmojiArrayContext {
     u32 role_count;
     GatewayEventDecodeError error;
     const JsonIndexedDocument* document;
+    u16 slots[2048];
+    u8 indexed;
 };
 
 bool visit_emoji(void* opaque, u32, JsonValue value) noexcept {
@@ -218,11 +296,9 @@ bool visit_emoji(void* opaque, u32, JsonValue value) noexcept {
         context->error = decoded.ok() ? GatewayEventDecodeError::invalid_data : decoded.error;
         return false;
     }
-    for (u32 previous = 0; previous < context->count; ++previous) {
-        if (context->ids[previous] == object.mutation.id) {
-            context->error = GatewayEventDecodeError::invalid_data;
-            return false;
-        }
+    if (!unique_id(context->slots, context->ids, object.mutation.id, context->count, &context->indexed)) {
+        context->error = GatewayEventDecodeError::invalid_data;
+        return false;
     }
 
     GatewayClientEmojiMutation emoji{};
@@ -269,8 +345,9 @@ namespace state_dispatch_detail {
 
 GatewayEventDecodeResult append_emoji_array(JsonValue array, u32 maximum_depth, PayloadWriter* writer, u32* count,
                                             u32* role_count, const JsonIndexedDocument& document) noexcept {
-    EmojiArrayContext context; // ids[] is read below count only
+    EmojiArrayContext context; // ids[] is read below count only; slots only after indexed is set
     context.count = context.role_count = 0;
+    context.indexed = 0;
     context.error = GatewayEventDecodeError::none;
     context.writer = writer;
     context.maximum_depth = maximum_depth;
@@ -288,6 +365,7 @@ GatewayEventDecodeResult append_emoji_array(JsonValue array, u32 maximum_depth, 
 }
 namespace {
 
+inline constexpr u32 kOverwriteIndexedMaximum = 512;
 struct OverwriteArrayContext {
     PayloadWriter* writer;
     u32 maximum_depth;
@@ -295,8 +373,15 @@ struct OverwriteArrayContext {
     u32 count;
     GatewayEventDecodeError error;
     const JsonIndexedDocument* document;
-    GatewayEventDecodeResult failure{};
+    GatewayEventDecodeResult failure;
+    u16 slots[1024];
+    u8 indexed;
 };
+inline u32 overwrite_hash_slot(u64 id, u8 type, u32 mask) noexcept {
+    u64 hash = (id ^ (static_cast<u64>(type) * 0xBF58476D1CE4E5B9ull)) * 0x9E3779B97F4A7C15ull;
+    hash ^= hash >> 32;
+    return static_cast<u32>(hash) & mask;
+}
 
 bool visit_overwrite(void* opaque, u32, JsonValue value) noexcept {
     auto* context = static_cast<OverwriteArrayContext*>(opaque);
@@ -316,19 +401,52 @@ bool visit_overwrite(void* opaque, u32, JsonValue value) noexcept {
     const GatewayClientPermissionOverwriteMutation overwrite{
         object.mutation.id, object.allow_seen ? object.allow : 0, object.deny_seen ? object.deny : 0,
         object.mutation.type, {}};
-    for (u32 previous = 0; previous < context->count; ++previous) {
+    const auto matches = [&](u32 previous) noexcept {
         const u32 offset = context->start + previous * sizeof(GatewayClientPermissionOverwriteMutation);
         const u64 id = byte_load_le64(reinterpret_cast<const u8*>(context->writer->output.data + offset));
         const u8 type = static_cast<u8>(context->writer->output[offset + 24]);
-        if (id == object.mutation.id && type == object.mutation.type) {
-            copy_bytes(context->writer->output.data + offset, &overwrite, sizeof(overwrite));
-            return true;
+        if (id != object.mutation.id || type != object.mutation.type) return false;
+        copy_bytes(context->writer->output.data + offset, &overwrite, sizeof(overwrite));
+        return true;
+    };
+    u32 at = 0;
+    if (!context->indexed) {
+        if (context->count == kIdIndexThreshold) {
+            clear_bytes(context->slots, sizeof(context->slots));
+            for (u32 previous = 0; previous < context->count; ++previous) {
+                const u32 offset = context->start + previous * sizeof(GatewayClientPermissionOverwriteMutation);
+                const u64 id = byte_load_le64(reinterpret_cast<const u8*>(context->writer->output.data + offset));
+                const u8 type = static_cast<u8>(context->writer->output[offset + 24]);
+                at = overwrite_hash_slot(id, type, 1023);
+                while (context->slots[at]) at = (at + 1) & 1023u;
+                context->slots[at] = static_cast<u16>(previous + 1);
+            }
+            context->indexed = 1;
+        } else {
+            for (u32 previous = 0; previous < context->count; ++previous)
+                if (matches(previous)) return true;
+        }
+    }
+    if (context->indexed) {
+        at = overwrite_hash_slot(object.mutation.id, object.mutation.type, 1023);
+        for (;;) {
+            const u16 slot = context->slots[at];
+            if (!slot) break;
+            if (matches(static_cast<u32>(slot - 1))) return true;
+            at = (at + 1) & 1023u;
+        }
+        if (context->count >= kOverwriteIndexedMaximum) {
+            // Past the indexed part, check the entries added after the table filled linearly.
+            for (u32 previous = kOverwriteIndexedMaximum; previous < context->count; ++previous)
+                if (matches(previous)) return true;
         }
     }
     if (!gateway_payload_append(context->writer, &overwrite, sizeof(overwrite))) {
         context->error = GatewayEventDecodeError::invalid_data;
         return false;
     }
+    if (context->indexed && context->count < kOverwriteIndexedMaximum)
+        context->slots[at] = static_cast<u16>(context->count + 1);
     ++context->count;
     return true;
 }
@@ -338,7 +456,15 @@ namespace state_dispatch_detail {
 
 GatewayEventDecodeResult append_overwrite_array(JsonValue array, u32 maximum_depth, PayloadWriter* writer,
                                                 u32* count, const JsonIndexedDocument& document) noexcept {
-    OverwriteArrayContext context{writer, maximum_depth, writer->used, 0, GatewayEventDecodeError::none, &document};
+    OverwriteArrayContext context;
+    context.writer = writer;
+    context.maximum_depth = maximum_depth;
+    context.start = writer->used;
+    context.count = 0;
+    context.error = GatewayEventDecodeError::none;
+    context.document = &document;
+    context.failure = {};
+    context.indexed = 0;
     JsonReadResult read = json_visit_indexed_array(document, array, maximum_depth, visit_overwrite, &context);
     if (!read.ok()) {
         if (!context.failure.ok()) return context.failure;

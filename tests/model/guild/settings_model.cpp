@@ -5,6 +5,8 @@
 #include "maicord/model/guild/member_moderation.hpp"
 #include "maicord/model/guild/member_store.hpp"
 #include "maicord/model/guild/permission_grid.hpp"
+#include "maicord/model/chat/message_draft_store.hpp"
+#include "maicord/model/chat/message_store.hpp"
 #include "maicord/protocol/guild/assets.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/model/guild/detail_store.hpp"
@@ -470,6 +472,113 @@ void test_engagement() noexcept {
 }
 
 
+void test_storage_compaction() noexcept {
+    // Message text compaction after an edit moved one message's text to the end:
+    // records are copied in source-offset order, and every message keeps its exact content.
+    MessageRecord records[8]{};
+    u32 order[8]{};
+    u8 text[64]{};
+    MessageStore store{};
+    bool ok = message_store_initialize(&store, {records, 8}, {order, 8}, {text, sizeof(text)});
+    ok = ok && message_store_upsert(&store, {30, 1, 1, 30, 0, utf8_literal("first"), 0}).ok() &&
+         message_store_upsert(&store, {10, 1, 1, 10, 0, utf8_literal("middle"), 0}).ok() &&
+         message_store_upsert(&store, {20, 1, 1, 20, 0, utf8_literal("last"), 0}).ok();
+    // A longer edit moves id 30's text to the end; id 10 and id 20 keep lower offsets.
+    ok = ok && message_store_upsert(&store, {30, 1, 1, 30, 0, utf8_literal("first extended text"), 0}).ok() &&
+         message_store_upsert(&store, {40, 1, 1, 40, 0, Utf8View{}, 0}).ok();
+    ok = ok && message_store_find_record(store, 30)->content_offset == 15 &&
+         message_store_find_record(store, 10)->content_offset == 5 &&
+         message_store_find_record(store, 20)->content_offset == 11 &&
+         message_store_find_record(store, 40)->content_offset == 34;
+    message_store_compact_in_place(&store);
+    const MessageRecord* m10 = message_store_find_record(store, 10);
+    const MessageRecord* m20 = message_store_find_record(store, 20);
+    const MessageRecord* m30 = message_store_find_record(store, 30);
+    const MessageRecord* m40 = message_store_find_record(store, 40);
+    const bool compacted = m10 && m20 && m30 && m40 &&
+        utf8_equal(message_store_content(store, {store.order[0], m10->generation}), utf8_literal("middle")) &&
+        utf8_equal(message_store_content(store, {store.order[1], m20->generation}), utf8_literal("last")) &&
+        utf8_equal(message_store_content(store, {store.order[2], m30->generation}),
+                   utf8_literal("first extended text")) &&
+        message_store_content(store, {store.order[3], m40->generation}).bytes == 0 &&
+        store.text_used == 6 + 4 + 19 && store.text_wasted == 0 && store.compactions == 1 &&
+        m10->content_offset == 0 && m20->content_offset == 6 && m30->content_offset == 10 &&
+        m40->content_offset == store.text_used;
+    check(ok && compacted && bytes_zero(text + store.text_used, sizeof(text) - store.text_used),
+          "storage compaction: unordered message text keeps exact contents and scrubs freed text bytes");
+
+    // A page append that needs room compacts first, then appends with the same content.
+    MessageRecord small_records[4]{};
+    u32 small_order[4]{};
+    u8 small_text[40]{};
+    MessageStore small{};
+    bool append_ok = message_store_initialize(&small, {small_records, 4}, {small_order, 4}, {small_text, sizeof(small_text)}) &&
+        message_store_upsert(&small, {1, 1, 1, 1, 0, utf8_literal("0123456789"), 0}).ok() &&
+        message_store_upsert(&small, {2, 1, 1, 2, 0, utf8_literal("abcdefghij"), 0}).ok() &&
+        message_store_upsert(&small, {1, 1, 1, 1, 0, utf8_literal("0123456789X"), 0}).ok() &&
+        message_store_delete(&small, 2) &&
+        message_store_upsert(&small, {3, 1, 1, 3, 0, utf8_literal("new content 123456789"), 0}).ok();
+    const MessageRecord* a = message_store_find_record(small, 1);
+    const MessageRecord* b = message_store_find_record(small, 3);
+    check(append_ok && a && b && small.compactions == 1 && small.count == 2 &&
+              utf8_equal(message_store_content(small, {small.order[0], a->generation}),
+                         utf8_literal("0123456789X")) &&
+              utf8_equal(message_store_content(small, {small.order[1], b->generation}),
+                         utf8_literal("new content 123456789")),
+          "storage compaction: an append that needs room compacts and keeps every message");
+
+    // A retained tombstone drops its content from RAM; a deleted message's bytes are gone too.
+    MessageRecord scrub_records[2]{};
+    u32 scrub_order[2]{};
+    u8 scrub_text[32]{};
+    MessageStore scrub{};
+    bool scrub_ok = message_store_initialize(&scrub, {scrub_records, 2}, {scrub_order, 2}, {scrub_text, sizeof(scrub_text)}) &&
+        message_store_upsert(&scrub, {1, 1, 1, 1, 0, utf8_literal("secret one"), 0}).ok() &&
+        message_store_upsert(&scrub, {2, 1, 1, 2, 0, utf8_literal("secret two"), 0}).ok();
+    MessageInput tombstone{1, 1, 1, 1, 0, Utf8View{}, 0};
+    tombstone.delivery = MessageDeliveryState::retained;
+    const bool tombstoned = scrub_ok && message_store_upsert(&scrub, tombstone).ok() &&
+        message_store_find_record(scrub, 1)->content_bytes == 0 &&
+        bytes_zero(scrub_text, 10);
+    const bool deleted = tombstoned && message_store_delete(&scrub, 2) && bytes_zero(scrub_text + 10, 10);
+    check(deleted, "storage compaction: tombstone and delete scrub content bytes from the text bank");
+
+    // Reusing a growing store's kept first page across a channel reset scrubs the old message text.
+    Arena arena{};
+    MessageRecord arena_records[2]{};
+    u32 arena_order[2]{};
+    MessageStore growing{};
+    bool growing_ok = arena_initialize(&arena, 32 * 1024, 0, kMessageStoreTextCommitStep, ArenaTag::messages) &&
+        message_store_initialize_growing(&growing, {arena_records, 2}, {arena_order, 2}, &arena) &&
+        message_store_upsert(&growing, {1, 1, 1, 1, 0, utf8_literal("old channel secret"), 0}).ok() &&
+        message_store_initialize_growing(&growing, {arena_records, 2}, {arena_order, 2}, &arena);
+    const bool growing_scrubbed = growing_ok && arena.base &&
+        bytes_zero(arena.base, kMessageStoreTextCommitStep) && growing.count == 0;
+    arena_release(&arena);
+    check(growing_scrubbed && !arena.base,
+          "storage compaction: a channel reset scrubs the retained first text page and releases the arena");
+
+    // Draft text compaction after drafts grew and shrank out of slot order.
+    MessageDraftRecord draft_records[4]{};
+    u8 draft_text[32]{};
+    MessageDraftStore drafts{};
+    bool draft_ok = message_draft_store_initialize(&drafts, {draft_records, 4}, {draft_text, sizeof(draft_text)}) &&
+        message_draft_store_save(&drafts, {1, utf8_literal("aaaa"), 0, 4}).ok() &&
+        message_draft_store_save(&drafts, {2, utf8_literal("bbbb"), 0, 4}).ok() &&
+        message_draft_store_save(&drafts, {3, utf8_literal("cccc"), 0, 4}).ok() &&
+        message_draft_store_save(&drafts, {1, utf8_literal("aaaaaaaaaa"), 0, 10}).ok() &&
+        message_draft_store_save(&drafts, {2, utf8_literal("bb"), 0, 2}).ok() &&
+        message_draft_store_save(&drafts, {3, utf8_literal("c"), 0, 1}).ok() &&
+        message_draft_store_save(&drafts, {4, utf8_literal("new draft 12"), 0, 12}).ok();
+    MessageDraftSnapshot one{}, two{}, three{}, four{};
+    check(draft_ok && drafts.text_used == 10 + 2 + 1 + 12 && drafts.text_wasted == 0 &&
+              message_draft_store_snapshot(drafts, 1, &one) && utf8_equal(one.text, utf8_literal("aaaaaaaaaa")) &&
+              message_draft_store_snapshot(drafts, 2, &two) && utf8_equal(two.text, utf8_literal("bb")) &&
+              message_draft_store_snapshot(drafts, 3, &three) && utf8_equal(three.text, utf8_literal("c")) &&
+              message_draft_store_snapshot(drafts, 4, &four) && utf8_equal(four.text, utf8_literal("new draft 12")),
+          "storage compaction: draft text compaction keeps every saved draft exact and drops wasted space");
+}
+
 void test_member_lookup_cache() noexcept {
     // The member store caches the last found (guild, user) order index. Every entry must stay
     // identical to the binary-search lookup across inserts before it, removals, slot reuse,
@@ -537,6 +646,7 @@ void test_member_lookup_cache() noexcept {
 MAICORD_TEST_ENTRY(maicord_guild_settings_entry) {
     using namespace maicord::guild_settings_test;
     test_engagement();
+    test_storage_compaction();
     test_member_lookup_cache();
     test_server_profile();
     test_overrides();

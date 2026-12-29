@@ -882,7 +882,9 @@ void renderer_channel_media_release(D3D11Renderer* renderer) noexcept;
 bool renderer_finish_resize(D3D11Renderer* renderer, u32 width, u32 height) noexcept;
 void renderer_set_live_resize(D3D11Renderer* renderer, bool live_resize) noexcept;
 void renderer_accept_begin_frame(D3D11Renderer* renderer) noexcept;
-bool renderer_present(D3D11Renderer* renderer, const Theme& theme) noexcept;
+// `hidden` marks a hidden or minimized window's single paced frame: it does not wait for a display slot and presents
+// with no vsync wait, so a hidden window never blocks on a display clock that has stopped signaling.
+bool renderer_present(D3D11Renderer* renderer, const Theme& theme, bool hidden = false) noexcept;
 bool renderer_bind_ui_scene(D3D11Renderer* renderer, const UiScene* scene) noexcept;
 bool renderer_bind_thread_header(D3D11Renderer* renderer, const UiThreadHeader* header) noexcept;
 void renderer_bind_thread_browser_scene(D3D11Renderer* renderer, UiThreadBrowserScene* scene) noexcept;

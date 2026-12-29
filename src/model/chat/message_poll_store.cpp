@@ -443,6 +443,57 @@ bool message_poll_store_delete(MessagePollStore* store, u64 id) noexcept {
     advance(store->content_revision);
     return true;
 }
+void message_poll_store_trim_channel(MessagePollStore* store, u64 keep_channel) noexcept {
+    if (!store || !store->owned || !store->count) return;
+    if (keep_channel) {
+        bool drop = false;
+        for (u32 i = 0; i < store->count && !drop; ++i)
+            drop = store->records[i].channel_id != keep_channel;
+        if (!drop) return;
+    }
+    MessagePollStore candidate{};
+    if (!message_poll_store_initialize_owned(&candidate, store->capacity, store->text_capacity)) return;
+    struct Release {
+        MessagePollStore& store;
+        ~Release() noexcept { message_poll_store_release(&store); }
+    } release{candidate};
+    u32 kept = 0, live_bytes = 0;
+    if (keep_channel) {
+        for (u32 i = 0; i < store->count; ++i) {
+            const auto& poll = store->records[i];
+            if (poll.channel_id != keep_channel) continue;
+            ++kept;
+            live_bytes += string_bytes(poll);
+        }
+    }
+    if (kept) {
+        if (!store->text_capacity || live_bytes > store->text_capacity || !ensure_storage(candidate, kept) ||
+            !prepare_text(candidate, live_bytes, 0))
+            return;
+        for (u32 i = 0; i < store->count; ++i) {
+            const auto& source = store->records[i];
+            if (source.channel_id != keep_channel) continue;
+            auto& copy = candidate.records[candidate.count++];
+            copy_value(&copy, source);
+            copy.question = write_string(candidate, message_poll_store_string(*store, source.question));
+            for (u32 a = 0; a < copy.answer_count; ++a) {
+                copy.answers[a].text =
+                    write_string(candidate, message_poll_store_string(*store, source.answers[a].text));
+                copy.answers[a].emoji_name =
+                    write_string(candidate, message_poll_store_string(*store, source.answers[a].emoji_name));
+            }
+        }
+    }
+    candidate.revision = store->revision;
+    advance(candidate.revision);
+    candidate.content_revision = store->content_revision;
+    advance(candidate.content_revision);
+    candidate.compactions = store->compactions;
+    auto retired = *store;
+    *store = candidate;
+    reset_value(&candidate);
+    message_poll_store_release(&retired);
+}
 MessagePollPageResult message_poll_store_apply_page(MessagePollStore* store,
                                                     ConstSlice<MessagePollPageInput> inputs) noexcept {
     if (inputs.count > kMessagePollPageMaximum) return {MessagePollStoreError::invalid_input};

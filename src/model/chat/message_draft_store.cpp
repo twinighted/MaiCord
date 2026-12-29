@@ -1,5 +1,6 @@
 #include "maicord/model/chat/message_draft_store.hpp"
 
+#include "maicord/core/heap_sort.hpp"
 #include "maicord/core/memory.hpp"
 
 namespace maicord {
@@ -51,27 +52,48 @@ void compact(MessageDraftStore* store) noexcept {
         if (store->records[index].occupied && store->records[index].text_bytes == 0)
             store->records[index].text_offset = 0;
     }
-    u32 previous_source = 0;
-    bool has_previous = false;
-    for (u32 processed = 0; processed < store->count; ++processed) {
-        u32 selected = store->capacity;
-        u32 selected_source = ~0u;
+    // Records never share text. Copy them in source-offset order so each copy moves downward over text already
+    // moved; one sort replaces a full scan for every record.
+    if (store->capacity <= kMessageDraftStoreMaximumRecords) {
+        MessageDraftRecord* sorted[kMessageDraftStoreMaximumRecords];
+        u32 sorted_count = 0;
         for (u32 index = 0; index < store->capacity; ++index) {
-            const MessageDraftRecord& record = store->records[index];
-            if (!record.occupied || record.text_bytes == 0 ||
-                (has_previous && record.text_offset <= previous_source) ||
-                record.text_offset >= selected_source)
-                continue;
-            selected = index;
-            selected_source = record.text_offset;
+            MessageDraftRecord& record = store->records[index];
+            if (record.occupied && record.text_bytes) sorted[sorted_count++] = &record;
         }
-        if (selected == store->capacity) break;
-        MessageDraftRecord& record = store->records[selected];
-        copy_bytes(store->text + write_offset, store->text + record.text_offset, record.text_bytes);
-        record.text_offset = write_offset;
-        write_offset += record.text_bytes;
-        previous_source = selected_source;
-        has_previous = true;
+        heap_sort_shared(sorted, sorted_count, [](const MessageDraftRecord* left,
+                                                   const MessageDraftRecord* right) noexcept {
+            return left->text_offset < right->text_offset;
+        });
+        for (u32 index = 0; index < sorted_count; ++index) {
+            MessageDraftRecord& record = *sorted[index];
+            copy_bytes(store->text + write_offset, store->text + record.text_offset, record.text_bytes);
+            record.text_offset = write_offset;
+            write_offset += record.text_bytes;
+        }
+    } else {
+        u32 previous_source = 0;
+        bool has_previous = false;
+        for (u32 processed = 0; processed < store->count; ++processed) {
+            u32 selected = store->capacity;
+            u32 selected_source = ~0u;
+            for (u32 index = 0; index < store->capacity; ++index) {
+                const MessageDraftRecord& record = store->records[index];
+                if (!record.occupied || record.text_bytes == 0 ||
+                    (has_previous && record.text_offset <= previous_source) ||
+                    record.text_offset >= selected_source)
+                    continue;
+                selected = index;
+                selected_source = record.text_offset;
+            }
+            if (selected == store->capacity) break;
+            MessageDraftRecord& record = store->records[selected];
+            copy_bytes(store->text + write_offset, store->text + record.text_offset, record.text_bytes);
+            record.text_offset = write_offset;
+            write_offset += record.text_bytes;
+            previous_source = selected_source;
+            has_previous = true;
+        }
     }
     clear_bytes(store->text + write_offset, store->text_used - write_offset);
     store->text_used = write_offset;

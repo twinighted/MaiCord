@@ -233,6 +233,7 @@ static NetworkWorkerStep worker_handler(void* opaque, NetworkLoop* loop,
             begin_drain(client, runtime, RestClientError::timeout, WAIT_TIMEOUT, false);
             return finish_drain(client, runtime);
         }
+        retire_idle_transport(runtime, event.now_ms);
         return NetworkWorkerStep{next_wait(runtime, event.now_ms), false};
     }
     if (event.poll.completion.kind == NetworkOperationKind::signal) {

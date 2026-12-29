@@ -191,6 +191,23 @@ void upload_refusal(ApplicationMediaPump& pump) noexcept {
     const bool skipped = pump.request_profile_media(media, &stop, false);
     check(skipped && attachment_requests == requests + 1 && g_app.media_failures.recorded == 1,
           "upload refusal: the refused asset is not fetched or decoded again during its backoff");
+    {
+        // Clearing a failure moves the last entry into its slot and scrubs the vacated slots.
+        MediaAssetFailures table{};
+        MediaAssetKey other = art;
+        other.id = art.id + 1;
+        media_asset_failure_record(&table, art, 100);
+        media_asset_failure_record(&table, other, 200);
+        media_asset_failure_clear(&table, art);
+        const bool moved = table.count == 1 && !media_asset_failure_find(&table, art) &&
+                           media_asset_failure_find(&table, other) == &table.entries[0] &&
+                           table.entries[1].retry_at_ms == 0 && table.entries[1].failures == 0 &&
+                           table.entries[1].key.id == 0 && table.entries[1].key.kind == MediaAssetKind::none;
+        media_asset_failure_clear(&table, other);
+        check(moved && table.count == 0 && table.entries[0].retry_at_ms == 0 &&
+                  table.entries[0].failures == 0 && table.entries[0].key.id == 0,
+              "upload refusal: clearing a media failure moves the last entry and zeroes both slots");
+    }
     // A pump that reuses its last scan skips nothing by itself: the end of the backoff must wake it.
     check(blocked_until != 0 && g_app.message_media.retry_at_ms == blocked_until,
           "upload refusal: a scan that skips a backed-off asset records the end of the backoff for the next one");

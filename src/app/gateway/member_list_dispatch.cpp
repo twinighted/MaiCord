@@ -10,10 +10,8 @@
 #include "dispatch_common.hpp"
 #include "payload_writer.hpp"
 #include "maicord/core/byte_order.hpp"
-#include "maicord/core/heap_sort.hpp"
 #include "../../protocol/encoding/json_field_lists.hpp"
 #include "maicord/protocol/gateway/commands.hpp"
-#include "maicord/model/chat/sorted_search.hpp"
 
 namespace maicord {
 namespace {
@@ -27,24 +25,40 @@ inline constexpr u32 kMemberListMaximumRecords = 2048;
 static_assert(sizeof(GatewayClientMemberListMutation) == 40);
 static_assert(sizeof(GatewayClientMemberListUpdate) == 48);
 
-// The group summaries are fixed-size records at the tail of the packed body: true when their ids do not repeat,
-// checked in blocks of 256 without keeping every id.
+// The group summaries are fixed-size records at the tail of the packed body: true when their ids do not repeat.
+// Small lists scan linearly; larger lists build a bounded open-addressed index (at most kMemberListMaximumRecords
+// entries) and otherwise keep the linear check.
 bool summary_ids_unique(ConstSlice<u8> payload, u32 groups) noexcept {
     if (!groups) return true;
     const u32 stride = sizeof(GatewayClientMemberListMutation);
     const u32 begin = payload.count - groups * stride;
-    u64 keys[256];
-    for (u32 first = 0; first < groups; first += 256) {
-        const u32 count = minimum(256u, groups - first);
-        for (u32 i = 0; i < count; ++i)
-            keys[i] = byte_load_le64(payload.data + begin + (first + i) * stride);
-        heap_sort(keys, count, [](u64 left, u64 right) noexcept { return left < right; });
-        for (u32 i = 1; i < count; ++i) if (keys[i - 1] == keys[i]) return false;
-        for (u32 prior = 0; prior < first; ++prior) {
-            const u64 id = byte_load_le64(payload.data + begin + prior * stride);
-            const u32 low = sorted_lower_bound(count, [&](u32 at) noexcept { return keys[at] < id; });
-            if (low < count && keys[low] == id) return false;
+    const auto id_at = [&](u32 index) noexcept {
+        return byte_load_le64(payload.data + begin + index * stride);
+    };
+    if (groups <= 16) {
+        for (u32 i = 0; i < groups; ++i)
+            for (u32 previous = 0; previous < i; ++previous)
+                if (id_at(previous) == id_at(i)) return false;
+        return true;
+    }
+    u16 slots[4096];
+    if (groups > kMemberListMaximumRecords) {
+        for (u32 i = 0; i < groups; ++i)
+            for (u32 previous = 0; previous < i; ++previous)
+                if (id_at(previous) == id_at(i)) return false;
+        return true;
+    }
+    clear_bytes(slots, sizeof(slots));
+    for (u32 i = 0; i < groups; ++i) {
+        const u64 id = id_at(i);
+        u64 hash = id * 0x9E3779B97F4A7C15ull;
+        hash ^= hash >> 32;
+        u32 at = static_cast<u32>(hash) & 4095u;
+        while (slots[at]) {
+            if (id_at(slots[at] - 1) == id) return false;
+            at = (at + 1) & 4095u;
         }
+        slots[at] = static_cast<u16>(i + 1);
     }
     return true;
 }
@@ -437,7 +451,8 @@ bool append_member_item(PayloadWriter* writer, JsonValue value, u32 list_index,
         return reject(error, presence.error);
     }
     u64 roles[kMemberListMaximumRoles];
-    GatewayMemberRoles role_context{roles, kMemberListMaximumRoles, 0, GatewayEventDecodeError::none};
+    GatewayMemberRoles role_context;
+    gateway_member_roles_init(&role_context, roles, kMemberListMaximumRoles);
     writer->decode_detail = decode_detail(MemberDecodeStage::roles);
     if (member.roles_seen) {
         const JsonReadResult read =
@@ -735,9 +750,38 @@ bool gateway_visit_member_roles(void* opaque, u32 index, JsonValue value) noexce
                                            ? GatewayEventDecodeError::mention_role_capacity
                                            : GatewayEventDecodeError::invalid_data);
     }
-    for (u32 previous = 0; previous < index; ++previous) {
-        if (context->roles[previous] == role)
-            return reject(&context->error, GatewayEventDecodeError::duplicate_field);
+    const auto hash_slot = [](u64 id) noexcept {
+        u64 hash = id * 0x9E3779B97F4A7C15ull;
+        hash ^= hash >> 32;
+        return static_cast<u32>(hash) & 511u;
+    };
+    const bool indexable = index < 256;
+    if (indexable && !context->indexed && index == 16) {
+        clear_bytes(context->slots, sizeof(context->slots));
+        for (u32 previous = 0; previous < index; ++previous) {
+            u32 at = hash_slot(context->roles[previous]);
+            while (context->slots[at]) at = (at + 1) & 511u;
+            context->slots[at] = static_cast<u16>(previous + 1);
+        }
+        context->indexed = 1;
+    }
+    if (indexable && context->indexed) {
+        u32 at = hash_slot(role);
+        for (;;) {
+            const u16 slot = context->slots[at];
+            if (!slot) {
+                context->slots[at] = static_cast<u16>(index + 1);
+                break;
+            }
+            if (context->roles[slot - 1] == role)
+                return reject(&context->error, GatewayEventDecodeError::duplicate_field);
+            at = (at + 1) & 511u;
+        }
+    } else {
+        for (u32 previous = 0; previous < index; ++previous) {
+            if (context->roles[previous] == role)
+                return reject(&context->error, GatewayEventDecodeError::duplicate_field);
+        }
     }
     context->roles[index] = role;
     context->count = index + 1;

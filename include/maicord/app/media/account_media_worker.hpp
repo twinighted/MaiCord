@@ -23,6 +23,7 @@ enum class AccountMediaWorkKind : u8 {
     local_draft_preview,
     collection_title,
     release_video, // account_media_worker_release_videos: the lane lets its looping video's decoder go
+    clear_scratch, // account_media_worker_clear_caches: the idle lane returns its codec scratch pages
 };
 
 enum class AccountMediaWorkerPhase : u8 {

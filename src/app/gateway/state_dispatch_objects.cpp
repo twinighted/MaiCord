@@ -498,11 +498,41 @@ bool append_nickname(void* opaque, u32, JsonValue value) noexcept {
         context.result = route_error(GatewayClientDispatchRouteError::payload_capacity);
         return false;
     }
-    for (u32 i = 0; i < context.seen_count; ++i)
-        if (context.seen[i] == fields.id) {
-            context.result = decode_route(GatewayEventDecodeError::duplicate_field);
-            return false;
+    const auto hash_slot = [](u64 id) noexcept {
+        u64 hash = id * 0x9E3779B97F4A7C15ull;
+        hash ^= hash >> 32;
+        return static_cast<u32>(hash) & 511u;
+    };
+    if (!context.indexed && context.seen_count == 16) {
+        clear_bytes(context.slots, sizeof(context.slots));
+        for (u32 i = 0; i < context.seen_count; ++i) {
+            u32 at = hash_slot(context.seen[i]);
+            while (context.slots[at]) at = (at + 1) & 511u;
+            context.slots[at] = static_cast<u16>(i + 1);
         }
+        context.indexed = 1;
+    }
+    if (context.indexed) {
+        u32 at = hash_slot(fields.id);
+        for (;;) {
+            const u16 slot = context.slots[at];
+            if (!slot) {
+                context.slots[at] = static_cast<u16>(context.seen_count + 1);
+                break;
+            }
+            if (context.seen[slot - 1] == fields.id) {
+                context.result = decode_route(GatewayEventDecodeError::duplicate_field);
+                return false;
+            }
+            at = (at + 1) & 511u;
+        }
+    } else {
+        for (u32 i = 0; i < context.seen_count; ++i)
+            if (context.seen[i] == fields.id) {
+                context.result = decode_route(GatewayEventDecodeError::duplicate_field);
+                return false;
+            }
+    }
     context.seen[context.seen_count++] = fields.id;
     char name[128];
     const auto decoded = json_string_decode_utf8(fields.name, {name, 128});

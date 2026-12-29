@@ -26,7 +26,14 @@ static __declspec(noinline) GatewayClientDispatchRouteResult route_private_chann
         event->state.recipients_known = true;
     }
     if (object.nicks_seen) {
-        NicknameContext context{&writer, object.document, maximum_depth, 0, {}};
+        NicknameContext context;
+        context.writer = &writer;
+        context.document = object.document;
+        context.depth = maximum_depth;
+        context.count = 0;
+        context.result = {};
+        context.seen_count = 0;
+        context.indexed = 0;
         if (object.nicks.kind == JsonValueKind::array) {
             const auto read = json_visit_indexed_array(*object.document, object.nicks, maximum_depth,
                                                        append_nickname, &context);

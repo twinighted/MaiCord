@@ -16,6 +16,7 @@
 #include "maicord/app/settings/client_preferences_writer.hpp"
 #include "maicord/app/media/animation_visual_runtime.hpp"
 #include "maicord/app/shell/frame_rate.hpp"
+#include "maicord/app/shell/auto_deep_sleep_policy.hpp"
 #include "maicord/app/guild/member_list_channel_binding.hpp"
 #include "maicord/app/chat/messages/edit_runtime.hpp"
 #include "maicord/app/chat/messages/event_pump.hpp"
@@ -497,6 +498,9 @@ struct Application {
     // System > Performance > Deep Sleep mode: the window is hidden and the loop runs only account work, the window
     // pump and preferences polls until the user reveals the window or the tray icon.
     bool deep_sleep_active;
+    AutoDeepSleepPolicy auto_deep_sleep;
+    // Monotonic ms of the last hidden-window frame attempt (gates hidden repaints to one per second).
+    u64 hidden_frame_last_present_ms;
     bool frame_pending;
     bool pane_layout_pending;
     bool keyboard_focus_visible;
@@ -615,6 +619,17 @@ void application_cache_clear() noexcept;
 void application_deep_sleep_enter() noexcept;
 // Leaves Deep Sleep mode; the shown channel reloads and the window repaints.
 void application_deep_sleep_leave() noexcept;
+// Auto Deep Sleep (System > Performance): observes the window state, restarts the timer on input and enters Deep
+// Sleep when due. The scheduler wake is the timer; no separate OS timer exists.
+void application_auto_deep_sleep_synchronize(u64 now_ms) noexcept;
+void application_auto_deep_sleep_note_input(u64 now_ms) noexcept;
+void application_auto_deep_sleep_settings_changed(u64 now_ms) noexcept;
+u64 application_auto_deep_sleep_next_wake(u64 now_ms) noexcept;
+bool application_auto_deep_sleep_tick(u64 now_ms) noexcept;
+// Hidden/minimized frame pacing: at most one changed frame per second, and none while nothing changed.
+u64 application_hidden_frame_next_wake(u64 now_ms) noexcept;
+bool application_hidden_frame_allowed(u64 now_ms) noexcept;
+void application_hidden_frame_presented(u64 now_ms) noexcept;
 // True while the selected server channel is not checked (System > Performance > "Don't check server messages").
 bool application_channel_messages_paused() noexcept;
 

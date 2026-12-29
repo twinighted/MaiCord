@@ -403,6 +403,9 @@ int application_run() noexcept {
     bool remote_auth_started = false;
 #endif
     for (;;) {
+        // Auto Deep Sleep uses the scheduler's deadline wait (no extra OS timer); once asleep the loop below runs
+        // without the one-second visual tick or any UI work.
+        application_auto_deep_sleep_tick(clock_monotonic_milliseconds());
         if (g_app.deep_sleep_active) {
             // Deep Sleep: only the account host's handles (RPC and gateway), the quit signal and window messages wake
             // this wait. Nothing is drawn, ticked, scanned or presented; the window pump serves the tray icon.
@@ -411,14 +414,12 @@ int application_run() noexcept {
             u32 count = account_count;
             const u32 quit_i = count;
             handles[count++] = application_platform_quit_signal();
-            u64 timeout = 60'000;
-            {
-                const u32 account_timeout = account_host_wait_timeout(&g_app.account, clock_monotonic_milliseconds());
-                if (account_timeout < timeout) timeout = account_timeout;
-            }
+            // No periodic Deep Sleep timer: the wait ends only for the account host's own deadline, an account/RPC
+            // handle, the quit signal or a window/tray message.
+            const u32 timeout =
+                account_host_wait_timeout(&g_app.account, clock_monotonic_milliseconds());
             const WindowWaitResult waited =
-                window_wait(handles, count, static_cast<u32>(timeout),
-                            wake_tolerance_ms(static_cast<u32>(timeout), WakeContext::hidden));
+                window_wait(handles, count, timeout, wake_tolerance_ms(timeout, WakeContext::hidden));
             if (waited.failed) {
                 log_u64(LogLevel::error, "app", "message_wait_native_error", thread_last_error());
                 exit_code = 5;

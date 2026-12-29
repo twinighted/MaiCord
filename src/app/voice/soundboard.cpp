@@ -883,6 +883,14 @@ u64 application_soundboard_next_wake(bool lane_idle) noexcept {
 void application_soundboard_release() noexcept {
     while (board.count) drop_head();
     reset_value(&board);
-    if (g_picker) reset_value(g_picker);
+    if (g_picker) {
+        pages_release(g_picker);
+        g_picker = nullptr;
+    }
+    if (g_decode) {
+        pages_release(g_decode);
+        g_decode = nullptr;
+    }
+    stable_storage_release(&g_sound_storage);
 }
 }

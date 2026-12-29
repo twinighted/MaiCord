@@ -979,6 +979,18 @@ void test_rest_response_storage(void (*check)(bool, const char*) noexcept) noexc
         valid = valid && r->transport_idle_since_ms == 1000 && r->connection_request_count == 1 &&
                 kTlsStreamIdleReuseMs == 30'000;
         r->transport_ready = true;
+        const bool scheduled = next_wait(r, 1000) == kTlsStreamIdleReuseMs &&
+                               next_wait(r, 1000 + kTlsStreamIdleReuseMs - 1) == 1 &&
+                               next_wait(r, 1000 + kTlsStreamIdleReuseMs) == 0;
+        const NetworkWorkerStep retired = worker_handler(
+            &probe.client, nullptr,
+            NetworkWorkerEvent{{}, 1000 + kTlsStreamIdleReuseMs, NetworkWorkerEventKind::deadline});
+        valid = valid && scheduled && retired.wait_milliseconds == INFINITE && !retired.exit &&
+                !r->transport_ready && !r->connection_request_count &&
+                r->transport.state == TlsStreamState::closed;
+        r->transport_ready = true;
+        r->connection_request_count = 1;
+        r->transport.state = TlsStreamState::ready;
         retire_idle_transport(r, 1000 + kTlsStreamIdleReuseMs - 1);
         valid = valid && r->transport_ready && r->transport.state == TlsStreamState::ready;
         retire_idle_transport(r, 1000 + kTlsStreamIdleReuseMs);

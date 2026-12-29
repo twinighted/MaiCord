@@ -198,10 +198,13 @@ enum class SettingBinding : u16 {
     game_status_pick,
     // Appearance > Server list (ClientPreferences::server_list_top): Left or Top, on the desktop.
     server_list,
-    // System > Performance: Clear cache (an action), Deep Sleep mode and "Don't check server messages" (local
-    // toggles of ClientPreferences::deep_sleep and ClientPreferences::pause_server_messages).
+    // System > Performance: Clear cache (an action), Deep Sleep mode, Auto Deep Sleep (its switch and minutes)
+    // and "Don't check server messages" (local settings of ClientPreferences::deep_sleep, auto_deep_sleep,
+    // auto_deep_sleep_minutes and pause_server_messages).
     cache_clear,
     deep_sleep,
+    auto_deep_sleep,
+    auto_deep_sleep_minutes,
     pause_server_messages,
     // Settings > Plugins: Message Logger (ClientPreferences::message_logger_enabled) and Silent Typer, the plugin name
     // of the no-typing-events switch (ClientPreferences::hide_typing).

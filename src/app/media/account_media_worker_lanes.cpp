@@ -12,6 +12,17 @@ u32 account_media_worker_clear_caches(AccountMediaWorker* worker) noexcept {
         AccountMediaWorkerLane& lane = worker->lanes[index];
         if (lane.index != 0 && lane.media.owns_cache)
             freed += encoded_media_cache_clear(&lane.media.cache);
+        // Idle lanes return their codec workspaces and scanline pages on their own thread; busy or published
+        // lanes keep their storage until the current work finishes.
+        if (!lane.thread || load_phase(&lane) != AccountMediaWorkerPhase::idle) continue;
+        lane.command.kind = AccountMediaWorkKind::clear_scratch;
+        if (InterlockedCompareExchange(&lane.phase, phase_value(AccountMediaWorkerPhase::command_ready),
+                                       phase_value(AccountMediaWorkerPhase::idle)) ==
+            phase_value(AccountMediaWorkerPhase::idle)) {
+            if (!event_set(lane.command_event)) store_phase(&lane, AccountMediaWorkerPhase::failed);
+        } else {
+            reset_value<AccountMediaWorkItem>(&lane.command);
+        }
     }
     return freed;
 }
@@ -542,6 +553,12 @@ u32 media_worker_entry(void* opaque) noexcept {
         AccountMediaWorkItem& work = lane->command;
         if (work.kind == AccountMediaWorkKind::release_video) {
             account_media_release_video(&lane->media);
+            store_phase(lane, AccountMediaWorkerPhase::idle);
+            continue;
+        }
+        if (work.kind == AccountMediaWorkKind::clear_scratch) {
+            account_media_release_idle_scratch(&lane->media);
+            reset_value<AccountMediaWorkItem>(&lane->command);
             store_phase(lane, AccountMediaWorkerPhase::idle);
             continue;
         }

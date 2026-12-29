@@ -155,8 +155,12 @@ struct ClientPreferences {
     // Settings > Plugins > Message Logger: on by default (client_preferences_defaults), stored inverted in byte 80
     // bit 2 so older records load with it ON.
     bool message_logger_enabled = false;
+    // System > Performance > Auto Deep Sleep: on by default, enters Deep Sleep after this many minutes without input
+    // while the window is hidden or minimized. Stored in byte 81: bit 0 is off, bits 1..6 are minutes minus one.
+    bool auto_deep_sleep = false;
+    u8 auto_deep_sleep_minutes = 0;
     // Zero. With the members above every byte is a member.
-    u8 reserved_tail[3] = {};
+    u8 reserved_tail = 0;
 };
 // Every byte is a member (no padding), so two preferences are equal exactly when their bytes are.
 static_assert(sizeof(ClientPreferences) == 112 && __has_unique_object_representations(ClientPreferences));
@@ -210,11 +214,15 @@ constexpr bool client_preferences_reduced_motion(const ClientPreferences& prefer
     return preferences.reduced_motion || (preferences.reduced_motion_sync && system_reduced);
 }
 inline constexpr u8 kClientPreferencesGroupSpacingCount = 6;
+inline constexpr u8 kClientPreferencesAutoDeepSleepMaximumMinutes = 60;
+inline constexpr u8 kClientPreferencesAutoDeepSleepDefaultMinutes = 1;
 inline constexpr u16 kClientPreferencesPaneWidthMinimum = 120;
 inline constexpr u16 kClientPreferencesPaneWidthMaximum = 1024;
-inline constexpr u32 kClientPreferencesVersion = 11;
+inline constexpr u32 kClientPreferencesVersion = 12;
 inline constexpr u32 kClientPreferencesRecordBytes = 104;
-// Version 10 records (96 bytes, checksum at 88..95) still load; their game status is off with no pick.
+// Version 11 records (104 bytes) load with Auto Deep Sleep at its default and their legacy bytes 81..87 ignored;
+// version 10 records (96 bytes, checksum at 88..95) load with Game status off and Auto Deep Sleep at its default.
+inline constexpr u32 kClientPreferencesPreviousVersion = 11;
 inline constexpr u32 kClientPreferencesLegacyVersion = 10;
 inline constexpr u32 kClientPreferencesLegacyRecordBytes = 96;
 
@@ -255,6 +263,8 @@ constexpr ClientPreferences client_preferences_defaults() noexcept {
     preferences.streamer_disable_sounds = preferences.streamer_disable_notifications = true;
     preferences.pause_server_messages = true;
     preferences.message_logger_enabled = true;
+    preferences.auto_deep_sleep = true;
+    preferences.auto_deep_sleep_minutes = kClientPreferencesAutoDeepSleepDefaultMinutes;
     preferences.hide_typing = true;
 #if defined(MAICORD_TOUCH_SHELL)
     preferences.double_tap_react = true;
@@ -290,11 +300,14 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept;
 // (ClientSpeakMessages), 79 bit 0 shows the title bar's channel tabs, on a touch screen bit 1 turns double tap to
 // react off, bit 6 puts the desktop's server list along the top, and bit 7 is Silent Typer OFF (stored inverted:
 // cleared means no typing events are sent; other bits must be zero). Byte 80 bits: 0 Deep Sleep, 1 "check server
-// messages" OFF (inverted), 2 Message Logger OFF (inverted); bytes 81..87 are reserved (ignored when loaded, zero
-// when written). Byte 63 (the removed accent choice) is written zero and ignored when loaded.
+// messages" OFF (inverted), 2 Message Logger OFF (inverted); bits 3..7 must be zero. Byte 81 bits: 0 Auto Deep
+// Sleep OFF, 1..6 Auto Deep Sleep minutes minus one (0..59 = 1..60 minutes), bit 7 must be zero. Bytes 82..87
+// must be zero. Byte 63 (the removed accent choice) is written zero and ignored when loaded.
 // Byte 88 holds Game status (bit 0 on, bits 1..4 the picked game's index in kGameStatusGames, 0..9; other bits must
 // be zero) and bytes 89..95 are zero. Exactly 104 bytes; portable byte encoding, zero reserved fields, accidental
-// corruption checksum at 96..103. Version 10 records (96 bytes, checksum at 88..95) load too, with Game status off.
+// corruption checksum at 96..103. Version 11 records (104 bytes) load too, ignoring bytes 81..87 and using the Auto
+// Deep Sleep default; version 10 records (96 bytes, checksum at 88..95) load with Game status off and Auto Deep
+// Sleep at its default.
 // Any other version fails with `version` and callers treat it like a missing file.
 // No heap allocation. Encode takes a record of exactly kClientPreferencesRecordBytes.
 // Decode preserves output on failure.

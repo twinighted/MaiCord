@@ -116,6 +116,19 @@ void test_membership() noexcept {
                         publish_guild(utf8_literal(R"({"id":"100","stickers":{"op":1}})")) && !published.count;
     check(plain && items && absent,
           "gateway admin: guild objects publish their sticker list; an absent or out-of-band list publishes nothing");
+    // Snowflake arrays reject repeats wherever they sit; the indexed checks keep the first-seen order for the
+    // payload (roles, emojis and member roles) and stay exact at their limits.
+    const auto duplicate_roles = route(
+        utf8_literal("GUILD_UPDATE"),
+        utf8_literal(R"({"id":"100","name":"Lab","owner_id":"1","roles":[{"id":"100","permissions":"0"},{"id":"100","permissions":"0"}]})"));
+    const auto duplicate_emojis = route(
+        utf8_literal("GUILD_EMOJIS_UPDATE"),
+        utf8_literal(R"({"guild_id":"100","emojis":[{"id":"40","name":"a"},{"id":"40","name":"b"}]})"));
+    check(!duplicate_roles.ok() && duplicate_roles.event_error == GatewayEventDecodeError::invalid_data &&
+              duplicate_roles.error == GatewayClientDispatchRouteError::decode && !payload.count &&
+              !duplicate_emojis.ok() && duplicate_emojis.event_error == GatewayEventDecodeError::invalid_data &&
+              duplicate_emojis.error == GatewayClientDispatchRouteError::decode && !payload.count,
+          "gateway admin: repeated role and emoji ids reject the whole event without output");
 }
 
 bool member_record(GatewayClientMemberListMutation* mutation) noexcept {

@@ -57,6 +57,10 @@ void application_cache_clear() noexcept {
         account_module_media_clear_caches(g_app.account.instance);
         account_module_media_release_videos(g_app.account.instance);
     }
+    // Polls of the visible channel stay; other channels' polls and text pages return.
+    if (g_app.account_ui)
+        message_poll_store_trim_channel(&g_app.account_ui->message_poll_store,
+                                        g_app.account_ui->active_channel_id);
     application_image_viewer_close();
     if (g_app.renderer_ready) renderer_channel_media_release(&g_app.renderer);
     // Visible pictures and avatars are loaded again by the next media scan.
@@ -73,12 +77,16 @@ void application_deep_sleep_enter() noexcept {
     if (g_app.deep_sleep_active) return;
     if (g_app.settings) application_settings_close();
     application_cache_clear();
+    // The selected channel reloads on wake, so every poll record and its text pages go now.
+    if (g_app.account_ui) message_poll_store_trim_channel(&g_app.account_ui->message_poll_store, 0);
     application_video_leave_channel();
     reset_value(&g_app.message_view.timeline);
     reset_value(&g_app.message_pump);
     reset_value(&g_app.message_scene);
     heap_trim();
     g_app.deep_sleep_active = true;
+    auto_deep_sleep_wait_shown(g_app.auto_deep_sleep);
+    g_app.hidden_frame_last_present_ms = 0;
     if (g_app.window) window_show(g_app.window, ShowMode::hide);
     log_write(LogLevel::info, "platform", "deep_sleep_enter");
 }
@@ -86,6 +94,9 @@ void application_deep_sleep_enter() noexcept {
 void application_deep_sleep_leave() noexcept {
     if (!g_app.deep_sleep_active) return;
     g_app.deep_sleep_active = false;
+    // Do not re-arm until the revealed window has been shown once.
+    auto_deep_sleep_wait_shown(g_app.auto_deep_sleep);
+    g_app.hidden_frame_last_present_ms = 0;
     if (g_app.preferences.deep_sleep) {
         g_app.preferences.deep_sleep = false;
         application_preferences_apply();
@@ -169,6 +180,9 @@ bool synchronize_selected_channel() noexcept {
         log_write(LogLevel::error, "app", "selected_channel_timeline_reset_failed");
         return false;
     }
+    // Polls and their text of the channel being left return. The selected channel's polls stay: its restored
+    // snapshot or prefetch already owns them, and trimming to another channel's id keeps them for the new view.
+    message_poll_store_trim_channel(&ui.message_poll_store, state.selected_channel_id);
     const bool restored = application_channel_snapshot_restore(state.selected_channel_id);
     // Restore consumed the selected channel's entry: release the snapshot pool so the freed pages return.
     application_channel_snapshots_reset();

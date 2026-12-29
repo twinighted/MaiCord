@@ -547,6 +547,10 @@ u32 next_wait(const RestClientRuntime* runtime, u64 now_ms) noexcept {
     u64 deadline = runtime->rate_wait_until_ms;
     if (transaction_in_progress(runtime->transaction))
         deadline = earliest_deadline(deadline, runtime->transaction.deadline_ms);
+    // No request owns the worker: wake once when the keep-alive connection has
+    // been idle for the reuse window, to close it and release its TLS buffers.
+    if (!deadline && runtime->command.request_id == 0 && runtime->transport_ready)
+        deadline = deadline_after(runtime->transport_idle_since_ms, kTlsStreamIdleReuseMs);
     return deadline == 0 ? INFINITE : wait_milliseconds_until(now_ms, deadline);
 }
 

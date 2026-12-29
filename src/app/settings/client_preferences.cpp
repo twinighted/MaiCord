@@ -90,7 +90,9 @@ static_assert(!kDefaults.chat_font_size && !kDefaults.desaturation && kDefaults.
               kDefaults.streamer_disable_notifications && !kDefaults.streamer_hide_window && !kDefaults.speak_messages &&
               !kDefaults.tabs_enabled && !kDefaults.server_list_top && !kDefaults.legacy_reserved &&
               !kDefaults.legacy_application && !kDefaults.deep_sleep && kDefaults.pause_server_messages &&
-              kDefaults.message_logger_enabled && kDefaults.hide_typing);
+              kDefaults.message_logger_enabled && kDefaults.auto_deep_sleep &&
+              kDefaults.auto_deep_sleep_minutes == kClientPreferencesAutoDeepSleepDefaultMinutes &&
+              kDefaults.hide_typing);
 }
 
 bool client_preferences_valid(const ClientPreferences& preferences) noexcept {
@@ -110,6 +112,8 @@ bool client_preferences_valid(const ClientPreferences& preferences) noexcept {
            preferences.role_style <= client_role_style_hidden &&
            client_preferences_accent(preferences) < kClientAccentCount &&
            preferences.game_status_game < kGameStatusCount &&
+           preferences.auto_deep_sleep_minutes >= 1 &&
+           preferences.auto_deep_sleep_minutes <= kClientPreferencesAutoDeepSleepMaximumMinutes &&
            preferences.speak_messages <= client_speak_messages_all && background_theme_valid(preferences.gradient)
 #if defined(MAICORD_TOUCH_SHELL)
            && preferences.video_uploads <= client_video_uploads_data_saver
@@ -156,10 +160,16 @@ ClientPreferencesResult client_preferences_encode(const ClientPreferences& prefe
 #endif
     // Byte 80: Deep Sleep mode (bit 0), "check server messages" on (bit 1, inverted) and Message Logger on (bit 2,
     // inverted), so older records with zero reserved bytes start with server messages not checked and the logger on.
-    // Bytes 81..87 stay zero (they held a removed Application Test Mode id).
+    // Byte 81: Auto Deep Sleep off (bit 0, inverted so older records load with it on) and minutes minus one in bits
+    // 1..6. Bytes 82..87 stay zero.
     clear_bytes(out + 80, 8);
     out[80] = static_cast<u8>((preferences.deep_sleep ? 1 : 0) | (!preferences.pause_server_messages ? 2 : 0) |
                               (!preferences.message_logger_enabled ? 4 : 0));
+    const u8 auto_minutes = preferences.auto_deep_sleep_minutes >= 1 &&
+                                    preferences.auto_deep_sleep_minutes <= kClientPreferencesAutoDeepSleepMaximumMinutes
+                                ? preferences.auto_deep_sleep_minutes
+                                : kClientPreferencesAutoDeepSleepDefaultMinutes;
+    out[81] = static_cast<u8>((preferences.auto_deep_sleep ? 0 : 1) | ((auto_minutes - 1u) << 1));
     out[88] = static_cast<u8>((preferences.game_status_on ? 1 : 0) | (preferences.game_status_game << 1));
     byte_store_le64(record.data + kChecksumOffset, hash64_bytes(kHash64Seed, record.data, kChecksumOffset));
     return {};
@@ -170,12 +180,15 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     if (record.count < kHeaderBytes || record.count > kClientPreferencesRecordBytes)
         return failure(ClientPreferencesError::size);
     if (!bytes_equal(record.data, kMagic, sizeof(kMagic))) return failure(ClientPreferencesError::format);
-    // The current version and the 96-byte version 10 load; callers treat any other like a missing file.
+    // The current version, version 11 (104 bytes) and the 96-byte version 10 load; callers treat any other like a
+    // missing file.
     const u32 version = byte_load_le32(record.data + 8);
-    if (version != kClientPreferencesVersion && version != kClientPreferencesLegacyVersion)
+    if (version != kClientPreferencesVersion && version != kClientPreferencesPreviousVersion &&
+        version != kClientPreferencesLegacyVersion)
         return failure(ClientPreferencesError::version);
     const bool current = version == kClientPreferencesVersion;
-    const u32 bytes = current ? kClientPreferencesRecordBytes : kClientPreferencesLegacyRecordBytes;
+    const bool current_layout = current || version == kClientPreferencesPreviousVersion;
+    const u32 bytes = current_layout ? kClientPreferencesRecordBytes : kClientPreferencesLegacyRecordBytes;
     if (record.count != bytes) return failure(ClientPreferencesError::size);
     if (byte_load_le32(record.data + 12) != bytes) return failure(ClientPreferencesError::format);
     const u8* data = record.data;
@@ -191,15 +204,21 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
         return failure(ClientPreferencesError::format);
 #endif
     // Byte 88: bit 0 the Game status switch, bits 1..4 the picked game (0..9); bytes 89..95 are zero. Version 10
-    // records have no Game status.
-    if (current) {
-        if ((data[80] & ~7u) != 0 || data[88] > 19) return failure(ClientPreferencesError::format);
-        for (u32 i = 81; i < 88; ++i)
-            if (data[i]) return failure(ClientPreferencesError::format);
+    // records have no Game status. Version 11 records held a removed Test Mode id in bytes 80..87, so only their
+    // low three Deep Sleep flags are read and bytes 81..87 are ignored.
+    if (current_layout) {
+        if (data[88] > 19) return failure(ClientPreferencesError::format);
+        if (current) {
+            if ((data[80] & ~7u) != 0 || (data[81] & 0x80) != 0 || ((data[81] >> 1) & 0x3F) >=
+                                                          kClientPreferencesAutoDeepSleepMaximumMinutes)
+                return failure(ClientPreferencesError::format);
+            for (u32 i = 82; i < 88; ++i)
+                if (data[i]) return failure(ClientPreferencesError::format);
+        }
         for (u32 i = 89; i < 96; ++i)
             if (data[i]) return failure(ClientPreferencesError::format);
     }
-    const u32 checksum_at = current ? kChecksumOffset : kClientPreferencesLegacyRecordBytes - 8;
+    const u32 checksum_at = current_layout ? kChecksumOffset : kClientPreferencesLegacyRecordBytes - 8;
     if (byte_load_le64(record.data + checksum_at) != hash64_bytes(kHash64Seed, record.data, checksum_at))
         return failure(ClientPreferencesError::checksum);
     ClientPreferences decoded;
@@ -241,13 +260,19 @@ ClientPreferencesResult client_preferences_decode(ConstSlice<u8> record,
     // Bit 7 is Silent Typer off (stored inverted): older records (zero bit) load silent.
     decoded.hide_typing = (data[79] & 128) == 0;
     decoded.legacy_application = 0; // Bytes 81..87 are reserved; older records may hold a removed test mode id.
-    decoded.deep_sleep = current && (data[80] & 1) != 0;
+    decoded.deep_sleep = current_layout && (data[80] & 1) != 0;
     // Bit 1 is "check server messages on", stored inverted: older records (zero bytes) load with it off.
-    decoded.pause_server_messages = !current || (data[80] & 2) == 0;
+    decoded.pause_server_messages = !current_layout || (data[80] & 2) == 0;
     // Bit 2 is Message Logger off (stored inverted): older records load with the logger on.
-    decoded.message_logger_enabled = !current || (data[80] & 4) == 0;
-    decoded.game_status_on = current && (data[88] & 1) != 0;
-    decoded.game_status_game = current ? static_cast<u8>(data[88] >> 1) : 0;
+    decoded.message_logger_enabled = !current_layout || (data[80] & 4) == 0;
+    // Byte 81 arrived in version 12; older records (including version 11's removed Test Mode id bytes) use the
+    // defaults: Auto Deep Sleep on, one minute.
+    decoded.auto_deep_sleep = !current || (data[81] & 1) == 0;
+    decoded.auto_deep_sleep_minutes = current
+                                           ? static_cast<u8>(((data[81] >> 1) & 0x3F) + 1)
+                                           : kClientPreferencesAutoDeepSleepDefaultMinutes;
+    decoded.game_status_on = current_layout && (data[88] & 1) != 0;
+    decoded.game_status_game = current_layout ? static_cast<u8>(data[88] >> 1) : 0;
     if (!decoded.image_zoom_factor) decoded.image_zoom_factor = kClientPreferencesDefaultZoomFactor;
     if (!decoded.image_zoom_size) decoded.image_zoom_size = kClientPreferencesDefaultZoomSize;
     if (!client_preferences_valid(decoded)) return failure(ClientPreferencesError::format);

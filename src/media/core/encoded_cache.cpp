@@ -114,6 +114,17 @@ void touch_entry_locked(EncodedMediaCache* cache, u32 index) noexcept {
     cache->lru_tail = index;
 }
 
+// A reserved cache hands its committed pages back once no entry remains, so a
+// clear that overlapped a decode lease still returns the storage after the
+// last lease releases.
+void release_idle_storage_locked(EncodedMediaCache* cache) noexcept {
+    if (cache->entry_count == 0 && cache->storage_reserved && cache->committed_pages != 0) {
+        if (pages_decommit(cache->storage,
+                           static_cast<usize>(cache->committed_pages) * kEncodedMediaCachePageBytes))
+            cache->committed_pages = 0;
+    }
+}
+
 // The entry must be occupied.
 bool release_entry_locked(EncodedMediaCache* cache, u32 index) noexcept {
     EncodedMediaCacheEntry& entry = cache->entries[index];
@@ -249,6 +260,7 @@ void encoded_media_cache_release(EncodedMediaCache* cache, EncodedMediaCacheLeas
     if (entry.retiring && entry.leases == 0) {
         release_entry_locked(cache, lease->entry_index);
         maintain_index_locked(cache);
+        release_idle_storage_locked(cache);
     }
     ReleaseSRWLockExclusive(cache->lock.native());
     reset_value<EncodedMediaCacheLease>(lease);
@@ -281,15 +293,15 @@ EncodedMediaCacheStoreResult encoded_media_cache_store(EncodedMediaCache* cache,
     if (retained_source) {
         for (u32 i = 0; i < cache->entry_capacity; ++i) {
             const auto& candidate = cache->entries[i];
-            const bool candidate_audio =
-                media_attachment_format_audio_supported(media_asset_audio_format(candidate.key));
-            if ((audio_source || candidate_audio) &&
-                !(audio_source && candidate_audio &&
-                  media_asset_audio_format(candidate.key) == media_asset_audio_format(key)))
+            // Most slots are empty: test the fields that reject a candidate
+            // before parsing its key into an audio format.
+            if (!candidate.occupied || candidate.retiring || candidate.content_identity == 0 ||
+                candidate.content_fingerprint != fingerprint || candidate.bytes != encoded.count)
                 continue;
-            if (candidate.occupied && !candidate.retiring && candidate.content_identity != 0 &&
-                candidate.content_fingerprint == fingerprint && candidate.bytes == encoded.count &&
-                bytes_equal(cache->storage + candidate.first_page * kEncodedMediaCachePageBytes,
+            if (audio_source || media_attachment_format_audio_supported(media_asset_audio_format(candidate.key))) {
+                if (!audio_source || media_asset_audio_format(candidate.key) != media_asset_audio_format(key)) continue;
+            }
+            if (bytes_equal(cache->storage + candidate.first_page * kEncodedMediaCachePageBytes,
                             encoded.data, encoded.count)) {
                 content_identity = candidate.content_identity;
                 break;
@@ -444,11 +456,7 @@ u32 encoded_media_cache_clear(EncodedMediaCache* cache) noexcept {
         }
     }
     rebuild_index_locked(cache);
-    if (cache->entry_count == 0 && cache->storage_reserved && cache->committed_pages != 0) {
-        if (pages_decommit(cache->storage,
-                           static_cast<usize>(cache->committed_pages) * kEncodedMediaCachePageBytes))
-            cache->committed_pages = 0;
-    }
+    release_idle_storage_locked(cache);
     ReleaseSRWLockExclusive(cache->lock.native());
     return freed;
 }

@@ -128,14 +128,15 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
         checksum();
         return reject(ClientPreferencesError::format);
     };
-    check(reset() && record[8] == 11 && record[12] == kBytes && record[17] == 30 && record[18] == 100 &&
+    check(reset() && record[8] == 12 && record[12] == kBytes && record[17] == 30 && record[18] == 100 &&
               byte_load_le32(record + 20) == 0x6935b8 && byte_load_le16(record + 40) == 120 &&
               record[42] == 3 && record[43] == 40,
           "preferences: portable fields use a trailing checksum without struct serialization");
-    // Older records may set bit 6 (the removed Developer Mode switch) and bytes 80..87 (the removed Test Mode id).
-    // They still load; the removed values are ignored and written back clear.
+    // Older version 11 records may set bit 6 (the removed Developer Mode switch) and bytes 80..87 (the removed Test
+    // Mode id). They still load; the removed values are ignored and written back clear under version 12.
     reset();
     record[17] |= 64;
+    byte_store_le32(record + 8, kClientPreferencesPreviousVersion);
     byte_store_le64(record + 80, 0x1122334455667788ull);
     checksum();
     check(client_preferences_decode({record, kBytes}, &decoded).ok() && !decoded.legacy_reserved &&
@@ -293,6 +294,34 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
           "preferences: Message Logger off roundtrips at byte 80 bit 2");
     check(round(defaults) && defaults.message_logger_enabled && !(record[80] & 4) && decoded.message_logger_enabled,
           "preferences: Message Logger is on by default");
+    // Auto Deep Sleep is on by default at one minute, stored in byte 81: bit 0 off, bits 1..6 minutes minus one.
+    check(round(defaults) && record[81] == 0 && defaults.auto_deep_sleep &&
+              defaults.auto_deep_sleep_minutes == 1 && decoded.auto_deep_sleep &&
+              decoded.auto_deep_sleep_minutes == 1,
+          "preferences: Auto Deep Sleep is on by default at one minute and encodes as zero in byte 81");
+    auto auto_sleep = defaults;
+    auto_sleep.auto_deep_sleep = false;
+    auto_sleep.auto_deep_sleep_minutes = 7;
+    check(round(auto_sleep) && record[81] == static_cast<u8>(1 | (6 << 1)) && !decoded.auto_deep_sleep &&
+              decoded.auto_deep_sleep_minutes == 7,
+          "preferences: Auto Deep Sleep off and seven minutes roundtrip at byte 81");
+    auto_sleep = defaults;
+    auto_sleep.auto_deep_sleep_minutes = kClientPreferencesAutoDeepSleepMaximumMinutes;
+    check(round(auto_sleep) && record[81] == static_cast<u8>(59 << 1) && decoded.auto_deep_sleep &&
+              decoded.auto_deep_sleep_minutes == kClientPreferencesAutoDeepSleepMaximumMinutes,
+          "preferences: Auto Deep Sleep maximum sixty minutes roundtrips at byte 81");
+    decoded = sentinel;
+    check(refuses_byte(81, 0x80) && refuses_byte(81, static_cast<u8>(60 << 1)) &&
+              refuses_byte(81, static_cast<u8>(0x80 | (1 | (6 << 1)))),
+          "preferences: Auto Deep Sleep unknown flag bits, out-of-range minutes and reserved byte are rejected");
+    auto invalid_auto_sleep = defaults;
+    invalid_auto_sleep.auto_deep_sleep_minutes = 0;
+    check(!client_preferences_valid(invalid_auto_sleep) && !client_preferences_valid([&]() noexcept {
+              auto high = defaults;
+              high.auto_deep_sleep_minutes = kClientPreferencesAutoDeepSleepMaximumMinutes + 1;
+              return high;
+          }()),
+          "preferences: Auto Deep Sleep zero and over-maximum minutes cannot be saved");
     decoded = sentinel;
     bool zoom_bounds = true;
     constexpr u8 invalid_zoom[][2]{{60, 4}, {60, 0x80}, {61, 1}, {61, 101}, {61, 255}, {62, 4}, {62, 101}, {62, 255}};

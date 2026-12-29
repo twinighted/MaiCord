@@ -1,6 +1,7 @@
 #include "maicord/model/chat/message_store.hpp"
 #include "maicord/sys/simd.hpp"
 
+#include "maicord/core/heap_sort.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/model/chat/sorted_search.hpp"
 #include "maicord/core/time.hpp"
@@ -136,6 +137,8 @@ bool message_store_initialize_growing(MessageStore* store, Slice<MessageRecord> 
         !message_store_initialize(store, records, order,
                                   {text_arena->base, static_cast<u32>(text_arena->reserved)}))
         return false;
+    // The kept first step is reused without decommit: scrub the previous channel's message text from it.
+    if (kept) secure_clear_bytes(text_arena->base, kept);
     store->text_arena = text_arena;
     store->text_committed = kMessageStoreTextCommitStep;
     return true;
@@ -176,20 +179,30 @@ MessageStoreResult message_store_upsert_located(MessageStore* store, const Messa
         MessageRecord& record = store->records[slot];
         if (!unchanged) {
             if (input.content.bytes <= record.content_bytes) {
+                const u32 previous = record.content_bytes;
                 copy_bytes(store->text + record.content_offset,
                            reinterpret_cast<const u8*>(input.content.data), input.content.bytes);
-                store->text_wasted += record.content_bytes - input.content.bytes;
+                // Freed bytes are cleared so deleted and shortened content does not stay in RAM.
+                if (previous > input.content.bytes)
+                    clear_bytes(store->text + record.content_offset + input.content.bytes,
+                                previous - input.content.bytes);
+                store->text_wasted += previous - input.content.bytes;
                 record.content_bytes = input.content.bytes;
             } else if (input.content.bytes <= store->text_committed - store->text_used) {
                 const u32 new_offset = store->text_used;
+                const u32 previous_offset = record.content_offset;
+                const u32 previous = record.content_bytes;
                 copy_bytes(store->text + new_offset, reinterpret_cast<const u8*>(input.content.data),
                            input.content.bytes);
+                clear_bytes(store->text + previous_offset, previous);
                 store->text_used += input.content.bytes;
-                store->text_wasted += record.content_bytes;
+                store->text_wasted += previous;
                 record.content_offset = new_offset;
                 record.content_bytes = input.content.bytes;
             } else {
+                const u32 previous_offset = record.content_offset;
                 const u32 previous = record.content_bytes;
+                const u32 compactions = store->compactions;
                 store->text_wasted += previous;
                 record.content_bytes = 0;
                 const AppendRoom room = append_room(store, input.content.bytes, input.content);
@@ -201,6 +214,8 @@ MessageStoreResult message_store_upsert_located(MessageStore* store, const Messa
                                            : MessageStoreError::text_capacity);
                 }
                 if (room == AppendRoom::failed) return store_error(MessageStoreError::text_capacity);
+                // A compaction already scrubbed the old bytes; without one, clear the wasted region here.
+                if (store->compactions == compactions) clear_bytes(store->text + previous_offset, previous);
                 record.content_offset = store->text_used;
                 record.content_bytes = input.content.bytes;
                 copy_bytes(store->text + store->text_used, reinterpret_cast<const u8*>(input.content.data),
@@ -263,6 +278,7 @@ MessageStoreResult message_store_find(const MessageStore& store, u64 id) noexcep
 
 void message_store_delete_at(MessageStore* store, u32 order_index) noexcept {
     MessageRecord& record = store->records[store->order[order_index]];
+    clear_bytes(store->text + record.content_offset, record.content_bytes);
     store->text_wasted += record.content_bytes;
     record.occupied = false;
     sorted_erase_gap(store->order, store->count, order_index);
@@ -350,26 +366,51 @@ void message_store_compact_in_place(MessageStore* store) noexcept {
             write_offset += record.content_bytes;
         }
     } else {
-        // Records never share text, so the nearest source at or after the end of the last one moved comes next.
-        for (u32 source = 0;;) {
-            MessageRecord* next = nullptr;
+        // Records never share text. Copying them in source-offset order moves each one only downward, over text
+        // already moved, so the order is sorted once instead of scanning every record for each copy.
+        constexpr u32 kMaximumSortedRecords = 256;
+        if (store->count <= kMaximumSortedRecords) {
+            MessageRecord* sorted[kMaximumSortedRecords];
+            u32 sorted_count = 0;
             for (u32 index = 0; index < store->count; ++index) {
                 MessageRecord& record = store->records[store->order[index]];
-                if (record.content_bytes && record.content_offset >= source &&
-                    (!next || record.content_offset < next->content_offset))
-                    next = &record;
+                if (record.content_bytes) sorted[sorted_count++] = &record;
             }
-            if (!next) break;
-            source = next->content_offset + next->content_bytes;
-            copy_bytes(store->text + write_offset, store->text + next->content_offset, next->content_bytes);
-            next->content_offset = write_offset;
-            write_offset += next->content_bytes;
-        }
-        for (u32 index = 0; index < store->count; ++index) {
-            MessageRecord& record = store->records[store->order[index]];
-            if (!record.content_bytes) record.content_offset = write_offset;
+            heap_sort_shared(sorted, sorted_count, [](const MessageRecord* left, const MessageRecord* right) noexcept {
+                return left->content_offset < right->content_offset;
+            });
+            for (u32 index = 0; index < sorted_count; ++index) {
+                MessageRecord& record = *sorted[index];
+                copy_bytes(store->text + write_offset, store->text + record.content_offset, record.content_bytes);
+                record.content_offset = write_offset;
+                write_offset += record.content_bytes;
+            }
+            for (u32 index = 0; index < store->count; ++index) {
+                MessageRecord& record = store->records[store->order[index]];
+                if (!record.content_bytes) record.content_offset = write_offset;
+            }
+        } else {
+            for (u32 source = 0;;) {
+                MessageRecord* next = nullptr;
+                for (u32 index = 0; index < store->count; ++index) {
+                    MessageRecord& record = store->records[store->order[index]];
+                    if (record.content_bytes && record.content_offset >= source &&
+                        (!next || record.content_offset < next->content_offset))
+                        next = &record;
+                }
+                if (!next) break;
+                source = next->content_offset + next->content_bytes;
+                copy_bytes(store->text + write_offset, store->text + next->content_offset, next->content_bytes);
+                next->content_offset = write_offset;
+                write_offset += next->content_bytes;
+            }
+            for (u32 index = 0; index < store->count; ++index) {
+                MessageRecord& record = store->records[store->order[index]];
+                if (!record.content_bytes) record.content_offset = write_offset;
+            }
         }
     }
+    if (store->text_used > write_offset) clear_bytes(store->text + write_offset, store->text_used - write_offset);
     store->text_used = write_offset;
     store->text_wasted = 0;
     ++store->compactions;

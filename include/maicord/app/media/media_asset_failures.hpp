@@ -69,7 +69,11 @@ inline bool media_asset_failure_blocked(const MediaAssetFailures& failures, cons
 // A later upload of `key` succeeded: its record goes.
 inline void media_asset_failure_clear(MediaAssetFailures* failures, const MediaAssetKey& key) noexcept {
     MediaAssetFailure* entry = failures->count ? media_asset_failure_find(failures, key) : nullptr;
-    if (entry) *entry = failures->entries[--failures->count];
+    if (!entry) return;
+    const u32 last = --failures->count;
+    if (entry != failures->entries + last) *entry = failures->entries[last];
+    // Scrub the vacated slot so no stale key, URL or error stays in the table.
+    reset_value(&failures->entries[last]);
 }
 
 }

@@ -563,6 +563,15 @@ static constexpr UiSettingsSchemaNode system_nodes[]{
                       "media and timers. Click the tray icon or the window to wake."),
          utf8_literal("sleep low memory ram cpu idle minimal rpc"), SettingBinding::deep_sleep, {}, none, {},
          desktop),
+    node(utf8_literal("system.auto_deep_sleep"), K::toggle, utf8_literal("Auto Deep Sleep"),
+         utf8_literal("Enters Deep Sleep after the window is hidden or minimized with no input for the chosen "
+                      "time. Opening the window or any input cancels the timer."),
+         utf8_literal("sleep automatic idle hidden minimized timer memory ram cpu"), SettingBinding::auto_deep_sleep,
+         {}, none, {}, desktop),
+    node(utf8_literal("system.auto_deep_sleep_minutes"), K::slider, utf8_literal("Auto Deep Sleep after"),
+         utf8_literal("Minutes without input while the window is hidden or minimized before Deep Sleep starts."),
+         utf8_literal("sleep delay time minutes hidden minimized idle timer"),
+         SettingBinding::auto_deep_sleep_minutes, {minute_labels.values, 60}, 0, {}, desktop),
     node(utf8_literal("system.pause_server_messages"), K::toggle,
          utf8_literal("Don't check server messages"),
          utf8_literal("Server channels do not load or check messages. Direct messages still work. Turn this off "

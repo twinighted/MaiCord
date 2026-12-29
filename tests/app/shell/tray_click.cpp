@@ -4,6 +4,7 @@
 #include "../../support/test_output.hpp"
 #include "../../support/window_fixture.hpp"
 #include "shell/window_state.hpp"
+#include "maicord/app/shell/auto_deep_sleep_policy.hpp"
 
 MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     using namespace maicord;
@@ -34,5 +35,44 @@ MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
 
     // The headless window has no minimized state.
     check(desktop_tray_click(true, true, true, true, 0) == DesktopTrayClick::reveal, "a minimized window is restored");
+
+    // Auto Deep Sleep: hidden starts the timer, input restarts it, shown cancels it; after a wake it waits for a show.
+    AutoDeepSleepPolicy sleep{};
+    auto_deep_sleep_observe(sleep, true, 5'000);
+    check(auto_deep_sleep_deadline(sleep, true, 1, 5'000) == 0, "shown window has no Auto Deep Sleep deadline");
+    auto_deep_sleep_observe(sleep, false, 10'000);
+    check(auto_deep_sleep_deadline(sleep, true, 1, 10'000) == 70'000 &&
+              !auto_deep_sleep_due(sleep, true, 1, 69'999) && auto_deep_sleep_due(sleep, true, 1, 70'000),
+          "hiding starts Auto Deep Sleep one minute later");
+    auto_deep_sleep_input(sleep, false, 40'000);
+    check(auto_deep_sleep_deadline(sleep, true, 1, 40'000) == 100'000 &&
+              !auto_deep_sleep_due(sleep, true, 1, 99'999),
+          "input while hidden restarts the Auto Deep Sleep timer");
+    check(auto_deep_sleep_deadline(sleep, false, 1, 40'000) == 0,
+          "Auto Deep Sleep off clears its deadline");
+    check(auto_deep_sleep_delay_ms(0) == 60'000 && auto_deep_sleep_delay_ms(99) == 60'000 &&
+              auto_deep_sleep_delay_ms(60) == 3'600'000,
+          "Auto Deep Sleep minutes clamp to one through sixty");
+    auto_deep_sleep_observe(sleep, true, 45'000);
+    check(auto_deep_sleep_deadline(sleep, true, 5, 45'000) == 0,
+          "showing the window cancels the Auto Deep Sleep timer");
+    auto_deep_sleep_wait_shown(sleep);
+    auto_deep_sleep_observe(sleep, false, 50'000);
+    check(auto_deep_sleep_deadline(sleep, true, 1, 50'000) == 0,
+          "after a Deep Sleep wake a still hidden window does not re-sleep before it is shown");
+    auto_deep_sleep_observe(sleep, true, 55'000);
+    auto_deep_sleep_observe(sleep, false, 60'000);
+    check(auto_deep_sleep_deadline(sleep, true, 2, 60'000) == 180'000,
+          "after being shown once Auto Deep Sleep arms again with the chosen minutes");
+
+    // Hidden/minimized frame pacing: at most one changed frame per second; shown windows are never paced here.
+    check(hidden_frame_allowed(true, true, 0, 100) && hidden_frame_deadline(true, true, 0, 100) == 0,
+          "a shown window keeps normal on-demand frames");
+    check(!hidden_frame_allowed(false, false, 0, 100) && hidden_frame_deadline(false, false, 0, 100) == 0,
+          "a hidden window with nothing changed skips the redraw");
+    check(hidden_frame_allowed(false, true, 0, 100) && hidden_frame_deadline(false, true, 0, 100) == 100 &&
+              !hidden_frame_allowed(false, true, 100, 1'099) && hidden_frame_allowed(false, true, 100, 1'100) &&
+              hidden_frame_deadline(false, true, 100, 500) == 1'100,
+          "a hidden window redraws a change at most once per second");
     test_exit(failures, "tray click");
 }

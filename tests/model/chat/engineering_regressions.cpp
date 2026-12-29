@@ -1,5 +1,6 @@
 #include "maicord/core/spsc_mailbox.hpp"
 #include "maicord/core/memory.hpp"
+#include "maicord/model/chat/message_poll_store.hpp"
 
 namespace maicord {
 namespace {
@@ -95,10 +96,42 @@ void test_mailbox_regressions(Check check) noexcept {
 void test_mailbox_release_races(Check check) noexcept;
 void test_responsiveness(Check check) noexcept;
 
+void test_poll_store_trim(Check check) noexcept {
+    GatewayMessagePollAnswer answers[2]{};
+    answers[0].answer_id = 1;
+    answers[0].text = utf8_literal("Yes");
+    answers[1].answer_id = 2;
+    answers[1].text = utf8_literal("No");
+    GatewayMessagePoll poll{};
+    poll.question = utf8_literal("Question");
+    poll.answers = {answers, 2};
+    poll.fields = gateway_message_poll_field_question | gateway_message_poll_field_answers;
+    poll.present = true;
+    MessagePollStore store{};
+    bool ok = message_poll_store_initialize_owned(&store, 8, 1024) &&
+              message_poll_store_apply(&store, 100, 7, poll, 1).ok() &&
+              message_poll_store_apply(&store, 200, 8, poll, 2).ok() && store.count == 2;
+    const u32 before_revision = store.revision;
+    message_poll_store_trim_channel(&store, 7);
+    const auto* kept = message_poll_store_find(store, 100);
+    const auto* dropped = message_poll_store_find(store, 200);
+    const bool kept_ok = kept && kept->channel_id == 7 &&
+                         utf8_equal(message_poll_store_string(store, kept->question), utf8_literal("Question")) &&
+                         utf8_equal(message_poll_store_string(store, kept->answers[0].text), utf8_literal("Yes")) &&
+                         utf8_equal(message_poll_store_string(store, kept->answers[1].text), utf8_literal("No"));
+    check(ok && kept_ok && !dropped && store.count == 1 && store.revision != before_revision,
+          "poll trim: keeps the visible channel's polls and text, drops other channels");
+    message_poll_store_trim_channel(&store, 0);
+    check(store.count == 0 && !store.owned && store.capacity == 8 && store.text_capacity == 1024,
+          "poll trim: clearing all releases records, text pages and observation storage");
+    message_poll_store_release(&store);
+}
+
 void test_engineering_regressions(Check check) noexcept {
     test_mailbox_regressions(check);
     test_mailbox_release_races(check);
     test_responsiveness(check);
+    test_poll_store_trim(check);
 }
 
 } // namespace maicord

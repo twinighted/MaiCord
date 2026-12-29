@@ -141,6 +141,8 @@ struct NicknameContext {
     GatewayClientDispatchRouteResult result;
     u64 seen[256];
     u32 seen_count;
+    u16 slots[512];
+    u8 indexed;
 };
 
 bool append_nickname(void* opaque, u32, JsonValue value) noexcept;

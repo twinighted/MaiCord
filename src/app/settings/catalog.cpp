@@ -33,6 +33,8 @@ NumberLabels<201, 8> millisecond_labels;
 // Image zoom sliders: "1x".."50x" in half steps and "50 px".."1000 px" in tens.
 NumberLabels<99, 6> zoom_labels;
 NumberLabels<96, 8> lens_labels;
+// Auto Deep Sleep delay: "1 min".."60 min".
+NumberLabels<60, 8> minute_labels;
 bool number_labels_ready;
 
 template <u32 Count, u32 Width>
@@ -71,6 +73,8 @@ void number_labels_initialize() noexcept {
     }
     for (u32 tens = 5; tens <= 100; ++tens)
         append_suffix(lens_labels, tens - 5, decimal_write(lens_labels.text[tens - 5], tens * 10), " px", 3);
+    for (u32 minutes = 1; minutes <= 60; ++minutes)
+        append_suffix(minute_labels, minutes - 1, decimal_write(minute_labels.text[minutes - 1], minutes), " min", 4);
     number_labels_ready = true;
 }
 
@@ -275,14 +279,15 @@ struct Tables {
 Tables g{}; // value-initialised: constant-initialised zeros, so no dynamic initializer (.CRT) and no .data
 InflatedBlock block;
 // The inflated stream's format is in tools/pack_settings_catalog.py.
-// The six numbered label sets, in the order the packer numbers them.
+// The seven numbered label sets, in the order the packer numbers them.
 const Utf8View* label_set(u32 set) noexcept {
     return set == 0   ? degree_labels.values
            : set == 1 ? percent_labels.values
            : set == 2 ? decibel_labels.values
            : set == 3 ? millisecond_labels.values
            : set == 4 ? zoom_labels.values
-                      : lens_labels.values;
+           : set == 5 ? lens_labels.values
+                      : minute_labels.values;
 }
 void build_navigation(UiSettingsNavEntry* out, const u8* steps, u32 count) noexcept {
     // No sidebar icons: every entry (and header) carries UiIcon::count, so the list draws labels only.
@@ -568,6 +573,7 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::silent_typer, &ClientPreferences::hide_typing},
     {SettingBinding::message_logger, &ClientPreferences::message_logger_enabled},
     {SettingBinding::deep_sleep, &ClientPreferences::deep_sleep},
+    {SettingBinding::auto_deep_sleep, &ClientPreferences::auto_deep_sleep},
     {SettingBinding::pause_server_messages, &ClientPreferences::pause_server_messages},
     {SettingBinding::underline_links, &ClientPreferences::underline_links},
     {SettingBinding::display_name_styles, &ClientPreferences::display_name_styles},
@@ -659,6 +665,8 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::speak_messages:
     case SettingBinding::server_list:
     case SettingBinding::deep_sleep:
+    case SettingBinding::auto_deep_sleep:
+    case SettingBinding::auto_deep_sleep_minutes:
     case SettingBinding::pause_server_messages:
 #if defined(__ANDROID__)
     case SettingBinding::data_saving:
@@ -1021,6 +1029,11 @@ bool settings_store_read(const ClientPreferences& p, SettingBinding binding, Set
     case SettingBinding::output_volume:
         value->choice = p.output_volume;
         return true;
+    case SettingBinding::auto_deep_sleep_minutes:
+        value->choice = p.auto_deep_sleep_minutes >= 1 && p.auto_deep_sleep_minutes <= kClientPreferencesAutoDeepSleepMaximumMinutes
+                            ? static_cast<u32>(p.auto_deep_sleep_minutes - 1)
+                            : 0;
+        return true;
     case SettingBinding::group_spacing:
         value->choice = p.message_group_spacing ? p.message_group_spacing - 1u : kUiSettingsNoChoice;
         return true;
@@ -1117,6 +1130,10 @@ bool settings_store_write(ClientPreferences* p, SettingBinding binding, SettingV
     case SettingBinding::output_volume:
         if (value.choice > 200) return false;
         p->output_volume = static_cast<u8>(value.choice);
+        return true;
+    case SettingBinding::auto_deep_sleep_minutes:
+        if (value.choice >= kClientPreferencesAutoDeepSleepMaximumMinutes) return false;
+        p->auto_deep_sleep_minutes = static_cast<u8>(value.choice + 1);
         return true;
     case SettingBinding::group_spacing:
         if (value.choice >= kClientPreferencesGroupSpacingCount - 1u) return false;

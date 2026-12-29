@@ -50,11 +50,23 @@ void rebind(ApplicationMediaPicker& p) noexcept {
     reaction_picker_release(&p.emoji);
     cancel(p);
     focus(p, false);
-    // The session's category and /gif caches belong to its account.
+    // The session's category and /gif caches, sticker packs, saved-favorite previews and filtered index belong to
+    // its account; the sticker pack list belongs to its server. Release them with the old scope.
     if (p.account_id != g_app.account_ui->chat_state.self_user_id) {
+        inline_cache_clear(p);
         if (p.categories) pages_release(p.categories);
         p.categories = nullptr;
-        inline_cache_clear(p);
+        if (p.gif) pages_release(p.gif);
+        p.gif = nullptr;
+        if (p.packs) pages_release(p.packs);
+        p.packs = nullptr;
+        if (p.saved_preview_mask) pages_release(p.saved_preview_mask);
+        p.saved_preview_mask = nullptr;
+        reset_value(&p.saved);
+        if (p.filtered) pages_release(p.filtered);
+        p.filtered = nullptr;
+        p.filtered_capacity = 0;
+        p.favorites_data_revision = p.favorites_revision = 0;
     }
     p.scope = ++g_app.media_picker_scope_serial;
     p.favorites_enabled = p.favorites_view = p.gif_favorites_view = false;
@@ -64,6 +76,8 @@ void rebind(ApplicationMediaPicker& p) noexcept {
     p.guild_id = channel ? channel->guild_id : 0;
     if (p.guild) pages_release(p.guild);
     p.guild = nullptr;
+    if (p.packs) pages_release(p.packs);
+    p.packs = nullptr;
     p.sticker_guild_done = false;
     p.section_count = p.filtered_count = p.source.count = 0;
     ZeroMemory(p.tab_query_bytes, sizeof(p.tab_query_bytes));

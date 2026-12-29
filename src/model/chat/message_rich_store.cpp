@@ -221,11 +221,13 @@ inline bool side_initialize(MessageRichSide* side, u32 records) noexcept {
     return true;
 }
 
-// Every block is free again; committed pages stay for reuse.
+// Every block is free again and its committed pages return to the system; the reservation stays for reuse.
 inline void side_clear(MessageRichSide* side) noexcept {
     for (auto& pair : side->slabs)
-        for (auto& slab : pair)
+        for (auto& slab : pair) {
+            if (slab.storage.arena.base) stable_storage_shrink(&slab.storage, 0);
             slab.free_head = slab.top = 0;
+        }
 }
 
 u32 bank_base(const MessageRichStore& store) noexcept {

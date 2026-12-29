@@ -442,6 +442,9 @@ bool account_media_audio_matches(const AccountMedia*, const MediaAssetKey&, u16 
 void account_media_release_audio_source(AccountMedia*) noexcept;
 // Worker only: releases the MP4 decoder, then the progressive source it borrows.
 void account_media_release_video(AccountMedia*) noexcept;
+// Worker only, idle lane: returns the codec scratch pages (workspaces, Lottie workspace and scanlines) while
+// keeping the CDN client, cache and resident decoders.
+void account_media_release_idle_scratch(AccountMedia*) noexcept;
 // Worker only: stores a complete, small progressive source once.
 void account_media_cache_progressive(AccountMedia*, const MediaAssetKey&) noexcept;
 // Worker only: submits one range of the lane's progressive source.

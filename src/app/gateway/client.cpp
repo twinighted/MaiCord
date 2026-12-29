@@ -42,6 +42,7 @@ GatewayClientResult gateway_client_stop_return_user_profile(GatewayClient* clien
     if (client->notification_event) waitable_close(client->notification_event);
     auto* runtime = static_cast<GatewayClientRuntime*>(client->runtime);
     waitable_close(runtime->mailbox_space);
+    voice_send_stop(&runtime->voice_send);
     voice_receive_stop(&runtime->voice_receive);
     gateway_voice_release(&runtime->voice);
     // A replaced token the worker had not sent yet is the one the profile keeps.

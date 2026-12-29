@@ -12,6 +12,7 @@
 #include "maicord/app/media/local_preview_thumbnail.hpp"
 #include "maicord/core/byte_order.hpp"
 #include "maicord/core/scratch_pages.hpp"
+#include "maicord/core/virtual_memory.hpp"
 #include "maicord/media/core/asset.hpp"
 #include "maicord/media/core/encoded_cache.hpp"
 #include "maicord/media/image/png_encode.hpp"
@@ -240,6 +241,75 @@ void test_encoded_cache_lru() noexcept {
     check(ok, "encoded cache: intrusive LRU list evicts the same least-recently-used unleased entries");
 }
 
+void test_encoded_cache_lease_clear() noexcept {
+    alignas(16) static EncodedMediaCacheEntry entries[4];
+    static u16 page_owners[4];
+    static u32 index_buckets[16];
+    constexpr u32 kStorageBytes = 4 * kEncodedMediaCachePageBytes;
+    u8* storage = static_cast<u8*>(pages_reserve(kStorageBytes));
+    if (!storage) {
+        check(false, "encoded cache: reserved storage exists");
+        return;
+    }
+    EncodedMediaCache cache{};
+    encoded_media_cache_initialize(&cache, {entries, 4}, {page_owners, 4}, {storage, kStorageBytes},
+                                   {index_buckets, 16}, true);
+    const MediaAssetKey key = effect_key(0xED01, false);
+    const EncodedMediaCachePolicy policy{{reinterpret_cast<const u8*>("\"e\""), 3}, 2'000, true, false};
+    static constexpr u8 kPayload[8]{1, 2, 3, 4, 5, 6, 7, 8};
+    bool ok = encoded_media_cache_store(&cache, key, {kPayload, sizeof(kPayload)}, policy).stored() &&
+              cache.entry_count == 1 && cache.committed_pages >= 1;
+    EncodedMediaCacheLease lease = encoded_media_cache_acquire(&cache, key, 1'000);
+    ok = ok && lease.acquired;
+    // Clear while the decode lane still holds the lease: the entry is hidden
+    // and stays until the lease returns, then the pages must go back too.
+    const u32 freed = encoded_media_cache_clear(&cache);
+    ok = ok && freed == 0 && cache.entry_count == 1 && cache.committed_pages != 0 &&
+         !encoded_media_cache_find(&cache, key, 1'000).found();
+    encoded_media_cache_release(&cache, &lease);
+    ok = ok && cache.entry_count == 0 && cache.committed_pages == 0;
+    // The same reservation commits again for the next picture and returns it on clear.
+    ok = ok && encoded_media_cache_store(&cache, key, {kPayload, sizeof(kPayload)}, policy).stored() &&
+         cache.committed_pages >= 1 && encoded_media_cache_clear(&cache) == 1 && cache.entry_count == 0 &&
+         cache.committed_pages == 0;
+    check(ok, "encoded cache: a clear that overlaps a lease decommits storage when the lease returns");
+    pages_release(storage, kStorageBytes);
+}
+
+void test_encoded_cache_retained_identity() noexcept {
+    alignas(16) static EncodedMediaCacheEntry entries[8];
+    static u16 page_owners[8];
+    static u32 index_buckets[32];
+    static u8 storage[8 * kEncodedMediaCachePageBytes];
+    EncodedMediaCache cache{};
+    encoded_media_cache_initialize(&cache, {entries, 8}, {page_owners, 8}, {storage, sizeof(storage)},
+                                   {index_buckets, 32}, false);
+    static constexpr u8 kFirst[8]{1, 2, 3, 4, 5, 6, 7, 8};
+    static constexpr u8 kSecond[8]{8, 7, 6, 5, 4, 3, 2, 1};
+    const EncodedMediaCachePolicy policy{{reinterpret_cast<const u8*>("\"e\""), 3}, 2'000, true, false};
+    const MediaAssetKey gif_a = media_asset_attachment(0xEA01, MediaAttachmentFormat::gif);
+    const MediaAssetKey gif_b = media_asset_attachment(0xEA02, MediaAttachmentFormat::gif);
+    const MediaAssetKey gif_c = media_asset_attachment(0xEA03, MediaAttachmentFormat::gif);
+    const MediaAssetKey mp3 = media_asset_attachment(0xEA04, MediaAttachmentFormat::mp3);
+    const MediaAssetKey png = media_asset_attachment(0xEA05, MediaAttachmentFormat::png);
+    const auto lookup = [&](const MediaAssetKey& key) noexcept { return encoded_media_cache_find(&cache, key, 1'000); };
+    bool ok = encoded_media_cache_store(&cache, gif_a, {kFirst, sizeof(kFirst)}, policy).stored() &&
+              encoded_media_cache_store(&cache, gif_b, {kFirst, sizeof(kFirst)}, policy).stored() &&
+              encoded_media_cache_store(&cache, gif_c, {kSecond, sizeof(kSecond)}, policy).stored() &&
+              encoded_media_cache_store(&cache, mp3, {kFirst, sizeof(kFirst)}, policy).stored() &&
+              encoded_media_cache_store(&cache, png, {kFirst, sizeof(kFirst)}, policy).stored();
+    const u64 first = lookup(gif_a).content_identity, second = lookup(gif_b).content_identity,
+              other = lookup(gif_c).content_identity, audio = lookup(mp3).content_identity;
+    ok = ok && first != 0 && first == second && other != 0 && other != first && audio != 0 && audio != first &&
+         lookup(png).content_identity == 0;
+    // A replacement with different bytes is a new immutable source identity.
+    ok = ok && encoded_media_cache_store(&cache, gif_a, {kSecond, sizeof(kSecond)}, policy).state ==
+                   EncodedMediaCacheStoreState::replaced &&
+         lookup(gif_a).content_identity != 0 && lookup(gif_a).content_identity != first &&
+         lookup(gif_a).content_identity == other && lookup(gif_b).content_identity == first;
+    check(ok, "encoded cache: retained sources share content identity only for equal bytes and format");
+}
+
 void test_worker(u8* source, const Encoder& encoder) noexcept {
     AccountMedia* media = commit_pages<AccountMedia>();
     if (!media || !account_media_initialize(media).ok()) {
@@ -332,6 +402,8 @@ MAICORD_TEST_ENTRY(maicord_profile_media_fit_entry) {
     }
     test_filter(source, fitted, scratch, static_cast<u32>(scratch_bytes));
     test_encoded_cache_lru();
+    test_encoded_cache_lease_clear();
+    test_encoded_cache_retained_identity();
     test_worker(source, {workspace, workspace_bytes, output, output_bytes});
     test_write_text(g_failures ? "profile media fit: FAILED\n" : "profile media fit: passed\n");
     test_process_exit(g_failures ? 1 : 0);

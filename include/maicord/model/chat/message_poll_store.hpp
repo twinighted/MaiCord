@@ -109,6 +109,10 @@ MessagePollStoreResult message_poll_store_vote(MessagePollStore*, const GatewayM
 MessagePollStoreResult message_poll_store_own_vote(MessagePollStore*, u64 message_id, u64 channel_id,
                                                    u64 actor_id, u16 answer_mask) noexcept;
 bool message_poll_store_delete(MessagePollStore*, u64 message_id) noexcept;
+// Releases every poll record and its committed text pages, keeping the store's capacity settings and monotonic
+// revisions. keep_channel 0 drops all polls; otherwise polls of that channel stay, in the same message-ID order,
+// with their text rebuilt in a fresh bank so the freed pages return. On allocation failure the store is unchanged.
+void message_poll_store_trim_channel(MessagePollStore*, u64 keep_channel) noexcept;
 // Actual poll inputs only: an ordinary page performs zero allocation. A private
 // sparse clone is committed only after the whole candidate succeeds. Stale
 // input revisions keep the newer loaded poll and do not reject unrelated rows.

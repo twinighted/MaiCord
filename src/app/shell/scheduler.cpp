@@ -266,6 +266,10 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     // A dirty frame must also run when no DXGI waitable clock is available.
     if (g_app.frame_pending && !frame_clock_armed) timeout = 0;
     limit_timeout(timeout, now_ms, frame_retry_at);
+    // Auto Deep Sleep's deadline and the hidden-window one-frame-per-second cap share this wait; neither creates a
+    // separate OS timer, and while shown both return zero.
+    limit_timeout(timeout, now_ms, application_auto_deep_sleep_next_wake(now_ms));
+    limit_timeout(timeout, now_ms, application_hidden_frame_next_wake(now_ms));
     return timeout;
 }
 

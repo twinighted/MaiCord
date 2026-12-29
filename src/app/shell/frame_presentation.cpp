@@ -393,7 +393,7 @@ bool application_present_frame() noexcept {
     MAICORD_PERF_MARK("frame_surfaces");
     const u64 before =
         static_cast<u64>(g_app.renderer.full_present_draws) + g_app.renderer.partial_present_draws;
-    const bool presented = renderer_present(&g_app.renderer, application_theme());
+    const bool presented = renderer_present(&g_app.renderer, application_theme(), !application_window_shown());
     g_app.renderer.keep_idle_permit = false;
     // An animation the frame now draws, held while its clip cut it off, plays from the next scan.
     if (g_app.renderer.drawn_media_changed) {
@@ -463,14 +463,19 @@ void application_update_frame_rate() noexcept {
 
 void application_present_pending_frame() noexcept {
     if (!g_app.window || !g_app.renderer_ready) return;
+    const u64 now_ms = clock_monotonic_milliseconds();
+    application_auto_deep_sleep_synchronize(now_ms);
+    const bool hidden = !application_window_shown();
     // UI changes set frame_pending directly; WM_PAINT acknowledges OS damage.
     // Several worker completions/input events coalesce into this one frame.
-    if (!g_app.frame_pending || (gpu_frame_clock_waitable(&g_app.renderer.graphics.surface) &&
-                                 !g_app.renderer.live_resize && !g_app.renderer.begin_frame_permit))
+    if (!g_app.frame_pending) return;
+    if (!hidden && gpu_frame_clock_waitable(&g_app.renderer.graphics.surface) && !g_app.renderer.live_resize &&
+        !g_app.renderer.begin_frame_permit)
         return;
+    // A hidden or minimized window repaints at most once per second, and only when something changed.
+    if (hidden && !application_hidden_frame_allowed(now_ms)) return;
     // A frame that keeps failing waits for its retry time. Its request stays pending.
-    if (g_app.presentation_retry_at_ms && application_frame_retry_waiting(clock_monotonic_milliseconds()))
-        return;
+    if (g_app.presentation_retry_at_ms && application_frame_retry_waiting(now_ms)) return;
     // Pointer drags that move a pane follow the pointer once per frame here,
     // not once per WM_MOUSEMOVE.
     application_media_picker_drag_tick();
@@ -480,6 +485,7 @@ void application_present_pending_frame() noexcept {
     // frame showed the new layout unposed: the whole sheet for one frame before it slid in.
     application_android_frame_pose();
 #endif
+    if (hidden) application_hidden_frame_presented(now_ms);
     g_app.frame_pending = false;
     if (!application_present_frame()) {
         application_record_presentation_failure("paint_frame_rejected");

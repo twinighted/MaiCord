@@ -386,6 +386,8 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
 #endif
     animate_toggle(*settings, target, request);
     application_preferences_apply();
+    if (binding == SettingBinding::auto_deep_sleep || binding == SettingBinding::auto_deep_sleep_minutes)
+        application_auto_deep_sleep_settings_changed(clock_monotonic_milliseconds());
     // Text size in chat and Saturation are applied where the theme is published; zoom scales the interface.
     if (binding == SettingBinding::chat_font_size || binding == SettingBinding::saturation)
         (void)application_theme_accessibility_refresh();

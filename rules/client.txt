@@ -71,7 +71,7 @@ set client_sources
     account/game_detection account/game_detection_system account/detectable_list chat/game_lookup
     chat/game_profile chat/composer/game_search chat/messages/interaction chat/messages/interaction_popups
     account/user_actions chat/report shell/scheduler shell/shutdown_metrics shell/scrolling shell/scroll_host
-    shell/input shell/content_page shell/pane_resize shell/main windows/entry accessibility/accessibility
+    shell/input shell/content_page shell/pane_resize shell/main shell/auto_deep_sleep windows/entry accessibility/accessibility
     accessibility/accessibility_describe accessibility/accessibility_actions accessibility/accessibility_status
     # Voice calls: soundboard, voice messages, preferences, voice card, mute/deafen, the voice user menu, the call view,
     # stage channels.

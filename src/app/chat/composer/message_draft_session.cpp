@@ -36,6 +36,7 @@ struct DraftWriter {
     MessageDraftPersistenceResult result;
     bool job_ready;
     bool job_done;
+    bool stopping;
     wchar_t path[kAccountProfileMaximumPathCharacters];
 };
 
@@ -48,10 +49,14 @@ u32 draft_writer_main(void* context) noexcept {
         if (wait_one(writer->work_event, INFINITE) != WAIT_OBJECT_0) return 1;
         AcquireSRWLockExclusive(writer->lock.native());
         const bool ready = writer->job_ready;
+        const bool stopping = writer->stopping;
         MessageDraftImage image = writer->image;
         reset_value<MessageDraftImage>(&writer->image);
         ReleaseSRWLockExclusive(writer->lock.native());
-        if (!ready) continue;
+        if (!ready) {
+            if (stopping) return 0;
+            continue;
+        }
         // The UI thread does not touch path while a job is outstanding.
         const MessageDraftPersistenceResult result = message_drafts_commit(writer->path, &image, false);
         AcquireSRWLockExclusive(writer->lock.native());
@@ -59,7 +64,9 @@ u32 draft_writer_main(void* context) noexcept {
         writer->job_ready = false;
         writer->job_done = true;
         event_set(writer->done_event);
+        const bool leave = writer->stopping;
         ReleaseSRWLockExclusive(writer->lock.native());
+        if (leave) return 0;
     }
 }
 
@@ -230,6 +237,28 @@ bool message_draft_session_configure(MessageDraftSession& session, MessageDraftS
 
 Waitable message_draft_session_notification(const MessageDraftSession& session) noexcept {
     return session.persist_in_flight ? g_writer->done_event : nullptr;
+}
+
+void message_draft_session_shutdown() noexcept {
+    DraftWriter* writer = g_writer;
+    if (!writer) {
+        g_writer_failed = false;
+        return;
+    }
+    AcquireSRWLockExclusive(writer->lock.native());
+    writer->stopping = true;
+    ReleaseSRWLockExclusive(writer->lock.native());
+    // Wakes an idle writer too, so it sees stopping and leaves.
+    event_set(writer->work_event);
+    // The writer is idle waiting on work_event or finishing at most one commit; the wake above lets it see
+    // stopping and leave. A wait failure keeps the writer rather than freeing memory a live thread still uses.
+    if (!writer->thread || !threads_wait_all(&writer->thread, 1, 5'000)) return;
+    thread_close(writer->thread);
+    waitable_close(writer->work_event);
+    waitable_close(writer->done_event);
+    heap_free(writer);
+    g_writer = nullptr;
+    g_writer_failed = false;
 }
 
 }

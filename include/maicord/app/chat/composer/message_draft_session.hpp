@@ -35,5 +35,8 @@ void message_draft_session_persist(MessageDraftSession& session, const MessageDr
 // The event of the save in flight, or nullptr. It stays set until a persist call takes the result. The owner waits
 // for it and then calls message_draft_session_persist: the session has no timer while a save is in flight.
 Waitable message_draft_session_notification(const MessageDraftSession& session) noexcept;
+// Stops the process-wide background writer thread, joins it, closes its events and frees it. A queued save commits
+// before the thread leaves. The next throttled save creates a new writer.
+void message_draft_session_shutdown() noexcept;
 
 }

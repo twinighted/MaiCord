@@ -226,10 +226,6 @@ bool window_toggle_state(Key key_code) noexcept { return key_state(g.toggles, ke
 bool window_layout_types_text(Key, u8) noexcept { return false; }
 
 bool global_key_down(Key key_code) noexcept { return key_state(g.keys_down, key_code); }
-#if defined(_WIN32)
-// Every key state change comes from the test itself, which runs the loop turn after it.
-bool global_keys_watch(Window, bool) noexcept { return true; }
-#endif
 
 WindowMetrics window_metrics(Window) noexcept { return g.metrics; }
 

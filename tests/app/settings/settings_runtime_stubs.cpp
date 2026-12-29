@@ -211,6 +211,8 @@ void application_record_presentation_failure(const char*) noexcept {
 // it signed in.
 bool application_initialize_account_ui(Application&) noexcept { return false; }
 void application_release_account_ui(Application&) noexcept {}
+// Auto Deep Sleep lives in the shell loop, which this settings fixture does not run.
+void application_auto_deep_sleep_settings_changed(u64) noexcept {}
 bool application_login_view_suspend(bool) noexcept { return true; }
 bool application_channel_overview_active() noexcept { return false; }
 void application_channel_overview_close(bool) noexcept {

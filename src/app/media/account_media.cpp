@@ -1285,6 +1285,64 @@ bool account_media_stop(AccountMedia* media, u32 timeout_ms) noexcept {
     return true;
 }
 
+void account_media_release_idle_scratch(AccountMedia* media) noexcept {
+    if (!media || !media->started) return;
+    if (media->lottie_workspace) {
+        arena_release(&static_cast<ColrPaintProgram*>(media->lottie_workspace)->storage);
+        pages_release(media->lottie_workspace);
+        media->lottie_workspace = nullptr;
+    }
+    account_media_release_lottie(media);
+    if (media->webp_workspace) {
+        pages_release(media->webp_workspace);
+        media->webp_workspace = nullptr;
+        media->pipeline.webp_workspace = nullptr;
+    }
+    void* const lossy = media->lossy_webp_workspace;
+    void* const jpeg = media->jpeg_workspace;
+    if (lossy) pages_release(lossy);
+    if (jpeg && jpeg != lossy) pages_release(jpeg);
+    media->lossy_webp_workspace = nullptr;
+    media->jpeg_workspace = nullptr;
+    media->pipeline.lossy_webp_workspace = nullptr;
+    media->pipeline.jpeg_workspace = nullptr;
+    media->pipeline.jpeg_committed = 0;
+    if (media->animated_webp_workspace) {
+        arena_release(&media->animated_webp_workspace->frame_arena);
+        pages_release(media->animated_webp_workspace);
+        media->animated_webp_workspace = nullptr;
+        media->pipeline.animated_webp_workspace = nullptr;
+    }
+    if (media->apng_workspace) {
+        pages_release(media->apng_workspace);
+        media->apng_workspace = nullptr;
+        media->pipeline.apng_workspace = nullptr;
+        media->pipeline.apng_metadata_valid = false;
+    }
+    if (media->gif_workspace) {
+        pages_release(media->gif_workspace);
+        media->gif_workspace = nullptr;
+        media->pipeline.gif_workspace = nullptr;
+        reset_value<GifImage>(&media->pipeline.gif_image);
+        media->pipeline.gif_content_identity = 0;
+    }
+    // Scanlines: release an expanded buffer, decommit the base buffer's committed pages, and point the pipeline
+    // back at the reserved base for its next decode.
+    if (media->expanded_scanlines) {
+        pages_release(media->expanded_scanlines);
+        media->expanded_scanlines = nullptr;
+        media->pipeline.scanline_capacity = 0;
+    }
+    u8* const base = base_scanlines(media);
+    if (!base) return;
+    if (media->pipeline.scanline_storage == base && media->pipeline.scanline_capacity) {
+        pages_decommit(base, media->pipeline.scanline_capacity);
+        media->pipeline.scanline_capacity = 0;
+    }
+    media->pipeline.scanline_storage = base;
+    media->pipeline.scanline_reserved = kScanlineStorageBytes;
+}
+
 void account_media_release_video(AccountMedia* media) noexcept {
     if (media->mp4_decoder) mp4_decoder_release(media->mp4_decoder);
     if (media->progressive) {

@@ -24,7 +24,7 @@ import optimal_deflate
 from embed_fixture import embed_arrays, write_if_changed
 
 PACKED_FILE = "settings_catalog_packed.bin"  # beside the include, read by #embed
-LABEL_SETS = ["degree", "percent", "decibel", "millisecond", "zoom", "lens"]  # catalog.cpp's numbered label sets
+LABEL_SETS = ["degree", "percent", "decibel", "millisecond", "zoom", "lens", "minute"]  # catalog.cpp's numbered label sets
 NO_CHOICE = 0xFFFF
 
 TOKEN = re.compile(r"""

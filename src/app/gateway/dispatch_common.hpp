@@ -124,7 +124,17 @@ struct GatewayMemberRoles {
     u32 capacity;
     u32 count;
     GatewayEventDecodeError error;
+    // Index slots (index + 1; zero is empty) for O(1) duplicate checks after 16 roles; uninitialised until indexed.
+    u16 slots[512];
+    u8 indexed;
 };
+inline void gateway_member_roles_init(GatewayMemberRoles* roles, u64* storage, u32 capacity) noexcept {
+    roles->roles = storage;
+    roles->capacity = capacity;
+    roles->count = 0;
+    roles->error = GatewayEventDecodeError::none;
+    roles->indexed = 0;
+}
 bool gateway_visit_member_roles(void* opaque, u32 index, JsonValue value) noexcept;
 // json_visit_indexed_object that records invalid_json in *error when the visit fails.
 bool gateway_visit_object(JsonValue value, const JsonIndexedDocument& document, u32 maximum_depth,
