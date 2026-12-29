@@ -30,8 +30,7 @@ bool showcase_account_ui(const ShowcaseWorld& world) noexcept {
     GuildDetailInput details{};
     details.guild_id = world.guild;
     details.details.member_count = world.member_count;
-    details.details.premium_subscription_count = world.boosts;
-    details.details.known = guild_detail_boost_count | guild_detail_member_count;
+    details.details.known = guild_detail_member_count;
     if (!guild_detail_store_apply(&g_ui->guild_details, details) ||
         !guild_member_store_observe_list(&g_ui->guild_member_store, world.guild, world.list, world.member_count,
                                          world.online_count, true, true, false, 0, world.member_count))

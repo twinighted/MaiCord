@@ -130,6 +130,10 @@ struct GuildMemberStore {
     u32 slot_extent;
     // Every slot below this one is occupied, so the search for a free slot starts here.
     u32 free_hint;
+    // Order index of the last found member. Lookups and mutations validate the record at this
+    // index before using it, so removals and insertions never need to invalidate it explicitly;
+    // a stale entry falls back to the binary search and is refreshed.
+    mutable u32 lookup_order;
 };
 
 enum class GuildMemberStoreError : u8 { none, invalid_input, invalid_utf8, nickname_too_large, capacity };

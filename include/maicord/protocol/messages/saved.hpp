@@ -18,8 +18,8 @@ namespace maicord {
 // A saved message is {"message":message object or null,"save_data":{"channel_id","message_id","guild_id","saved_at",
 // "author_id","due_at",...}}.
 enum class SavedMessagesOperation : u8 { list, bookmarks, save, unsave };
-// Where a save came from (Discord's SavedMessageSources): the message's sheet, or a For Later card.
-enum class SavedMessageSource : u8 { long_press_action_sheet, for_later_list };
+// Where a save came from (Discord's SavedMessageSources): the message's sheet.
+enum class SavedMessageSource : u8 { long_press_action_sheet };
 inline constexpr u32 kSavedBookmarksPageLimit = 25;
 inline constexpr u32 kSavedMessageCursorBytes = 40;
 // The longest target is the bookmarks page after a cursor, each of its bytes percent-encoded; the longest body a

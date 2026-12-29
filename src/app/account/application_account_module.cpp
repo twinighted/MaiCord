@@ -30,7 +30,6 @@
 #include "../shell/window_state.hpp"
 #include "custom_status.hpp"
 #include "../notifications/controls.hpp"
-#include "application_account_logout.hpp"
 #include "application_account_switch.hpp"
 #include "../chat/scoped_read.hpp"
 #include "../chat/scoped_read_menu.hpp"
@@ -509,8 +508,6 @@ void release_account_owners() noexcept {
 }
 
 void application_prepare_account_stop() noexcept {
-    UiWidgetManager* const logout_focus =
-        application_account_logout_blocked() && g_app.text_form ? g_app.context_focus : nullptr;
     application_startup_shell_stop();
     // Retire queued intents and cancel the exact owned flight while its actor
     // and PRIMARY lane still exist. A failed stop retains that tombstone.
@@ -536,8 +533,8 @@ void application_prepare_account_stop() noexcept {
     application_forum_preview_release();
     application_composer_preview_release();
     ui_button_keyboard_cancel(&g_app.button_keyboard);
-    g_app.context_focus = logout_focus;
-    renderer_bind_focus_owner(&g_app.renderer, logout_focus);
+    g_app.context_focus = nullptr;
+    renderer_bind_focus_owner(&g_app.renderer, nullptr);
     ui_scroll_host_cancel(&g_app.scroll_host);
     reset_value(&g_app.member_list_identity);
     g_app.member_list_scene.restore_channel_id = 0;
@@ -590,8 +587,6 @@ void application_account_stop_observed(const AccountHostStopResult& stopped, boo
 }
 
 bool application_stop_account() noexcept {
-    // The asynchronous owner must join before even reading the borrowed host.
-    if (application_account_logout_blocked() && !application_account_logout_shutdown()) return false;
     if (!application_account_switch_shutdown()) return false;
     application_prepare_account_stop();
     AccountHost& host = g_app.account;
@@ -637,8 +632,7 @@ bool present_login(bool ready) noexcept {
 }
 
 bool application_account_publish_logged_out(bool unconfirmed) noexcept {
-    if (application_account_logout_host_owned() || g_app.account.instance || g_app.account.login_instance)
-        return false;
+    if (g_app.account.instance || g_app.account.login_instance) return false;
     // With other saved accounts, logging out continues with the most recent one.
     if (application_account_switch_after_logout()) return true;
     if (g_app.account_ui) application_release_account_ui(g_app);
@@ -659,7 +653,6 @@ bool application_account_publish_logged_out(bool unconfirmed) noexcept {
 }
 
 bool application_account_return_to_login(bool rejected) noexcept {
-    if (application_account_logout_blocked()) return false;
     // Quiesce workers before releasing their views or removing resume data.
     if (!application_stop_account()) return false;
     application_release_account_ui(g_app);
@@ -681,7 +674,6 @@ bool application_account_return_to_login(bool rejected) noexcept {
 bool application_account_module_load() noexcept {
     // Before any worker sends a request or an IDENTIFY.
     installation_id_load();
-    if (!application_account_logout_prepare_startup()) return false;
     const i64 trace_start = clock_now();
     const AccountHostResult loaded = account_host_load(&g_app.account);
     if (!loaded.ok()) {
@@ -698,7 +690,6 @@ bool application_account_module_load() noexcept {
 }
 
 void application_account_module_release() noexcept {
-    if (application_account_logout_host_owned()) return;
     if (!g_app.account.instance && !g_app.account.login_instance) account_host_release(&g_app.account);
 }
 
@@ -779,8 +770,7 @@ void application_account_report_focus(bool focused) noexcept {
 
 bool application_account_restart() noexcept {
     AccountHost& host = g_app.account;
-    if (!g_app.account_ui || g_app.login.visible || host.instance || host.login_instance || host.stop_failed ||
-        application_account_logout_blocked())
+    if (!g_app.account_ui || g_app.login.visible || host.instance || host.login_instance || host.stop_failed)
         return false;
     AccountPaths paths;
     if (!account_paths_resolve(&paths).ok() || (!host.module && !application_account_module_load()))
@@ -804,9 +794,9 @@ void application_account_prestart() noexcept {
     application_account_switch_initialize();
     AccountEarlyStart& early = g_early_start;
     if (early.instance || early.failed || g_app.account.instance || g_app.account.login_instance ||
-        application_account_logout_locked() || !account_paths_resolve(&early.paths).ok())
+        !account_paths_resolve(&early.paths).ok())
         return;
-    // Pending logout recovery and every diagnostic path need the UI; attach
+    // Every diagnostic path needs the UI; attach
     // repeats these probes with logging when this early start declines.
     const AccountCredentialForgetResult forget = account_credential_forget_probe(early.paths);
     FileKind profile{};
@@ -872,10 +862,8 @@ void application_account_attach_if_present() noexcept {
             .field("error", static_cast<u64>(resolved.error))
             .error("native_error", static_cast<u32>(resolved.native_error))
             .write(LogLevel::warning, "account");
-        application_account_logout_prepare_startup();
         return;
     }
-    if (!application_account_logout_prepare_startup(&paths)) return;
     FileKind profile{};
     if (!file_path_kind(paths.profile, &profile)) {
         const u32 error = thread_last_error();

@@ -7,8 +7,8 @@ namespace maicord {
 // Account settings REST requests. The module serializes every body from
 // typed fields; no caller-built JSON crosses the account boundary. The routes
 // are Userdoccers' resources/user, authentication (sessions, MFA verification),
-// topics/email-verification, topics/phone-verification, resources/connected-accounts
-// and resources/user-settings (consents).
+// topics/email-verification, topics/phone-verification and resources/user-settings
+// (consents).
 enum class AccountSettingsOperation : u8 {
     settings_fetch, // GET   /users/@me/settings-proto/1
     settings_patch, // PATCH /users/@me/settings-proto/1  partial PreloadedUserSettings
@@ -44,9 +44,6 @@ enum class AccountSettingsOperation : u8 {
     account_delete,      // POST   /users/@me/delete                   [password]
     mfa_finish,          // POST   /mfa/finish                         [ticket, mfa_type, data] → token
     mfa_sms_send,        // POST   /auth/mfa/sms/send                  [ticket]
-    connections,         // GET    /users/@me/connections
-    connection_patch,    // PATCH  /users/@me/connections/{type}/{id}  [type, id], option: AccountConnectionField, id: value
-    connection_delete,   // DELETE /users/@me/connections/{type}/{id}  [type, id]
     consents,            // GET    /users/@me/consent
     consent_patch,       // POST   /users/@me/consent                  option: AccountConsent, id: 1 grants, 0 revokes
     harvest,             // GET    /users/@me/harvest
@@ -54,8 +51,6 @@ enum class AccountSettingsOperation : u8 {
 };
 inline constexpr u32 kAccountSettingsOperationCount = static_cast<u32>(AccountSettingsOperation::harvest_create) + 1;
 enum class AccountProfileField : u8 { pronouns, bio };
-// connection_patch: the field and its value (id: 1 shows/true, 0 hides/false).
-enum class AccountConnectionField : u8 { visibility, show_activity, metadata_visibility };
 enum class AccountConsent : u8 { usage_statistics, personalization };
 inline constexpr u32 kAccountSettingsPronounsBytes = 160;   // 40 code points
 inline constexpr u32 kAccountSettingsBioBytes = 760;        // 190 code points
@@ -148,12 +143,6 @@ struct AccountSecurityKey {
     char name[64];
     u8 name_bytes;
 };
-inline constexpr u32 kAccountConnectionMaximum = 32;
-struct AccountConnection {
-    char type[24], id[128], name[128];
-    u8 type_bytes, id_bytes, name_bytes;
-    bool verified, revoked, visible, show_activity, metadata_visible;
-};
 struct AccountConsents {
     bool usage_statistics, personalization;
 };
@@ -178,7 +167,6 @@ u32 account_settings_decode_sessions(Utf8View body, Slice<u32> structurals, Slic
 u32 account_settings_decode_tokens(Utf8View body, Slice<u32> structurals, Slice<AccountAuthorizedApp>) noexcept;
 u32 account_settings_decode_backup_codes(Utf8View body, Slice<u32> structurals, Slice<AccountBackupCode>) noexcept;
 u32 account_settings_decode_security_keys(Utf8View body, Slice<u32> structurals, Slice<AccountSecurityKey>) noexcept;
-u32 account_settings_decode_connections(Utf8View body, Slice<u32> structurals, Slice<AccountConnection>) noexcept;
 bool account_settings_decode_self(Utf8View body, Slice<u32> structurals, AccountSelfUser*) noexcept;
 bool account_settings_decode_profile(Utf8View body, Slice<u32> structurals, AccountProfileText*) noexcept;
 bool account_settings_decode_consents(Utf8View body, Slice<u32> structurals, AccountConsents*) noexcept;

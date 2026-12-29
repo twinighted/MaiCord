@@ -5,7 +5,6 @@
 #include "maicord/core/memory.hpp"
 #include "maicord/core/scratch_pages.hpp"
 #include "../../shell/cursor.hpp"
-#include "../../account/application_account_logout.hpp"
 #include "../../account/account_presentation.hpp"
 #include "../../account/profile.hpp"
 #include "../search/search.hpp"
@@ -80,8 +79,7 @@ u64 publication{};
 u64 visible_expiry{};
 
 PollControllerActor actor() noexcept {
-    if (application_account_logout_blocked() || application_account_logout_host_owned() ||
-        !g_app.account_ui || g_app.login.visible || !g_app.account.instance ||
+    if (!g_app.account_ui || g_app.login.visible || !g_app.account.instance ||
         !application_account_scope() || !g_app.account.status.profile_id ||
         !g_app.account_ui->chat_state.self_user_id)
         return {};
@@ -242,8 +240,7 @@ void cancel_retired() noexcept {
         return;
     }
     if (g_app.account.instance &&
-        reinterpret_cast<usize>(g_app.account.instance) == flight.command.snapshot.source.actor.instance &&
-        !application_account_logout_host_owned()) {
+        reinterpret_cast<usize>(g_app.account.instance) == flight.command.snapshot.source.actor.instance) {
         account_module_poll(g_app.account.instance, nullptr, flight.ticket.request_id);
         owner->cancel_requested = true;
     }

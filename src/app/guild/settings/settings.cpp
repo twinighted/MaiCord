@@ -45,7 +45,6 @@ constexpr PageDefinition kPages[]{
     {Page::profile, PageGroup::none, UiIcon::guild, guild_settings_profile, &kProfilePage},
     {Page::server_tag, PageGroup::none, UiIcon::tag, guild_settings_server_tag, &kServerTagPage},
     {Page::engagement, PageGroup::none, UiIcon::activity, guild_settings_engagement, &kEngagementPage},
-    {Page::boost_perks, PageGroup::none, UiIcon::boost, guild_settings_boost_perks, &kBoostPage},
     {Page::emoji, PageGroup::expression, UiIcon::emoji, guild_settings_expressions, &kExpressionPage},
     {Page::stickers, PageGroup::expression, UiIcon::sticker, guild_settings_expressions, &kExpressionPage},
     {Page::soundboard, PageGroup::expression, UiIcon::audio_lines, guild_settings_expressions, &kExpressionPage},
@@ -68,11 +67,11 @@ constexpr PageDefinition kPages[]{
 static_assert(sizeof(kPages) / sizeof(kPages[0]) == kPageCount);
 // In kPages order. Enable Community's label follows the COMMUNITY feature (community_page_label).
 #if defined(MAICORD_TOUCH_SHELL)
-constexpr char kPageLabels[] = "Server Profile\0Server Tag\0Engagement\0Boost Perks\0Emoji\0Stickers\0Soundboard\0"
+constexpr char kPageLabels[] = "Server Profile\0Server Tag\0Engagement\0Emoji\0Stickers\0Soundboard\0"
                                "Members\0Roles\0Invites\0Access\0Integrations\0Safety Setup\0Audit Log\0Bans\0AutoMod\0"
                                "Enable Community\0Server Template\0Channels\0";
 #else
-constexpr char kPageLabels[] = "Server Profile\0Server Tag\0Engagement\0Boost Perks\0Emoji\0Stickers\0Soundboard\0"
+constexpr char kPageLabels[] = "Server Profile\0Server Tag\0Engagement\0Emoji\0Stickers\0Soundboard\0"
                                "Members\0Roles\0Invites\0Access\0Integrations\0Safety Setup\0Audit Log\0Bans\0AutoMod\0"
                                "Enable Community\0Server Template\0";
 #endif
@@ -132,7 +131,7 @@ namespace guild_settings_detail {
 
 bool read_op(Op op) noexcept {
     return op == Op::role_counts || op == Op::ban_list || op == Op::invite_list || op == Op::audit_page ||
-           op == Op::sticker_list || op == Op::widget_get || op == Op::profile_get || op == Op::vanity_get ||
+           op == Op::sticker_list || op == Op::widget_get || op == Op::profile_get ||
            op == Op::members_search || op == Op::ban_search || (op == Op::apps && apps_reading()) ||
            (op == Op::automod && automod_reading()) || op == Op::top_games ||
            (op == Op::server_access && server_access_reading());
@@ -174,11 +173,9 @@ namespace {
 void release_images() noexcept {
     auto& p = *owner;
     release_picked(&p.icon);
-    release_picked(&p.banner);
     release_picked(&p.splash);
     release_picked(&p.custom_banner);
     release_uri(&p.icon_uri, &p.icon_uri_bytes);
-    release_uri(&p.banner_uri, &p.banner_uri_bytes);
     release_uri(&p.splash_uri, &p.splash_uri_bytes);
     release_uri(&p.custom_banner_uri, &p.custom_banner_uri_bytes);
 }
@@ -203,7 +200,6 @@ EditorStorage editor_storage(Editor index) noexcept {
     case editor_name: return {p.name_text, kGuildAdminNameBytes, kGuildAdminNameCodepoints, false};
     case editor_description:
         return {p.description_text, kGuildAdminProfileDescriptionBytes, kGuildAdminProfileDescriptionCodepoints, true};
-    case editor_vanity: return {p.vanity_text, kGuildAdminVanityCodeBytes, kGuildAdminVanityCodeCharacters, false};
     case editor_words: return {p.words_text, kWordsBytes, kWordsCodepoints, true};
     case editor_patterns: return {p.patterns_text, kPatternsBytes, kPatternsCodepoints, true};
     case editor_allowed: return {p.allowed_text, kWordsBytes, kWordsCodepoints, true};
@@ -234,7 +230,6 @@ Editor editor_of(u64 control) noexcept {
     return control == control_name          ? editor_name
            : control == control_search      ? editor_search
            : control == control_description ? editor_description
-           : control == control_vanity      ? editor_vanity
            : control == control_words       ? editor_words
            : control == control_patterns    ? editor_patterns
            : control == control_allowed     ? editor_allowed
@@ -565,7 +560,7 @@ void build_navigation() noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
     // The mobile app's list: the server's icon and name over its groups, the groups under their titles,
     // each a card, its pages in its order with its labels. The icon picks a new one on Overview, which holds the name
-    // and the description. The pages Discord does not list (Server Profile, Engagement's widget and feed, Boost Perks,
+    // and the description. The pages Discord does not list (Server Profile, Engagement's widget and feed,
     // Soundboard, Access, the App Directory) stay off the phone; Delete Server ends Overview.
     p.nav_touch = touch_settings();
     if (p.nav_touch) {
@@ -853,7 +848,6 @@ namespace {
 
 inline GuildImageProfile pick_profile(Pick pick) noexcept {
     switch (pick) {
-    case Pick::banner: return GuildImageProfile::banner;
     case Pick::role_icon: return GuildImageProfile::role_icon;
     case Pick::emoji: return GuildImageProfile::emoji;
     case Pick::sticker: return GuildImageProfile::sticker;
@@ -874,9 +868,9 @@ void start_pick(Pick pick) noexcept {
     auto& p = *owner;
     if (p.picker.runtime || !connected() || !editable()) return;
     // In Pick order after none.
-    static constexpr char kTitles[] = "Choose a server icon\0Choose a server banner\0Choose a role icon\0"
+    static constexpr char kTitles[] = "Choose a server icon\0Choose a role icon\0"
                                       "Choose an emoji image\0Choose a sticker file\0Choose a sound file\0"
-                                      "Choose an invite background\0Choose a webhook avatar\0"
+                                      "Choose a webhook avatar\0"
                                       "Choose a Discovery banner\0Choose a server banner\0";
     p.pick = pick;
     p.pick_role = pick == Pick::role_icon ? p.editing_role : 0;
@@ -936,8 +930,7 @@ inline bool probe_profile_image(Picked* picked, ConstSlice<wchar_t> path, Profil
 void accept_pick(Pick pick, ConstSlice<wchar_t> path, ConstSlice<wchar_t> filename) noexcept {
     auto& p = *owner;
     Picked* slot = pick == Pick::icon       ? &p.icon
-                   : pick == Pick::banner   ? &p.banner
-                   : pick == Pick::splash || pick == Pick::discovery_splash ? &p.splash
+                   : pick == Pick::discovery_splash ? &p.splash
                    : pick == Pick::custom_banner ? &p.custom_banner
                    : pick == Pick::role_icon ? &p.role_icon
                                              : &p.upload;
@@ -946,8 +939,7 @@ void accept_pick(Pick pick, ConstSlice<wchar_t> path, ConstSlice<wchar_t> filena
     ProfileImageInfo info{};
     Utf8View error{};
     bool ok = read_picked_file(path, &picked, &error);
-    if (ok && (pick == Pick::icon || pick == Pick::splash || pick == Pick::discovery_splash ||
-               pick == Pick::custom_banner))
+    if (ok && (pick == Pick::icon || pick == Pick::discovery_splash || pick == Pick::custom_banner))
         ok = probe_profile_image(&picked, path, &info, &error);
     else if (ok && pick == Pick::sound) {
         SoundboardFileInfo sound{};
@@ -957,16 +949,6 @@ void accept_pick(Pick pick, ConstSlice<wchar_t> path, ConstSlice<wchar_t> filena
                                                      {p.size_error, sizeof(p.size_error)});
     } else if (ok) {
         ok = probe_picked(pick_profile(pick), &picked, path, &error);
-        // A GIF banner needs ANIMATED_BANNER; the official chooser takes 10 MB.
-        if (ok && pick == Pick::banner && picked.info.source_kind == GuildImageKind::gif &&
-            !(guild_features() & guild_feature_animated_banner)) {
-            error = utf8_literal("Animated server banners need boost level 3.");
-            ok = false;
-        } else if (ok && pick == Pick::banner && picked.bytes > kProfileImageSourceMaximumBytes) {
-            error = application_file_over_limit_text(path, picked.bytes, kProfileImageSourceMaximumBytes,
-                                                     {p.size_error, sizeof(p.size_error)});
-            ok = false;
-        }
     }
     if (!ok) {
         release_picked(&picked);
@@ -982,7 +964,6 @@ void accept_pick(Pick pick, ConstSlice<wchar_t> path, ConstSlice<wchar_t> filena
         release_uri(&p.icon_uri, &p.icon_uri_bytes);
         p.profile_draft.icon = GuildProfileImageEdit::replace;
         break;
-    case Pick::splash:
     case Pick::discovery_splash:
     case Pick::custom_banner:
         slot->info.source_kind = info.kind;
@@ -996,11 +977,6 @@ void accept_pick(Pick pick, ConstSlice<wchar_t> path, ConstSlice<wchar_t> filena
             break;
         }
         release_uri(&p.splash_uri, &p.splash_uri_bytes);
-        if (pick == Pick::splash) p.boost_draft.splash = GuildProfileImageEdit::replace;
-        break;
-    case Pick::banner:
-        release_uri(&p.banner_uri, &p.banner_uri_bytes);
-        p.boost_draft.banner = GuildProfileImageEdit::replace;
         break;
     case Pick::sound:
     case Pick::emoji:
@@ -1161,13 +1137,6 @@ bool edited(SettingsLayer*, u64 control) noexcept {
         auto& d = p.profile_draft.profile;
         d.description_bytes = static_cast<u16>(minimum(text.bytes, kGuildAdminProfileDescriptionBytes));
         copy_bytes(d.description, text.data, d.description_bytes);
-    } else if (editor == editor_vanity && p.page == Page::boost_perks) {
-        // Spaces become dashes as the official field types them.
-        char code[kGuildAdminVanityCodeBytes];
-        const u32 bytes = guild_vanity_code_input(text, {code, sizeof(code)});
-        if (bytes != text.bytes || !bytes_equal(code, text.data, bytes))
-            set_editor(editor_vanity, {code, bytes});
-        p.vanity_error = false;
     } else if (editor == editor_name) {
         if (profile) {
             auto& d = p.profile_draft.profile;
@@ -1427,9 +1396,6 @@ bool application_guild_settings_open(u64 guild_id, u8 requested_page) noexcept {
     p.profile_loaded = false;
     p.top_games_requested = p.top_games_failed = p.has_icon_color = false;
     p.top_game_count = 0;
-    p.vanity_requested = p.vanity_loaded = p.vanity_failed = p.vanity_error = false;
-    p.vanity_base_bytes = 0;
-    p.vanity_uses = 0;
     p.ban_search_count = p.ban_search_bytes = 0;
     reset_value(&p.bulk_notice);
     p.selected_count = 0;

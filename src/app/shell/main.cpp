@@ -33,7 +33,6 @@
 #include "../chat/threads/forum_preview.hpp"
 #include "../chat/composer/preview.hpp"
 #include "../account/application_account_module.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../account/application_account_switch.hpp"
 #include "../account/account_presentation.hpp"
 #include "../account/account_pump.hpp"
@@ -117,7 +116,6 @@ bool pump_before_event(void*) noexcept {
 }
 
 bool pump_key_prefilter(void*, const WindowEvent& event) noexcept {
-    if (application_account_logout_blocked()) return application_text_form_filter(event);
     return (g_app.text_form && application_forum_form_active() && application_text_form_filter(event)) ||
            application_forum_form_filter(event) || application_composer_text_input_filter(event) ||
            application_text_form_filter(event) ||
@@ -341,7 +339,7 @@ __attribute__((minsize)) int start_interface() noexcept {
 // Once, after the first presented frame: the QR sign-in (its owner, the login module and its thread) follows the
 // sign-in screen's first image instead of delaying it. That frame shows the QR area before its start state.
 __declspec(noinline) __attribute__((minsize)) void start_remote_auth() noexcept {
-    if (!application_account_logout_blocked() && !g_app.account.instance && g_app.login.visible &&
+    if (!g_app.account.instance && g_app.login.visible &&
         !login_browser_mode(g_app.login.status) && !application_login_begin_remote_auth())
         log_write(LogLevel::error, "auth", "remote_auth_initial_start_failed");
 }
@@ -360,7 +358,6 @@ __attribute__((minsize)) void stop_application(int exit_code) noexcept {
     application_composer_spellcheck_release();
     application_desktop_release();
     application_stop_account();
-    application_account_logout_release();
     application_notifications_release(&g_app);
     application_voice_message_release();
     application_release_attachments();

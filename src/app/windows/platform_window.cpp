@@ -51,8 +51,6 @@ void application_platform_window_show(ShowMode mode) noexcept {
 namespace maicord {
 using namespace app_detail;
 
-bool win32_input_blocked() noexcept { return application_input_blocked(); }
-
 bool win32_shell_message(HWND, UINT message, WPARAM wparam, LPARAM lparam, LRESULT* result) noexcept {
     // The window menu (Alt+Space, the caption's icon and a right click on it) takes the theme's appearance as it opens,
     // so a theme change or a system scheme change since the last one shows; the default procedure then shows it.
@@ -67,7 +65,6 @@ bool win32_shell_message(HWND, UINT message, WPARAM wparam, LPARAM lparam, LRESU
         *result = TRUE;
         return true;
     }
-    if (application_input_blocked()) return false;
     // A press on the frame, or a touch or pen contact, hides keyboard focus as a click in the client does.
     if ((message == WM_NCLBUTTONDOWN || message == WM_POINTERDOWN) && g_app.keyboard_focus_visible) {
         g_app.keyboard_focus_visible = false;

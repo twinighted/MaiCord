@@ -69,12 +69,6 @@ bool image_value_valid(const Utf8View& value) noexcept {
     return !value.bytes || data_uri_valid(value) || image_hash_valid(value);
 }
 
-// The code is counted in UTF-16 code units, as a text input's maxLength does.
-bool vanity_code_valid(Utf8View code) noexcept {
-    return (!code.bytes || text_valid(code, 1, kGuildAdminVanityCodeCharacters, true)) &&
-           utf8_utf16_units(code) <= kGuildAdminVanityCodeCharacters;
-}
-
 // "#RRGGBB", either case.
 bool brand_color_valid(Utf8View color) noexcept {
     if (!color.bytes) return true;
@@ -167,8 +161,6 @@ constexpr OperationRow kOperations[]{
     {kGuildId | kBody, RestMethod::patch, slot_guild, slot_guild},                         // widget_update
     {kGuildId, RestMethod::get, 0, 0},                                                     // profile_get
     {kGuildId | kBody, RestMethod::patch, slot_guild, slot_guild},                         // profile_update
-    {kGuildId, RestMethod::get, 0, 0},                                                     // vanity_get
-    {kGuildId | kBody, RestMethod::patch, slot_guild, slot_guild},                         // vanity_update
     {kGuildId | kTargetId, RestMethod::put, slot_member, slot_member},                     // member_role_add
     {kGuildId | kTargetId, RestMethod::delete_method, slot_member, slot_member},           // member_role_remove
     {kGuildId, RestMethod::get, 0, 0},                                                     // top_games
@@ -204,19 +196,10 @@ bool locale_valid(Utf8View locale) noexcept {
 
 bool guild_patch_valid(const GuildSettingsPatch& patch) noexcept {
     const u32 f = patch.fields;
-    constexpr u32 alone = guild_settings_patch_widget | guild_settings_patch_profile | guild_settings_patch_vanity;
-    // A banner or splash: an original file accompanies only a new image (a data URI); otherwise a data URI, a
-    // stored hash or null.
-    const auto image_valid = [&](u32 field, Utf8View value, ConstSlice<u8> original) noexcept {
-        if (!(f & field)) return !original.data && !original.count;
-        return original.data ? original.count && data_uri_valid(value) : !original.count && image_value_valid(value);
-    };
+    constexpr u32 alone = guild_settings_patch_widget | guild_settings_patch_profile;
     return f && (!(f & alone) || !(f & (f - 1))) &&
            ((f & guild_settings_patch_profile) ? patch.profile && profile_write_valid(*patch.profile)
                                                : !patch.profile) &&
-           ((f & guild_settings_patch_vanity) ? vanity_code_valid(patch.vanity_code) : !patch.vanity_code.bytes) &&
-           image_valid(guild_settings_patch_banner, patch.banner, patch.banner_original) &&
-           image_valid(guild_settings_patch_splash, patch.splash, patch.splash_original) &&
            (!(f & guild_settings_patch_features) || feature_names_valid(patch.feature_names, patch.feature_count)) &&
            (!(f & guild_settings_patch_afk_timeout) ||
             patch.afk_timeout_seconds == 60 || patch.afk_timeout_seconds == 300 ||
@@ -356,12 +339,10 @@ void write_rows(JsonBody& b, const void* patch, u32 fields, const MemberRow* row
     }
 }
 constexpr MemberRow kGuildRowsBeforeFeatures[]{
-    MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_splash, splash, optional_text),
-    MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_banner, banner, optional_text),
     MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_discovery_splash, discovery_splash, optional_text),
     MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_description, description, optional_text),
 };
-constexpr char kGuildNamesBeforeFeatures[] = "splash\0banner\0discovery_splash\0description\0";
+constexpr char kGuildNamesBeforeFeatures[] = "discovery_splash\0description\0";
 // The order Enable Community sends: features, then its two channels.
 constexpr MemberRow kGuildRowsAfterFeatures[]{
     MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_rules_channel, rules_channel_id, optional_snowflake),
@@ -378,12 +359,11 @@ constexpr MemberRow kGuildRowsAfterFeatures[]{
     MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_default_notifications, default_message_notifications, number8),
     MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_explicit_content_filter, explicit_content_filter, number8),
     MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_system_channel_flags, system_channel_flags, number32),
-    MAICORD_ROW(GuildSettingsPatch, guild_settings_patch_progress_bar, premium_progress_bar_enabled, boolean),
 };
 constexpr char kGuildNamesAfterFeatures[] =
     "rules_channel_id\0public_updates_channel_id\0safety_alerts_channel_id\0preferred_locale\0"
     "owner_configured_content_level\0afk_channel_id\0afk_timeout\0system_channel_id\0verification_level\0"
-    "default_message_notifications\0explicit_content_filter\0system_channel_flags\0premium_progress_bar_enabled\0";
+    "default_message_notifications\0explicit_content_filter\0system_channel_flags\0";
 constexpr MemberRow kRoleRows[]{
     MAICORD_ROW(RolePatch, role_patch_name, name, text),
     MAICORD_ROW(RolePatch, role_patch_permissions, permissions, snowflake),
@@ -568,11 +548,6 @@ void write_body(const GuildAdminRequest& r, JsonBody& b) noexcept {
         b.member("identity_enabled", json_bool(true));
         b.end_object();
         break;
-    case Op::vanity_update:
-        b.begin_object();
-        b.member("code", json_text(r.guild->vanity_code));
-        b.end_object();
-        break;
     case Op::widget_update:
         b.begin_object();
         b.member("enabled", json_bool(r.guild->widget_enabled));
@@ -661,16 +636,14 @@ bool guild_admin_request_valid(const GuildAdminRequest& r) noexcept {
         if ((op == Op::tag_update) != (r.guild->tag != nullptr)) return false;
         if (op == Op::tag_update) {
             // The tag fields alone, without field bits.
-            if (r.guild->fields || r.guild->profile || r.guild->vanity_code.bytes || !tag_write_valid(*r.guild->tag))
+            if (r.guild->fields || r.guild->profile || !tag_write_valid(*r.guild->tag))
                 return false;
         } else if (!guild_patch_valid(*r.guild)) return false;
         const u32 fields = r.guild->fields;
         const u32 own = op == Op::widget_update    ? guild_settings_patch_widget
                         : op == Op::profile_update ? guild_settings_patch_profile
-                        : op == Op::vanity_update  ? guild_settings_patch_vanity
                                                    : 0;
-        constexpr u32 alone =
-            guild_settings_patch_widget | guild_settings_patch_profile | guild_settings_patch_vanity;
+        constexpr u32 alone = guild_settings_patch_widget | guild_settings_patch_profile;
         if (own ? fields != own : (fields & alone) != 0) return false;
     }
     if (r.role && !role_patch_valid(*r.role, op == Op::role_create)) return false;
@@ -733,11 +706,11 @@ GuildAdminResult guild_admin_write_target(const GuildAdminRequest& r, Slice<u8> 
         const u32 f = kOperations[static_cast<u32>(op)].flags;
         if (f & kChannelId) w.put("channels/", r.channel_id);
         else w.put("guilds/", r.guild_id);
-        // What follows the guild or channel: an entry of kPathParts (14, past its end, for nothing).
+        // What follows the guild or channel: an entry of kPathParts (13, past its end, for nothing).
         constexpr char kPathParts[] = "/roles\0/roles/\0/roles/member-counts\0/members/\0/members/@me\0/bans\0/bans/\0"
-                                      "/audit-logs\0/channels\0/invites\0/widget\0/profile\0/vanity-url\0/top-games\0";
-        static_assert(name_list_count(kPathParts) == 14);
-        u32 part = 14;
+                                      "/audit-logs\0/channels\0/invites\0/widget\0/profile\0/top-games\0";
+        static_assert(name_list_count(kPathParts) == 13);
+        u32 part = 13;
         switch (op) {
         case Op::role_create:
         case Op::role_reorder: part = 0; break;
@@ -762,9 +735,7 @@ GuildAdminResult guild_admin_write_target(const GuildAdminRequest& r, Slice<u8> 
         case Op::profile_get:
         case Op::profile_update:
         case Op::tag_update: part = 11; break;
-        case Op::vanity_get:
-        case Op::vanity_update: part = 12; break;
-        case Op::top_games: part = 13; break;
+        case Op::top_games: part = 12; break;
         default: break;
         }
         w.put(name_list_at(kPathParts, part));
@@ -819,40 +790,10 @@ u32 guild_admin_image_bytes(const GuildAdminRequest& r) noexcept {
     u32 bytes = 0;
     if (r.guild) {
         const auto& g = *r.guild;
-        if (g.fields & guild_settings_patch_banner) bytes += g.banner.bytes;
-        if (g.fields & guild_settings_patch_splash) bytes += g.splash.bytes;
         if (g.fields & guild_settings_patch_discovery_splash) bytes += g.discovery_splash.bytes;
         if (g.profile) bytes += g.profile->icon.bytes + g.profile->custom_banner.bytes;
     }
     return bytes;
-}
-
-namespace {
-bool md5_valid(Utf8View md5) noexcept {
-    if (md5.bytes != 32 || !md5.data) return false;
-    for (u32 i = 0; i < 32; ++i) {
-        const char c = md5.data[i];
-        if (!ascii_is_lower_hex_digit(c)) return false;
-    }
-    return true;
-}
-} // namespace
-
-u32 guild_admin_write_md5_header(Utf8View banner_md5, Utf8View splash_md5, Slice<u8> output) noexcept {
-    // Sorted by key: GUILD_BANNER before GUILD_INVITE_SPLASH.
-    const struct {
-        const char* key;
-        Utf8View md5;
-    } entries[]{{"guild_banner", banner_md5}, {"guild_invite_splash", splash_md5}};
-    ProtocolWriter w{output, 0};
-    bool ok = true, any = false;
-    for (const auto& entry : entries) {
-        if (!md5_valid(entry.md5)) continue;
-        ok = ok && (!any || protocol_write(&w, ", ")) &&
-             protocol_write(&w, entry.key, "=\"", Utf8View{entry.md5.data, 32}, '"');
-        any = true;
-    }
-    return ok && any ? w.used : 0;
 }
 
 GuildAdminResult guild_admin_write_reason(const GuildAdminRequest& r, Slice<u8> output) noexcept {

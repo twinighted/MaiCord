@@ -11,9 +11,7 @@ test - CASE maicord_deflate_cache_writers ${python} -B ${source}/tools/test_defl
 test MaiCordUiUnitTests ENTRY maicord_qr_decode_tests_entry TIMEOUT 10 CASE maicord_qr_decode
 test MaiCordAppWaveTests ENTRY maicord_navigation_gaps_entry TIMEOUT 10 CASE maicord_navigation_gaps
 test MaiCordAppWaveTests ENTRY maicord_navigation_wave_entry TIMEOUT 10 CASE maicord_navigation_wave
-test MaiCordAppWaveTests ENTRY maicord_guild_banner_entry TIMEOUT 10 CASE maicord_guild_banner
 test MaiCordAppWaveTests ENTRY maicord_presence_wave_entry TIMEOUT 10 CASE maicord_presence_wave
-test MaiCordAppWaveTests ENTRY maicord_spotify_tests_entry TIMEOUT 10 CASE maicord_spotify
 test MaiCordAppWaveTests ENTRY maicord_message_log_tests_entry TIMEOUT 20 CASE maicord_message_log
 test MaiCordAppWaveTests ENTRY maicord_game_detection_entry TIMEOUT 10 CASE maicord_game_detection
 test MaiCordAppWaveTests ENTRY maicord_profile_activity_entry TIMEOUT 10 CASE maicord_profile_activity
@@ -58,7 +56,6 @@ test MaiCordAccountRequestTests ENTRY maicord_account_notification_settings_test
 test MaiCordAccountRequestTests ENTRY maicord_account_private_channel_test_entry TIMEOUT 15 CASE
     maicord_account_private_channel
 test MaiCordAccountRequestTests ENTRY maicord_private_preview_test_entry TIMEOUT 15 CASE maicord_private_preview
-test MaiCordAccountRequestTests ENTRY maicord_for_later_test_entry TIMEOUT 15 CASE maicord_for_later
 test MaiCordAccountImageTests TIMEOUT 10 CASE maicord_account_image
 test MaiCordProtocolTests ENTRY maicord_forum_post_protocol_test_entry TIMEOUT 15 CASE maicord_forum_post_protocol
 test MaiCordAccountRequestTests ENTRY maicord_account_forum_post_test_entry TIMEOUT 15 CASE maicord_account_forum_post

@@ -1,5 +1,4 @@
 #include "maicord/protocol/user/appearance_members.hpp"
-#include "maicord/model/user/profile_connection.hpp"
 #include "maicord/model/user/activity.hpp"
 #include "maicord/core/json_scan.hpp"
 #include "maicord/core/memory.hpp"
@@ -172,75 +171,6 @@ bool peer_item(void* opaque, u32 i, JsonValue v) noexcept {
     string(c.nicks ? f[6].value : f[5].value, &b.icon);
     if (c.nicks) string(f[1].value, &c.nicks[*c.count]);
     ++*c.count;
-    return true;
-}
-struct MetadataContext {
-    ProfileConnection* out;
-    ProfileConnectionKind kind;
-};
-// A metadata value as a number, `scale` times its value (a percentage keeps its first decimal): a JSON number or a
-// numeric string ("20223", "99.8"). False for anything else, and the statistic is left out.
-bool metadata_number(const JsonValue& v, u32 scale, u32* out) noexcept {
-    char buffer[24];
-    const Utf8View text = v.kind == JsonValueKind::number ? v.source : short_text(v, buffer, sizeof(buffer));
-    u64 value = 0;
-    u32 at = 0;
-    for (; at < text.bytes && text.data[at] >= '0' && text.data[at] <= '9'; ++at) {
-        value = value * 10 + static_cast<u32>(text.data[at] - '0');
-        if (value > 0xFFFFFFFFull) return false;
-    }
-    if (!at) return false;
-    value *= scale;
-    if (at < text.bytes) {
-        if (text.data[at] != '.' || at + 1 == text.bytes) return false;
-        for (u32 i = at + 1; i < text.bytes; ++i)
-            if (text.data[i] < '0' || text.data[i] > '9') return false;
-        if (scale == 10) value += static_cast<u32>(text.data[at + 1] - '0');
-    }
-    *out = static_cast<u32>(value > 0xFFFFFFFFull ? 0xFFFFFFFFull : value);
-    return true;
-}
-bool metadata_member(void* opaque, JsonString key, JsonValue value) noexcept {
-    auto& c = *static_cast<MetadataContext*>(opaque);
-    auto& b = *c.out;
-    char buffer[40];
-    const auto decoded = json_string_decode_utf8(key, {buffer, sizeof(buffer)});
-    if (!decoded.ok()) return true;
-    const Utf8View name{buffer, decoded.bytes};
-    if (utf8_equal(name, utf8_literal("created_at"))) {
-        // Some services leave the zone out (Reddit); the date is then read as UTC. A date that does not read is empty.
-        if (string(value, &b.created_at) && b.created_at.bytes == 19)
-            b.created_at.data[b.created_at.bytes++] = 'Z';
-        return true;
-    }
-    const auto field = profile_connection_field(c.kind, name);
-    u32 number = 0;
-    if (field.slot < 3 && metadata_number(value, field.scale, &number)) {
-        b.count[field.slot] = number;
-        b.count_mask = static_cast<u8>(b.count_mask | (1u << field.slot));
-    } else if (field.mark && metadata_number(value, 1, &number) && number == 1)
-        b.marks = static_cast<u8>(b.marks | field.mark);
-    return true;
-}
-// A connection whose type the profile does not list, or whose fields do not fit, is left out, not the profile.
-bool connection_item(void* opaque, u32 i, JsonValue v) noexcept {
-    auto& c = *static_cast<ProfileContext*>(opaque);
-    if (i >= 16) return true;
-    FieldSet<"type", "id", "name", "verified", "metadata"> f;
-    auto& b = c.profile->connections[c.profile->connection_count];
-    reset_value(&b);
-    if (!object(*c.doc, v, f)) return false;
-    const ProfileConnectionKind kind = string(f[0].value, &b.type) ? profile_connection_kind(b.type.view())
-                                                                   : ProfileConnectionKind::unknown;
-    if (kind == ProfileConnectionKind::unknown || !string(f[2].value, &b.name) || !boolean(f[3].value, &b.verified))
-        return true;
-    // An ID that does not fit only costs the link (it reads empty).
-    string(f[1].value, &b.id);
-    // Metadata is loosely typed: a field that does not read is left out.
-    MetadataContext metadata{&b, kind};
-    if (f[4].value.kind == JsonValueKind::object)
-        static_cast<void>(json_visit_indexed_object(*c.doc, f[4].value, 64, metadata_member, &metadata));
-    ++c.profile->connection_count;
     return true;
 }
 // The index of `text` among the names of `list` (a NameList string), or the number of names when it is none of them.
@@ -519,11 +449,11 @@ bool presence_activities_decode(const JsonIndexedDocument& doc, const JsonValue&
     return true;
 }
 void user_profile_reset(UserProfile* p) noexcept {
-    // Connections and widgets clear their slots as they write them. A field put between these arrays fails the
-    // assertion instead of keeping a stale value.
+    // Widgets clear their slots as they write them. A field put between these arrays fails the assertion instead
+    // of keeping a stale value.
 #define MAICORD_FOLLOWS(a, b) (offsetof(UserProfile, b) == offsetof(UserProfile, a) + sizeof(UserProfile::a))
-    static_assert(MAICORD_FOLLOWS(roles, badges) && MAICORD_FOLLOWS(badges, connections) &&
-                  MAICORD_FOLLOWS(connections, mutual_guilds) && MAICORD_FOLLOWS(mutual_guilds, mutual_friends) &&
+    static_assert(MAICORD_FOLLOWS(roles, badges) && MAICORD_FOLLOWS(badges, mutual_guilds) &&
+                  MAICORD_FOLLOWS(mutual_guilds, mutual_friends) &&
                   MAICORD_FOLLOWS(mutual_friends, mutual_guild_nicks) &&
                   MAICORD_FOLLOWS(mutual_guild_nicks, mutual_friend_count) && MAICORD_FOLLOWS(widgets, widget_games) &&
                   MAICORD_FOLLOWS(widget_games, widget_count));
@@ -539,9 +469,9 @@ bool user_profile_decode(Utf8View json, Slice<u32> scratch, u64 expected, u64 gu
     const auto scan = json_scan_structurals_avx1(json, scratch);
     if (!scan.ok()) return false;
     const JsonIndexedDocument doc{json, {scratch.data, scan.count}};
-    FieldSet<"user", "user_profile", "guild_member", "guild_member_profile", "badges", "connected_accounts",
-             "mutual_guilds", "mutual_friends", "mutual_friends_count", "premium_type", "private", "guild_badges",
-             "application", "widgets"> f;
+    FieldSet<"user", "user_profile", "guild_member", "guild_member_profile", "badges", "mutual_guilds",
+             "mutual_friends", "mutual_friends_count", "premium_type", "private", "guild_badges", "application",
+             "widgets"> f;
     if (!object(doc, {json, 0, JsonValueKind::object}, f)) return false;
     FieldSet<"id", "username", "global_name", "avatar", "banner", "discriminator"> u;
     if (!present(f[0].value) || !object(doc, f[0].value, u) || !number(u[0].value, &p->user_id) ||
@@ -551,7 +481,7 @@ bool user_profile_decode(Utf8View json, Slice<u32> scratch, u64 expected, u64 gu
     if (!p->display_name.bytes) p->display_name = p->username;
     p->guild_id = guild;
     p->discriminator = discriminator(u[5].value);
-    profile_application(doc, f[12].value, p);
+    profile_application(doc, f[11].value, p);
     if (!user_appearance_decode(doc, f[0].value, expected, 0, &p->user_appearance) ||
         !profile_details(doc, f[1].value, p, false) || !profile_details(doc, f[3].value, p, true))
         return false;
@@ -569,25 +499,23 @@ bool user_profile_decode(Utf8View json, Slice<u32> scratch, u64 expected, u64 gu
     ProfileContext context{&doc, p};
     if (filled(f[4].value) && !json_visit_indexed_array(doc, f[4].value, 64, badge_item, &context).ok())
         return false;
-    if (filled(f[11].value) && !json_visit_indexed_array(doc, f[11].value, 64, badge_item, &context).ok())
-        return false;
-    if (filled(f[5].value) && !json_visit_indexed_array(doc, f[5].value, 64, connection_item, &context).ok())
+    if (filled(f[10].value) && !json_visit_indexed_array(doc, f[10].value, 64, badge_item, &context).ok())
         return false;
     PeerContext guilds{&doc, p->mutual_guilds, p->mutual_guild_nicks, &p->mutual_guild_count},
         friends{&doc, p->mutual_friends, nullptr, &p->mutual_friends_count};
-    if (filled(f[6].value) && !json_visit_indexed_array(doc, f[6].value, 64, peer_item, &guilds).ok())
+    if (filled(f[5].value) && !json_visit_indexed_array(doc, f[5].value, 64, peer_item, &guilds).ok())
         return false;
-    if (filled(f[7].value) && !json_visit_indexed_array(doc, f[7].value, 64, peer_item, &friends).ok())
+    if (filled(f[6].value) && !json_visit_indexed_array(doc, f[6].value, 64, peer_item, &friends).ok())
         return false;
     // Widgets that do not read are left out, not the profile.
-    if (filled(f[13].value) && f[13].value.kind == JsonValueKind::array)
-        static_cast<void>(json_visit_indexed_array(doc, f[13].value, 64, widget_item, &context));
+    if (filled(f[12].value) && f[12].value.kind == JsonValueKind::array)
+        static_cast<void>(json_visit_indexed_array(doc, f[12].value, 64, widget_item, &context));
     u64 premium = 0, count = 0;
-    if (!number(f[8].value, &count) || count > 0xFFFFFFFF || !number(f[9].value, &premium) ||
-        premium > 255 || !boolean(f[10].value, &p->private_profile))
+    if (!number(f[7].value, &count) || count > 0xFFFFFFFF || !number(f[8].value, &premium) ||
+        premium > 255 || !boolean(f[9].value, &p->private_profile))
         return false;
     p->premium_type = static_cast<u8>(premium);
-    p->mutual_friend_count = present(f[8].value) ? static_cast<u32>(count) : p->mutual_friends_count;
+    p->mutual_friend_count = present(f[7].value) ? static_cast<u32>(count) : p->mutual_friends_count;
     return true;
 }
 u32 profile_widget_game_ids(const UserProfile& p, u64* output, u32 capacity) noexcept {

@@ -1,7 +1,6 @@
 #include "rest_client_internal.hpp"
 #include "maicord/core/scratch_pages.hpp"
 #include "maicord/core/ascii.hpp"
-#include "maicord/app/account/account_logout.hpp"
 #include "maicord/app/net/signed_out_session.hpp"
 #include "maicord/protocol/auth/user_auth.hpp"
 
@@ -66,15 +65,8 @@ static RestClientSubmitResult submit_request(RestClient* client, const RestClien
                                              u32 extended_response_capacity, bool large = false,
                                              u8** owned_body = nullptr) noexcept {
     auto* runtime = runtime_of(client);
-    const bool logout = runtime && runtime->authorization == RestAuthorization::normal_user &&
-                        account_logout_request_valid(request);
-    if (runtime) {
-        const auto reserved =
-            static_cast<u64>(read_acquire(&runtime->logout_reservation_id));
-        if (reserved && (!logout || request.request_id != reserved)) return {RestClientSubmitError::busy};
-    }
     if (!runtime || runtime->user_auth_mode || !client->worker.thread ||
-        (authentication_rejected(client) && !logout) || request.request_id == 0 ||
+        authentication_rejected(client) || request.request_id == 0 ||
         !rest_route_valid(request.route) || !rest_target_valid(request.target) ||
         (!request.body.data && request.body.count != 0) ||
         (!request.json_body && request.body.count != 0) || request.timeout_ms > kMaximumRequestTimeoutMs ||
@@ -89,7 +81,7 @@ static RestClientSubmitResult submit_request(RestClient* client, const RestClien
         return RestClientSubmitResult{RestClientSubmitError::invalid_input};
     }
     const auto required = required_action(client);
-    if (!logout && !account_request_allowed(required, request.route.method))
+    if (!account_request_allowed(required, request.route.method))
         return {RestClientSubmitError::account_restricted};
     if (request.target.count > kRestClientMaximumTargetBytes)
         return RestClientSubmitResult{RestClientSubmitError::target_capacity};
@@ -172,7 +164,6 @@ static RestClientSubmitResult submit_request(RestClient* client, const RestClien
         runtime->armed_request_id = 0;
     }
     write_release(&client->current_request_id, static_cast<LONG64>(request.request_id));
-    write_release(&runtime->logout_request_id, logout ? static_cast<LONG64>(request.request_id) : 0);
     write_release(&client->request_state, request_state_pending);
     publish_phase(client, RestClientPhase::queued);
     const NetworkResult signalled =
@@ -186,7 +177,6 @@ static RestClientSubmitResult submit_request(RestClient* client, const RestClien
         erase_command(runtime);
         release_extended_body(runtime);
         write_release(&client->current_request_id, 0);
-        write_release(&runtime->logout_request_id, 0);
         publish_phase(client, RestClientPhase::idle);
         write_release(&client->request_state, request_state_empty);
         return RestClientSubmitResult{RestClientSubmitError::signal};
@@ -393,72 +383,6 @@ RestClientTakeResult rest_client_take_response(RestClient* client,
     const u32 body_bytes = runtime->completed.body_bytes;
     release_completed_response(client, runtime);
     return RestClientTakeResult{body_bytes, RestClientTakeError::none};
-}
-
-RestClientSubmitResult rest_client_prepare_logout(RestClient* client,
-                                                  u64 request_id) noexcept {
-    auto* runtime = runtime_of(client);
-    if (!runtime || !request_id || runtime->user_auth_mode ||
-        runtime->authorization != RestAuthorization::normal_user || !client->worker.thread ||
-        worker_ending(client))
-        return {RestClientSubmitError::invalid_input};
-    const auto reserved = static_cast<u64>(
-        InterlockedCompareExchange64(&runtime->logout_reservation_id, static_cast<LONG64>(request_id), 0));
-    if (reserved && reserved != request_id) return {RestClientSubmitError::busy};
-    if (static_cast<u64>(read_acquire(&runtime->logout_request_id)) == request_id)
-        return {RestClientSubmitError::busy};
-    if (runtime->logout_cancelled) return {RestClientSubmitError::invalid_input};
-    const auto current = static_cast<u64>(read_acquire(&client->current_request_id));
-    const auto state = read_acquire(&client->request_state);
-    if (!current && state == request_state_empty) {
-        runtime->logout_preempt_id = 0;
-        return {RestClientSubmitError::none};
-    }
-    if (!runtime->logout_preempt_id && current) runtime->logout_preempt_id = current;
-    if (!current || current != runtime->logout_preempt_id) return {RestClientSubmitError::busy};
-    if (state == request_state_ready && runtime->completed.request_id == current) {
-        // The ready mailbox is only read by this UI-thread drain.
-        // Discarding uses the same secure erasure as a normal response take,
-        // without copying unrelated plaintext into a logout output bank.
-        release_completed_response(client, runtime);
-        runtime->logout_preempt_id = 0;
-        return {RestClientSubmitError::none};
-    }
-    rest_client_cancel(client, current);
-    return {RestClientSubmitError::busy};
-}
-
-bool rest_client_cancel_logout(RestClient* client, u64 request_id) noexcept {
-    auto* runtime = runtime_of(client);
-    if (!runtime || runtime->authorization != RestAuthorization::normal_user || !request_id ||
-        static_cast<u64>(read_acquire(&runtime->logout_reservation_id)) != request_id)
-        return false;
-    const auto admitted = static_cast<u64>(read_acquire(&runtime->logout_request_id));
-    if (!admitted) {
-        runtime->logout_cancelled = true;
-        if (runtime->logout_preempt_id) rest_client_cancel(client, runtime->logout_preempt_id);
-        return true;
-    }
-    if (admitted != request_id) return false;
-    return rest_client_cancel(client, request_id);
-}
-
-RestClientTakeResult rest_client_take_logout_response(
-    RestClient* client, u64 request_id, RestClientResponse* response) noexcept {
-    auto* runtime = runtime_of(client);
-    if (!runtime || !response || !request_id || runtime->user_auth_mode ||
-        runtime->authorization != RestAuthorization::normal_user)
-        return {0, RestClientTakeError::invalid_input};
-    if (read_acquire(&client->request_state) != request_state_ready ||
-        static_cast<u64>(read_acquire(&runtime->logout_request_id)) != request_id ||
-        runtime->completed.request_id != request_id ||
-        runtime->completed.diagnostics.route_id != kAccountLogoutRouteId ||
-        runtime->completed.diagnostics.method != RestMethod::post)
-        return {0, RestClientTakeError::empty};
-    *response = runtime->completed;
-    const u32 bytes = runtime->completed.body_bytes;
-    release_completed_response(client, runtime);
-    return {bytes, RestClientTakeError::none};
 }
 
 RestClientTakeResult rest_client_consume_user_auth_response(

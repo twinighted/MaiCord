@@ -4,7 +4,6 @@
 #include "maicord/os/file.hpp"
 #include "maicord/core/scratch_pages.hpp"
 #include "profile_editor.hpp"
-#include "application_account_logout.hpp"
 #include "../settings/settings.hpp"
 #include "account_ui_runtime.hpp"
 #include "../shell/qr_scanner.hpp"

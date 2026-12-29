@@ -18,6 +18,10 @@ namespace {
 // cursor scheme). UiCursor::hidden is the last enumerator.
 constexpr u32 kStockCursorCount = static_cast<u32>(UiCursor::hidden) + 1;
 HCURSOR g_stock_cursors[kStockCursorCount]{};
+// Last HCURSOR passed to SetCursor by window_set_cursor. Duplicate calls skip the
+// system call; the cache is invalidated whenever the system may set a cursor itself.
+HCURSOR g_current_cursor{};
+bool g_current_cursor_valid;
 
 const wchar_t* cursor_resource(UiCursor cursor) noexcept {
     switch (cursor) {
@@ -47,7 +51,10 @@ struct Fullscreen {
 
 void win32_cursor_handles_reset() noexcept {
     for (HCURSOR& cursor : g_stock_cursors) cursor = nullptr;
+    g_current_cursor_valid = false;
 }
+
+void win32_cursor_current_reset() noexcept { g_current_cursor_valid = false; }
 
 void win32_menu_appearance(bool dark) noexcept {
     // Ordinal 135 takes its argument in ECX on every build: PreferredAppMode from 1903 (2 ForceDark, 0 Default), a
@@ -180,7 +187,10 @@ void window_set_cursor(Window, UiCursor cursor) noexcept {
     HCURSOR& handle = g_stock_cursors[static_cast<u32>(cursor)];
     if (!handle)
         if (const wchar_t* resource = cursor_resource(cursor)) handle = LoadCursorW(nullptr, resource);
+    if (g_current_cursor_valid && g_current_cursor == handle) return;
     SetCursor(handle);
+    g_current_cursor = handle;
+    g_current_cursor_valid = true;
 }
 
 void window_request_cursor_refresh(Window window) noexcept {

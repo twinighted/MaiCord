@@ -4,7 +4,6 @@
 #include "../account/login/ui.hpp"
 #include "../shell/ui_runtime.hpp"
 #include "../account/account_presentation.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../notifications/notifications.hpp"
 #include "../account/account_ui_runtime.hpp"
 #include "../shell/build_identity.hpp"
@@ -374,8 +373,7 @@ static u32 project_panel(ApplicationSettings& settings, u32 panel, bool* changed
         if (project_node(settings, panel, i, &controls[count], &presentation[count])) {
             ++count;
             const auto binding = binding_of(nodes[i]);
-            if (binding == SettingBinding::devices_list || binding == SettingBinding::apps_list ||
-                binding == SettingBinding::connections_list || binding == SettingBinding::security_keys_list ||
+            if (binding == SettingBinding::devices_list || binding == SettingBinding::security_keys_list ||
                 binding == SettingBinding::blocked_list || binding == SettingBinding::ignored_list)
                 count += application_account_settings_list(binding, {controls + count, capacity - count},
                                                            {presentation + count, capacity - count});
@@ -775,7 +773,7 @@ static void bind_chrome(ApplicationSettings& settings) noexcept {
     ui_settings_scene_bind_measure(&settings.scene, measure_cache());
     const bool signed_out = g_signed_out.active;
     auto navigation = signed_out ? settings_catalog_navigation_signed_out()
-                                 : settings_catalog_navigation(application_account_logout_available());
+                                 : settings_catalog_navigation(false);
 #if defined(MAICORD_TOUCH_SHELL)
     u32 revision = settings.registry.revision ^ (signed_out ? 0x8000'0000u : 0u);
     if constexpr (kUiTouchShell) {

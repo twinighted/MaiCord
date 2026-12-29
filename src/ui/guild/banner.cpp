@@ -50,22 +50,6 @@ bool ui_guild_banner_animated_hash(const Utf8View& hash) noexcept {
     return hash.data && hash.bytes > 2 && hash.data[0] == 'a' && hash.data[1] == '_';
 }
 
-bool ui_guild_banner_media(u64 guild_id, const Utf8View& hash, u32 dpi, bool animate, bool gif,
-                           UiGuildImageMedia* output) noexcept {
-    if (!guild_id || !hash_valid(hash)) return false;
-    reset_value(output);
-    const bool animated = animate && ui_guild_banner_animated_hash(hash);
-    TextWriter w{{output->url, kUiGuildImageUrlBytes}};
-    w.add("https://cdn.discordapp.com/banners/");
-    w.number(guild_id);
-    w.add("/");
-    w.add(hash);
-    w.add(animated && gif ? utf8_literal(".gif?size=") : utf8_literal(".webp?size="));
-    w.number(ui_guild_image_request_size(360, dpi));
-    if (animated && !gif) w.add("&animated=true");
-    return finish(w, animated && gif ? MediaAttachmentFormat::gif : MediaAttachmentFormat::webp, animated, output);
-}
-
 bool ui_guild_card_banner_media(u64 guild_id, Utf8View custom_banner, bool discoverable, u32 dpi,
                                 UiGuildImageMedia* output) noexcept {
     reset_value(output);
@@ -84,66 +68,4 @@ bool ui_guild_card_banner_media(u64 guild_id, Utf8View custom_banner, bool disco
 // Server tag badges are removed: no clan-badge URL is built or fetched.
 bool ui_guild_tag_badge_media(u64, const Utf8View&, u32, u32, UiGuildImageMedia*) noexcept { return false; }
 
-UiGuildBannerGeometry ui_guild_banner_geometry(const UiRect& sidebar, const UiRect& header, float scroll,
-                                               bool header_hovered) noexcept {
-    UiGuildBannerGeometry g{};
-    if (!ui_rect_has_area(sidebar) || !ui_rect_has_area(header) || !(scroll == scroll)) return g;
-    scroll = scroll > 0 ? scroll : 0.f;
-#if defined(MAICORD_TOUCH_SHELL)
-    // Touch: the banner fills the channel panel above its header (scene.cpp). The header stays while the list scrolls
-    // under it, so the banner stays whole too; the header keeps its own look below it.
-    if (header.top > sidebar.top) {
-        g.value = g.opacity = 1;
-        g.image = g.clip = {sidebar.left, sidebar.top, sidebar.right, header.top};
-        return g;
-    }
-#endif
-    // Reveal value runs 1 -> 0 over the scroll range; the banner is visible while it is non-zero.
-    g.value = clamp_unit(1 - scroll / kUiGuildBannerScrollRange);
-    g.visible = scroll < kUiGuildBannerScrollRange;
-    const float top = header.top;
-    g.image = {sidebar.left, top, sidebar.right, top + kUiGuildBannerHeight};
-    // The container slides up by (1 - value) * kUiGuildBannerSlide while the
-    // picture inside slides back down by the same amount: the picture stays
-    // put and the container's lower edge uncovers the list.
-    const float slide = (1 - g.value) * kUiGuildBannerSlide;
-    g.clip = {sidebar.left, top, sidebar.right, maximum(top, top + kUiGuildBannerHeight - slide)};
-    g.header = {sidebar.left, header.top, sidebar.right, header.bottom};
-    const float strip = maximum(0.f, kUiGuildBannerScrollRange - scroll);
-    g.hover = {sidebar.left, header.bottom, sidebar.right, header.bottom + strip};
-    g.opacity = g.value;
-    g.scrim = g.value;
-    g.glass = !g.visible ? 0.f : header_hovered ? 1.f : clamp_unit((1 - g.value) * 6);
-    return g;
-}
-#if defined(MAICORD_TOUCH_SHELL)
-bool ui_guild_banner_shows(const UiGuildBannerGeometry& geometry) noexcept {
-    return geometry.visible || (geometry.opacity > 0 && ui_rect_has_area(geometry.clip));
-}
-#endif
-
-bool ui_guild_banner_animate(UiGuildBannerAnimation* s, u64 guild_id, bool eligible, bool visible, bool hovered,
-                             bool gif_autoplay, u64 now_ms) noexcept {
-    if (s->guild_id != guild_id) *s = {guild_id, 0, false, false};
-    if (!guild_id || !eligible) {
-        s->autoplay_until_ms = 0;
-        s->was_visible = visible && guild_id;
-        s->hovered = false;
-        return false;
-    }
-    if (visible && !s->was_visible && gif_autoplay)
-        s->autoplay_until_ms = now_ms + kUiGuildBannerAutoplayMs;
-    if (!visible) s->autoplay_until_ms = 0;
-    s->was_visible = visible;
-    hovered = hovered && visible;
-    // Entering the hover strip takes over from the timer.
-    if (hovered && !s->hovered) s->autoplay_until_ms = 0;
-    s->hovered = hovered;
-    if (s->autoplay_until_ms && now_ms >= s->autoplay_until_ms) s->autoplay_until_ms = 0;
-    return visible && (hovered || s->autoplay_until_ms != 0);
-}
-
-u64 ui_guild_banner_next_wake(const UiGuildBannerAnimation& s, u64 now_ms) noexcept {
-    return s.autoplay_until_ms > now_ms ? s.autoplay_until_ms : 0;
-}
 } // namespace maicord

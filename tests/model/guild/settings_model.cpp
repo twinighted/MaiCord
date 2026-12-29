@@ -3,6 +3,7 @@
 #include "maicord/model/guild/ban_store.hpp"
 #include "maicord/model/guild/settings_model.hpp"
 #include "maicord/model/guild/member_moderation.hpp"
+#include "maicord/model/guild/member_store.hpp"
 #include "maicord/model/guild/permission_grid.hpp"
 #include "maicord/protocol/guild/assets.hpp"
 #include "maicord/core/memory.hpp"
@@ -195,50 +196,6 @@ void test_server_profile() noexcept {
               !guild_server_profile_toggle_game(&draft, 999) && !guild_server_profile_toggle_game(&draft, 0) &&
               draft.profile.game_count == kGuildAdminProfileGameMaximum,
           "server profile: games toggle in order and stop at 20");
-}
-
-void test_boost_perks() noexcept {
-    const GuildBoostDraft base{GuildProfileImageEdit::keep, GuildProfileImageEdit::keep, false};
-    auto draft = base;
-    draft.progress_bar = true;
-    GuildSettingsPatch patch{};
-    GuildAdminRequest request{};
-    request.operation = GuildAdminOperation::guild_update;
-    request.guild_id = kGuild;
-    request.guild = &patch;
-    constexpr auto banner = utf8_literal("a_00112233445566778899aabbccddeeff");
-    check(!guild_boost_equal(base, draft) && guild_boost_patch(draft, banner, {}, {}, {}, &patch) &&
-              body_equals(request, R"({"splash":null,"banner":"a_00112233445566778899aabbccddeeff",)"
-                                   R"("premium_progress_bar_enabled":true})"),
-          "boost perks: the PATCH sends splash, banner and the bar every time; unchanged images resend their hash");
-    draft.banner = GuildProfileImageEdit::remove;
-    draft.splash = GuildProfileImageEdit::replace;
-    check(!guild_boost_patch(draft, banner, {}, {}, {}, &patch) &&
-              guild_boost_patch(draft, banner, {}, {}, utf8_literal("data:image/jpeg;base64,/9j/4AAQ"), &patch) &&
-              body_equals(request, R"({"splash":"data:image/jpeg;base64,/9j/4AAQ","banner":null,)"
-                                   R"("premium_progress_bar_enabled":true})"),
-          "boost perks: a new splash is its data URI and a removed banner null");
-    char header[160];
-    const u32 header_bytes = guild_admin_write_md5_header(utf8_literal("0123456789abcdef0123456789abcdef"),
-                                                          utf8_literal("fedcba9876543210fedcba9876543210"),
-                                                          {reinterpret_cast<u8*>(header), sizeof(header)});
-    constexpr char expected[] = R"(guild_banner="0123456789abcdef0123456789abcdef", )"
-                                R"(guild_invite_splash="fedcba9876543210fedcba9876543210")";
-    check(header_bytes == sizeof(expected) - 1 && bytes_equal(header, expected, header_bytes) &&
-              guild_admin_write_md5_header({}, utf8_literal("FEDCBA9876543210FEDCBA9876543210"),
-                                           {reinterpret_cast<u8*>(header), sizeof(header)}) == 0,
-          "boost perks: the MD5 header sorts its keys and skips values that are not lowercase hex");
-    char code[128];
-    const u32 code_bytes = guild_vanity_code_input(utf8_literal("my cool server name is far too long"),
-                                                   {code, sizeof(code)});
-    check(code_bytes == 25 && bytes_equal(code, "my-cool-server-name-is-fa", 25),
-          "boost perks: the invite link field turns spaces into dashes and stops at 25 characters");
-    patch = {};
-    patch.fields = guild_settings_patch_vanity;
-    request.operation = GuildAdminOperation::vanity_update;
-    check(body_equals(request, R"({"code":""})"), "boost perks: removing the custom invite link sends an empty code");
-    patch.vanity_code = utf8_literal("cool-server");
-    check(body_equals(request, R"({"code":"cool-server"})"), "boost perks: the vanity PATCH body carries the code");
 }
 
 void test_overrides() noexcept {
@@ -512,14 +469,76 @@ void test_engagement() noexcept {
           "engagement: visible to anyone who opens Server Settings, editable only with Manage Server");
 }
 
+
+void test_member_lookup_cache() noexcept {
+    // The member store caches the last found (guild, user) order index. Every entry must stay
+    // identical to the binary-search lookup across inserts before it, removals, slot reuse,
+    // eviction, updates and guilds that share a user id.
+    GuildMemberStore members{};
+    GuildMemberRecord records[8]{};
+    u32 order[8]{};
+    ChatStateStore state{};
+    check(guild_member_store_initialize(&members, {records, 8}, {order, 8}),
+          "member lookup cache: initialize");
+    const auto add = [&](u64 guild, u64 user, Utf8View name) noexcept {
+        return guild_member_store_upsert(&members, state, guild, user, name, {}, false,
+                                         GuildMemberStatus::online)
+            .ok();
+    };
+    check(add(2, 30, utf8_literal("c")) && add(2, 10, utf8_literal("a")) &&
+              add(2, 20, utf8_literal("b")) && add(1, 10, utf8_literal("x")) && members.count == 4,
+          "member lookup cache: sorted guild/user order");
+    const GuildMemberRecord* c = guild_member_store_find(members, 2, 30);
+    const auto* a = guild_member_store_find(members, 2, 10);
+    const GuildMemberRecord* b = guild_member_store_find(members, 2, 20);
+    const GuildMemberRecord* x = guild_member_store_find(members, 1, 10);
+    check(c && a && b && x && guild_member_store_find(members, 2, 30) == c &&
+              guild_member_store_find(members, 2, 10) == a && guild_member_store_find(members, 2, 20) == b &&
+              guild_member_store_find(members, 1, 10) == x && c != a && x->guild_id == 1 && a->guild_id == 2,
+          "member lookup cache: repeated lookups and shared user id");
+    check(guild_member_store_set_status(&members, 2, 20, GuildMemberStatus::idle) &&
+              guild_member_store_find(members, 2, 20) == b &&
+              b->status == GuildMemberStatus::idle,
+          "member lookup cache: status update through cached order index");
+    // Cache (2, 20) at order index 2, then remove the earlier (1, 10): the cached index now
+    // points at (2, 30), so the validation must reject it and binary search must find (2, 20).
+    check(guild_member_store_remove(&members, 1, 10) && guild_member_store_find(members, 2, 20) == b &&
+              members.count == 3 && guild_member_store_find(members, 1, 10) == nullptr,
+          "member lookup cache: removal before the cached member shifts order");
+    // Inserting before the cached member shifts its order index too.
+    check(add(2, 5, utf8_literal("first")) && guild_member_store_find(members, 2, 30) == c &&
+              guild_member_store_find(members, 2, 5) != nullptr,
+          "member lookup cache: insertion before the cached member");
+    check(guild_member_store_remove(&members, 2, 20) && guild_member_store_find(members, 2, 20) == nullptr &&
+              add(2, 20, utf8_literal("b2")) &&
+              (b = guild_member_store_find(members, 2, 20)) != nullptr &&
+              guild_member_store_find(members, 2, 20) == b &&
+              guild_member_store_find(members, 2, 30) == c && members.count == 4,
+          "member lookup cache: removal and re-insertion reusing a slot");
+    // A full store evicts the least recently touched unpinned record; the cached evicted user
+    // must then read as missing and the new member must be found.
+    check(guild_member_store_find(members, 2, 30) == c && add(2, 40, utf8_literal("d")) &&
+              add(2, 50, utf8_literal("e")) && add(2, 60, utf8_literal("f")) &&
+              add(2, 70, utf8_literal("g")) && members.count == 8,
+          "member lookup cache: fill to capacity");
+    check(add(2, 80, utf8_literal("h")) && members.count == 8 &&
+              guild_member_store_find(members, 2, 30) == nullptr &&
+              guild_member_store_find(members, 2, 30) == nullptr &&
+              (x = guild_member_store_find(members, 2, 80)) != nullptr &&
+              guild_member_store_find(members, 2, 80) == x &&
+              guild_member_store_find(members, 2, 20) == b &&
+              guild_member_store_find(members, 2, 50) != nullptr,
+          "member lookup cache: capacity eviction and reuse");
+}
+
 } // namespace guild_settings_test
 } // namespace maicord
 
 MAICORD_TEST_ENTRY(maicord_guild_settings_entry) {
     using namespace maicord::guild_settings_test;
     test_engagement();
+    test_member_lookup_cache();
     test_server_profile();
-    test_boost_perks();
     test_overrides();
     test_channel_and_bans();
     test_expressions_and_safety();

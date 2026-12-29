@@ -638,18 +638,6 @@ void test_account_settings_rest(void (*check)(bool, const char*) noexcept) noexc
                   bytes_equal(challenge, "{\"publicKey\":{}}", 16),
               "account settings: the first answer's ticket and challenge string decode");
     }
-    const Utf8View connection[]{utf8_literal("reddit"), utf8_literal("run&hide")};
-    check(written(AccountSettingsOperation::connection_patch, {connection, 2}, 1,
-                  static_cast<u8>(AccountConnectionField::show_activity),
-                  utf8_literal("/api/v9/users/@me/connections/reddit/run%26hide"), utf8_literal("{\"show_activity\":true}"),
-                  RestMethod::patch) &&
-              written(AccountSettingsOperation::connection_patch, {connection, 2}, 0,
-                      static_cast<u8>(AccountConnectionField::metadata_visibility),
-                      utf8_literal("/api/v9/users/@me/connections/reddit/run%26hide"),
-                      utf8_literal("{\"metadata_visibility\":0}"), RestMethod::patch) &&
-              written(AccountSettingsOperation::connection_delete, {connection, 2}, 0, 0,
-                      utf8_literal("/api/v9/users/@me/connections/reddit/run%26hide"), {}, RestMethod::delete_method),
-          "account settings: a connection's path encodes its id; its options PATCH one field");
     check(written(AccountSettingsOperation::consent_patch, {}, 1, static_cast<u8>(AccountConsent::personalization),
                   utf8_literal("/api/v9/users/@me/consent"), utf8_literal("{\"grant\":[\"personalization\"],\"revoke\":[]}"),
                   RestMethod::post) &&
@@ -707,15 +695,6 @@ void test_account_settings_rest(void (*check)(bool, const char*) noexcept) noexc
     check(account_settings_decode_security_keys({keys, sizeof(keys) - 1}, {structurals, 512}, {key, 2}) == 1 &&
               key[0].id == 1219430671865610261ull && key[0].name_bytes == 8,
           "account settings: security keys decode their id and name");
-    constexpr char connections[] =
-        "[{\"type\":\"reddit\",\"id\":\"run&hide\",\"name\":\"alien\",\"visibility\":1,\"friend_sync\":false,"
-        "\"show_activity\":true,\"verified\":true,\"two_way_link\":false,\"metadata_visibility\":0,\"metadata\":"
-        "{\"gold\":\"0\"},\"revoked\":false,\"integrations\":[]},{\"type\":\"steam\",\"name\":\"no id\"}]";
-    AccountConnection linked[4]{};
-    check(account_settings_decode_connections({connections, sizeof(connections) - 1}, {structurals, 512}, {linked, 4}) == 1 &&
-              linked[0].visible && linked[0].show_activity && !linked[0].metadata_visible && !linked[0].revoked &&
-              utf8_equal({linked[0].id, linked[0].id_bytes}, utf8_literal("run&hide")),
-          "account settings: connections decode their display options and drop one without an id");
     constexpr char consents[] = "{\"usage_statistics\":{\"consented\":false},\"personalization\":{\"consented\":true}}";
     constexpr char harvest[] = "{\"harvest_id\":\"1\",\"status\":3,\"created_at\":\"2024-12-20T02:56:56.639579+00:00\"}";
     AccountConsents consent{};

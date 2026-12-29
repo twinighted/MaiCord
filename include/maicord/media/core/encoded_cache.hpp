@@ -14,7 +14,8 @@ inline constexpr u16 kEncodedMediaCacheFreePage = 0xFFFFu;
 struct EncodedMediaCacheEntry {
     MediaAssetKey key;
     u64 expires_at_seconds;
-    u64 last_touch;
+    u32 lru_prev; // Intrusive LRU list: older touch first, kSlotIndexNone at the ends.
+    u32 lru_next;
     u32 first_page;
     u32 bytes;
     u16 generation;
@@ -42,7 +43,7 @@ struct EncodedMediaCache {
     // (pages are taken lowest first), so an idle cache charges no storage.
     u32 committed_pages;
     bool storage_reserved; // pages_decommit may return committed pages to the system.
-    u64 clock;
+    u32 lru_head, lru_tail; // Oldest and newest touched entry; kSlotIndexNone when empty.
     SrwLock lock;
 };
 

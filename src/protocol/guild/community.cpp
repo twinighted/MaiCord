@@ -219,7 +219,7 @@ bool onboarding_response(void* opaque, u32 index, JsonValue value) noexcept {
     if (!matched) o.truncated = true;
     return true;
 }
-// The emoji object of an onboarding option or a guide item: Slot names the pass member that points at it.
+// The emoji object of an onboarding option: Slot names the pass member that points at it.
 template <typename Pass, auto Slot> bool emoji_member(void* opaque, JsonString name, JsonValue value) noexcept {
     auto& p = *static_cast<Pass*>(opaque);
     auto& target = *(p.*Slot);
@@ -353,107 +353,6 @@ bool onboarding_member(void* opaque, JsonString name, JsonValue value) noexcept 
     return true;
 }
 
-struct GuidePass {
-    JsonIndexedDocument document;
-    GuildGuide* guide;
-    Bank bank;
-    GuildGuideItem* item;
-    bool actions; // the item array being read: new_member_actions, else resource_channels
-};
-bool guide_item_member(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& p = *static_cast<GuidePass*>(opaque);
-    auto& item = *p.item;
-    switch (member_index<"channel_id", "title", "description", "emoji", "action_type">(name)) {
-    case 0: json_value_to_snowflake(value, &item.channel_id); break;
-    case 1: item.title = p.bank.add(value, 256); break;
-    case 2: item.description = p.bank.add(value, 800); break;
-    case 3:
-        if (value.kind == JsonValueKind::object)
-            return json_visit_indexed_object(p.document, value, kDepth, emoji_member<GuidePass, &GuidePass::item>,
-                                             &p)
-                .ok();
-        break;
-    case 4: {
-        u64 type = 0;
-        item.chat = json_value_to_u64(value, &type) && type == 1;
-        break;
-    }
-    default: break;
-    }
-    return true;
-}
-bool guide_item(void* opaque, u32, JsonValue value) noexcept {
-    auto& p = *static_cast<GuidePass*>(opaque);
-    auto& g = *p.guide;
-    u32& count = p.actions ? g.action_count : g.resource_count;
-    if (value.kind != JsonValueKind::object ||
-        count >= (p.actions ? kGuildGuideActionMaximum : kGuildGuideResourceMaximum)) {
-        g.truncated = true;
-        return true;
-    }
-    GuildGuideItem decoded{};
-    p.item = &decoded;
-    if (!json_visit_indexed_object(p.document, value, kDepth, guide_item_member, &p).ok() || !decoded.channel_id) {
-        g.truncated = true;
-        return true;
-    }
-    (p.actions ? g.actions : g.resources)[count++] = decoded;
-    return true;
-}
-bool guide_message_member(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& p = *static_cast<GuidePass*>(opaque);
-    auto& g = *p.guide;
-    switch (member_index<"author_ids", "message">(name)) {
-    case 0: {
-        u32 count = 0;
-        snowflake_string_array(p.document, value, g.authors, kGuildGuideAuthorMaximum, &count);
-        g.author_count = minimum(count, kGuildGuideAuthorMaximum);
-        break;
-    }
-    case 1: g.message = p.bank.add(value, 1200); break;
-    default: break;
-    }
-    return true;
-}
-bool guide_member(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& p = *static_cast<GuidePass*>(opaque);
-    auto& g = *p.guide;
-    const u32 index = member_index<"enabled", "welcome_message", "new_member_actions", "resource_channels">(name);
-    switch (index) {
-    case 0: json_value_to_bool(value, &g.enabled); break;
-    case 1:
-        if (value.kind == JsonValueKind::object)
-            return json_visit_indexed_object(p.document, value, kDepth, guide_message_member, &p).ok();
-        break;
-    case 2:
-    case 3:
-        if (value.kind != JsonValueKind::array) break;
-        p.actions = index == 2;
-        return json_visit_indexed_array(p.document, value, kDepth, guide_item, &p).ok();
-    default: break;
-    }
-    return true;
-}
-// A member of channel_actions: its name is the action's channel, its value {"completed":bool}.
-bool progress_member(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& p = *static_cast<GuidePass*>(opaque);
-    u64 channel = 0;
-    for (u32 i = 0; i < name.encoded.bytes && name.encoded.data[i] >= '0' && name.encoded.data[i] <= '9'; ++i)
-        channel = channel * 10 + static_cast<u64>(name.encoded.data[i] - '0');
-    bool completed = false;
-    if (value.kind == JsonValueKind::object)
-        json_value_to_bool(protocol_detail::object_member(p.document, value, utf8_literal("completed"), kDepth),
-                           &completed);
-    for (u32 i = 0; i < p.guide->action_count; ++i)
-        if (p.guide->actions[i].channel_id == channel) p.guide->actions[i].completed = completed;
-    return true;
-}
-bool progress_root(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& p = *static_cast<GuidePass*>(opaque);
-    if (member_index<"channel_actions">(name) != 0 || value.kind != JsonValueKind::object) return true;
-    return json_visit_indexed_object(p.document, value, kDepth, progress_member, &p).ok();
-}
-
 // An event's entity_metadata may say where it takes place.
 constexpr FieldDef kMetadataDefs[]{{"location", MAICORD_FIELD_LABEL(ScheduledEvent, location, location_bytes)}};
 MAICORD_FIELD_TABLE(kMetadataSpec, kMetadataDefs, nullptr, kLenientCodes, kDepth, 0, 0, 0, 0, 16);
@@ -539,7 +438,7 @@ bool blank(Utf8View text) noexcept {
 bool guild_community_operation_has_body(GuildCommunityOperation operation) noexcept {
     using Op = GuildCommunityOperation;
     return operation == Op::verification_submit || operation == Op::onboarding_submit ||
-           operation == Op::onboarding_update || operation == Op::event_create ||
+           operation == Op::event_create ||
            operation == Op::verification_update || operation == Op::template_create ||
            operation == Op::template_update || operation == Op::discovery_metadata_update ||
            operation == Op::guild_profile_visibility;
@@ -558,8 +457,7 @@ bool guild_community_request_valid(const GuildCommunityRequest& request) noexcep
     if (request.operation >= GuildCommunityOperation::count || !request.guild_id) return false;
     const auto op = request.operation;
     const bool event = op == GuildCommunityOperation::event_get || op == GuildCommunityOperation::event_interested ||
-                       op == GuildCommunityOperation::event_uninterested ||
-                       op == GuildCommunityOperation::guide_complete;
+                       op == GuildCommunityOperation::event_uninterested;
     const bool subcategory = op == GuildCommunityOperation::discovery_subcategory_add ||
                              op == GuildCommunityOperation::discovery_subcategory_remove;
     if (!subcategory && event != (request.event_id != 0)) return false;
@@ -612,7 +510,6 @@ constexpr CommunityRoute kCommunityRoutes[]{
     community_route(kGuildEventInterestRouteId, RestMethod::put, CommunityPath::event),
     community_route(kGuildEventInterestRouteId, RestMethod::delete_method, CommunityPath::event),
     community_route(kGuildEventRsvpsRouteId, RestMethod::get, CommunityPath::root, CommunityTail::guild_id),
-    community_route(kGuildOnboardingSubmitRouteId, RestMethod::put),
     community_route(kGuildProfileGetRouteId, RestMethod::get),
     community_route(kGuildJoinRouteId, RestMethod::put, CommunityPath::guild, CommunityTail::session),
     community_route(kGuildVerificationUpdateRouteId, RestMethod::patch),
@@ -635,21 +532,18 @@ constexpr CommunityRoute kCommunityRoutes[]{
     community_route(kUserConsentRouteId, RestMethod::get, CommunityPath::root),
     community_route(kUserConsentRouteId, RestMethod::post, CommunityPath::root),
     community_route(kUserConsentRouteId, RestMethod::post, CommunityPath::root),
-    community_route(kGuildGuideRouteId, RestMethod::get),
-    community_route(kGuildGuideProgressRouteId, RestMethod::get),
-    community_route(kGuildGuideCompleteRouteId, RestMethod::post, CommunityPath::guild, CommunityTail::event_id),
 };
 // Their suffixes. Joining a discoverable server from its tag is a lurker join (lurker=true); session_id names the
 // Gateway session that receives the GUILD_CREATE. The official client asks in its own locale for every category.
 constexpr char kCommunitySuffixes[] =
     "/member-verification?with_guild=false\0/requests/@me\0/onboarding\0/onboarding-responses\0"
     "/scheduled-events?with_user_count=true\0?with_user_count=true\0/scheduled-events\0/users/@me\0/users/@me\0"
-    "/api/v9/users/@me/scheduled-events?guild_ids=\0/onboarding-responses\0/profile\0/members/@me?lurker=true\0"
+    "/api/v9/users/@me/scheduled-events?guild_ids=\0/profile\0/members/@me?lurker=true\0"
     "/member-verification\0/templates\0/templates\0/templates/\0/templates/\0/templates/\0/discovery-requirements\0"
     "/discovery-metadata\0/discovery-metadata\0/api/v9/discovery/categories?locale=en-US&primary_only=false\0"
     "/discovery-categories/\0/discovery-categories/\0/profile\0/requests?status=SUBMITTED&limit=25\0/space\0"
     "/space/widgets/hydrate?widget_ids=\0/api/v9/users/@me/consent\0/api/v9/users/@me/consent\0"
-    "/api/v9/users/@me/consent\0/new-member-welcome\0/new-member-actions\0/new-member-action/\0";
+    "/api/v9/users/@me/consent\0";
 static_assert(sizeof(kCommunityRoutes) / sizeof(kCommunityRoutes[0]) ==
                   static_cast<usize>(GuildCommunityOperation::count) &&
               name_list_count(kCommunitySuffixes) == static_cast<usize>(GuildCommunityOperation::count));
@@ -928,28 +822,6 @@ bool guild_onboarding_decode(Utf8View body, Slice<u32> scratch, GuildOnboarding*
     if (pass.responses_seen_map.kind == JsonValueKind::object)
         json_visit_indexed_object(s.document, pass.responses_seen_map, kDepth, seen_member<false>, &pass);
     return true;
-}
-
-bool guild_guide_decode(Utf8View body, Slice<u32> scratch, GuildGuide* output) noexcept {
-    const auto s = scan(body, scratch);
-    if (!s.ok) return false;
-    auto& g = *output;
-    reset_value(&g);
-    GuidePass pass{};
-    pass.document = s.document;
-    pass.guide = &g;
-    pass.bank = {g.text, kGuildGuideTextBytes, &g.text_used, &g.truncated};
-    return json_visit_root_object(body, s.document.structurals, kDepth, guide_member, &pass).ok();
-}
-
-bool guild_guide_decode_progress(Utf8View body, Slice<u32> scratch, GuildGuide* guide) noexcept {
-    const auto s = scan(body, scratch);
-    if (!s.ok) return false;
-    GuidePass pass{};
-    pass.document = s.document;
-    pass.guide = guide;
-    for (u32 i = 0; i < guide->action_count; ++i) guide->actions[i].completed = false;
-    return json_visit_root_object(body, s.document.structurals, kDepth, progress_root, &pass).ok();
 }
 
 u32 guild_onboarding_flow_prompts(const GuildOnboarding& onboarding, Slice<u16> output) noexcept {

@@ -17,7 +17,6 @@ enum class UiAccountMenuAction : u32 {
     status_dnd,
     status_invisible,
     downloads,
-    log_out,
     custom_status,
     clear_custom_status,
     switch_accounts,
@@ -32,8 +31,6 @@ struct UiAccountMenuIdentity {
     UiPresence presence = UiPresence::unknown;
     bool status_available = false;
     bool status_pending = false;
-    // False hides the Log out row (the host decides).
-    bool logout_available = false;
     // Saved accounts can be switched or added (opens the Switch accounts panel).
     bool switch_available = false;
     // Custom status rows; the text is copied into the model.

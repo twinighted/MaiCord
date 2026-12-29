@@ -74,7 +74,7 @@ library maicord_atspi src/platform/atspi/ map accessible server events
 library maicord_app_net src/app/net/ file_persistence rest_client rest_client_transaction rest_client_trace
     rest_client_worker cdn_client https_file_upload https_file_download signed_out_session src/app/gateway/ client
     client_storage client_transport client_outputs client_session src/platform/desktop/ staged_file src/app/account/
-    account_logout client_session_metadata user_client_configuration linux/client_identity src/app/update/ fetch https
+    client_session_metadata user_client_configuration linux/client_identity src/app/update/ fetch https
 # Effect and theme packages (src/app/packages); the session owner packages.cpp builds with maicord_app_client.
 library maicord_app_packages src/app/packages/ link mcfx install
 # The live video decoders (src/platform/decode); Windows decodes through DXVA. Software: libopenh264 and libdav1d,

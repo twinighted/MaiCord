@@ -1,4 +1,3 @@
-#include "../application_account_logout.hpp"
 #include "ui.hpp"
 #include "auth.hpp"
 #include "../../shell/state.hpp"
@@ -42,7 +41,6 @@ void application_captcha_auth_reset() noexcept {
 }
 
 bool application_login_begin_captcha_bridge() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     auto& login = g_app.login;
     auto& host = g_app.account;
@@ -75,7 +73,6 @@ bool application_login_begin_captcha_bridge() noexcept {
 }
 
 bool application_captcha_auth_pump() noexcept {
-    if (application_account_logout_locked()) return true;
     auto& login = g_app.login;
     auto& host = g_app.account;
     if (!host.login_instance) return true;
@@ -117,7 +114,7 @@ bool application_captcha_auth_pump() noexcept {
         const bool copied = secure_buffer_initialize(&url, kCaptchaBridgeMaximumUrlBytes).ok() &&
                             account_module_login_copy_captcha_bridge_url(instance, epoch, &url).ok();
         const auto current = [&]() noexcept {
-            return !application_account_logout_locked() && !application_login_auth_cooldown_active() &&
+            return !application_login_auth_cooldown_active() &&
                    epoch == login.captcha_generation && host.module == module &&
                    host.login_instance == instance && login.visible && login.status != LoginStatus::cancelling;
         };
@@ -138,7 +135,7 @@ bool application_captcha_auth_pump() noexcept {
 
 u64 application_login_captcha_deadline() noexcept {
     const auto& login = g_app.login;
-    return !application_account_logout_locked() && login.visible && login.captcha_generation && g_app.account.login_instance &&
+    return login.visible && login.captcha_generation && g_app.account.login_instance &&
                    !g_app.account.stop_failed
                ? login.captcha_deadline_ms
                : 0;

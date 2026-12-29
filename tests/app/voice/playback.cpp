@@ -150,6 +150,13 @@ void test_playback(Check check) noexcept {
     check(voice_playback_initialize(&playback) && !voice_playback_initialize(&playback),
           "Voice playback: one bounded block for streams, decoders and mix");
     check(playback.stream_count == 0, "Voice playback: no stream or decoder is committed before a speaker");
+    // Idle render fast path: no stream and no effects writes the same all-zero output as the mixer.
+    for (u32 i = 0; i < 960; ++i) a[i] = 0x5a5a;
+    voice_playback_render(&playback, {a, 960}, 1'000'000);
+    bool idle_zero = true;
+    for (u32 i = 0; i < 960; ++i) idle_zero = idle_zero && a[i] == 0;
+    check(idle_zero && playback.stream_count == 0,
+          "Voice playback: an idle render writes exact digital silence without mixing");
     Run run{&playback, 1'000'000};
     feed(run, 1, 11, Kind::silence, 0, 6);
     const u64 silent = render(run, a, 1920);
@@ -193,6 +200,19 @@ void test_playback(Check check) noexcept {
     set_user(playback, 11, 100, false);
     check(!playback.user_count,
           "Voice playback: default settings remove the user entry");
+
+    // A muted stream still decodes: after unmuting, the next frames equal the reference render.
+    voice_playback_clear(&playback);
+    set_user(playback, 11, 100, true);
+    feed(run, 1, 11, Kind::celt, 0, 4);
+    const u64 muted_fast = render(run, a, 1920);
+    bool muted_zero = muted_fast == 0;
+    for (u32 i = 0; i < 3840; ++i) muted_zero = muted_zero && a[i] == 0;
+    set_user(playback, 11, 100, false);
+    render(run, b, 1920);
+    expected_render(Kind::celt, 99, false, plc);
+    check(muted_zero && equal(b, plc + 3840, 3840),
+          "Voice playback: a muted stream keeps decoding while its output stays silent");
 
     voice_playback_clear(&playback);
     feed(run, 1, 11, Kind::celt, 0, 6, 3);

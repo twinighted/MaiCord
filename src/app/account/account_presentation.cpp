@@ -1,7 +1,5 @@
 #include "../guild/community.hpp"
-#include "../guild/guide.hpp"
 #include "maicord/ui/shell/notice_band.hpp"
-#include "../guild/banner.hpp"
 #include "../voice/call.hpp"
 #include "../voice/stage.hpp"
 #include "../voice/channels.hpp"
@@ -85,14 +83,10 @@ bool synchronize_navigation_view() noexcept {
     AccountUiRuntime& ui = *g_app.account_ui;
     ui.navigation_view.voice_states = &ui.voice_states;
     ui.navigation_view.private_rows = application_private_channel_rows();
-#if defined(MAICORD_TOUCH_SHELL)
-#endif
     const StageInstanceStore* stages = application_stage_instances();
     ui.navigation_view.stage_instances = stages;
     ui.navigation_view.voice_extras = &application_voice_channels_extras();
     application_channel_topic_navigation(&ui.navigation_view);
-    application_guild_community_navigation(&ui.navigation_view);
-    application_guild_guide_navigation(&ui.navigation_view);
     application_private_channel_navigation(&ui.navigation_view);
     // The official Home badge: incoming friend requests plus message requests. Each store is
     // counted again only after its revision changed (a key is the revision plus 1, zero without a store).
@@ -133,7 +127,6 @@ bool synchronize_navigation_view() noexcept {
         ui.navigation_view.source_selection_revision == ui.chat_state.selection_revision &&
         !ui.navigation_view.connected_voice_stale &&
         ui.navigation_view.source_folder_revision == ui.navigation_view.folder_revision &&
-        ui.navigation_view.source_events_revision == ui.navigation_view.events_revision &&
         ui.navigation_view.source_requests_revision == ui.navigation_view.requests_revision) {
         return voice_current || !navigation_view_refresh_voice(&ui.navigation_view) ||
                synchronize_shell_widget_scenes();

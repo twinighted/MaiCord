@@ -361,8 +361,8 @@ OutboundDrive drive_channel_info(GatewayClientRuntime* runtime, u64 now_ms) noex
 }
 namespace client_detail {
 
-// Opcode 3 for `presence` into gateway_payload; with activities, the custom status, the shared game and the linked
-// Spotify playback the session publishes. Caller holds subscription_lock.
+// Opcode 3 for `presence` into gateway_payload; with activities, the custom status and the shared game the session
+// publishes. Caller holds subscription_lock.
 GatewayCommandWriteResult write_self_presence(GatewayClientRuntime* runtime, const GatewayPresenceUpdate& presence,
                                               bool activities) noexcept {
     SelfCustomStatus custom{};
@@ -374,8 +374,7 @@ GatewayCommandWriteResult write_self_presence(GatewayClientRuntime* runtime, con
     if (publish)
         activity = {{custom.text, custom.text_bytes}, {custom.emoji_name, custom.emoji_name_bytes}, custom.emoji_id,
                     custom.expires_at_ms};
-    // The game and the Spotify playback are shared only while "Share my activity" is on. Spotify gives way to
-    // another listening activity (a detected one).
+    // The game is shared only while "Share my activity" is on.
     const auto& local = runtime->local_presence;
     bool share = true;
     const bool shared = visible && self_status_settings_read_show_game(status_group, &share) && share;
@@ -384,16 +383,7 @@ GatewayCommandWriteResult write_self_presence(GatewayClientRuntime* runtime, con
                                      local.game_started_ms, local.game_ends_ms,
                                      {local.game_details, local.game_details_bytes},
                                      {local.game_state, local.game_state_bytes}, local.game_type};
-    const auto& spotify = runtime->local_spotify;
-    const bool song = shared && spotify.active && !(local.game && local.game_type == 2) && runtime->self_user_id;
-    const GatewaySpotifyActivity listening{{spotify.details, spotify.details_bytes},
-                                           {spotify.state, spotify.state_bytes},
-                                           {spotify.album, spotify.album_bytes},
-                                           {spotify.image, spotify.image_bytes},
-                                           {spotify.track_id, spotify.track_id_bytes},
-                                           runtime->self_user_id, spotify.started_ms, spotify.ends_ms};
     return gateway_write_presence_update(presence, publish ? &activity : nullptr, game ? &played : nullptr,
-                                         song ? &listening : nullptr,
                                          {runtime->gateway_payload, sizeof(runtime->gateway_payload)});
 }
 

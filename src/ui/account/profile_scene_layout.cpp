@@ -487,7 +487,7 @@ bool layout_modal(ProfileScene* s, const UiRect& viewport) noexcept {
     if (s->phase == ProfilePhase::failed) section(failed_notice(s, s->body, cp, y, content));
     section(notices(s, s->body, cp, y, content, true));
     section(interactive(*s) ? modal_buttons(s, s->body, cp, y) : 0.f);
-    // Streamer Mode hides the bio, the connections and the note.
+    // Streamer Mode hides the bio and the note.
     section(s->hide_personal ? 0.f : biography(s, s->body, cp, y, content, false));
     // Bot info: the bio, its Commands, then Created On.
     section(commands_section(s, s->body, cp, y, content));
@@ -582,7 +582,7 @@ bool layout_panel(ProfileScene* s, const UiRect& viewport) noexcept {
     // The bio without a heading (three lines), the account date, then the cards (a bot's commands).
     section(biography(s, s->body, x0, y, content, true, false));
     section(commands_section(s, s->body, x0, y, content));
-    // Streamer Mode hides the connections here as in the full profile.
+    // Streamer Mode hides the bio here as in the full profile.
     const float body_content = y > 0 ? y - 20 + 16 : 16;
     if (interactive(*s) && !self(*s)) header_buttons(s, W - 12 - 32, 12);
     const auto absolute = [&](UiRect r) noexcept {
@@ -673,7 +673,7 @@ float sheet_title(ProfileScene* s, UiWidgetHandle owner, float left, float top, 
     caption(s, owner, {left, top, left + width, top + kUiTouchSubLabelLine}, title, kSm | text_style_bold);
     return kUiTouchSubLabelLine + kUiTouchGroupGap;
 }
-// The sheet's Main tab (another user's profile): Bio and Connections, a card of rows (the service's tile, the name
+// The sheet's Main tab (another user's profile): Bio, a card of rows (the label, the text
 // and its verified mark, the arrow to its page), 16 apart. Member Since and Friends Since are removed.
 float sheet_main(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
     const auto& p = *s->profile;

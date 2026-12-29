@@ -88,8 +88,6 @@ enum UiShellLayoutFlags : u16 {
     ui_shell_layout_touch = 1u << 8,
     // Touch: the selected server is a community or discoverable, so its header shows the members line under the name.
     ui_shell_layout_guild_members = 1u << 9,
-    // Touch: the selected server has a banner, which spans the channel panel's top above its header.
-    ui_shell_layout_guild_banner = 1u << 10,
     // Desktop (Appearance > Server list): the server rail runs along the top, a band guild_rail_width high across the
     // window, and the panes lie below it from the window's left edge.
     ui_shell_layout_rail_top = 1u << 12,
@@ -303,13 +301,12 @@ UiRect ui_scene_touch_page_body(const UiScene& scene) noexcept;
 // The title of the touch page's header: Notifications, You, and on the details page Profile in a one-to-one DM (the
 // scene's side_panel_profile, the other user's profile) else Members.
 Utf8View ui_scene_touch_page_title(const UiScene& scene) noexcept;
-// The flags that decide the header's controls (on touch the server header's members line and banner too).
+// The flags that decide the header's controls (on touch the server header's members line too).
 inline constexpr u16 kUiShellHeaderFlags = static_cast<u16>(ui_shell_layout_pins | ui_shell_layout_threads |
                                                              ui_shell_layout_private | ui_shell_layout_guild_invite |
                                                              ui_shell_layout_page
 #if defined(MAICORD_TOUCH_SHELL)
                                                              | ui_shell_layout_guild_members
-                                                             | ui_shell_layout_guild_banner
 #endif
 );
 // The last layout used other header flags than `flags` (a channel's type or

@@ -548,7 +548,7 @@ bool channel_state_equal(const GatewayClientStateMutation& a, const GatewayClien
         SAME(upload_features_known) && SAME(thread_archived) && SAME(thread_archived_known) &&
         SAME(thread_locked) && SAME(thread_locked_known) && SAME(thread_self_joined) &&
         SAME(thread_self_joined_known) && SAME(read_state_partial) && SAME(content_policy_known) &&
-        SAME(content_policy) && SAME(guild_banner) && SAME(rate_limit_per_user) && SAME(system_channel_id) &&
+        SAME(content_policy) && SAME(rate_limit_per_user) && SAME(system_channel_id) &&
         SAME(afk_channel_id) && SAME(afk_timeout) && SAME(self_communication_disabled_until) &&
         SAME(guild_settings_known) && SAME(mfa_level) && SAME(verification_level) &&
         SAME(default_message_notifications) && SAME(explicit_content_filter) && SAME(role_flags) && SAME(self_member);

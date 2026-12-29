@@ -8,9 +8,10 @@ namespace maicord {
 
 inline constexpr u32 kTlsStreamMaximumWriteSpans = 4;
 // The edge closes an idle HTTP/1.1 connection after about 400 s and nothing
-// reads an idle stream, so an owner that reuses one connects afresh after this
-// idle time (Chromium's used-idle-socket timeout) instead of failing a request.
-inline constexpr u32 kTlsStreamIdleReuseMs = 5 * 60 * 1000;
+// reads an idle stream, so an owner retires one after this shorter idle time:
+// a reused connection connects afresh instead of failing, and the TLS buffers
+// are released after 30 s of no request.
+inline constexpr u32 kTlsStreamIdleReuseMs = 30 * 1000;
 
 enum class TlsStreamState : u8 {
     empty,

@@ -157,9 +157,7 @@ SavedMessagesWriteResult saved_messages_write(const SavedMessagesRequest& reques
         ok = protocol_write(&path, "/api/v9/users/@me/saved-messages/", request.channel_id, '/', request.message_id);
         if (request.operation == SavedMessagesOperation::unsave) break;
         char due[24];
-        const Utf8View source = request.source == SavedMessageSource::for_later_list
-                                    ? utf8_literal("for_later_list")
-                                    : utf8_literal("long_press_action_sheet");
+        const Utf8View source = utf8_literal("long_press_action_sheet");
         ok = ok && protocol_write(&json, '{') &&
              (!request.due_at_ms ||
               (guild_admin_format_timestamp_ms(request.due_at_ms, {due, sizeof(due)}) == sizeof(due) &&

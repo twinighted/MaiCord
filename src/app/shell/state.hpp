@@ -63,7 +63,6 @@ struct AccountUiRuntime;
 struct ApplicationVideo;
 struct ApplicationTooltip;
 struct ApplicationAccountMenu;
-struct ApplicationAccountLogout;
 struct ApplicationSearch;
 struct ApplicationPinnedMessages;
 struct ApplicationMediaPicker;
@@ -243,7 +242,6 @@ enum PopupAction : u32 {
     popup_action_leave_guild,
     popup_action_folder_settings,
     popup_action_open_voice_chat,
-    popup_action_guild_onboarding,
     popup_action_create_event,
     popup_action_private_accept_request,
     popup_action_private_ignore_request,
@@ -360,8 +358,6 @@ struct Application {
     // The toast queue (toast.hpp); zero is empty.
     UiToastScene toasts;
     ApplicationAccountMenu* account_menu;
-    ApplicationAccountLogout* account_logout;
-    u64 account_logout_lifetime_serial;
     ApplicationSearch* search;
     ApplicationPinnedMessages* pinned_messages;
     ApplicationMediaPicker* media_picker;

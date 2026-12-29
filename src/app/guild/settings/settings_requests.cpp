@@ -25,8 +25,6 @@ constexpr AdminOperations admin_operations() noexcept {
         {Op::profile_update, GuildAdminOperation::profile_update},
         {Op::tag_update, GuildAdminOperation::tag_update},
         {Op::tag_adopt, GuildAdminOperation::identity_adopt},
-        {Op::vanity_get, GuildAdminOperation::vanity_get},
-        {Op::vanity_update, GuildAdminOperation::vanity_update},
         {Op::role_counts, GuildAdminOperation::role_member_counts},
         {Op::role_create, GuildAdminOperation::role_create},
         {Op::role_update, GuildAdminOperation::role_update},
@@ -190,14 +188,6 @@ bool application_guild_settings_submit(u64 now) noexcept {
             valid = can_manage_guild() && tag_patch(&guild_patch, &tag_write, &tag_colors);
             request.guild = &guild_patch;
             break;
-        case Op::vanity_update:
-            valid = boost_vanity_patch(&guild_patch);
-            request.guild = &guild_patch;
-            break;
-        case Op::boost_update:
-            valid = can_manage_guild() && boost_guild_patch(&guild_patch);
-            request.guild = &guild_patch;
-            break;
         case Op::role_update:
             request.target_id = p.editing_role;
             valid = guild_role_patch(p.role_base, p.role_draft, &role_patch);
@@ -240,7 +230,7 @@ bool application_guild_settings_submit(u64 now) noexcept {
         p.request.queued = false;
         if (p.request.op == Op::server_access) server_access_response(RestClientResponse{}, {});
         if (p.request.op == Op::role_reorder) p.order_dirty = p.order_current = false;
-        if (p.request.op == Op::profile_update || p.request.op == Op::boost_update) {
+        if (p.request.op == Op::profile_update) {
             p.failed = true;
             p.status = utf8_literal("This image couldn't be prepared.");
         }
@@ -315,8 +305,7 @@ bool application_guild_settings_response(const RestClientResponse& response, Utf
         return true;
     }
     if (!ok) {
-        p.failed = op != Op::role_counts && op != Op::widget_get && op != Op::profile_get && op != Op::vanity_get &&
-                   op != Op::top_games;
+        p.failed = op != Op::role_counts && op != Op::widget_get && op != Op::profile_get && op != Op::top_games;
         p.status = failure_text(response, body);
     }
     if (op == Op::apps || op == Op::automod || op == Op::server_access) {
@@ -334,9 +323,6 @@ bool application_guild_settings_response(const RestClientResponse& response, Utf
         if (op == Op::widget_get) engagement_widget_loaded(nullptr);
         if (op == Op::top_games) top_games_loaded(false, body);
         if (op == Op::profile_get) server_profile_loaded(nullptr);
-        if (op == Op::vanity_get) boost_vanity_loaded(nullptr);
-        if (op == Op::vanity_update || op == Op::boost_update)
-            boost_saved(op, false, body, clock_monotonic_milliseconds());
         if (op == Op::engagement_update || op == Op::widget_update) {
             // The widget PATCH still follows a failed guild PATCH.
             engagement_saved(op, false, clock_monotonic_milliseconds());
@@ -366,17 +352,6 @@ bool application_guild_settings_response(const RestClientResponse& response, Utf
     case Op::tag_adopt:
         tag_saved(op, true, body);
         break;
-    case Op::vanity_update:
-    case Op::boost_update:
-        boost_saved(op, true, body, now);
-        continue_save();
-        break;
-    case Op::vanity_get: {
-        GuildAdminVanity vanity{};
-        const bool decoded = guild_admin_decode_vanity(body, {p.scratch, kScratchUnits}, &vanity).ok();
-        boost_vanity_loaded(decoded ? &vanity : nullptr);
-        break;
-    }
     case Op::engagement_update:
     case Op::widget_update:
         engagement_saved(op, true, now);

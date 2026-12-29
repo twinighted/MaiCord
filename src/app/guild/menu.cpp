@@ -2,7 +2,6 @@
 #include "maicord/core/memory.hpp"
 #include "../shell/toast.hpp"
 
-#include "../account/application_account_logout.hpp"
 #include "../account/account_presentation.hpp"
 #include "../chat/composer/composer.hpp"
 #include "community.hpp"
@@ -21,7 +20,6 @@
 #include "../account/account_ui_runtime.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "card.hpp"
-#include "channels_roles.hpp"
 #include "../chat/scoped_read.hpp"
 #include "../chat/report.hpp"
 #include "../settings/user_settings.hpp"
@@ -60,7 +58,7 @@ struct HeaderMenu {
 HeaderMenu header;
 
 bool available() noexcept {
-    return g_app.account_ui && !g_app.login.visible && !application_account_logout_blocked();
+    return g_app.account_ui && !g_app.login.visible;
 }
 ChatStateStore& state() noexcept { return g_app.account_ui->chat_state; }
 bool popup_owned(u64 guild_id) noexcept {
@@ -278,15 +276,6 @@ u32 application_guild_menu_context_items(u64 guild_id, GuildMenuContextGroup gro
 #if defined(MAICORD_TOUCH_SHELL)
 namespace {
 using Target = UiGuildSheetTarget;
-// The Boost Perks page of Server Settings (its page value), when the account may open it.
-constexpr u8 kBoostPerksPage = 4;
-bool boost_perks_allowed(u64 guild_id) noexcept {
-    PopupItem rows[kGuildSettingsPageCount];
-    const u32 count = application_guild_settings_page_items(guild_id, 0, {rows, kGuildSettingsPageCount});
-    for (u32 i = 0; i < count; ++i)
-        if (rows[i].action == kBoostPerksPage) return true;
-    return false;
-}
 bool privacy_allowed(GuildPrivacyList list, u64 guild_id) noexcept {
     return !application_user_settings_guild_restricted(list, guild_id);
 }
@@ -297,15 +286,13 @@ bool application_guild_menu_sheet_content(u64 guild_id, UiGuildSheetContent* c) 
     const auto& s = state();
     const auto* guild = chat_state_store_find_guild(s, guild_id);
     const auto bit = ui_guild_sheet_bit;
-    u32 shown = bit(Target::boosts) | bit(Target::notifications) | bit(Target::mark_read) | bit(Target::hide_muted) |
+    u32 shown = bit(Target::notifications) | bit(Target::mark_read) | bit(Target::hide_muted) |
                 bit(Target::allow_dms) | bit(Target::allow_requests),
         on = 0, muted = 0;
     if (application_guild_settings_available(guild_id)) shown |= bit(Target::settings);
     if (!guild->unread_channels && !guild->mention_count) muted |= bit(Target::mark_read);
     const u32 features = guild->upload_features;
     c->community = (features & guild_record_community) != 0;
-    c->browse = c->community && !(features & guild_record_onboarding_prompts);
-    if (c->community) shown |= bit(Target::channels_roles);
     if (profile_allowed(guild_id)) {
         shown |= bit(Target::profile);
         const auto& ui = *g_app.account_ui;
@@ -347,9 +334,6 @@ void application_guild_menu_sheet_activate(u64 guild_id, UiGuildSheetTarget targ
         return;
     const bool on = (content.on & ui_guild_sheet_bit(target)) != 0;
     switch (target) {
-    case Target::boosts:
-        if (boost_perks_allowed(guild_id)) application_guild_settings_open(guild_id, kBoostPerksPage);
-        return;
     case Target::notifications:
         application_guild_notifications_open(guild_id);
         return;
@@ -363,14 +347,6 @@ void application_guild_menu_sheet_activate(u64 guild_id, UiGuildSheetTarget targ
             application_scoped_read_begin(ticket);
         return;
     }
-    case Target::channels_roles:
-        // The page takes the chat's column, which the chat page holds on a phone.
-        if (application_guild_channels_roles_open(guild_id)) {
-#if defined(__ANDROID__)
-            application_touch_shell_open_chat(clock_now_microseconds());
-#endif
-        }
-        return;
     case Target::profile:
         application_profile_editor_open(ProfileEditorTab::guild, guild_id);
         return;

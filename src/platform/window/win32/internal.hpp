@@ -10,6 +10,9 @@ inline constexpr UINT kBeginWebAuthnMessage = kWindowMessageApp + 0x31;
 inline constexpr UINT kPhoneVerifyMessage = kWindowMessageApp + 0x32;
 inline constexpr UINT kNotificationMessage = kWindowMessageApp + 0x33;
 
+// Forgets the cursor last set by window_set_cursor when the system may set another (DefWindowProc, leave).
+void win32_cursor_current_reset() noexcept;
+
 // The cursor position (client pixels) the window procedure resolved for the WM_SETCURSOR being dispatched to `window`,
 // when there is one: every layer that asks where the pointer is reads it (window_pointer_position) instead of querying
 // the system again.

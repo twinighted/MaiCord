@@ -1,6 +1,5 @@
 #include "profile_editor_internal.hpp"
 #include "profile_editor.hpp"
-#include "application_account_logout.hpp"
 #include "../chat/composer/attachments.hpp"
 #include "../guild/channel_overview.hpp"
 #include "../chat/messages/history_decode.hpp"
@@ -160,15 +159,15 @@ bool application_profile_editor_open(ProfileEditorTab tab, u64 guild_id) noexcep
         static UiSettingsNavEntry touch[kUiSettingsNavigationMaximum];
         ui_settings_scene_bind_navigation(
             &p.scene,
-            settings_catalog_navigation_touch(settings_catalog_navigation(application_account_logout_available()),
+            settings_catalog_navigation_touch(settings_catalog_navigation(false),
                                               touch, application_settings_touch_values()),
             1);
         application_touch_shell_section_opening();
     } else
-        ui_settings_scene_bind_navigation(&p.scene, settings_catalog_navigation(application_account_logout_available()),
+        ui_settings_scene_bind_navigation(&p.scene, settings_catalog_navigation(false),
                                           1);
 #else
-    ui_settings_scene_bind_navigation(&p.scene, settings_catalog_navigation(application_account_logout_available()), 1);
+    ui_settings_scene_bind_navigation(&p.scene, settings_catalog_navigation(false), 1);
 #endif
     ui_settings_scene_bind_palette(&p.scene, {owner, palette_resolve, p.lifetime});
     for (u32 i = 0; i < editor_count; ++i) load_editor(i, {});

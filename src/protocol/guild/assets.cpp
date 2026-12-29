@@ -44,7 +44,6 @@ u32 guild_image_limit(GuildImageProfile profile) noexcept {
     case GuildImageProfile::role_icon: return kGuildRoleIconMaximumBytes;
     case GuildImageProfile::sticker: return kGuildStickerMaximumBytes;
     case GuildImageProfile::icon:
-    case GuildImageProfile::banner:
     case GuildImageProfile::profile_banner: return kGuildImageMaximumBytes;
     default: return 0;
     }
@@ -58,7 +57,6 @@ bool guild_image_kind_allowed(GuildImageProfile profile, GuildImageKind kind) no
     case GuildImageProfile::role_icon:
         return kind == GuildImageKind::png || kind == GuildImageKind::jpeg || kind == GuildImageKind::webp;
     case GuildImageProfile::icon:
-    case GuildImageProfile::banner:
     case GuildImageProfile::profile_banner:
     case GuildImageProfile::emoji:
         return kind == GuildImageKind::png || kind == GuildImageKind::apng || kind == GuildImageKind::gif ||
@@ -163,7 +161,6 @@ void serialize(const GuildAssetRequest& r, GuildPreparedImage image, const Const
     switch (r.operation) {
     case Op::guild_icon:
     case Op::role_icon: image_object(s, "icon", image); break;
-    case Op::guild_banner: image_object(s, "banner", image); break;
     case Op::emoji_create:
         s.literal("{\"name\":");
         s.json_string(r.name);
@@ -344,7 +341,6 @@ bool visit_code(void* opaque, JsonString name, JsonValue value) noexcept {
 RestMethod guild_asset_method(GuildAssetOperation op) noexcept {
     switch (op) {
     case Op::guild_icon:
-    case Op::guild_banner:
     case Op::role_icon:
     case Op::emoji_update:
     case Op::sticker_update: return RestMethod::patch;
@@ -367,7 +363,7 @@ bool guild_asset_has_body(GuildAssetOperation op) noexcept {
 }
 
 bool guild_asset_has_image(GuildAssetOperation op) noexcept {
-    return op == Op::guild_icon || op == Op::guild_banner || op == Op::role_icon || op == Op::emoji_create ||
+    return op == Op::guild_icon || op == Op::role_icon || op == Op::emoji_create ||
            op == Op::sticker_create || op == Op::image_probe || op == Op::guild_create;
 }
 
@@ -375,7 +371,6 @@ GuildImageProfile guild_asset_profile(const GuildAssetRequest& r) noexcept {
     switch (r.operation) {
     case Op::guild_icon:
     case Op::guild_create: return GuildImageProfile::icon;
-    case Op::guild_banner: return GuildImageProfile::banner;
     case Op::role_icon: return GuildImageProfile::role_icon;
     case Op::emoji_create: return GuildImageProfile::emoji;
     case Op::sticker_create: return GuildImageProfile::sticker;

@@ -10,7 +10,6 @@
 #include "../media/video.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
-#include "../guild/banner.hpp"
 #include "cursor.hpp"
 #include "../guild/folders.hpp"
 #include "../settings/user_settings.hpp"

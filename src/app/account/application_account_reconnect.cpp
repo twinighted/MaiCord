@@ -1,4 +1,3 @@
-#include "application_account_logout.hpp"
 #include "application_account_module.hpp"
 #include "application_account_switch.hpp"
 #include "../shell/state.hpp"
@@ -32,7 +31,7 @@ u64 g_session_retry_at_ms;
 u64 g_restart_at_ms;
 
 bool shell_retained() noexcept {
-    return g_app.account_ui && !g_app.login.visible && !application_account_logout_blocked() &&
+    return g_app.account_ui && !g_app.login.visible &&
            !application_account_switch_busy();
 }
 bool active() noexcept {

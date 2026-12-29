@@ -1,7 +1,6 @@
 #pragma once
 
 #include "maicord/ui/account/profile_scene.hpp"
-#include "maicord/model/user/profile_connection.hpp"
 #include "maicord/ui/account/activity_card.hpp"
 
 namespace maicord::profile_scene_detail {
@@ -10,8 +9,6 @@ namespace maicord::profile_scene_detail {
 constexpr u32 capacity = 448;
 // One widget per part and the root.
 constexpr u32 kWidgets = capacity + 1;
-// Connected accounts a card lists (the profile model keeps as many).
-constexpr u32 kConnectionMaximum = 16;
 // Text variants as size codes (1rem = the body size).
 constexpr u32 kXs = kTextStyleSizeCodeXs, kSm = kTextStyleSizeCodeSm, kMd = kTextStyleSizeCodeMd,
               kLg = text_style_heading_2, kXl = text_style_heading_1;
@@ -40,12 +37,6 @@ struct ActivityTimer {
     u16 clock, glyph, elapsed, total, bar;
     u8 item, card;
 };
-// A connected account's owned text: its "Member since" line, its statistics and its link's accessible name.
-struct ConnectionLabels {
-    ProfileString<64> since;
-    ProfileConnectionChip chips[kProfileConnectionChipMaximum];
-    ProfileString<192> access;
-};
 struct Storage {
     UiWidget widgets[kWidgets];
     UiLayoutNode nodes[kWidgets];
@@ -62,7 +53,6 @@ struct Storage {
     ProfileString<8> games_more, roles_more;
     // The panel's command chips: "/name".
     ProfileString<132> command_label[kProfileCommandMaximum];
-    ConnectionLabels connection[kConnectionMaximum];
     // The laid-out activities and their cards (the store changes under them).
     UserActivitySet activity_set;
     UiActivityCard activity_card[kUserActivityMaximum];
@@ -83,8 +73,6 @@ struct Storage {
         TextStyleSpan spans[128];
     } bio_work;
 };
-static_assert(sizeof(Storage::connection) / sizeof(ConnectionLabels) ==
-              sizeof(UserProfile::connections) / sizeof(ProfileConnection));
 // Rich presence cards: a header line, then the artwork (the small image on its
 // corner) beside the title, text lines, chips (party, timer, episode) and the
 // progress bar. Buttons follow the card's body in the popout and the text in

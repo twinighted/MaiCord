@@ -1,28 +1,17 @@
 #pragma once
 #include "maicord/app/net/rest_client.hpp"
+#include "maicord/protocol/guild/community.hpp"
 namespace maicord { struct GatewayClientEvent; }
-#include "maicord/model/guild/scheduled_event_store.hpp"
-#include "maicord/ui/shell/popup_scene.hpp"
-
-namespace maicord {
-struct NavigationView;
-}
 
 namespace maicord::app_detail {
-// Community features of a server: the rules form (membership screening),
-// onboarding questions on joining, and scheduled events (the events store,
-// the channel-list entry, list/detail/create modals, Interested and event
-// cards). Modals run in the shared settings-modal framework and are hosted by
-// application_channel_overview like the server lifecycle modals; requests use
-// the DETAILS lane through that host. The Channels & Roles page
-// (channels_roles.hpp) asks on this lane too.
+// Community features of a server: the rules form (membership screening) and
+// onboarding questions on joining. Modals run in the shared settings-modal
+// framework and are hosted by application_channel_overview like the server
+// lifecycle modals; requests use the DETAILS lane through that host. The server
+// tag popout's profile and join requests use this lane too.
 
-// Gateway: READY resets, guild snapshots replace, dispatches update.
+// Gateway events are not used by the rules or onboarding modals.
 void application_guild_community_gateway(const GatewayClientEvent&, ConstSlice<u8> payload) noexcept;
-// Null until the first event arrives.
-const ScheduledEventStore* application_guild_community_events() noexcept;
-// Host projection for the channel list's events row.
-void application_guild_community_navigation(NavigationView*) noexcept;
 
 // Composer placeholder while gated; empty otherwise.
 Utf8View application_guild_community_composer_notice() noexcept;
@@ -39,15 +28,6 @@ bool application_guild_community_hub(GuildCommunityOperation op, u64 guild_id) n
 
 bool application_guild_community_open_rules(u64 guild_id) noexcept;
 bool application_guild_community_open_onboarding(u64 guild_id) noexcept;
-bool application_guild_community_open_events(u64 guild_id) noexcept;
-bool application_guild_community_open_event(u64 guild_id, u64 event_id) noexcept;
-bool application_guild_community_open_create(u64 guild_id) noexcept;
-// Server menu rows: Channels & Roles and Create event, where they apply.
-u32 application_guild_community_menu_items(u64 guild_id, u32 onboarding_action, u32 create_event_action,
-                                           const Slice<PopupItem>& output) noexcept;
-bool application_guild_community_can_create(u64 guild_id) noexcept;
-// Fetches a linked event the store does not know (event cards).
-void application_guild_community_want_event(u64 guild_id, u64 event_id) noexcept;
 void application_guild_community_frame() noexcept;
 
 // Settings-modal host contract (see application_channel_overview).

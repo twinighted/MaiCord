@@ -1,6 +1,5 @@
 #include "maicord/core/win32_process.hpp"
 #include "application_account_switch.hpp"
-#include "application_account_logout.hpp"
 #include "application_account_module.hpp"
 #include "login/captcha_auth.hpp"
 #include "login/ui.hpp"
@@ -304,7 +303,7 @@ bool login_escape_reserved() noexcept {
 // A rejected token marks its entry; an idle sign-in screen offers Esc back
 // to another saved account.
 void observe_signed_out() noexcept {
-    if (g_app.account.instance || !g_app.login.visible || application_account_logout_locked()) {
+    if (g_app.account.instance || !g_app.login.visible) {
         g_switch.return_known = false;
         return;
     }
@@ -371,7 +370,7 @@ void application_account_switch_initialize() noexcept {
 bool application_account_switch_busy() noexcept { return busy(); }
 
 bool application_account_switch_available() noexcept {
-    return g_switch.initialized && !busy() && !application_account_logout_locked() && g_app.account.instance &&
+    return g_switch.initialized && !busy() && g_app.account.instance &&
            !g_app.account.stop_failed && g_app.account_ui && g_app.account_ui->chat_state.self_user_id &&
            !g_app.login.visible;
 }
@@ -452,8 +451,7 @@ void application_account_switch_pump() noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
 // Whether application_account_switch_login_escape would act, without acting.
 bool application_account_switch_login_escape_available() noexcept {
-    if (!g_switch.initialized || !g_app.login.visible || application_account_logout_locked() ||
-        login_escape_reserved())
+    if (!g_switch.initialized || !g_app.login.visible || login_escape_reserved())
         return false;
     if (g_switch.machine.phase == AccountSwitchPhase::login) return true;
     u32 slot = 0;
@@ -463,8 +461,7 @@ bool application_account_switch_login_escape_available() noexcept {
 #endif
 
 bool application_account_switch_login_escape() noexcept {
-    if (!g_switch.initialized || !g_app.login.visible || application_account_logout_locked() ||
-        login_escape_reserved())
+    if (!g_switch.initialized || !g_app.login.visible || login_escape_reserved())
         return false;
     auto& machine = g_switch.machine;
     if (machine.phase == AccountSwitchPhase::login) {

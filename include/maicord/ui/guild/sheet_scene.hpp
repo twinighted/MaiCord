@@ -9,20 +9,18 @@ namespace maicord {
 // The server sheet of the touch shell (MAICORD_TOUCH_SHELL; Discord Android's server sheet, DiscordMobileRef.md §2.8
 // and capture 03): the server card (UiGuildCardScene) laid out as a bottom sheet's content, as wide as the sheet, its
 // top kUiTouchSheetContentTop under the sheet's top and scrolling inside the sheet's height. From the top: the icon,
-// badge and name, the description, the Community pill beside the counts; a row of tiles (Boosts, Invite,
-// Notifications, Settings); table-row cards (Mark As Read, Channels & Roles | Edit Per-server Profile, Server Tag
+// badge and name, the description, the Community pill beside the counts; a row of tiles (Invite,
+// Notifications, Settings); table-row cards (Mark As Read, Edit Per-server Profile, Server Tag
 // while the account does not wear it, the switches, Report Server, Leave Server); the titled "Server Emoji"
 // card (the last emoji cell is "+N" for the rest). The touch_table.hpp metrics; DIPs.
 
 // What a tap can reach: the tiles, then the rows, in their order on the sheet.
 enum class UiGuildSheetTarget : u8 {
     none,
-    boosts,
     invite,
     notifications,
     settings,
     mark_read,
-    channels_roles,
     profile,
     server_tag,
     show_all,
@@ -33,7 +31,7 @@ enum class UiGuildSheetTarget : u8 {
     leave,
     count
 };
-inline constexpr u32 kUiGuildSheetTiles = 4, kUiGuildSheetRows = 10;
+inline constexpr u32 kUiGuildSheetTiles = 3, kUiGuildSheetRows = 9;
 constexpr u32 ui_guild_sheet_bit(UiGuildSheetTarget target) noexcept {
     return 1u << static_cast<u32>(target);
 }
@@ -53,8 +51,6 @@ struct UiGuildSheetContent {
     u32 muted; // rows drawn muted: nothing to mark as read, a switch that cannot change now
     Utf8View nickname;
     Utf8View tag; // the server's tag (the Server Tag row's sub-label)
-    u32 boosts;  // the server's boosts: the first tile's label ("2 Boosts")
-    bool browse; // the row reads "Browse Channels" (a server without onboarding questions)
     bool community;
     MediaAssetKey emoji[kUiGuildSheetEmoji];
     u32 emoji_count; // shown
@@ -66,14 +62,14 @@ struct UiGuildSheet {
     UiRect pill, pill_icon, pill_text, tiles[kUiGuildSheetTiles], tile_labels[kUiGuildSheetTiles];
     UiRect rows[kUiGuildSheetRows], cards[3], emoji_title, emoji[kUiGuildSheetEmoji], emoji_more;
     MediaAssetKey emoji_keys[kUiGuildSheetEmoji];
-    char nickname[64], boosts_text[24], more_text[16], tag[32];
-    u32 nickname_bytes, boosts_bytes, more_bytes, emoji_count, tag_bytes;
+    char nickname[64], more_text[16], tag[32];
+    u32 nickname_bytes, more_bytes, emoji_count, tag_bytes;
     u32 shown, on, muted;
 #if defined(MAICORD_TOUCH_SHELL)
     UiTouchSwitchMotion flip; // the switch rows' latest flip, keyed by ui_guild_sheet_bit
 #endif
     float scroll, content; // DIPs scrolled; the content's height
-    bool active, browse, community;
+    bool active, community;
 };
 
 // The adopt sheet (capture 26), from the server sheet's Server Tag row: "Server Tag" centred over the prompt, a chat

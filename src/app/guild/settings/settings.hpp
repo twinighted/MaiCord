@@ -40,9 +40,9 @@ bool application_guild_settings_open(u64 guild_id, u8 page = 0) noexcept;
 // page as a row with action = action_base + its page value.
 #if defined(MAICORD_TOUCH_SHELL)
 // The touch shell adds Discord mobile's Channels page.
-inline constexpr u32 kGuildSettingsPageCount = 19;
-#else
 inline constexpr u32 kGuildSettingsPageCount = 18;
+#else
+inline constexpr u32 kGuildSettingsPageCount = 17;
 #endif
 u32 application_guild_settings_page_items(u64 guild_id, u32 action_base, Slice<PopupItem> output) noexcept;
 bool application_guild_settings_active() noexcept;

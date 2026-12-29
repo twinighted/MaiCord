@@ -106,17 +106,6 @@ struct ProfileBadge {
     ProfileString<192> description;
     ProfileString<128> link;
 };
-// A connected account (connected_accounts[]): the type, the service's ID and the account's name, the metadata's
-// created_at (ISO 8601) when the service reports it, and the service's other statistics in compact form
-// (profile_connection.hpp): count[i] holds when bit i of count_mask is set, marks are the yes/no statistics.
-struct ProfileConnection {
-    ProfileString<32> type;
-    ProfileString<128> id, name;
-    ProfileString<40> created_at;
-    u32 count[3];
-    u8 count_mask, marks;
-    bool verified;
-};
 struct ProfilePeer {
     u64 id;
     ProfileString<128> name;
@@ -197,11 +186,10 @@ struct UserProfile {
     u64 roles[256];
     // User badges, then the guild member's (guild_badges).
     ProfileBadge badges[24];
-    ProfileConnection connections[16];
     ProfilePeer mutual_guilds[100], mutual_friends[100];
     ProfileString<128> mutual_guild_nicks[100]; // the member nickname in each mutual server (mutual_guilds[].nick)
     u32 mutual_friend_count;
-    u16 role_count, badge_count, connection_count, mutual_guild_count, mutual_friends_count;
+    u16 role_count, badge_count, mutual_guild_count, mutual_friends_count;
     // The legacy "#1234" discriminator bots keep; zero for unique usernames.
     u16 discriminator;
     // A bot's application (the profile's application object): its ID and its

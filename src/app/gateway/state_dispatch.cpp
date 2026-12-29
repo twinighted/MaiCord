@@ -257,17 +257,6 @@ static __declspec(noinline) GatewayClientDispatchRouteResult route_guild_object(
     if ((object.mutation.fields & gateway_client_state_field_icon) != 0 && object.icon.encoded.bytes != 0 &&
         !append_icon(&writer, object.icon, &event->state.icon_bytes))
         return route_error(GatewayClientDispatchRouteError::payload_capacity);
-    // The banner follows the icon: guild_banner is 1 + its bytes (1: null).
-    if (object.banner_seen && (guild_create || guild_update)) {
-        u8 bytes = 0;
-        const u32 mark = writer.used;
-        if (object.banner.encoded.bytes != 0 && !append_icon(&writer, object.banner, &bytes)) {
-            if (writer.overflow) return route_error(GatewayClientDispatchRouteError::payload_capacity);
-            writer.used = mark; // An oversized or undecodable hash is dropped.
-        } else {
-            event->state.guild_banner = static_cast<u8>(1u + bytes);
-        }
-    }
     event->state.guild_details_bytes = 0;
     if ((guild_create && !unavailable) || guild_update) {
         if (!gateway_guild_details_append(object.details, object.features, object.features_seen, document,

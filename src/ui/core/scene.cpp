@@ -124,7 +124,7 @@ bool shell_metrics_valid(const UiShellLayoutMetrics& metrics) noexcept {
                          ui_shell_layout_pins | ui_shell_layout_threads | ui_shell_layout_private |
                          ui_shell_layout_guild_invite | ui_shell_layout_page | ui_shell_layout_rail_top
 #if defined(MAICORD_TOUCH_SHELL)
-                         | ui_shell_layout_guild_members | ui_shell_layout_guild_banner
+                         | ui_shell_layout_guild_members
 #endif
         );
     const bool navigation = shell_flag(metrics, ui_shell_layout_navigation);

@@ -17,8 +17,6 @@
 #include "maicord/ui/guild/banner.hpp"
 #include "maicord/ui/guild/card_scene.hpp"
 #include "maicord/ui/chat/messages/markdown.hpp"
-#include "maicord/ui/shell/navigation_view.hpp"
-#include "maicord/ui/shell/navigation_scene.hpp"
 #include "../../support/test_output.hpp"
 #include "maicord/core/win32_kernel.hpp"
 #include "maicord/media/core/asset.hpp"
@@ -64,10 +62,8 @@ void test_requests() noexcept {
               utf8_equal(target_of(GuildCommunityOperation::onboarding_submit, 10, 0, "{}", &method, target,
                                    sizeof(target)),
                          utf8_literal("/api/v9/guilds/10/onboarding-responses")) &&
-              method == RestMethod::post &&
-              target_of(GuildCommunityOperation::onboarding_update, 10, 0, "{}", &method, target, sizeof(target)).bytes &&
-              method == RestMethod::put,
-          "community: onboarding finishes with POST and Channels & Roles saves with PUT");
+              method == RestMethod::post,
+          "community: onboarding finishes with POST");
     check(utf8_equal(target_of(GuildCommunityOperation::events_list, 10, 0, nullptr, &method, target, sizeof(target)),
                      utf8_literal("/api/v9/guilds/10/scheduled-events?with_user_count=true")) &&
               utf8_equal(target_of(GuildCommunityOperation::event_get, 10, 77, nullptr, &method, target, sizeof(target)),
@@ -287,7 +283,7 @@ void test_onboarding() noexcept {
           "community: onboarding decodes the member's seen prompts and answers and hidden prompts");
     guild_onboarding_toggle(&onboarding, 1, 0);
     guild_onboarding_toggle(&onboarding, 1, 1);
-    // A toggled option is picked (Channels & Roles names what it gave); a saved one is not.
+    // A toggled option is picked, and a saved one is not.
     const bool single = !onboarding.options[2].selected && onboarding.options[3].selected &&
                         onboarding.options[3].picked && onboarding.options[4].selected && !onboarding.options[4].picked;
     guild_onboarding_toggle(&onboarding, 0, 1); // clear Art: the required prompt is unanswered
@@ -1105,125 +1101,7 @@ void test_space() noexcept {
               !guild_space_visible(guild_space_trial | guild_space_disabled, true) &&
               guild_space_visible(guild_space_trial, true) && !guild_space_visible(guild_space_trial, false),
           "server hub: a published hub shows to members, a draft only to its managers, a disabled one to nobody");
-    check(guild_boost_goal(0) == 33 && guild_boost_goal(guild_feature_tier_3_override) == 19 &&
-              guild_feature_bit(utf8_literal("PREMIUM_TIER_3_OVERRIDE")) == guild_feature_tier_3_override,
-          "server hub: the boost goal is 14 boosts and 19 for perks, less 14 with the level 3 override");
 
-    // The leading rows: Boost Goal, Server Hub, then events, the last one closing the band.
-    static GuildRecord guilds[2];
-    static ChannelRecord channels[4];
-    static u16 guild_order[2], channel_order[4];
-    static u8 names[4096];
-    static ChatStateStore state;
-    state = {};
-    chat_state_store_initialize(&state, {guilds, 2}, {guild_order, 2}, {channels, 4}, {channel_order, 4},
-                                {names, sizeof(names)});
-    chat_state_store_upsert_guild(&state, {10, utf8_literal("G"), GuildMutationKind::create, 1});
-    ChannelInput input{20, 10, 0, utf8_literal("general"), 0, 0, 0};
-    input.name_known = true;
-    chat_state_store_upsert_channel(&state, input);
-    chat_state_store_select_guild(&state, 10);
-    static GuildViewRow guild_rows[2];
-    static ChannelViewRow channel_rows[5];
-    static u16 channel_scratch[5];
-    static u8 visibility[5];
-    static ChannelSortKey keys[5];
-    static NavigationView view;
-    view = {};
-    navigation_view_initialize(&view, {guild_rows, 2}, {channel_rows, 5}, {channel_scratch, 5}, {visibility, 5},
-                               {keys, 5});
-    view.boost_row = view.events_row = true;
-    view.boost_count = 2;
-    view.boost_goal = 33;
-    ++view.events_revision;
-    const auto all = navigation_view_rebuild(&view, state);
-    const auto& r = view.channel_rows;
-    const bool ordered = all.ok() && view.channel_count == 4 && r[0].type == kNavigationBoostRowType &&
-                         r[1].id == kNavigationHubRowId && r[2].id == kNavigationEventsRowId && r[3].id == 20 &&
-                         r[0].collapsed && !r[1].collapsed && r[2].collapsed && !r[1].selectable &&
-                         shell_navigation_row_height(r[0]) > shell_navigation_row_height(r[1]);
-    view.events_row = false;
-    ++view.events_revision;
-    navigation_view_rebuild(&view, state);
-    const bool hub_last = view.channel_count == 3 && r[1].id == kNavigationHubRowId && r[1].collapsed;
-    view.boost_row = false;
-    ++view.events_revision;
-    navigation_view_rebuild(&view, state);
-    check(ordered && hub_last && view.channel_count == 1 && r[0].id == 20,
-          "server hub: Boost Goal and Server Hub lead the list in order; a divider ends the Boost Goal and the last "
-          "leading row");
-    view.events_row = view.channels_roles_row = true;
-    ++view.events_revision;
-    navigation_view_rebuild(&view, state);
-    check(view.channel_count == 3 && r[0].id == kNavigationEventsRowId && !r[0].collapsed &&
-              r[1].id == kNavigationChannelsRolesRowId && r[1].type == kNavigationChannelsRolesRowType &&
-              r[1].collapsed && !r[1].selectable && r[2].id == 20 && navigation_lead_row(r[1].type),
-          "channels & roles: its row follows the events row and closes the leading band");
-    view.events_row = view.channels_roles_row = false;
-    view.guide_row = view.boost_row = true;
-    ++view.events_revision;
-    navigation_view_rebuild(&view, state);
-    check(view.channel_count == 3 && r[0].id == kNavigationGuideRowId && r[0].type == kNavigationGuideRowType &&
-              !r[0].collapsed && !r[0].selectable && r[1].type == kNavigationBoostRowType && r[1].collapsed &&
-              r[2].id == 20 && navigation_page_row(r[0].id),
-          "server guide: its row leads the list above the Boost Goal row");
-}
-
-// Userdoccers' example new member welcome (https://docs.discord.food/resources/guild#example-new-member-welcome),
-// with a second, CHAT action, a custom emoji, a resource and an item without a channel.
-constexpr Utf8View kGuide = utf8_literal(
-    R"({"guild_id":"1029315212005888060","enabled":true,"welcome_message":{"author_ids":["852892297661906993"],)"
-    R"("message":"Hello [@username], \ud83d\udc7d"},"new_member_actions":[{"channel_id":"1029316811088478299",)"
-    R"("action_type":0,"title":"Get your info","description":"","emoji":{"id":null,"name":"\ud83d\udc7d",)"
-    R"("animated":false}},{"channel_id":"55","action_type":1,"title":"Say hi","description":"In #general",)"
-    R"("emoji":{"id":"77","name":"wave","animated":true}},{"title":"No channel"}],"resource_channels":[)"
-    R"({"channel_id":"1029316811088478299","title":"Info","description":"Absolute cinema"}]})");
-constexpr Utf8View kGuideProgress = utf8_literal(
-    R"({"guild_id":"1029315212005888060","user_id":"852892297661906993","channel_actions":{)"
-    R"("1029316811088478299":{"completed":true},"55":{"completed":false}}})");
-
-void test_guide() noexcept {
-    // The Server Guide's three routes (https://docs.discord.food/resources/guild#get-guild-new-member-welcome): GETs
-    // of the guide and the progress, and an action done by POST to its channel with no body.
-    u8 target[kGuildCommunityMaximumTargetBytes];
-    RestMethod get{}, progress{}, done{};
-    const bool guide_target = utf8_equal(target_of(GuildCommunityOperation::guide_get, 10, 0, nullptr, &get, target,
-                                                   sizeof(target)),
-                                         utf8_literal("/api/v9/guilds/10/new-member-welcome"));
-    const bool progress_target = utf8_equal(target_of(GuildCommunityOperation::guide_progress, 10, 0, nullptr,
-                                                      &progress, target, sizeof(target)),
-                                            utf8_literal("/api/v9/guilds/10/new-member-actions"));
-    const bool done_target = utf8_equal(target_of(GuildCommunityOperation::guide_complete, 10, 55, nullptr, &done,
-                                                  target, sizeof(target)),
-                                        utf8_literal("/api/v9/guilds/10/new-member-action/55"));
-    GuildCommunityRequest unnamed{};
-    unnamed.operation = GuildCommunityOperation::guide_complete;
-    unnamed.guild_id = 10;
-    check(guide_target && progress_target && done_target && get == RestMethod::get && progress == RestMethod::get &&
-              done == RestMethod::post && !guild_community_operation_has_body(GuildCommunityOperation::guide_complete) &&
-              !guild_community_request_valid(unnamed) &&
-              !target_of(GuildCommunityOperation::guide_get, 10, 55, nullptr, &get, target, sizeof(target)).bytes,
-          "server guide: the guide and the progress are GETs, an action done a body-less POST naming its channel");
-
-    static GuildGuide guide;
-    const bool decoded = guild_guide_decode(kGuide, {scratch, 16384}, &guide);
-    const auto& view = guide.actions[0];
-    const auto& chat = guide.actions[1];
-    check(decoded && guide.enabled && guide.truncated && guide.author_count == 1 &&
-              guide.authors[0] == 852892297661906993ull &&
-              utf8_equal(guild_guide_text(guide, guide.message), utf8_literal("Hello [@username], \xF0\x9F\x91\xBD")) &&
-              guide.action_count == 2 && view.channel_id == 1029316811088478299ull && !view.chat &&
-              utf8_equal(guild_guide_text(guide, view.title), utf8_literal("Get your info")) &&
-              utf8_equal(guild_guide_text(guide, view.emoji), utf8_literal("\xF0\x9F\x91\xBD")) && !view.emoji_id &&
-              chat.chat && chat.emoji_id == 77 && chat.emoji_animated &&
-              utf8_equal(guild_guide_text(guide, chat.description), utf8_literal("In #general")) &&
-              guide.resource_count == 1 &&
-              utf8_equal(guild_guide_text(guide, guide.resources[0].description), utf8_literal("Absolute cinema")),
-          "server guide: the welcome, its author, the actions (view, chat) and the resources decode; an item without "
-          "a channel is left out");
-    check(guild_guide_decode_progress(kGuideProgress, {scratch, 16384}, &guide) && guide.actions[0].completed &&
-              !guide.actions[1].completed && !guild_guide_decode_progress(utf8_literal("[]"), {scratch, 16384}, &guide),
-          "server guide: the progress marks the actions done by their channel");
 }
 
 void run() noexcept {
@@ -1236,7 +1114,6 @@ void run() noexcept {
     test_guild_profile();
     test_gateway();
     test_space();
-    test_guide();
 }
 } // namespace maicord::guild_community_test
 

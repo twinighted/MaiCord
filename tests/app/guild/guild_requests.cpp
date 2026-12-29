@@ -104,14 +104,7 @@ bool sent(GuildCommunityOperation op, u64 event_id, RestMethod method, u64 route
            utf8_equal({reinterpret_cast<const char*>(capture.body), capture.body_bytes}, body);
 }
 
-void test_guide() noexcept {
-    check(sent(GuildCommunityOperation::guide_get, 0, RestMethod::get, kGuildGuideRouteId, true,
-               utf8_literal("/api/v9/guilds/10/new-member-welcome"), {}) &&
-              sent(GuildCommunityOperation::guide_progress, 0, RestMethod::get, kGuildGuideProgressRouteId, true,
-                   utf8_literal("/api/v9/guilds/10/new-member-actions"), {}) &&
-              sent(GuildCommunityOperation::guide_complete, 55, RestMethod::post, kGuildGuideCompleteRouteId, true,
-                   utf8_literal("/api/v9/guilds/10/new-member-action/55"), {}),
-          "community account: the Server Guide's GETs and its body-less POST go out on the guild's bucket");
+void test_consent() noexcept {
     check(sent(GuildCommunityOperation::consent_grant, 0, RestMethod::post, kUserConsentRouteId, false,
                utf8_literal("/api/v9/users/@me/consent"), utf8_literal(R"({"grant":["personalization"],"revoke":[]})")),
           "community account: a consent stays a user route with its body");
@@ -120,6 +113,6 @@ void test_guide() noexcept {
 
 extern "C" __declspec(noreturn) void WINAPI maicord_account_guild_community_entry() noexcept {
     using namespace maicord::guild_community_account_test;
-    test_guide();
+    test_consent();
     maicord::test_exit(maicord::g_failures, "community account requests");
 }

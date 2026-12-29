@@ -264,7 +264,7 @@ void project(Bank& bank) noexcept {
         push_row(control_tag_locked, "Unlock Server Tags",
                  "Server Tags are a Boost perk: this server needs the Guild Tags perk, which 3 Boosts unlock, before "
                  "it can have a tag.",
-                 UiSettingsControlKind::notice, true, false, page_allowed(Page::boost_perks) ? "Boost Perks" : nullptr);
+                 UiSettingsControlKind::notice, true, false, nullptr);
     else push_toggle(control_tag_enable, "Enable Server Tag", {}, edit, d.enabled);
 
     push_category(control_tag_preview_category, "Preview");
@@ -306,10 +306,6 @@ void activate(const SettingsLayerActivation& activation) noexcept {
     const u64 id = activation.value.target.control_id;
     if (id == control_tag_intro || id == control_tag_private) {
         if (page_allowed(Page::profile)) select_page(Page::profile);
-        return;
-    }
-    if (id == control_tag_locked) {
-        if (page_allowed(Page::boost_perks)) select_page(Page::boost_perks);
         return;
     }
     if (id == control_tag_show_locked) {

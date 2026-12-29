@@ -1,5 +1,4 @@
 #include "../../protocol/encoding/user_settings_rest_storage.cpp"
-#include "../account/account_logout_transport.cpp"
 #include "../chat/messages/account_bulk_read_transport.cpp"
 #include "../account/login/account_action_captcha_transport.cpp"
 #include "rest_credential_swap.cpp"
@@ -15,7 +14,6 @@ struct RestClientFixture {
 };
 constexpr RestClientFixture rest_client_fixtures[]{
     {L"user-settings-storage", user_settings_storage::user_settings_rest_storage_fixture},
-    {L"logout-transport", logout_transport::run},
     {L"bulk-read-transport", bulk_read_transport::run},
     {L"action-captcha-transport", action_captcha_transport::run},
     {L"credential-swap", credential_swap::run},

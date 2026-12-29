@@ -157,63 +157,6 @@ void run() noexcept {
     check(chosen_bytes.ok() && gateway_client_self_status_observe(&client, 7, 9, {chosen, chosen_bytes.bytes}) &&
               gateway_client_self_status_snapshot(&client).authoritative && published(client) == GatewayUserStatus::dnd,
           "self status runtime: a status chosen while the saved status is unknown becomes the known status");
-    // The linked Spotify playback: published like the shared game, hidden by Invisible and by "Share my activity".
-    {
-        auto* runtime = static_cast<GatewayClientRuntime*>(client.runtime);
-        auto& owner = runtime->self_status;
-        const auto sent = [&]() noexcept {
-            AcquireSRWLockExclusive(&runtime->subscription_lock);
-            gateway_self_status_admit(&owner, owner.revision, 1);
-            gateway_self_status_complete(&owner);
-            ReleaseSRWLockExclusive(&runtime->subscription_lock);
-        };
-        const auto frame = [&](GatewayUserStatus status, Utf8View expected) noexcept {
-            AcquireSRWLockExclusive(&runtime->subscription_lock);
-            const auto written = write_self_presence(runtime, {0, status, false, false}, true);
-            const bool same = written.ok() && written.bytes == expected.bytes &&
-                              bytes_equal(runtime->gateway_payload, expected.data, written.bytes);
-            ReleaseSRWLockExclusive(&runtime->subscription_lock);
-            return same;
-        };
-        GatewayLocalSpotify song{};
-        song.active = true;
-        song.started_ms = 1000;
-        song.ends_ms = 2000;
-        copy_bytes(song.details, "Song", 4);
-        song.details_bytes = 4;
-        copy_bytes(song.state, "Artist", 6);
-        song.state_bytes = 6;
-        copy_bytes(song.track_id, "4uLU6hMCjMI75M1A2tKUQC", 22);
-        song.track_id_bytes = 22;
-        sent();
-        check(!gateway_self_status_pending(owner) && gateway_client_local_spotify(&client, &song) &&
-                  gateway_self_status_pending(owner),
-              "spotify runtime: a new playback marks the presence for publication");
-        check(frame(GatewayUserStatus::dnd,
-                    utf8_literal(R"({"op":3,"d":{"status":"dnd","since":0,"activities":[{"name":"Spotify","type":2,"details":"Song","state":"Artist","sync_id":"4uLU6hMCjMI75M1A2tKUQC","timestamps":{"start":1000,"end":2000},"party":{"id":"spotify:9"},"flags":48}],"afk":false}})")) &&
-                  frame(GatewayUserStatus::invisible,
-                        utf8_literal(R"({"op":3,"d":{"status":"invisible","since":0,"activities":[],"afk":false}})")),
-              "spotify runtime: op 3 carries the playback with the account's party id and Invisible hides it");
-        sent();
-        check(gateway_client_local_spotify(&client, nullptr) && gateway_self_status_pending(owner) &&
-                  frame(GatewayUserStatus::online,
-                        utf8_literal(R"({"op":3,"d":{"status":"online","since":0,"activities":[],"afk":false}})")),
-              "spotify runtime: clearing the playback republishes without it");
-        sent();
-        GatewayLocalSpotify invalid{};
-        invalid.active = true;
-        invalid.details_bytes = 4;
-        check(!gateway_client_local_spotify(&client, &invalid) && !gateway_self_status_pending(owner),
-              "spotify runtime: a malformed playback is refused without a change");
-        u8 off[128]{};
-        const auto off_bytes =
-            self_status_settings_write_show_game({chosen, chosen_bytes.bytes}, false, {off, sizeof(off)});
-        check(off_bytes.ok() && gateway_client_self_status_observe(&client, 7, 9, {off, off_bytes.bytes}) &&
-                  gateway_client_local_spotify(&client, &song) && gateway_self_status_pending(owner) &&
-                  frame(GatewayUserStatus::dnd,
-                        utf8_literal(R"({"op":3,"d":{"status":"dnd","since":0,"activities":[],"afk":false}})")),
-              "spotify runtime: with Share my activity off the playback is not shared");
-    }
     gateway_self_status_test_destroy(&client);
     check(!gateway_client_self_status_observe(&client, 7, 9, {chosen, chosen_bytes.bytes}),
           "self status runtime: a retired account takes no late group");

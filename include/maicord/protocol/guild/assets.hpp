@@ -11,7 +11,6 @@ enum class RestMethod : u8;
 // image, sizes the body and serializes it through guild_asset_write_*.
 enum class GuildAssetOperation : u8 {
     guild_icon,     // PATCH  /guilds/{g}             {"icon":data-uri|null}
-    guild_banner,   // PATCH  /guilds/{g}             {"banner":data-uri|null}
     role_icon,      // PATCH  /guilds/{g}/roles/{r}   {"icon":data-uri|null}
     emoji_create,   // POST   /guilds/{g}/emojis      {"name","image"}
     emoji_update,   // PATCH  /guilds/{g}/emojis/{e}  {"name"}
@@ -37,7 +36,6 @@ inline constexpr u32 kGuildCreateNameMaximum = 100;
 // Size and dimension rules the service applies to each image use.
 enum class GuildImageProfile : u8 {
     icon,
-    banner,
     emoji,
     role_icon,
     sticker,

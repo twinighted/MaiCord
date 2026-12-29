@@ -11,7 +11,6 @@
 #include "maicord/core/byte_range.hpp"
 
 #include "application_account_module.hpp"
-#include "application_account_logout.hpp"
 #include "application_account_reconnect.hpp"
 #include "../voice/voice.hpp"
 #include "account_presentation.hpp"
@@ -683,7 +682,6 @@ Utf8View application_account_sync_notice() noexcept {
 }
 
 bool application_pump_account() noexcept {
-    if (application_account_logout_blocked()) return true;
     AccountHost& host = g_app.account;
     if (!host.instance || host.stop_failed) return true;
     const u64 now_ms = clock_monotonic_milliseconds();

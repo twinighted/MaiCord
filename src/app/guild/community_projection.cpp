@@ -1,35 +1,16 @@
 #include "community_internal.hpp"
 #include "control_rows.hpp"
-#include "maicord/os/text.hpp"
 #include "../chat/messages/history.hpp"
-#include "maicord/model/guild/settings_model.hpp"
 #include "maicord/model/chat/sorted_search.hpp"
-#include "maicord/ui/text/timestamp_format.hpp"
-#include "maicord/os/local_time.hpp"
-#include "maicord/os/date_format.hpp"
-#include "maicord/core/name_list.hpp"
 #include "maicord/core/scratch_pages.hpp"
 
 namespace maicord::app_detail {
-namespace {
-
-constexpr char kWhereLabels[] = "Stage channel\0Voice channel\0Another place\0";
-static_assert(name_list_count(kWhereLabels) == 3);
-constexpr char kDurationLabels[] =
-    "No end time\0" "30 minutes\0" "1 hour\0" "2 hours\0" "3 hours\0" "6 hours\0" "12 hours\0" "1 day\0";
-static_assert(name_list_count(kDurationLabels) == kDurationCount);
-
-constexpr u32 kDurationMinutes[kDurationCount]{0, 30, 60, 120, 180, 360, 720, 1440};
-
-}
 namespace community_detail {
 
 Owner* owner;
 u64 lifetime_serial;
 
 Background* background;
-ScheduledEventStore* events;
-u32 published_events_revision;
 
 ChatStateStore& state() noexcept { return g_app.account_ui->chat_state; }
 Slice<u32> json_scratch() noexcept { return {g_app.account_ui->message_history_page_structurals, 16384}; }
@@ -48,23 +29,13 @@ bool ensure_background() noexcept {
     }
     return true;
 }
-bool ensure_events() noexcept {
-    if (events) return true;
-    events = commit_pages<ScheduledEventStore>();
-    return events != nullptr;
-}
-bool upsert_listed(void*, const ScheduledEvent& e) noexcept {
-    scheduled_event_store_upsert(events, e);
-    return true;
-}
-bool enqueue(GuildCommunityOperation op, u64 guild_id, u64 event_id) noexcept {
+bool enqueue(GuildCommunityOperation op, u64 guild_id) noexcept {
     if (!ensure_background() || !guild_id) return false;
     auto& b = *background;
     for (u32 i = 0; i < b.queue_count; ++i)
-        if (b.queue[i].op == op && b.queue[i].guild_id == guild_id && b.queue[i].event_id == event_id)
-            return true;
+        if (b.queue[i].op == op && b.queue[i].guild_id == guild_id) return true;
     if (b.queue_count >= kQueueCapacity) return false;
-    b.queue[b.queue_count++] = {guild_id, event_id, op};
+    b.queue[b.queue_count++] = {guild_id, op};
     pump_message_history();
     return true;
 }
@@ -77,18 +48,10 @@ bool self_member_known(const GuildRecord& g) noexcept {
 bool rules_gated(const GuildRecord& g) noexcept {
     return guild_rules_gate(g.upload_features, g.settings.self_member, self_member_known(g));
 }
-bool can_manage_events(u64 guild_id) noexcept {
-    if (!g_app.account_ui) return false;
-    const auto access = guild_settings_access(state(), guild_id);
-    return access.resolved && (permission_has(access.permissions, kPermissionManageEvents) ||
-                               permission_has(access.permissions, kPermissionCreateEvents));
-}
 
-// The Channels & Roles page's save (onboarding_update) is not one: its body is written when it queues, and it belongs
-// to no dialog.
 bool modal_submission(GuildCommunityOperation op) noexcept {
     return op == GuildCommunityOperation::verification_submit ||
-           op == GuildCommunityOperation::onboarding_submit || op == GuildCommunityOperation::event_create;
+           op == GuildCommunityOperation::onboarding_submit;
 }
 bool modal_request_current(const Request& request) noexcept {
     if (!owner || !owner->scene.active || owner->guild_id != request.guild_id ||
@@ -99,7 +62,6 @@ bool modal_request_current(const Request& request) noexcept {
     case GuildCommunityOperation::verification_submit: return owner->mode == Mode::rules;
     case GuildCommunityOperation::onboarding_get:
     case GuildCommunityOperation::onboarding_submit: return owner->mode == Mode::onboarding;
-    case GuildCommunityOperation::event_create: return owner->mode == Mode::create;
     default: return false;
     }
 }
@@ -291,45 +253,6 @@ Utf8View failure_text(const RestClientResponse& response, const Utf8View& fallba
 }
 namespace {
 
-Utf8View event_when(Bank& bank, const ScheduledEvent& e, bool full) noexcept {
-    const u32 start = bank.used;
-    const u64 now = clock_unix_milliseconds() / 1000;
-    if (e.status == ScheduledEventStatus::active) {
-        bank.add("Live now");
-    } else {
-        char text[96];
-        const auto formatted = format_timestamp_local(e.start_ms / 1000, full ? 'F' : 'f', now, {text, sizeof(text)});
-        if (formatted.ok) bank.add({text, formatted.bytes});
-    }
-    if (full && e.end_ms) {
-        char text[96];
-        const auto formatted = format_timestamp_local(e.end_ms / 1000, 'f', now, {text, sizeof(text)});
-        if (formatted.ok) {
-            bank.add(" \xE2\x80\x93 ");
-            bank.add({text, formatted.bytes});
-        }
-    }
-    return bank.since(start);
-}
-Utf8View event_place(Bank& bank, const ScheduledEvent& e) noexcept {
-    const u32 start = bank.used;
-    if (e.entity == ScheduledEventEntity::external) {
-        bank.add({e.location, e.location_bytes});
-    } else if (const auto* channel = chat_state_store_find_channel(state(), e.channel_id)) {
-        bank.add(e.entity == ScheduledEventEntity::stage ? utf8_literal("Stage: ") : utf8_literal("Voice: "));
-        bank.add(chat_state_store_channel_name(state(), *channel));
-    }
-    return bank.since(start);
-}
-inline Utf8View interested_text(Bank& bank, const ScheduledEvent& e) noexcept {
-    const u32 start = bank.used;
-    if (!e.user_count_known) return {};
-    if (!e.user_count) return utf8_literal("Nobody is interested yet.");
-    bank.number(e.user_count);
-    bank.add(" interested");
-    return bank.since(start);
-}
-
 void project_rules(Bank& bank) noexcept {
     auto& p = *owner;
     const bool edit = editable();
@@ -495,163 +418,6 @@ void project_onboarding(Bank& bank) noexcept {
                p.phase == Phase::submitting, p.failed);
 }
 
-void project_events(Bank& bank) noexcept {
-    auto& p = *owner;
-    p.listed_count = events ? scheduled_event_store_guild_events(*events, p.guild_id, {p.listed, kListedEvents}) : 0;
-    if (can_manage_events(p.guild_id))
-        add_control(control_create_event, utf8_literal("Create event"),
-                    utf8_literal("Plan something for your server."),
-                    UiSettingsControlKind::action, application_account_connected(), false,
-                    UiSettingsVariant::primary)
-            .action_label = utf8_literal("Create");
-    if (!p.listed_count) {
-        notice(control_notice, utf8_literal("No events coming up."),
-               p.phase == Phase::loading ? utf8_literal("Loading events\xE2\x80\xA6")
-                                         : utf8_literal("Plan something for your server."));
-    }
-    for (u32 i = 0; i < p.listed_count; ++i) {
-        const auto& e = *p.listed[i];
-        char place_text[192];
-        Bank place_bank{place_text, sizeof(place_text), 0};
-        const Utf8View where = event_place(place_bank, e);
-        const u32 start = bank.used;
-        event_when(bank, e, false);
-        if (where.bytes) {
-            bank.add(" \xC2\xB7 ");
-            bank.add(where);
-        }
-        if (e.user_count_known) {
-            bank.add(" \xC2\xB7 ");
-            bank.number(e.user_count);
-            bank.add(" interested");
-        }
-        add_control(control_event_base + i, {e.name, e.name_bytes}, bank.since(start), UiSettingsControlKind::action,
-                    true, false, e.interested ? UiSettingsVariant::positive : UiSettingsVariant::standard)
-            .action_label = e.interested ? utf8_literal("Interested") : utf8_literal("View");
-    }
-    set_footer(p.status, {}, utf8_literal("Close"), false, false, false, p.failed);
-}
-
-void project_event(Bank& bank) noexcept {
-    auto& p = *owner;
-    const auto* e = events ? scheduled_event_store_find(*events, p.event_id) : nullptr;
-    if (!e) {
-        notice(control_notice, p.phase == Phase::loading ? Utf8View{} : utf8_literal("Event unavailable"),
-               p.phase == Phase::loading ? utf8_literal("Loading the event\xE2\x80\xA6")
-                                         : utf8_literal("This event ended or was canceled."));
-        set_footer({}, utf8_literal("Done"), p.from_list ? utf8_literal("Back") : utf8_literal("Close"), true, true,
-                   false, false);
-        return;
-    }
-    const u32 title_bytes = minimum<u32>(e->name_bytes, sizeof(p.title));
-    copy_bytes(p.title, e->name, title_bytes);
-    p.content.title = {p.title, title_bytes};
-    p.content.description = e->status == ScheduledEventStatus::active ? utf8_literal("Happening now") : Utf8View{};
-    notice(control_when, utf8_literal("When"), event_when(bank, *e, true));
-    const Utf8View place = event_place(bank, *e);
-    if (place.bytes) notice(control_place, utf8_literal("Where"), place);
-    if (e->description_bytes)
-        notice(control_about, utf8_literal("About"), {e->description, e->description_bytes});
-    const Utf8View count = interested_text(bank, *e);
-    add_control(control_interested, utf8_literal("Interested"),
-                count.bytes ? count : utf8_literal("Notify me when it starts."),
-                UiSettingsControlKind::toggle,
-                application_account_connected() && (!background || background->interest_event != e->id),
-                e->interested);
-    const bool copied = p.copied_until && clock_monotonic_milliseconds() < p.copied_until;
-    add_control(control_copy_link, utf8_literal("Share"), utf8_literal("Copy a link to this event."),
-                UiSettingsControlKind::action, true, false,
-                copied ? UiSettingsVariant::positive : UiSettingsVariant::standard)
-        .action_label = copied ? utf8_literal("Copied") : utf8_literal("Copy link");
-    set_footer(p.status, utf8_literal("Done"), p.from_list ? utf8_literal("Back") : utf8_literal("Close"), true, true,
-               false, p.failed);
-}
-
-u64 create_start_unix() noexcept;
-
-}
-namespace community_detail {
-
-ScheduledEventCreate event_draft() noexcept {
-    const auto& p = *owner;
-    ScheduledEventCreate create{};
-    create.name = editor_value(control_name);
-    create.description = editor_value(control_description);
-    create.location = editor_value(control_location);
-    create.entity = p.where == 0   ? ScheduledEventEntity::stage
-                    : p.where == 1 ? ScheduledEventEntity::voice
-                                   : ScheduledEventEntity::external;
-    create.channel_id = p.where != 2 && p.channel_index < p.channel_count ? p.channel_choices[p.channel_index] : 0;
-    create.start_unix_seconds = create_start_unix();
-    const u32 minutes = kDurationMinutes[p.duration];
-    create.end_unix_seconds = minutes ? create.start_unix_seconds + minutes * 60ull : 0;
-    return create;
-}
-
-}
-namespace {
-
-void project_create() noexcept {
-    auto& p = *owner;
-    const bool edit = editable();
-    auto& where_row = add_control(control_where, utf8_literal("Event location"), {}, UiSettingsControlKind::radio, edit);
-    static Utf8View where_views[3];
-    name_list_views(where_views, kWhereLabels, 3);
-    where_row.choices = {where_views, 3};
-    where_row.selected_choice = p.where;
-    const bool external = p.where == 2;
-    if (external) {
-        if (auto* view = editor_view(control_location, utf8_literal("A place or a link"), edit))
-            add_control(control_location, utf8_literal("Location"), {}, UiSettingsControlKind::edit, edit).editor = view;
-    } else if (!p.channel_count) {
-        notice(control_channel, utf8_literal("Channel"),
-               p.where == 0 ? utf8_literal("This server has no stage channels you can use.")
-                            : utf8_literal("This server has no voice channels you can use."));
-    } else {
-        auto& channel = add_control(control_channel, utf8_literal("Channel"), {}, UiSettingsControlKind::choice, edit);
-        channel.choices = {p.channel_labels, p.channel_count};
-        channel.selected_choice = p.channel_index;
-    }
-    if (auto* view = editor_view(control_name, utf8_literal("Name the event"), edit))
-        add_control(control_name, utf8_literal("Event topic"), {}, UiSettingsControlKind::edit, edit).editor = view;
-    auto& day = add_control(control_day, utf8_literal("Start date"), {}, UiSettingsControlKind::choice, edit);
-    day.choices = {p.day_views, kDayChoices};
-    day.selected_choice = p.day;
-    auto& time = add_control(control_time, utf8_literal("Start time"), {}, UiSettingsControlKind::choice, edit);
-    time.choices = {p.time_views, kTimeChoices};
-    time.selected_choice = p.time_slot;
-    auto& duration = add_control(control_duration, utf8_literal("Duration"),
-                                 external ? utf8_literal("Events somewhere else need an end time.") : Utf8View{},
-                                 UiSettingsControlKind::choice, edit);
-    // An event somewhere else needs an end time, so it has no "No end time".
-    const u32 durations = kDurationCount - (external ? 1 : 0);
-    name_list_views(p.duration_views, kDurationLabels + (external ? sizeof("No end time") : 0), durations);
-    duration.choices = {p.duration_views, durations};
-    duration.selected_choice = external ? (p.duration ? p.duration - 1 : 0) : p.duration;
-    if (auto* view = editor_view(control_description, utf8_literal("Tell people a little more about your event."),
-                                 edit))
-        add_control(control_description, utf8_literal("Description"), {}, UiSettingsControlKind::multiline, edit)
-            .editor = view;
-    const auto error = scheduled_event_create_validate(event_draft(), clock_unix_milliseconds() / 1000);
-    Utf8View hint{};
-    switch (error) {
-    case ScheduledEventCreateError::name: hint = utf8_literal("Give your event a topic."); break;
-    case ScheduledEventCreateError::location: hint = utf8_literal("Add where your event takes place."); break;
-    case ScheduledEventCreateError::channel: hint = utf8_literal("Pick a channel for your event."); break;
-    case ScheduledEventCreateError::start: hint = utf8_literal("Pick a start time in the future."); break;
-    case ScheduledEventCreateError::end: hint = utf8_literal("Pick an end time after the start."); break;
-    case ScheduledEventCreateError::description: hint = utf8_literal("The description is too long."); break;
-    default: break;
-    }
-    set_footer(p.status.bytes                     ? p.status
-               : p.phase == Phase::submitting ? utf8_literal("Creating your event\xE2\x80\xA6")
-                                              : hint,
-               utf8_literal("Create event"), utf8_literal("Cancel"), true,
-               error == ScheduledEventCreateError::none && application_account_connected() &&
-                   p.phase != Phase::submitting,
-               p.phase == Phase::submitting, p.failed);
-}
-
 }
 namespace community_detail {
 
@@ -665,9 +431,6 @@ bool project() noexcept {
     switch (p.mode) {
     case Mode::rules: project_rules(bank); break;
     case Mode::onboarding: project_onboarding(bank); break;
-    case Mode::events: project_events(bank); break;
-    case Mode::event: project_event(bank); break;
-    case Mode::create: project_create(); break;
     default: break;
     }
     if (p.mode == Mode::rules) bind_choices();
@@ -678,91 +441,6 @@ bool project() noexcept {
     return settings_modal_update(p);
 }
 bool repaint() noexcept { return settings_modal_present(project()); }
-
-}
-namespace {
-
-// Local midnight of today plus `day` days as a calendar reading. The days are added at local noon, which a daylight
-// shift never moves across midnight.
-CalendarTime local_day(u32 day) noexcept {
-    CalendarTime now{};
-    local_time_now(&now);
-    now.wHour = 12;
-    now.wMinute = now.wSecond = now.wMilliseconds = 0;
-    CalendarTime result = now;
-    i64 unix = 0;
-    if (local_time_to_unix(now, &unix))
-        local_time_from_unix(unix + static_cast<i64>(day) * 86'400, &result);
-    result.wHour = result.wMinute = result.wSecond = result.wMilliseconds = 0;
-    return result;
-}
-inline u64 create_start_unix() noexcept {
-    CalendarTime start = local_day(owner->day);
-    start.wHour = static_cast<u16>(owner->time_slot / 2);
-    start.wMinute = static_cast<u16>(owner->time_slot % 2 * 30);
-    i64 unix = 0;
-    return local_time_to_unix(start, &unix) && unix > 0 ? static_cast<u64>(unix) : 0;
-}
-u32 wide_label(const wchar_t* wide, int units, char* out, u32 capacity) noexcept {
-    const int written = units > 1 ? utf16_to_utf8(wide, units - 1, out, capacity, false)
-                                  : 0;
-    return written > 0 ? static_cast<u32>(written) : 0;
-}
-
-}
-namespace community_detail {
-
-void build_calendar() noexcept {
-    auto& p = *owner;
-    for (u32 d = 0; d < kDayChoices; ++d) {
-        const CalendarTime day = local_day(d);
-        u32 bytes = 0;
-        if (d < 2) {
-            const Utf8View text = d ? utf8_literal("Tomorrow") : utf8_literal("Today");
-            copy_bytes(p.day_labels[d], text.data, text.bytes);
-            bytes = text.bytes;
-        } else {
-            wchar_t wide[32];
-            bytes = wide_label(wide, format_date(LOCALE_NAME_USER_DEFAULT, 0, &day, L"ddd, MMM d", wide, 32),
-                               p.day_labels[d], sizeof(p.day_labels[d]));
-        }
-        p.day_views[d] = {p.day_labels[d], bytes};
-    }
-    for (u32 t = 0; t < kTimeChoices; ++t) {
-        CalendarTime time{};
-        time.wYear = 2026;
-        time.wMonth = 1;
-        time.wDay = 1;
-        time.wHour = static_cast<u16>(t / 2);
-        time.wMinute = static_cast<u16>(t % 2 * 30);
-        wchar_t wide[24];
-        const int units = format_time(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &time, nullptr, wide, 24);
-        p.time_views[t] = {p.time_labels[t], wide_label(wide, units, p.time_labels[t], sizeof(p.time_labels[t]))};
-    }
-    // The next half hour, an hour ahead, as the official client's default.
-    CalendarTime now{};
-    local_time_now(&now);
-    const u32 slot = (now.wHour * 60u + now.wMinute + 89u) / 30u;
-    p.day = slot >= kTimeChoices ? 1 : 0;
-    p.time_slot = slot % kTimeChoices;
-}
-void build_channels() noexcept {
-    auto& p = *owner;
-    const u8 type = p.where == 0 ? 13 : 2;
-    p.channel_count = 0;
-    const auto& s = state();
-    for (auto* listed = chat_state_store_first_guild_channel(s, p.guild_id);
-         listed && p.channel_count < kChannelChoices; listed = chat_state_store_next_guild_channel(s, *listed)) {
-        const auto& channel = *listed;
-        if (channel.guild_id != p.guild_id || channel.type != type || !channel.permissions_resolved ||
-            !(channel.effective_permissions & kPermissionViewChannel) || !chat_state_store_channel_visible(s, channel))
-            continue;
-        p.channel_choices[p.channel_count] = channel.id;
-        p.channel_labels[p.channel_count] = chat_state_store_channel_name(s, channel);
-        ++p.channel_count;
-    }
-    if (p.channel_index >= p.channel_count) p.channel_index = 0;
-}
 
 }
 }

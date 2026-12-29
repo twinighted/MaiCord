@@ -33,7 +33,7 @@ struct Palette : TextPalette {
     Color primary, secondary, overlay, surface, banner, modal;
     Color hover, card, card_hover, input, button, button_hover;
     Color accent, accent_hover, bubble, bubble_border, control, control_border, control_icon;
-    Color badge_box, badge_box_hover, badge_box_border, game_plate, count_veil, connection_tile;
+    Color badge_box, badge_box_hover, badge_box_border, game_plate, count_veil;
 };
 // The text colours of a card, which tone_color and card_theme read during text output as well.
 TextPalette text_palette(const ProfileScene& s, const Theme& theme) noexcept {
@@ -55,7 +55,6 @@ Palette palette(const ProfileScene& s, const Theme& theme) noexcept {
     c.control_border = own.control_border;
     c.control_icon = own.control_icon;
     c.count_veil = own.count_veil;
-    c.connection_tile = own.connection_tile;
     c.banner = profile_scene_banner_color(s, theme);
     if (!s.themed) {
         c.surface = c.primary = c.secondary = own.surface;
@@ -732,9 +731,6 @@ bool profile_scene_paint(const ProfileScene& s, const Theme& theme, PaintStream*
             fill = c.card_hover;
             radius = ui_rect_width(r) * .5f;
             break;
-        case ProfileLook::connection_tile:
-            fill = c.connection_tile;
-            break;
 #if defined(MAICORD_TOUCH_SHELL)
         case ProfileLook::dock:
             plate = bordered;
@@ -1018,19 +1014,8 @@ void describe_access(void* context, const UiWidgetManager& manager, UiWidgetHand
         info->skip = true;
         return;
     }
-    // A connected account's name reads as its link, whatever the service's account is called.
-    if (part->action == ProfileAction::connection && part->source < kConnectionMaximum) {
-        info->name = labels(s).connection[part->source].access.view();
-        info->role = UiAccessRole::link;
-        info->actions = ui_access_default_actions(info->role);
-        return;
-    }
     if (!part->hint.bytes) return;
     info->name = part->hint;
-    if (part->media == ProfileMediaKind::connection_logo || part->media == ProfileMediaKind::connection_chip) {
-        info->role = UiAccessRole::image;
-        return;
-    }
     if (part->media != ProfileMediaKind::badge) return;
     info->role = UiAccessRole::image;
 }

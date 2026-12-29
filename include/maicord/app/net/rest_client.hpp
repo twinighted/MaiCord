@@ -225,17 +225,6 @@ struct RestClient {
     RestSharedState* shared;
 };
 
-// Logout-specific take: unlike a generic response take, this consumes and
-// erases only the authenticated logout response and exposes no body.
-// Preparation reserves PRIMARY, cancels only the unrelated request it captured,
-// and takes that request's final response. Busy means the same intent must
-// wait; an already-accepted logout is never cancelled by preparation.
-RestClientSubmitResult rest_client_prepare_logout(RestClient* client,
-                                                  u64 request_id) noexcept;
-bool rest_client_cancel_logout(RestClient* client, u64 request_id) noexcept;
-RestClientTakeResult rest_client_take_logout_response(
-    RestClient* client, u64 request_id, RestClientResponse* response) noexcept;
-
 inline constexpr u32 kRestEndpointGateCapacity = 32;
 // Only counted fingerprints of the path before '?' are retained, never target
 // text, query values or bodies. Fingerprint aliases conservatively share a floor.

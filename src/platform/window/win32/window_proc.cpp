@@ -27,15 +27,6 @@ struct Backend {
     float cursor_x, cursor_y;
 } g{};
 
-// Messages of the input classes a modal blocks that the sink does not model (IME, clipboard commands, commands,
-// the odd key and mouse messages): swallowed while win32_input_blocked.
-bool blocked_class(UINT message) noexcept {
-    return (message >= WM_KEYFIRST && message <= WM_KEYLAST) || (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) ||
-           (message >= WM_CUT && message <= WM_UNDO) ||
-           (message >= WM_IME_STARTCOMPOSITION && message <= WM_IME_COMPOSITION) ||
-           (message >= WM_IME_SETCONTEXT && message <= WM_IME_KEYUP) || message == WM_CONTEXTMENU ||
-           message == WM_COMMAND || message == WM_COPYDATA;
-}
 
 // Hover affordances end when the pointer leaves the client, as a DOM mouseleave would: the request is shared by
 // every layer and re-armed by the first move after each WM_MOUSELEAVE.
@@ -109,8 +100,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     WindowEvent event;
     const bool modeled = win32_translate(window, message, wparam, lparam, &event);
     if (message == WM_MOUSEMOVE) arm_pointer_leave(window);
-    else if (message == WM_MOUSELEAVE) g.leave_armed = false;
-    else if (message == WM_SETTINGCHANGE) {
+    else if (message == WM_MOUSELEAVE) {
+        g.leave_armed = false;
+        win32_cursor_current_reset();
+    } else if (message == WM_CAPTURECHANGED) {
+        win32_cursor_current_reset();
+    } else if (message == WM_SETTINGCHANGE) {
         win32_cursor_handles_reset();
         win32_settings_reset();
     }
@@ -138,7 +133,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     default: break;
     }
     if (!modeled) {
-        if (blocked_class(message) && win32_input_blocked()) return 0;
+        if (message == WM_SETCURSOR) win32_cursor_current_reset();
         return DefWindowProcW(window, message, wparam, lparam);
     }
     WindowEventResult answer{};
@@ -177,7 +172,11 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     case EventType::resize_end: return 0;
     default: break;
     }
-    if (!answer.handled) return DefWindowProcW(window, message, wparam, lparam);
+    if (!answer.handled) {
+        // The default procedure may set the class cursor (e.g. an unhandled client query).
+        if (event.type == EventType::cursor_query) win32_cursor_current_reset();
+        return DefWindowProcW(window, message, wparam, lparam);
+    }
     // A handled cursor query answers TRUE, which keeps the system from setting its own cursor; the rest answer 0.
     return event.type == EventType::cursor_query ? TRUE : 0;
 }

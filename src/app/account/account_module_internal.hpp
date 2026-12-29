@@ -6,7 +6,6 @@
 #include "maicord/app/account/account_session_store.hpp"
 #include "maicord/app/account/client_session_metadata.hpp"
 #include "maicord/app/media/account_media_worker.hpp"
-#include "maicord/app/account/spotify_activity.hpp"
 #include "maicord/app/account/user_account_coordinator.hpp"
 #include "maicord/app/account/user_client_configuration.hpp"
 
@@ -35,9 +34,6 @@ struct AccountDownloadOwner {
 struct AccountModuleRuntime {
     UserAccountCoordinator coordinator;
     AccountMediaWorker media;
-    // The linked Spotify account's playing track, polled while the account runs.
-    SpotifyActivity spotify;
-    bool spotify_republish;
     HttpsFileUpload upload;
     u64 upload_id;
     AccountDownloadOwner* download;
@@ -52,8 +48,6 @@ struct AccountModuleRuntime {
     u32 session_save_skips;
     u32 session_save_failures;
     u32 session_native_error;
-    u64 logout_request_id;
-    bool logout_submitted;
     AccountActionCaptcha action_captcha;
     AccountSoundboard soundboard;
     // Views point into this stable owner. REST and replacement Gateway workers

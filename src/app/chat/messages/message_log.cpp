@@ -1,6 +1,8 @@
 #include "maicord/app/chat/messages/message_log.hpp"
 #include "maicord/core/data_path.hpp"
+#include "maicord/core/decimal.hpp"
 #include "maicord/core/memory.hpp"
+#include "maicord/core/utf.hpp"
 #include "maicord/core/win32_kernel.hpp"
 #include "maicord/os/file.hpp"
 
@@ -57,20 +59,16 @@ struct Writer {
         count += bytes;
         return true;
     }
-    bool append_literal(const char* text) noexcept {
-        u32 bytes = 0;
-        while (text[bytes]) ++bytes;
-        return append(text, bytes);
+    template <usize N>
+    bool append_literal(const char (&text)[N]) noexcept {
+        return append(text, static_cast<u32>(N - 1));
     }
     bool append_u64(u64 value) noexcept {
         char digits[20];
-        u32 n = 0;
-        do {
-            digits[n++] = static_cast<char>('0' + value % 10);
-            value /= 10;
-        } while (value);
+        const u32 n = decimal_write(digits, value);
         if (n > kMessageLogLineMaximumBytes - count) return false;
-        while (n) g_line[count++] = digits[--n];
+        copy_bytes(g_line + count, digits, n);
+        count += n;
         return true;
     }
     // JSON string body (without the quotes); room for the closing quote is kept by the caller. Stops early and
@@ -306,12 +304,12 @@ void scan_log_file(const wchar_t* path) noexcept {
     file_close(file);
 }
 
-const char* operation_name(u8 operation) noexcept {
+Utf8View operation_name(u8 operation) noexcept {
     switch (operation & static_cast<u8>(~kMessageLogBulkFlag)) {
-    case message_log_create: return "create";
-    case message_log_edit: return "edit";
-    case message_log_delete: return "delete";
-    default: return nullptr;
+    case message_log_create: return utf8_literal("create");
+    case message_log_edit: return utf8_literal("edit");
+    case message_log_delete: return utf8_literal("delete");
+    default: return {};
     }
 }
 
@@ -320,8 +318,8 @@ const char* operation_name(u8 operation) noexcept {
 void message_log_observe(void* context, const MessageLogRecord& record) noexcept {
     static_cast<void>(context);
     const u8 operation = static_cast<u8>(record.operation & static_cast<u8>(~kMessageLogBulkFlag));
-    const char* name = operation_name(operation);
-    if (!name || !record.id || !record.channel_id) return;
+    const Utf8View name = operation_name(operation);
+    if (!name.data || !record.id || !record.channel_id) return;
     AcquireSRWLockExclusive(&g_lock);
     if (operation == message_log_create) {
         if (seen_recent(record.id)) {
@@ -342,7 +340,7 @@ void message_log_observe(void* context, const MessageLogRecord& record) noexcept
 
     Writer out{};
     bool truncated_content = false, truncated_name = false;
-    bool ok = out.append_literal("{\"op\":\"") && out.append_literal(name) && out.append('"');
+    bool ok = out.append_literal("{\"op\":\"") && out.append(name.data, name.bytes) && out.append('"');
     if (record.operation & kMessageLogBulkFlag) ok = ok && out.append_literal(",\"bulk\":true");
     ok = ok && out.append_literal(",\"id\":") && out.append_u64(record.id) && out.append_literal(",\"channel\":") &&
          out.append_u64(record.channel_id);

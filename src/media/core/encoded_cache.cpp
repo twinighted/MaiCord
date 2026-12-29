@@ -78,27 +78,47 @@ inline u32 find_empty_entry_locked(const EncodedMediaCache& cache) noexcept {
     return kInvalidIndex;
 }
 
+// Entries form a doubly linked list ordered by last touch, oldest first. Leased
+// entries stay in the list (their release unlinks them), so the first unleased
+// entry from the head is the same least-recently-used victim the touch scan chose.
 u32 find_lru_entry_locked(const EncodedMediaCache& cache) noexcept {
-    u32 selected = kInvalidIndex;
-    u64 selected_touch = ~0ull;
-    for (u32 index = 0; index < cache.entry_capacity; ++index) {
-        const EncodedMediaCacheEntry& entry = cache.entries[index];
-        if (entry.occupied && entry.leases == 0 && entry.last_touch < selected_touch) {
-            selected = index;
-            selected_touch = entry.last_touch;
-        }
-    }
-    return selected;
+    for (u32 index = cache.lru_head; index != kInvalidIndex; index = cache.entries[index].lru_next)
+        if (cache.entries[index].leases == 0) return index;
+    return kInvalidIndex;
 }
 
-void touch_entry_locked(EncodedMediaCache* cache, EncodedMediaCacheEntry* entry) noexcept {
-    entry->last_touch = ++cache->clock;
+void lru_unlink_locked(EncodedMediaCache* cache, u32 index) noexcept {
+    EncodedMediaCacheEntry& entry = cache->entries[index];
+    if (entry.lru_prev != kInvalidIndex)
+        cache->entries[entry.lru_prev].lru_next = entry.lru_next;
+    else
+        cache->lru_head = entry.lru_next;
+    if (entry.lru_next != kInvalidIndex)
+        cache->entries[entry.lru_next].lru_prev = entry.lru_prev;
+    else
+        cache->lru_tail = entry.lru_prev;
+    entry.lru_prev = kInvalidIndex;
+    entry.lru_next = kInvalidIndex;
+}
+
+void touch_entry_locked(EncodedMediaCache* cache, u32 index) noexcept {
+    EncodedMediaCacheEntry& entry = cache->entries[index];
+    if (entry.lru_prev != kInvalidIndex || entry.lru_next != kInvalidIndex || cache->lru_head == index ||
+        cache->lru_tail == index)
+        lru_unlink_locked(cache, index);
+    entry.lru_prev = cache->lru_tail;
+    if (cache->lru_tail != kInvalidIndex)
+        cache->entries[cache->lru_tail].lru_next = index;
+    else
+        cache->lru_head = index;
+    cache->lru_tail = index;
 }
 
 // The entry must be occupied.
 bool release_entry_locked(EncodedMediaCache* cache, u32 index) noexcept {
     EncodedMediaCacheEntry& entry = cache->entries[index];
     if (entry.leases != 0) return false;
+    lru_unlink_locked(cache, index);
     remove_index_locked(cache, entry.key, index);
     const u32 page_count = (entry.bytes + kEncodedMediaCachePageBytes - 1) / kEncodedMediaCachePageBytes;
     for (u32 page = entry.first_page; page < entry.first_page + page_count; ++page)
@@ -143,9 +163,9 @@ EncodedMediaCacheLookup lookup_locked(EncodedMediaCache* cache, const MediaAsset
     const u32 index = find_entry_locked(*cache, key);
     if (entry_index) *entry_index = index;
     if (index == kInvalidIndex || cache->entries[index].retiring)
-        return EncodedMediaCacheLookup{{}, {}, 0, 0, EncodedMediaCacheLookupState::miss};
+        return EncodedMediaCacheLookup{{}, {}, 0, 0, EncodedMediaCacheLookupState::miss, 0};
     EncodedMediaCacheEntry& entry = cache->entries[index];
-    touch_entry_locked(cache, &entry);
+    touch_entry_locked(cache, index);
     const bool stale = entry.must_revalidate || entry.expires_at_seconds <= now_seconds;
     return EncodedMediaCacheLookup{
         ConstSlice<u8>{cache->storage + entry.first_page * kEncodedMediaCachePageBytes, entry.bytes},
@@ -180,8 +200,11 @@ void encoded_media_cache_initialize(EncodedMediaCache* cache, Slice<EncodedMedia
     cache->storage_reserved = storage_reserved;
     cache->index_buckets = index_buckets.data;
     cache->index_bucket_capacity = index_buckets.count;
-    for (u32 index = 0; index < entries.count; ++index)
+    cache->lru_head = cache->lru_tail = kInvalidIndex;
+    for (u32 index = 0; index < entries.count; ++index) {
         reset_value<EncodedMediaCacheEntry>(&entries[index]);
+        entries[index].lru_prev = entries[index].lru_next = kInvalidIndex;
+    }
     for (u32 page = 0; page < pages; ++page) page_owners[page] = kEncodedMediaCacheFreePage;
     rebuild_index_locked(cache);
 }
@@ -190,7 +213,7 @@ EncodedMediaCacheLookup encoded_media_cache_find(EncodedMediaCache* cache, const
                                                  u64 now_seconds) noexcept {
     const MediaAssetKey key = key_view; // the cache is rewritten while it is searched
     if (!media_asset_key_valid(key))
-        return EncodedMediaCacheLookup{{}, {}, 0, 0, EncodedMediaCacheLookupState::invalid};
+        return EncodedMediaCacheLookup{{}, {}, 0, 0, EncodedMediaCacheLookupState::invalid, 0};
     AcquireSRWLockExclusive(cache->lock.native());
     const EncodedMediaCacheLookup result = lookup_locked(cache, key, now_seconds, nullptr);
     ReleaseSRWLockExclusive(cache->lock.native());
@@ -330,7 +353,7 @@ EncodedMediaCacheStoreResult encoded_media_cache_store(EncodedMediaCache* cache,
     entry.occupied = true;
     entry.retiring = false;
     if (policy.etag.count != 0) CopyMemory(entry.etag, policy.etag.data, policy.etag.count);
-    touch_entry_locked(cache, &entry);
+    touch_entry_locked(cache, slot);
     ++cache->entry_count;
     insert_index_locked(cache, slot);
     maintain_index_locked(cache);
@@ -367,7 +390,7 @@ bool encoded_media_cache_refresh(EncodedMediaCache* cache, const MediaAssetKey& 
         entry.etag_bytes = static_cast<u8>(etag.count);
         CopyMemory(entry.etag, etag.data, etag.count);
     }
-    touch_entry_locked(cache, &entry);
+    touch_entry_locked(cache, index);
     ReleaseSRWLockExclusive(cache->lock.native());
     return true;
 }

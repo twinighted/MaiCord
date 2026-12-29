@@ -408,16 +408,14 @@ u32 sheet_row(SheetTarget target) noexcept {
     return static_cast<u32>(target) - static_cast<u32>(SheetTarget::mark_read);
 }
 u32 sheet_tile(SheetTarget target) noexcept {
-    return static_cast<u32>(target) - static_cast<u32>(SheetTarget::boosts);
+    return static_cast<u32>(target) - static_cast<u32>(SheetTarget::invite);
 }
-Utf8View sheet_label(const UiGuildSheet& g, SheetTarget target) noexcept {
+Utf8View sheet_label(const UiGuildSheet&, SheetTarget target) noexcept {
     switch (target) {
-    case SheetTarget::boosts: return {g.boosts_text, g.boosts_bytes};
     case SheetTarget::invite: return utf8_literal("Invite");
     case SheetTarget::notifications: return utf8_literal("Notifications");
     case SheetTarget::settings: return utf8_literal("Settings");
     case SheetTarget::mark_read: return utf8_literal("Mark As Read");
-    case SheetTarget::channels_roles: return g.browse ? utf8_literal("Browse Channels") : utf8_literal("Channels & Roles");
     case SheetTarget::profile: return utf8_literal("Edit Per-server Profile");
     case SheetTarget::server_tag: return utf8_literal("Server Tag");
     case SheetTarget::show_all: return utf8_literal("Show All Channels");
@@ -528,7 +526,7 @@ float layout_sheet(UiGuildCardScene& s, UiTextMeasureCache* cache, float width) 
     // The tiles: the items share the width 15 apart, each tile centred over its label (equal columns).
     SheetTarget tiles[kUiGuildSheetTiles];
     u32 count = 0;
-    for (u32 t = static_cast<u32>(SheetTarget::boosts); t <= static_cast<u32>(SheetTarget::settings); ++t)
+    for (u32 t = static_cast<u32>(SheetTarget::invite); t <= static_cast<u32>(SheetTarget::settings); ++t)
         if (sheet_shown(g, static_cast<SheetTarget>(t))) tiles[count++] = static_cast<SheetTarget>(t);
     if (count) {
         const float column = (content - kSheetTileGap * static_cast<float>(count - 1)) / static_cast<float>(count);
@@ -543,7 +541,7 @@ float layout_sheet(UiGuildCardScene& s, UiTextMeasureCache* cache, float width) 
         }
         y += kUiTouchTile + kSheetTileLabelGap + kSheetSmallLine + kUiTouchSheetPadding;
     }
-    y = layout_sheet_card(g, 0, SheetTarget::mark_read, SheetTarget::channels_roles, nullptr, y, width);
+    y = layout_sheet_card(g, 0, SheetTarget::mark_read, SheetTarget::mark_read, nullptr, y, width);
     y = layout_sheet_card(g, 1, SheetTarget::profile, SheetTarget::leave, nullptr, y, width);
     if (g.emoji_count) {
         // "Server Emoji" over a card of the emoji, up to ten in a row, and "+N" in the next cell for the rest.
@@ -601,13 +599,9 @@ void show_sheet(UiGuildCardScene& s, const UiGuildSheetContent& content, const U
     else if (bit) ui_touch_switch_flip(&g.flip, bit, (content.on & bit) != 0);
     g.on = content.on;
     g.muted = content.muted;
-    g.browse = content.browse;
     g.community = content.community;
     g.nickname_bytes = utf8_copy_truncated(g.nickname, sizeof(g.nickname), content.nickname);
     g.tag_bytes = utf8_copy_truncated(g.tag, sizeof(g.tag), content.tag);
-    TextBank boosts{g.boosts_text, sizeof(g.boosts_text), 0};
-    boost_count(boosts, content.boosts);
-    g.boosts_bytes = boosts.used;
     g.emoji_count = minimum(content.emoji_count, kUiGuildSheetEmoji);
     for (u32 i = 0; i < kUiGuildSheetEmoji; ++i)
         g.emoji_keys[i] = i < g.emoji_count ? content.emoji[i] : MediaAssetKey{};
@@ -692,7 +686,7 @@ bool sheet_text(const UiGuildCardScene& s, const Theme& theme, UiTextOutput* out
         owner, {g.more_text, g.more_bytes}, sheet_at(s, g.emoji_more), colors.muted, kSheetTiny | text_style_bold,
         ui_text_center);
     for (u32 i = 0; i < kUiGuildSheetTiles; ++i)
-        text(owner, sheet_label(g, static_cast<SheetTarget>(i + static_cast<u32>(SheetTarget::boosts))),
+        text(owner, sheet_label(g, static_cast<SheetTarget>(i + static_cast<u32>(SheetTarget::invite))),
              sheet_at(s, g.tile_labels[i]), colors.muted, kSheetTiny, ui_text_center);
     for (u32 i = 0; i < kUiGuildSheetRows; ++i) {
         if (!ui_rect_has_area(g.rows[i])) continue;
@@ -1200,7 +1194,7 @@ UiGuildSheetTarget ui_guild_card_sheet_hit(const UiGuildCardScene& s, float x, f
     if (!s.active || !g.active || !ui_rect_contains(sheet_clip(s), x, y)) return UiGuildSheetTarget::none;
     for (u32 i = 0; i < kUiGuildSheetTiles; ++i)
         if (ui_rect_has_area(g.tiles[i]) && ui_rect_contains(sheet_at(s, g.tiles[i]), x, y))
-            return static_cast<UiGuildSheetTarget>(i + static_cast<u32>(UiGuildSheetTarget::boosts));
+            return static_cast<UiGuildSheetTarget>(i + static_cast<u32>(UiGuildSheetTarget::invite));
     for (u32 i = 0; i < kUiGuildSheetRows; ++i)
         if (ui_rect_has_area(g.rows[i]) && ui_rect_contains(sheet_at(s, g.rows[i]), x, y))
             return static_cast<UiGuildSheetTarget>(i + static_cast<u32>(UiGuildSheetTarget::mark_read));
@@ -1209,7 +1203,7 @@ UiGuildSheetTarget ui_guild_card_sheet_hit(const UiGuildCardScene& s, float x, f
 
 UiRect ui_guild_card_sheet_tile(const UiGuildCardScene& s, float x, float y) noexcept {
     const UiGuildSheetTarget target = ui_guild_card_sheet_hit(s, x, y);
-    const u32 i = static_cast<u32>(target) - static_cast<u32>(UiGuildSheetTarget::boosts);
+    const u32 i = static_cast<u32>(target) - static_cast<u32>(UiGuildSheetTarget::invite);
     if (target == UiGuildSheetTarget::none || i >= kUiGuildSheetTiles) return {};
     const UiRect tile = sheet_at(s, s.sheet.tiles[i]), label = sheet_at(s, s.sheet.tile_labels[i]);
     return {minimum(tile.left, label.left), tile.top, maximum(tile.right, label.right), label.bottom};

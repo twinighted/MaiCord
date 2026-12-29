@@ -22,22 +22,11 @@ inline constexpr float kShellNavigationVoiceUserHeight = 32.0f;
 inline constexpr float kShellChannelHighlightLeft = 6.0f, kShellChannelHighlightRight = 8.0f;
 inline constexpr float kShellChannelIcon = 20.0f, kShellChannelIconLeft = 12.0f;
 inline constexpr float kShellChannelLabelLeft = 38.0f, kShellChannelIndent = 12.0f;
-// The Boost Goal's pill in its row: 8 DIPs shorter than the head and centred on it, across the highlight's span; on
-// touch 16 DIPs inside the column's sides, as the search pill and the hairlines (Discord's mobile list).
-inline UiRect shell_boost_goal_track(const UiRect& row, bool touch) noexcept {
-    const float centre = row.top + shell_navigation_head_height() * .5f,
-                half = shell_navigation_head_height() * .5f - 4.0f;
-    return {row.left + (touch ? 16.0f : kShellChannelHighlightLeft), centre - half,
-            row.right - (touch ? 16.0f : kShellChannelHighlightRight), centre + half};
-}
 inline constexpr float kShellCategoryHeight = 32.0f, kShellCategoryLineTop = 8.0f;
 inline constexpr float kShellCategoryNameLeft = 12.0f, kShellCategoryChevron = 12.0f, kShellCategoryGap = 4.0f;
 // Row controls: Create Invite and Edit Channel on a hovered or selected channel, a
 // category's Create Channel.
 inline constexpr float kShellChannelControl = 16.0f, kShellChannelControlGap = 4.0f;
-// The rows leading a server's list (events) end with a 9-DIP divider band whose
-// 1-DIP line runs from 12 DIPs in to 3 DIPs before the edge.
-inline constexpr float kShellNavigationDividerBand = 9.0f;
 // A live stage's topic or a voice channel's status takes one line under the
 // head; "Invite to Voice" follows the connected channel's users.
 inline constexpr float kShellNavigationStageTopicHeight = 20.0f;
@@ -122,12 +111,6 @@ struct ShellNavigationScene {
 #endif
     // Drag-and-drop reorder: the dimmed source and the drop line or ring.
     NavigationDragVisual drag;
-    // Host-set through shell_navigation_scene_set_banner: the list's extra top
-    // inset under the server banner, whether the pointer is over the header, and
-    // a revision the presentation stamp follows for banner media and hover changes.
-    float banner_inset;
-    bool banner_header_hovered;
-    u32 banner_revision;
     // Host-set: the category whose chevron is turning after a collapse toggle (0: none; its row draws the
     // chevron pointing down, turned by -90 degrees times chevron_turn in [0, 1]) and the turn now.
     u64 chevron_category;
@@ -157,13 +140,7 @@ bool shell_navigation_limit_pill(const UiRect& row, const ChannelViewRow& view, 
                                  ShellLimitPill* out) noexcept;
 // A pill count below 10,000 with at least two digits ("00", "02", "150"): writes up to 4 bytes, returns the count.
 u32 shell_navigation_limit_digits(u32 value, char* out) noexcept;
-// The banner state for the selected server: inset 0 (no banner) or
-// kUiGuildBannerListInset. A changed inset rebuilds the list on the next update.
-bool shell_navigation_scene_set_banner(ShellNavigationScene* scene, float inset, bool header_hovered,
-                                       u32 revision) noexcept;
-constexpr float shell_navigation_top_inset(const ShellNavigationScene& scene) noexcept {
-    return 8.0f + scene.banner_inset;
-}
+constexpr float shell_navigation_top_inset(const ShellNavigationScene&) noexcept { return 8.0f; }
 bool shell_navigation_scene_initialize(ShellNavigationScene* scene,
                                        Slice<ShellNavigationRowWidget> row_storage,
                                        Slice<UiWidget> widget_storage,

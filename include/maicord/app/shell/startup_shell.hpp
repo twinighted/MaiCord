@@ -16,7 +16,7 @@ struct UserStore;
 // list), the account panel and the display of the last page's authors.
 // Names, asset hashes and permissions only: no message content, unread or
 // mention counts, presence or member lists.
-inline constexpr u32 kStartupShellVersion = 1;
+inline constexpr u32 kStartupShellVersion = 2;
 // Only what the first frames can show: rows past these are offscreen and
 // arrive with READY.
 inline constexpr u32 kStartupShellGuildCapacity = 128;
@@ -48,7 +48,7 @@ enum StartupShellGuildFlag : u8 {
 };
 struct StartupShellGuild {
     u64 id;
-    StartupShellText name, icon, banner;
+    StartupShellText name, icon;
     u8 flags;
 };
 
@@ -91,7 +91,7 @@ struct StartupShellAuthor {
 };
 
 // The file stores the records in this layout: a change needs a new version.
-static_assert(sizeof(StartupShellText) == 8 && sizeof(StartupShellGuild) == 40 &&
+static_assert(sizeof(StartupShellText) == 8 && sizeof(StartupShellGuild) == 32 &&
               sizeof(StartupShellChannel) == 48 && sizeof(StartupShellConversation) == 48 &&
               sizeof(StartupShellUser) == 32 && sizeof(StartupShellAuthor) == 24);
 

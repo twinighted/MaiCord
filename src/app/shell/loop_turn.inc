@@ -101,29 +101,27 @@
     // clock, not the pre-drag time.
     restart_now_ms = clock_monotonic_milliseconds();
     restart_now_us = application_now_us();
-    application_account_logout_pump();
     application_account_switch_pump();
-    const bool logout_blocked = application_account_logout_blocked();
-    if (!logout_blocked && (!application_pump_attachments() || !application_forum_attachments_pump() ||
+    if ((!application_pump_attachments() || !application_forum_attachments_pump() ||
                             !application_voice_message_pump())) {
         log_write(LogLevel::error, "attachment", "attachment_pump_failed");
         exit_code = 6;
         break;
     }
     const u64 browser_deadline = application_login_browser_deadline();
-    if (!logout_blocked && (account_signal || browser_deadline && restart_now_ms >= browser_deadline) &&
+    if ((account_signal || browser_deadline && restart_now_ms >= browser_deadline) &&
         !application_login_pump()) {
         log_write(LogLevel::error, "auth", "login_pump_failed");
         exit_code = 7;
         break;
     }
-    if (!logout_blocked) application_account_reconnect_tick(restart_now_ms);
+    application_account_reconnect_tick(restart_now_ms);
     // Background voice keybinds: the turn of their 20 ms wake samples the chords here. Only a chord that ran its
     // action makes account work.
-    const bool keybind_action = !logout_blocked && application_shortcuts_pump();
+    const bool keybind_action = application_shortcuts_pump();
     application_voice_save_tick();
     const bool account_work =
-        !logout_blocked && (account_signal || keybind_action ||
+        (account_signal || keybind_action ||
                             (draft_handle && wait_ready(waited, draft_handle_index)) ||
                             application_nonvisual_wake_due(restart_now_ms) ||
                             application_notifications_gateway_pending(&g_app));
@@ -139,8 +137,8 @@
     }
     // One bounded notification/history continuation after native dispatch.
     // Its wake schedules the next outer iteration, never recursive draining.
-    if (!logout_blocked) application_notifications_drain(&g_app);
-    if (!logout_blocked && g_app.account_ui &&
+    application_notifications_drain(&g_app);
+    if (g_app.account_ui &&
         (dispatched_messages || account_work || application_smooth_scroll_active())) {
         const u32 revision = g_app.account_ui->chat_state.channel_mutations;
         if (!application_read_state_observe())
@@ -170,7 +168,7 @@
         restart_now_ms, begin_frame || !frame_clock_available);
     // One media drain per turn, after scroll has selected the viewport.
     // Pure animation ticks do not run the REST/Gateway projection pump.
-    if (!logout_blocked &&
+    if (
         (account_work || begin_frame || g_app.frame_pending ||
          (!frame_clock_available &&
           (application_animation_frame_due(restart_now_us) ||
@@ -219,37 +217,35 @@
         exit_code = 6;
         break;
     }
-    if (!logout_blocked) application_login_tick_caret(restart_now_ms);
+    application_login_tick_caret(restart_now_ms);
     application_text_form_tick(restart_now_ms);
     maintain_renderer_caches(restart_now_ms);
-    if (!logout_blocked) {
-        application_forum_form_tick(restart_now_ms);
-        application_friends_tick(restart_now_ms);
-        application_search_tick(restart_now_ms);
-        application_voice_invite_tick(restart_now_ms);
-        application_toast_tick(restart_now_ms);
-        application_dm_profile_tick(restart_now_ms);
-        const u64 poll_wake = application_poll_next_wake();
-        if (poll_wake && restart_now_ms >= poll_wake) {
-            application_poll_synchronize();
-            if (!refresh_account_text(true)) log_write(LogLevel::warning, "poll", "expiry_refresh_failed");
-        }
-        application_media_picker_tick(application_motion_now_ms());
-        application_channel_overview_tick(restart_now_ms);
-        application_account_settings_test_open();
-        if (!application_tooltip_synchronize(restart_now_ms))
-            log_write(LogLevel::warning, "ui", "tooltip_synchronize_failed");
-        application_notification_controls_tick(restart_now_ms);
-        application_custom_status_tick();
-        application_activity_tick(restart_now_ms);
-        application_streamer_mode_synchronize();
-        application_notice_synchronize(application_motion_now_ms());
-        application_tick_message_composer_caret(restart_now_ms);
-        application_composer_spellcheck_tick(restart_now_ms);
-        application_message_interaction_tick(restart_now_ms);
+    application_forum_form_tick(restart_now_ms);
+    application_friends_tick(restart_now_ms);
+    application_search_tick(restart_now_ms);
+    application_voice_invite_tick(restart_now_ms);
+    application_toast_tick(restart_now_ms);
+    application_dm_profile_tick(restart_now_ms);
+    const u64 poll_wake = application_poll_next_wake();
+    if (poll_wake && restart_now_ms >= poll_wake) {
+        application_poll_synchronize();
+        if (!refresh_account_text(true)) log_write(LogLevel::warning, "poll", "expiry_refresh_failed");
     }
+    application_media_picker_tick(application_motion_now_ms());
+    application_channel_overview_tick(restart_now_ms);
+    application_account_settings_test_open();
+    if (!application_tooltip_synchronize(restart_now_ms))
+        log_write(LogLevel::warning, "ui", "tooltip_synchronize_failed");
+    application_notification_controls_tick(restart_now_ms);
+    application_custom_status_tick();
+    application_activity_tick(restart_now_ms);
+    application_streamer_mode_synchronize();
+    application_notice_synchronize(application_motion_now_ms());
+    application_tick_message_composer_caret(restart_now_ms);
+    application_composer_spellcheck_tick(restart_now_ms);
+    application_message_interaction_tick(restart_now_ms);
 #if !defined(MAICORD_ISOLATED_MAIN)
-    if (!logout_blocked && g_app.login.remote_restart_at_ms != 0 &&
+    if (g_app.login.remote_restart_at_ms != 0 &&
         restart_now_ms >= g_app.login.remote_restart_at_ms && g_app.login.visible &&
         !g_app.login.remote_active && !login_browser_mode(g_app.login.status)) {
         g_app.login.remote_restart_at_ms = 0;
@@ -282,7 +278,7 @@
     // follows the frame: its first COM activation and Shell_NotifyIcon
     // round trips would otherwise delay the first image.
 #if !defined(MAICORD_STARTUP_PROBE)
-    if (!logout_blocked) application_taskbar_attention_tick(restart_now_ms);
+    application_taskbar_attention_tick(restart_now_ms);
 #endif
 #if !defined(MAICORD_ISOLATED_MAIN) && !defined(MAICORD_STARTUP_PROBE)
     application_desktop_tick(restart_now_ms);

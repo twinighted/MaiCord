@@ -219,19 +219,17 @@ void project_trait_emoji(UiGuildCardContent* content) noexcept {
     }
 }
 #if defined(MAICORD_TOUCH_SHELL)
-// The rows the card adds to the menu's: the boosts once the profile is here, and Server Tag with the tag while the
-// account does not wear it.
+// The row the card adds to the menu's: Server Tag with the tag while the account does not wear it.
 void sheet_extras(UiGuildSheetContent* sheet) noexcept {
     const auto& c = *g_card;
     const bool ready = c.phase == Phase::ready;
-    sheet->boosts = ready ? c.profile.premium_subscription_count : 0;
     if (ready && c.profile.tag_bytes && !wears_tag(c.guild_id)) {
         sheet->shown |= ui_guild_sheet_bit(UiGuildSheetTarget::server_tag);
         sheet->tag = {c.profile.tag, c.profile.tag_bytes};
     }
 }
-// The server sheet's part: its rows and emoji, the boosts once the profile is here, and until then the server's own
-// name and community flag; the icon is the one the server rail shows. False once the server is gone.
+// The server sheet's part: its rows and emoji, and until the profile is here the server's own name and community flag;
+// the icon is the one the server rail shows. False once the server is gone.
 bool project_sheet(UiGuildCardContent* content) noexcept {
     auto& c = *g_card;
     UiGuildSheetContent sheet{};

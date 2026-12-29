@@ -64,7 +64,7 @@ void test_cdn_response_storage(void (*check)(bool, const char*) noexcept) noexce
     runtime->transport_ready = true;
     runtime->transport_idle_since_ms = 500;
     retire_idle_transport(runtime, 500 + kTlsStreamIdleReuseMs - 1);
-    const bool kept = runtime->transport_ready;
+    const bool kept = runtime->transport_ready && kTlsStreamIdleReuseMs == 30'000;
     retire_idle_transport(runtime, 500 + kTlsStreamIdleReuseMs);
     check(kept && !runtime->transport_ready,
           "cdn_idle_connection_is_retired_before_the_edge_closes_it");

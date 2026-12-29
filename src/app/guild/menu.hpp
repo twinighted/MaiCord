@@ -46,14 +46,12 @@ inline constexpr u32 kGuildMenuContextMaximumRows = 3;
 u32 application_guild_menu_context_items(u64 guild_id, GuildMenuContextGroup group, Slice<PopupItem> output) noexcept;
 
 #if defined(MAICORD_TOUCH_SHELL)
-// The server sheet's rows and their state for a live guild (sheet_scene.hpp), everything but the boost count; false
-// for any other guild. The tiles: Boosts (opening Boost Perks with that settings page's permission), Invite (with a
-// channel to invite to), Notifications, Settings (with a permitted page). The rows: Mark As Read (muted while nothing is
-// unread), Channels & Roles on a community server (Browse Channels without onboarding questions), Edit Per-server
-// Profile (who may change their nickname; the nickname under it), Show All Channels (community channel opt-in, on while
-// opt-in is off), Hide Muted Channels, Allow Direct Messages and Allow Message Requests (privacy.*_guild_ids; muted
-// until the synced settings load, requests muted while DMs are off), Report Server, Leave Server (not for the owner);
-// and the server's emoji.
+// The server sheet's rows and their state for a live guild, everything but the boost count; false for any other
+// guild. The tiles: Invite (with a channel to invite to), Notifications, Settings (with a permitted page). The rows:
+// Mark As Read (muted while nothing is unread), Edit Per-server Profile (who may change their nickname; the nickname
+// under it), Show All Channels (community channel opt-in, on while opt-in is off), Hide Muted Channels, Allow Direct
+// Messages and Allow Message Requests (privacy.*_guild_ids; muted until the synced settings load, requests muted while
+// DMs are off), Report Server, Leave Server (not for the owner); and the server's emoji.
 bool application_guild_menu_sheet_content(u64 guild_id, UiGuildSheetContent* content) noexcept;
 // A tap on a tile or row of the server sheet; a switch flips at once and the sheet stays, anything else is run after
 // the caller closed the sheet. Stale targets (a row the guild no longer offers) change nothing.

@@ -1,28 +1,21 @@
     drain_deferred_text_services();
     application_downloads_pump();
-    application_account_logout_pump();
     application_account_switch_pump();
-    // The pumps above are the last step before the wait that changes the logout block.
-    const bool wait_blocked = application_account_logout_blocked();
     Waitable wait_handles[kAccountHostNotificationHandleCapacity + 19];
-    const u32 account_handle_count =
-        wait_blocked ? 0 : account_host_notification_handles(&g_app.account, wait_handles);
+    const u32 account_handle_count = account_host_notification_handles(&g_app.account, wait_handles);
     u32 wait_handle_count = account_handle_count;
     const auto push_handle = [&](Waitable handle) noexcept {
         if (handle) wait_handles[wait_handle_count++] = handle;
     };
-    if (!wait_blocked) {
-        push_handle(application_attachment_notification());
-        push_handle(application_forum_attachments_notification());
-        push_handle(application_guild_settings_notification());
-    }
+    push_handle(application_attachment_notification());
+    push_handle(application_forum_attachments_notification());
+    push_handle(application_guild_settings_notification());
     const u32 draft_handle_index = wait_handle_count;
-    if (!wait_blocked) push_handle(application_draft_save_notification());
+    push_handle(application_draft_save_notification());
     const bool draft_handle = wait_handle_count != draft_handle_index;
     push_handle(application_preferences_notification());
     push_handle(application_custom_theme_notification());
     push_handle(application_downloads_notification());
-    push_handle(application_account_logout_notification());
     push_handle(application_account_switch_notification());
     push_handle(application_packages_notification());
     // The watched folders' notifications end at quit_handle_index (loop_turn.inc passes those the wait saw set).
@@ -64,11 +57,9 @@
     }
     u32 timeout = application_wait_timeout(wait_now_ms, wait_now_us, frame_handle_index != 0xFFFFFFFFu,
                                            window_hidden, visual_wake);
-    if (!wait_blocked) {
-        timeout = minimum(timeout, application_attachment_wait_timeout(wait_now_ms));
-        timeout = minimum(timeout, application_voice_message_wait_timeout(wait_now_ms));
-        timeout = minimum(timeout, application_forum_attachments_wait_timeout(wait_now_ms));
-    }
+    timeout = minimum(timeout, application_attachment_wait_timeout(wait_now_ms));
+    timeout = minimum(timeout, application_voice_message_wait_timeout(wait_now_ms));
+    timeout = minimum(timeout, application_forum_attachments_wait_timeout(wait_now_ms));
     timeout = minimum(timeout, application_custom_theme_wait_timeout(wait_now_ms));
     if (retained_frame_permit) timeout = 0;
     if (frame_handle_index != 0xFFFFFFFFu) {

@@ -5,7 +5,6 @@
 namespace maicord {
 
 bool win32_shell_message(HWND, UINT, WPARAM, LPARAM, LRESULT*) noexcept { return false; }
-bool win32_input_blocked() noexcept { return false; }
 u32 win32_caption_height() noexcept { return 0; }
 bool win32_caption_hidden() noexcept { return true; }
 FrameHit win32_caption_hit(float, float) noexcept { return FrameHit::client; }

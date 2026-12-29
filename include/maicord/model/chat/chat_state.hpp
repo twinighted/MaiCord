@@ -72,13 +72,11 @@ constexpr bool guild_member_flags_quarantined(u32 flags) noexcept {
 }
 // Community features carried in GuildRecord::upload_features above the
 // upload-size bits (1, 2, 4), from the guild's features array, and
-// ANIMATED_BANNER (an a_ banner animates only with it).
 enum GuildCommunityFeature : u8 {
     guild_record_community = 1u << 3,
     guild_record_onboarding = 1u << 4,
     guild_record_verification_gate = 1u << 5,
     guild_record_onboarding_prompts = 1u << 6,
-    guild_record_animated_banner = 1u << 7,
 };
 // Rules hold the composer while the member is pending in a server that
 // screens members (onboarding servers clear pending through onboarding).
@@ -122,9 +120,6 @@ struct GuildInput {
     u8 nsfw_level;
     bool nsfw_level_known;
     const GuildSettings* settings;
-    // "banner" key seen: the hash (empty for null) replaces the stored one.
-    Utf8View banner_hash;
-    bool banner_known;
     // The current member's join time (the gateway guild's joined_at) in Unix seconds; zero keeps the stored one.
     u32 joined_seconds;
 };
@@ -213,9 +208,6 @@ struct GuildRecord {
     bool channel_opt_in : 1;
     u8 upload_features;
     u8 nsfw_level;
-    // Guild banner hash (cdn /banners/{guild}/{hash}); a_ marks an animated one.
-    char banner_hash[kGuildIconHashMaximumBytes];
-    u8 banner_hash_bytes;
     // The server has ENHANCED_ROLE_COLORS: its roles' secondary and tertiary colours paint gradient names. A role keeps
     // its colours when the server loses the feature; the official client then shows the primary colour only.
     bool enhanced_role_colors;
@@ -228,7 +220,7 @@ struct GuildRecord {
     ChannelList channel_list;
     GuildSettings settings;
 };
-static_assert(sizeof(GuildSettings) == 32 && sizeof(GuildRecord) == 176);
+static_assert(sizeof(GuildSettings) == 32 && sizeof(GuildRecord) == 136);
 
 struct ChannelRecord {
     u64 id;
@@ -655,8 +647,6 @@ const RoleRecord* chat_state_store_find_role(const ChatStateStore& store, u64 gu
 Utf8View chat_state_store_guild_name(const ChatStateStore& store,
                                         const GuildRecord& record) noexcept;
 Utf8View chat_state_store_guild_icon_hash(const GuildRecord& record) noexcept;
-// Empty when the guild has no banner (or it is not known yet).
-Utf8View chat_state_store_guild_banner_hash(const GuildRecord& record) noexcept;
 Utf8View chat_state_store_channel_name(const ChatStateStore& store,
                                           const ChannelRecord& record) noexcept;
 Utf8View chat_state_store_role_name(const ChatStateStore& store,

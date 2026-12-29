@@ -86,17 +86,6 @@ bool gateway_client_event_guild_icon(const GatewayClientEvent& event, ConstSlice
     return true;
 }
 
-bool gateway_client_event_guild_banner(const GatewayClientEvent& event, ConstSlice<u8> payload,
-                                       Utf8View* banner_hash) noexcept {
-    if (!guild_event_payload(event, payload) || !event.state.guild_banner ||
-        gateway_client_guild_strings_bytes(event.state) > payload.count)
-        return false;
-    const u32 offset = static_cast<u32>(event.state.name_bytes) + event.state.icon_bytes;
-    const u32 bytes = gateway_client_guild_banner_bytes(event.state);
-    *banner_hash = Utf8View{bytes ? reinterpret_cast<const char*>(payload.data) + offset : nullptr, bytes};
-    return true;
-}
-
 bool gateway_client_event_next_guild_channel(const GatewayClientEvent& event, ConstSlice<u8> payload, u32* cursor,
                                              u32* index, GatewayClientGuildChannelRecord* record) noexcept {
     if (event.kind != GatewayClientEventKind::dispatch ||

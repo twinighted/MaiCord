@@ -54,15 +54,12 @@ u16 shell_header_flags(bool friends) noexcept {
                                      ui->chat_state.selected_channel_id))
         flags |= ui_shell_layout_guild_invite;
 #if defined(MAICORD_TOUCH_SHELL)
-    // The touch server header shows a community or discoverable server's members line, under the server's banner.
+    // The touch server header shows a community or discoverable server's members line.
     const bool server = ui && !ui->chat_state.home_selected;
     const GuildDetailRecord* details =
         server ? guild_detail_store_find(ui->guild_details, ui->chat_state.selected_guild_id) : nullptr;
     if (details && (details->features & (guild_feature_community | guild_feature_discoverable)))
         flags |= ui_shell_layout_guild_members;
-    const GuildRecord* guild = server ? chat_state_store_find_guild(ui->chat_state, ui->chat_state.selected_guild_id)
-                                      : nullptr;
-    if (guild && chat_state_store_guild_banner_hash(*guild).bytes) flags |= ui_shell_layout_guild_banner;
 #endif
     return flags;
 }

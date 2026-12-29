@@ -115,6 +115,28 @@ void message_log_records() noexcept {
               data_path(current, 512, L"message-log\\messages.jsonl", false).ok() &&
               !file_path_kind(current, &kind) && !file_path_kind(previous, &kind),
           "message log: wipe deletes both files and resets the counters");
+    // Exact JSON Lines bytes after the formatting helper swap: zeroes and the largest u64 both serialize as before.
+    r = {};
+    r.operation = message_log_create;
+    r.id = 18446744073709551615ull;
+    r.channel_id = 1;
+    r.content = utf8_literal("x");
+    message_log_observe(nullptr, r);
+    FileHandle exact_file = file_open(
+        current, {FileAccess::read, FileCreate::existing, kFileShareRead | kFileShareWrite | kFileShareDelete, 0});
+    char exact_bytes[256]{};
+    u32 exact_read = 0;
+    const bool exact_ok = exact_file && exact_file != INVALID_HANDLE_VALUE &&
+                          file_read(exact_file, exact_bytes, sizeof(exact_bytes), &exact_read) &&
+                          file_close(exact_file);
+    static constexpr char kExactLine[] =
+        "{\"op\":\"create\",\"id\":18446744073709551615,\"channel\":1,\"author\":0,\"ts\":0,\"edited\":0,"
+        "\"content\":\"x\"}\n";
+    check(exact_ok && exact_read == sizeof(kExactLine) - 1 &&
+              bytes_equal(exact_bytes, kExactLine, exact_read) &&
+              message_log_status().records == 1 && message_log_status().bytes == exact_read,
+          "message log: decimal formatting and literal appends keep the exact JSON Lines bytes");
+    message_log_wipe();
     message_log_close();
     check(!message_log_status().open, "message log: close releases the file");
 }

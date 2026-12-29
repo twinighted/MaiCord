@@ -1,5 +1,4 @@
 #include "rest_client_internal.hpp"
-#include "maicord/app/account/account_logout.hpp"
 #include "maicord/app/account/user_client_configuration.hpp"
 #include "maicord/app/account/client_session_metadata.hpp"
 #include "maicord/app/net/signed_out_session.hpp"
@@ -509,13 +508,6 @@ void release_completed_response(RestClient* client, RestClientRuntime* runtime) 
     // The published body size is the response's body size, so a credential answer's published body is erased.
     erase_response_storage(runtime);
     reset_value<RestClientResponse>(&runtime->completed);
-    const auto logout = read_acquire(&runtime->logout_request_id);
-    if (logout && read_acquire(&runtime->logout_reservation_id) == logout) {
-        InterlockedExchange64(&runtime->logout_reservation_id, 0);
-        runtime->logout_preempt_id = 0;
-        runtime->logout_cancelled = false;
-    }
-    write_release(&runtime->logout_request_id, 0);
     reset_value<RestTransaction>(&runtime->transaction);
     release_extended_body(runtime);
     event_reset(client->response_event);
@@ -790,17 +782,7 @@ TlsStreamEvent begin_resolution(RestClient* client, RestClientRuntime* runtime,
 
 bool reject_restricted_request(RestClient* client, RestClientRuntime* runtime) noexcept {
     const auto required = required_action(client);
-    const RestClientRequest request{{runtime->request_target, runtime->command.target_bytes},
-                                    {runtime->request_body, runtime->command.body_bytes},
-                                    runtime->command.route,
-                                    runtime->command.request_id,
-                                    runtime->command.timeout_ms,
-                                    runtime->command.json_body,
-                                    {runtime->audit_reason, runtime->command.audit_reason_bytes},
-                                    {runtime->extra_headers, runtime->command.extra_headers_bytes}};
-    const bool logout = runtime->authorization == RestAuthorization::normal_user &&
-                        account_logout_request_valid(request);
-    if (runtime->authorization != RestAuthorization::normal_user || logout ||
+    if (runtime->authorization != RestAuthorization::normal_user ||
         (!authentication_rejected(client) &&
          account_request_allowed(required, runtime->command.route.method)))
         return false;

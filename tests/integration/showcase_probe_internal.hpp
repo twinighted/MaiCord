@@ -51,7 +51,7 @@ void paint_game_cover(u8* out, u32 w, u32 h, u32 game) noexcept;
 // A pixel-art night scene for the gallery channel: 0 moonlit hills, 1 a city skyline.
 void paint_pixel_scene(u8* out, u32 w, u32 h, u32 scene) noexcept;
 
-// --- The content pages (showcase_probe_hub.cpp, showcase_probe_channels.cpp) -------------------------------------
+// --- The Server Hub page (showcase_probe_hub.cpp) -----------------------------------------------------------------
 
 // The games of the Server Hub, by their application ids.
 constexpr u32 kShowcaseGames = 5;
@@ -94,8 +94,6 @@ bool showcase_account_ui(const ShowcaseWorld& world) noexcept;
 // The Server Hub page with its data loaded (hub.cpp's owner), or null.
 const app_detail::ContentPageOwner* showcase_hub_page(const ShowcaseWorld& world) noexcept;
 ShowcasePicture showcase_hub_picture(u32 slot) noexcept;
-// Channels & Roles on its Browse Channels tab (channels_roles.cpp's page), or null.
-const app_detail::ContentPageOwner* showcase_channels_page(const ShowcaseWorld& world) noexcept;
 
 } // namespace showcase_probe_detail
 

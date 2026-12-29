@@ -291,11 +291,6 @@ bool visit_top_games(void* opaque, JsonString name, JsonValue value) noexcept {
            fail(&p.error);
 }
 
-constexpr FieldDef kVanityDefs[]{
-    {"code", MAICORD_FIELD_TEXT_OR_NULL(GuildAdminVanity, code, code_bytes)},
-    {"uses", MAICORD_FIELD_NUMBER_OR_NULL(GuildAdminVanity, uses)},
-};
-MAICORD_FIELD_TABLE(kVanitySpec, kVanityDefs, nullptr, kCodes, kDepth);
 
 // permissions (a decimal string), and the colour, which holds 24 bits.
 bool role_hook(ObjectReader& r, u32 index, const JsonValue& value) noexcept {
@@ -473,14 +468,6 @@ GuildAdminResult guild_admin_decode_profile(const Utf8View& body, const Slice<u3
                                             GuildAdminProfile* output) noexcept {
     GuildAdminProfile value{};
     const auto result = decode_object(body, scratch, kProfileSpec, &value);
-    if (result.ok()) *output = value;
-    return result;
-}
-
-GuildAdminResult guild_admin_decode_vanity(const Utf8View& body, const Slice<u32>& scratch,
-                                           GuildAdminVanity* output) noexcept {
-    GuildAdminVanity value{};
-    const auto result = decode_object(body, scratch, kVanitySpec, &value);
     if (result.ok()) *output = value;
     return result;
 }

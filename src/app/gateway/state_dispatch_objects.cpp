@@ -179,7 +179,7 @@ bool visit_guild_setting(StateObjectContext* context, u32 index, JsonValue value
 
 // The state keys, then the guild setting keys (visit_guild_setting), then the guild detail keys
 // (gateway_guild_detail_visit), in one lookup.
-constexpr u32 kStateKeys = 53, kSettingKeys = 9, kDetailKeys = 17;
+constexpr u32 kStateKeys = 53, kSettingKeys = 9, kDetailKeys = 15;
 
 bool visit_state_member(void* opaque, JsonString name, JsonValue value) noexcept {
     auto* context = static_cast<StateObjectContext*>(opaque);
@@ -197,8 +197,8 @@ bool visit_state_member(void* opaque, JsonString name, JsonValue value) noexcept
         "default_auto_archive_duration", "user_limit", "topic",
         "pending", "mfa_level", "verification_level", "default_message_notifications", "explicit_content_filter",
         "system_channel_id", "afk_channel_id", "afk_timeout", "communication_disabled_until",
-        "premium_tier", "premium_subscription_count", "system_channel_flags", "rules_channel_id",
-        "public_updates_channel_id", "safety_alerts_channel_id", "premium_progress_bar_enabled", "description",
+        "premium_tier", "system_channel_flags", "rules_channel_id",
+        "public_updates_channel_id", "safety_alerts_channel_id", "description",
         "vanity_url_code", "incidents_data", "member_count", "splash", "preferred_locale",
         "owner_configured_content_level", "discovery_splash", "guild_space_settings", "experiments">(name);
     if (index >= kStateKeys + kSettingKeys) {
@@ -272,14 +272,7 @@ bool visit_state_member(void* opaque, JsonString name, JsonValue value) noexcept
         if (!mark_field(context, gateway_client_state_field_icon)) return false;
         if (value.kind == JsonValueKind::null_value) return true;
         return json_value_as_string(value, &context->icon) ? true : reject(context);
-    case 18:
-        // Presentation only (guilds; users and members carry their own): a
-        // repeated or non-string banner is ignored rather than rejecting.
-        if (context->banner_seen) return true;
-        context->banner_seen = value.kind == JsonValueKind::null_value ||
-                               json_value_as_string(value, &context->banner);
-        if (!context->banner_seen) reset_value(&context->banner);
-        return true;
+    case 18: return true; // Guild banners are not shown; the key stays in the table so indices stay stable.
     case 19:
         return snowflake_member(context, gateway_client_state_field_owner_id, value, &context->mutation.owner_id);
     case 21:
@@ -734,15 +727,14 @@ GatewayEventDecodeResult decode_state_object(JsonValue value, Slice<u32> scratch
                      JsonString name{};
                      if (!json_value_as_string(value, &name)) return true;
                      static constexpr u8 bits[] = {1, 2, 4, guild_record_community, guild_record_onboarding,
-                                                   guild_record_verification_gate, guild_record_onboarding_prompts,
-                                                   guild_record_animated_banner};
+                                                   guild_record_verification_gate, guild_record_onboarding_prompts};
                      const u32 index = member_index<"MAX_FILE_SIZE_50_MB", "MAX_FILE_SIZE_100_MB",
                                                     "MAX_FILE_SIZE_250_MB", "COMMUNITY", "GUILD_ONBOARDING",
                                                     "MEMBER_VERIFICATION_GATE_ENABLED",
-                                                    "GUILD_ONBOARDING_HAS_PROMPTS", "ANIMATED_BANNER",
+                                                    "GUILD_ONBOARDING_HAS_PROMPTS",
                                                     "ENHANCED_ROLE_COLORS">(name);
-                     if (index < 8) guild->upload_features |= bits[index];
-                     guild->enhanced_role_colors |= index == 8;
+                     if (index < 7) guild->upload_features |= bits[index];
+                     guild->enhanced_role_colors |= index == 7;
                      return true;
                  },
                  &context.mutation)
@@ -796,10 +788,6 @@ bool merge_guild_properties(StateObjectContext* object, const StateObjectContext
         if ((object->mutation.fields & icon) != 0) return false;
         object->icon = properties.icon;
         object->mutation.fields |= icon;
-    }
-    if (properties.banner_seen && !object->banner_seen) {
-        object->banner = properties.banner;
-        object->banner_seen = true;
     }
     if (properties.features_seen && !object->features_seen) {
         object->features = properties.features;

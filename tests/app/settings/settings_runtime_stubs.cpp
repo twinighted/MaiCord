@@ -213,8 +213,6 @@ bool application_initialize_account_ui(Application&) noexcept { return false; }
 void application_release_account_ui(Application&) noexcept {}
 bool application_login_view_suspend(bool) noexcept { return true; }
 bool application_channel_overview_active() noexcept { return false; }
-bool application_account_logout_available() noexcept { return false; }
-bool application_account_logout_open() noexcept { return false; }
 void application_channel_overview_close(bool) noexcept {
 }
 void application_channel_overview_release() noexcept {

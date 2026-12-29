@@ -11,5 +11,3 @@ MAICORD_ICON(strikethrough, "lucide/strikethrough")
 MAICORD_ICON(camera, "lucide/camera")
 // Settings' Web Browser row, Discord's globe.
 MAICORD_ICON(globe, "lucide/globe")
-// For Later: Bookmark Message on the message sheet and the Notifications page's bookmarks.
-MAICORD_ICON(bookmark, "lucide/bookmark")

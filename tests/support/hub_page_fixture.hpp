@@ -3,7 +3,7 @@
 // application around the hub answers (the game cache, the account's status and settings, the profile, the sharing
 // dialog and the content page host, which the page does not need to lay out), and the hub's data loaded as
 // GET /guilds/{g}/space and its hydrate answer bring it. The unit defines what its executable has nowhere else:
-// application_content_page, application_content_page_close, application_guild_banner_media and game_lookup_want.
+// application_content_page, application_content_page_close and game_lookup_want.
 #include "maicord/core/text_bank.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/media/core/asset.hpp"

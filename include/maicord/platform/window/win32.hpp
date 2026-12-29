@@ -67,10 +67,7 @@ bool win32_caption_title_bar(FrameBarRects* rectangles) noexcept; // false witho
 // has: UI Automation and the shell integration. win32_shell_message returns true when it handled the raw message and
 // `*result` is its LRESULT; it runs ahead of the sink, after the caption frame glue (UI Automation: WM_GETOBJECT and
 // its deferred actions, tray icon callbacks, a second launch).
-// win32_input_blocked tells whether a modal owns all input: a message of the input classes the sink does not model
-// (IME, clipboard commands) is then swallowed instead of reaching the default procedure.
 bool win32_shell_message(HWND window, UINT message, WPARAM wparam, LPARAM lparam, LRESULT* result) noexcept;
-bool win32_input_blocked() noexcept;
 
 // Registers the window class and creates the main window with the window procedure of this backend, which
 // translates every message into a WindowEvent for `sink` (win32_translate) and runs the hooks around it; its system

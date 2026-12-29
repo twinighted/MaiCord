@@ -1,6 +1,5 @@
 #include "../media/downloads.hpp"
 #include "../shell/toast.hpp"
-#include "application_account_logout.hpp"
 #include "../shell/state.hpp"
 #include "account_presentation.hpp"
 #include "../chat/composer/composer.hpp"
@@ -53,7 +52,7 @@ namespace {
 bool g_status_request;
 #endif
 bool surface_available() noexcept {
-    return !application_account_logout_blocked() && g_app.account_ui && !g_app.login.visible &&
+    return g_app.account_ui && !g_app.login.visible &&
            !application_settings_active() && !application_friends_requests_active() &&
            !(g_app.renderer.text_form && g_app.renderer.text_form->scene &&
              g_app.renderer.text_form->scene->active) &&

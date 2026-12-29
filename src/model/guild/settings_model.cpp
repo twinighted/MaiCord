@@ -67,7 +67,7 @@ GuildSettingsAccess guild_settings_access(const ChatStateStore& store, u64 guild
 
 u32 guild_settings_sections(PermissionSet p) noexcept {
     if (!(p & kGuildSettingsOpenPermissions)) return 0;
-    u32 sections = guild_settings_profile | guild_settings_engagement | guild_settings_boost_perks;
+    u32 sections = guild_settings_profile | guild_settings_engagement;
     if (permission_has(p, kPermissionManageGuild))
         sections |= guild_settings_invites | guild_settings_safety | guild_settings_automod | guild_settings_server_tag;
     if (permission_has(p, kPermissionManageGuild) || permission_has(p, kPermissionManageWebhooks))
@@ -483,59 +483,6 @@ bool guild_server_profile_write(const GuildServerProfileDraft& draft, Utf8View i
     value.game_application_ids = {p.game_application_ids, p.game_count};
     *write = value;
     return true;
-}
-
-bool guild_boost_equal(const GuildBoostDraft& a, const GuildBoostDraft& b) noexcept {
-    return a.banner == b.banner && a.splash == b.splash && a.progress_bar == b.progress_bar;
-}
-
-bool guild_boost_patch(const GuildBoostDraft& draft, Utf8View banner_hash, Utf8View splash_hash, Utf8View banner_uri,
-                       Utf8View splash_uri, GuildSettingsPatch* patch) noexcept {
-    if ((draft.banner == GuildProfileImageEdit::replace && !banner_uri.bytes) ||
-        (draft.splash == GuildProfileImageEdit::replace && !splash_uri.bytes))
-        return false;
-    const auto image = [](GuildProfileImageEdit edit, Utf8View hash, Utf8View uri) noexcept {
-        return edit == GuildProfileImageEdit::replace ? uri : edit == GuildProfileImageEdit::remove ? Utf8View{} : hash;
-    };
-    GuildSettingsPatch value{};
-    value.fields = guild_settings_patch_splash | guild_settings_patch_banner | guild_settings_patch_progress_bar;
-    value.splash = image(draft.splash, splash_hash, splash_uri);
-    value.banner = image(draft.banner, banner_hash, banner_uri);
-    value.premium_progress_bar_enabled = draft.progress_bar;
-    *patch = value;
-    return true;
-}
-
-u32 guild_vanity_code_input(Utf8View typed, Slice<char> output) noexcept {
-    u32 bytes = 0, units = 0;
-    for (u32 i = 0; i < typed.bytes;) {
-        const u8 lead = static_cast<u8>(typed.data[i]);
-        const u32 length = lead < 0x80 ? 1 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
-        const u32 width = length == 4 ? 2 : 1;
-        if (i + length > typed.bytes || units + width > kGuildAdminVanityCodeCharacters ||
-            bytes + length > output.count)
-            break;
-        for (u32 j = 0; j < length; ++j)
-            output[bytes + j] = typed.data[i + j] == ' ' ? '-' : typed.data[i + j];
-        bytes += length;
-        units += width;
-        i += length;
-    }
-    return bytes;
-}
-
-Utf8View guild_vanity_error_text(u64 code) noexcept {
-    switch (code) {
-    case 10'003: return utf8_literal("Set a text channel that every member can see first.");
-    case 50'013: return utf8_literal("Your account cannot change the custom invite link.");
-    case 50'001:
-    case 20'044: return utf8_literal("This server cannot have a custom invite link.");
-    case 20'040: return utf8_literal("The link cannot be cleared while the server's web page is published.");
-    case 20'045: return utf8_literal("A custom invite link needs boost level 3, or a partnered or verified server.");
-    default:
-        return utf8_literal("The link did not change: it is taken, too short, or has characters other than letters, "
-                            "numbers and dashes.");
-    }
 }
 
 bool guild_settings_channel_before(const ChatStateStore& state, GuildChannelPickerOrder order, const ChannelRecord& a,

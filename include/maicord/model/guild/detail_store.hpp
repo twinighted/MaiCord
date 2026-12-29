@@ -5,18 +5,16 @@
 namespace maicord {
 
 // Server details that GuildRecord does not hold, kept per guild beside the
-// chat state: boost state, system-message flags, community channels, the
+// chat state: boost tier, system-message flags, community channels, the
 // description and vanity code, and features.
 
 // Fields observed for a guild; only these replace stored values.
 enum GuildDetailField : u16 {
     guild_detail_premium_tier = 1u << 0,
-    guild_detail_boost_count = 1u << 1,
     guild_detail_system_channel_flags = 1u << 2,
     guild_detail_rules_channel = 1u << 3,
     guild_detail_public_updates_channel = 1u << 4,
     guild_detail_safety_alerts_channel = 1u << 5,
-    guild_detail_progress_bar = 1u << 6,
     guild_detail_description = 1u << 7,
     guild_detail_vanity = 1u << 8,
     guild_detail_incidents = 1u << 9,
@@ -28,7 +26,11 @@ enum GuildDetailField : u16 {
     guild_detail_preferred_locale = 1u << 13,
     guild_detail_content_level = 1u << 14,
     guild_detail_discovery_splash = 1u << 15,
-    guild_detail_all = 0xFFFF,
+    guild_detail_all = guild_detail_premium_tier | guild_detail_system_channel_flags | guild_detail_rules_channel |
+                       guild_detail_public_updates_channel | guild_detail_safety_alerts_channel | guild_detail_description |
+                       guild_detail_vanity | guild_detail_incidents | guild_detail_features | guild_detail_member_count |
+                       guild_detail_splash | guild_detail_preferred_locale | guild_detail_content_level |
+                       guild_detail_discovery_splash,
 };
 
 // Features Server Settings reads, decoded from the feature names. Names
@@ -37,13 +39,10 @@ enum GuildFeature : u64 {
     guild_feature_more_emoji = 1ull << 0,
     guild_feature_more_stickers = 1ull << 1,
     guild_feature_role_icons = 1ull << 2,
-    guild_feature_banner = 1ull << 3,
-    guild_feature_animated_banner = 1ull << 5,
     guild_feature_community = 1ull << 6,
     guild_feature_activity_feed_enabled = 1ull << 7,
     guild_feature_activity_feed_disabled = 1ull << 8,
     guild_feature_vanity_url = 1ull << 9,
-    guild_feature_invite_splash = 1ull << 10,
     guild_feature_creator_monetizable = 1ull << 18,
     guild_feature_creator_monetizable_provisional = 1ull << 19,
     guild_feature_creator_monetizable_disabled = 1ull << 20,
@@ -63,8 +62,6 @@ enum GuildFeature : u64 {
     guild_feature_preview_enabled = 1ull << 43,
     guild_feature_verified = 1ull << 44,
     guild_feature_partnered = 1ull << 45,
-    // The boost goal leaves out the boosts of level 3 (see guild_boost_goal).
-    guild_feature_tier_3_override = 1ull << 46,
 };
 // Zero for names Server Settings does not act on.
 u64 guild_feature_bit(Utf8View name) noexcept;
@@ -98,13 +95,6 @@ constexpr bool guild_space_visible(u8 space, bool manage) noexcept {
     return (space & guild_space_trial) && !(space & guild_space_disabled) &&
            (manage || (space & guild_space_published));
 }
-// The Boost Goal's target: 14 boosts for level 3 (none with PREMIUM_TIER_3_OVERRIDE), plus the perks that level
-// does not include. These are the Server Tag (3), enhanced role colours (3) and the four badge packs (3, 5, 3, 2).
-// The official client also adds two perks that it shows only under experiments. MaiCord does not show them.
-constexpr u32 guild_boost_goal(u64 features) noexcept {
-    return (features & guild_feature_tier_3_override ? 0u : 14u) + 19u;
-}
-
 // The fixed part of one guild's details, as the Gateway decoder stores it ahead of its texts in the event payload
 // (gateway_client_event_guild_details) and the store reads it. `known` holds guild_detail_* bits.
 struct GuildDetails {
@@ -112,7 +102,6 @@ struct GuildDetails {
     u64 public_updates_channel_id;
     u64 safety_alerts_channel_id;
     u32 system_channel_flags;
-    u32 premium_subscription_count;
     u32 member_count;
     u16 known;
     u16 description_bytes;
@@ -120,7 +109,6 @@ struct GuildDetails {
     u16 feature_count;
     u8 vanity_bytes;
     u8 premium_tier;
-    bool premium_progress_bar_enabled;
     // The invite splash hash; empty for none.
     u8 splash_bytes;
     char splash[kGuildDetailHashBytes];
@@ -135,7 +123,7 @@ struct GuildDetails {
     // The Server Hub's gate (GuildSpaceBit).
     u8 space;
 };
-static_assert(sizeof(GuildDetails) == 136);
+static_assert(sizeof(GuildDetails) == 128);
 
 struct GuildDetailRecord {
     u64 guild_id;
@@ -144,7 +132,6 @@ struct GuildDetailRecord {
     u64 safety_alerts_channel_id;
     u64 features;
     u32 system_channel_flags;
-    u32 premium_subscription_count;
     // The guild's member_count when it was created or joined.
     u32 member_count;
     // Text bank region: description, vanity code, then the retained names.
@@ -155,7 +142,6 @@ struct GuildDetailRecord {
     u16 known;
     u8 vanity_bytes;
     u8 premium_tier;
-    bool premium_progress_bar_enabled;
     // The names below are the server's complete list in its order.
     bool feature_names_kept;
     u8 splash_bytes;

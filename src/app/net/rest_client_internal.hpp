@@ -90,12 +90,6 @@ struct RestClientRuntime {
     RestTransaction transaction;
     RestClientCommand command;
     RestClientResponse completed;
-    // Request-kind ID set by the producer; survives worker command erasure
-    // and is read atomically by logout cancellation and response intake.
-    volatile LONG64 logout_request_id;
-    volatile LONG64 logout_reservation_id;
-    u64 logout_preempt_id;
-    bool logout_cancelled;
     SecureBuffer credential;
     // Guards credential against a swap while the worker writes a request
     // head; generation counts swaps, and the head records the one it used.

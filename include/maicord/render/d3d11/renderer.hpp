@@ -66,7 +66,6 @@ struct UiCaptionBarState;
 struct UiCaptionTitle;
 struct UiDownloadScene;
 struct UiFriendsScene;
-struct UiGuildBannerView;
 struct UiGuildCardScene;
 struct UiChannelTopicText;
 struct UiImageViewer;
@@ -462,8 +461,6 @@ struct D3D11Renderer {
     // Emoji and sticker popout beside a message's emoji or sticker (popup layer).
     const UiExpressionCardScene* expression_card_scene;
     u32 interaction_text_expression_card_revision;
-    // The selected server's banner over the channel list (shell layer).
-    const UiGuildBannerView* guild_banner;
     const UiMediaPickerScene* media_picker_scene;
     TextEditLayoutOwner media_picker_layout;
     TextEditMetric media_picker_edit_selections[kTextEditSelectionCapacity];
@@ -816,7 +813,7 @@ static_assert(offsetof(D3D11Renderer, dpi) < 128);
 // The whole D3D11Renderer of the Windows x64 desktop client: all fields above, the inline text, glyph and media
 // state, and the Win32 NativeWindow with 8-byte pointers. tools/check_windows_layout.py compiles this target on the
 // build host, because the Linux build does not define _WIN32 and skips this assert.
-static_assert(sizeof(D3D11Renderer) == 128112);
+static_assert(sizeof(D3D11Renderer) == 128104);
 #endif
 
 // Starts hardware device and draw-pipeline creation on a worker at process

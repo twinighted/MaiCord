@@ -13,9 +13,6 @@ struct HttpsFileDownloadRequest;
 using AccountDownloadRequest = HttpsFileDownloadRequest;
 enum class AccountGifFavoritesOperation : u8;
 enum class AccountLocalPreviewOperation : u8;
-enum class AccountLogoutOperation : u8;
-struct AccountLogoutResponse;
-struct AccountLogoutResult;
 struct AccountMediaAttachmentRequest;
 enum class AccountMediaCatalogOperation : u8;
 struct AccountMediaCatalogPreviewRequest;
@@ -136,7 +133,6 @@ enum class AccountModuleError : u8 {
     media,
     upload,
     download,
-    spotify,
 };
 
 struct AccountModuleStatus {
@@ -428,8 +424,6 @@ RestClientSubmitResult account_module_forum_post(void* instance, const ForumPost
 AccountMediaRequestResult account_module_media_local_preview(void*, AccountLocalPreviewOperation,
                                                              const AccountMediaLocalPreviewRequest*,
                                                              u64 monotonic_now_ms, u64 unix_now_seconds) noexcept;
-AccountLogoutResult account_module_logout(void*, AccountLogoutOperation, u64 request_id,
-                                          AccountLogoutResponse*) noexcept;
 RestClientSubmitResult account_module_bulk_message_ack(void* instance, const BulkMessageAckEntry* entries, u32 count,
                                                        u64 request_id) noexcept;
 RestClientSubmitResult account_module_poll(void* instance, const PollRequest* request, u64 request_id) noexcept;

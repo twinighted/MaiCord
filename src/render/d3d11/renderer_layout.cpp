@@ -18,7 +18,6 @@
 #include "maicord/ui/voice/panel.hpp"
 #include "maicord/text/layout/pill_extent.hpp"
 #include "maicord/ui/text/regional_flag.hpp"
-#include "maicord/ui/guild/banner.hpp"
 #include "maicord/ui/chat/game_media.hpp"
 #include "maicord/ui/chat/threads/header.hpp"
 #include "renderer_draw.hpp"

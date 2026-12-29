@@ -5,7 +5,6 @@
 #include "requests_internal.hpp"
 #include "../chat/channel_authority.hpp"
 #include "../account/profile.hpp"
-#include "../guild/banner.hpp"
 #include "../account/profile_editor.hpp"
 #include "picker.hpp"
 #include "../shell/window_state.hpp"

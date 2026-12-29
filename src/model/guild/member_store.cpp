@@ -20,12 +20,25 @@ bool status_valid(GuildMemberStatus status) noexcept { return status <= GuildMem
 #pragma clang attribute pop
 
 u32 find_order(const GuildMemberStore& store, u64 guild_id, u64 user_id, bool* found) noexcept {
+    // Repeated lookups of the same member (the author, the selected member, updates) hit this
+    // one-record check instead of the binary search over order with its record indirection.
+    if (store.lookup_order < store.count) {
+        const u32 slot = store.order[store.lookup_order];
+        if (slot < store.capacity) {
+            const GuildMemberRecord& record = store.records[slot];
+            if (record.guild_id == guild_id && record.user_id == user_id) {
+                *found = true;
+                return store.lookup_order;
+            }
+        }
+    }
     const u32 first = sorted_lower_bound(store.count, [&](u32 at) noexcept {
         const GuildMemberRecord& record = store.records[store.order[at]];
         return record.guild_id < guild_id || (record.guild_id == guild_id && record.user_id < user_id);
     });
     *found = first < store.count && store.records[store.order[first]].guild_id == guild_id &&
              store.records[store.order[first]].user_id == user_id;
+    if (*found) store.lookup_order = first;
     return first;
 }
 #pragma clang attribute push(__attribute__((minsize)), apply_to = function)

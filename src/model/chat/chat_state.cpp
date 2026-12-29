@@ -562,9 +562,6 @@ ChatStateStoreResult chat_state_store_upsert_guild(ChatStateStore* store,
         record.icon_variant = input.icon_hash.bytes != 0 ? asset_hash_variant(input.icon_hash) : 0;
     }
     // Banners are presentation: a malformed hash is dropped, never the guild.
-    if (input.banner_known)
-        record.banner_hash_bytes =
-            store_asset_hash(record.banner_hash, asset_hash_valid(input.banner_hash) ? input.banner_hash : Utf8View{});
     if (input.owner_id != 0) record.owner_id = input.owner_id;
     if (input.kind == GuildMutationKind::unavailable)
         chat_state_store_invalidate_thread_authority(store, input.id);
@@ -1063,10 +1060,6 @@ Utf8View chat_state_store_guild_name(const ChatStateStore& store,
 
 Utf8View chat_state_store_guild_icon_hash(const GuildRecord& record) noexcept {
     return record.occupied ? Utf8View{record.icon_hash, record.icon_hash_bytes} : Utf8View{};
-}
-
-Utf8View chat_state_store_guild_banner_hash(const GuildRecord& record) noexcept {
-    return record.occupied ? Utf8View{record.banner_hash, record.banner_hash_bytes} : Utf8View{};
 }
 
 Utf8View chat_state_store_channel_name(const ChatStateStore& store,

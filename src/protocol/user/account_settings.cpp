@@ -230,7 +230,7 @@ bool code_member(void* opaque, JsonString name, JsonValue value) noexcept {
 // The text operations (username … harvest_create), in operation order: the method, the number of texts, the ones that
 // may be empty (bits) and what else the body or path holds. Their lines in kTextLines, in the same order: the path
 // under /api/v9, then a space and the JSON keys of the texts ('|' separated) unless the texts only name the path.
-enum class Extra : u8 { none, phone_reason, regenerate, key_id, connection, consent, harvest, create_key };
+enum class Extra : u8 { none, phone_reason, regenerate, key_id, consent, harvest, create_key };
 struct TextOperation {
     RestMethod method;
     u8 texts, optional;
@@ -250,8 +250,7 @@ constexpr TextOperation kTextOperations[]{
     {post, 3, 0, Extra::create_key},    {patch, 1, 0, Extra::key_id},
     {remove, 0, 0, Extra::key_id},      {post, 1, 0, Extra::none},
     {post, 1, 0, Extra::none},          {post, 3, 0, Extra::none},
-    {post, 1, 0, Extra::none},          {get, 0, 0, Extra::none},
-    {patch, 2, 0, Extra::connection},   {remove, 2, 0, Extra::connection},
+    {post, 1, 0, Extra::none},
     {get, 0, 0, Extra::none},           {post, 0, 0, Extra::consent},
     {get, 0, 0, Extra::none},           {post, 0, 0, Extra::harvest},
 };
@@ -278,9 +277,6 @@ constexpr char kTextLines[] = "/users/@me username|password\0"
                               "/users/@me/delete password\0"
                               "/mfa/finish ticket|mfa_type|data\0"
                               "/auth/mfa/sms/send ticket\0"
-                              "/users/@me/connections\0"
-                              "/users/@me/connections/\0"
-                              "/users/@me/connections/\0"
                               "/users/@me/consent\0"
                               "/users/@me/consent\0"
                               "/users/@me/harvest\0"
@@ -339,10 +335,6 @@ bool text_request_valid(const AccountSettingsRequest& r, const TextOperation& sp
     switch (spec.extra) {
     case Extra::regenerate: return !r.id && r.option <= 1;
     case Extra::key_id: return r.id && !r.option;
-    case Extra::connection:
-        return r.operation == Op::connection_delete
-                   ? !r.id && !r.option
-                   : r.id <= 1 && r.option <= static_cast<u8>(AccountConnectionField::metadata_visibility);
     case Extra::consent: return r.id <= 1 && r.option <= static_cast<u8>(AccountConsent::personalization);
     case Extra::harvest: return !r.id && r.option && !(r.option & ~kHarvestAll);
     default: return !r.id && !r.option;
@@ -381,15 +373,6 @@ bool write_text_body(GuardedWriter& w, const AccountSettingsRequest& r, const Te
         member("regenerate");
         w.put_text(json_bool(r.option != 0));
         break;
-    case Extra::connection: {
-        const auto field = static_cast<AccountConnectionField>(r.option);
-        member(field == AccountConnectionField::visibility      ? "visibility"
-               : field == AccountConnectionField::show_activity ? "show_activity"
-                                                                : "metadata_visibility");
-        if (field == AccountConnectionField::show_activity) w.put_text(json_bool(r.id != 0));
-        else w.put_number(r.id);
-        break;
-    }
     case Extra::consent: {
         const char* type = r.option ? "\"personalization\"" : "\"usage_statistics\"";
         w.put_text("\"grant\":[");
@@ -421,7 +404,7 @@ bool write_text_body(GuardedWriter& w, const AccountSettingsRequest& r, const Te
 bool text_body(const AccountSettingsRequest& r, const TextOperation& spec) noexcept {
     return (*text_keys(r.operation) && r.texts.count) || spec.extra == Extra::phone_reason ||
            spec.extra == Extra::regenerate || spec.extra == Extra::consent || spec.extra == Extra::harvest ||
-           spec.extra == Extra::create_key || r.operation == Op::connection_patch;
+           spec.extra == Extra::create_key;
 }
 } // namespace
 
@@ -472,9 +455,6 @@ AccountSettingsWriteResult account_settings_write_request(const AccountSettingsR
         result.method = spec->method;
         if (!protocol_write(&route, "/api/v9", text_path(r.operation))) return fail_capacity();
         if (spec->extra == Extra::key_id && !protocol_write(&route, r.id)) return fail_capacity();
-        if (spec->extra == Extra::connection &&
-            !protocol_write(&route, percent_text(r.texts[0]), '/', percent_text(r.texts[1])))
-            return fail_capacity();
         if (text_body(r, *spec)) {
             GuardedWriter w{body};
             if (!write_text_body(w, r, *spec)) return fail_capacity();
@@ -619,9 +599,8 @@ bool list_item(void* opaque, u32, JsonValue value) noexcept {
     auto& c = *static_cast<ListDecode*>(opaque);
     if (value.kind != JsonValueKind::object) return false;
     if (c.count >= c.capacity) return true;
-    alignas(8) u8 item[sizeof(AccountConnection)];
-    static_assert(sizeof(AccountConnection) >= sizeof(AccountSecurityKey) &&
-                  sizeof(AccountConnection) >= sizeof(AccountBackupCode));
+    static_assert(sizeof(AccountSecurityKey) >= sizeof(AccountBackupCode));
+    alignas(8) u8 item[sizeof(AccountSecurityKey)];
     clear_bytes(item, c.size);
     if (!json_visit_indexed_object(c.document, value, 6, c.member, item).ok()) return false;
     if (c.keep(item)) copy_bytes(c.output + c.size * c.count++, item, c.size);
@@ -669,30 +648,6 @@ bool security_key_member(void* opaque, JsonString name, JsonValue value) noexcep
 bool security_key_keep(const void* item) noexcept {
     return static_cast<const AccountSecurityKey*>(item)->id != 0;
 }
-bool connection_member(void* opaque, JsonString name, JsonValue value) noexcept {
-    auto& connection = *static_cast<AccountConnection*>(opaque);
-    const bool string = value.kind == JsonValueKind::string;
-    u64 number = 0;
-    switch (member_index<"type", "id", "name", "verified", "revoked", "visibility", "show_activity",
-                         "metadata_visibility">(name)) {
-    case 0: connection.type_bytes = string ? copy_small(value, connection.type) : 0; break;
-    case 1: connection.id_bytes = string ? copy_small(value, connection.id) : 0; break;
-    case 2: connection.name_bytes = string ? copy_small(value, connection.name) : 0; break;
-    case 3: json_value_to_bool(value, &connection.verified); break;
-    case 4: json_value_to_bool(value, &connection.revoked); break;
-    case 5: connection.visible = json_value_to_u64(value, &number) && number == 1; break;
-    case 6: json_value_to_bool(value, &connection.show_activity); break;
-    case 7: connection.metadata_visible = json_value_to_u64(value, &number) && number == 1; break;
-    default: break;
-    }
-    return true;
-}
-// A connection's type and id name its routes; one whose id was cut short is left out.
-bool connection_keep(const void* item) noexcept {
-    const auto& connection = *static_cast<const AccountConnection*>(item);
-    return connection.type_bytes && connection.id_bytes && connection.id_bytes < sizeof(connection.id) - 4;
-}
-
 struct ConsentContext {
     JsonIndexedDocument document;
     bool* target;
@@ -851,11 +806,6 @@ u32 account_settings_decode_security_keys(Utf8View body, Slice<u32> structurals,
                                           Slice<AccountSecurityKey> output) noexcept {
     return decode_items(body, structurals, output, security_key_member, security_key_keep);
 }
-u32 account_settings_decode_connections(Utf8View body, Slice<u32> structurals,
-                                        Slice<AccountConnection> output) noexcept {
-    return decode_items(body, structurals, output, connection_member, connection_keep);
-}
-
 bool account_settings_decode_consents(Utf8View body, Slice<u32> structurals, AccountConsents* consents) noexcept {
     ConsentContext c{};
     if (!scan(body, structurals, &c.document) ||

@@ -1,5 +1,4 @@
 #include "../application_account_module.hpp"
-#include "../application_account_logout.hpp"
 #include "auth.hpp"
 #include "input.hpp"
 #include "ui.hpp"
@@ -26,7 +25,6 @@ bool stop_browser_owner(LoginStatus terminal) noexcept {
 }
 
 bool application_login_begin_browser_auth() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     auto& login = g_app.login;
     auto& host = g_app.account;
@@ -81,10 +79,6 @@ bool application_login_begin_browser_auth() noexcept {
 
 bool application_browser_auth_pump(bool* handled) noexcept {
     *handled = false;
-    if (application_account_logout_locked()) {
-        *handled = true;
-        return true;
-    }
     auto& login = g_app.login;
     auto& host = g_app.account;
     if (!host.login_status.browser_generation) return true;
@@ -109,13 +103,13 @@ bool application_browser_auth_pump(bool* handled) noexcept {
         SecureBuffer url{};
         const bool copied = secure_buffer_initialize(&url, 256).ok() &&
                             account_module_login_copy_browser_url(instance, epoch, &url).ok();
-        const bool current = !application_account_logout_locked() && !application_login_auth_cooldown_active() &&
+        const bool current = !application_login_auth_cooldown_active() &&
                              epoch == login.application_auth_epoch &&
                              host.module == module && host.login_instance == instance && login.visible &&
                              login.status != LoginStatus::cancelling;
         const bool opened = copied && current && browser_sign_in_launch(g_app.window, &url);
         secure_buffer_release(&url);
-        if (application_account_logout_locked() || epoch != login.application_auth_epoch ||
+        if (epoch != login.application_auth_epoch ||
             host.module != module || host.login_instance != instance || !login.visible ||
             login.status == LoginStatus::cancelling)
             return true;

@@ -188,6 +188,58 @@ bool rgba8_scanlines(const AccountMediaFrame& frame, u32 width, u32 height) noex
     return true;
 }
 
+void test_encoded_cache_lru() noexcept {
+    alignas(16) static EncodedMediaCacheEntry entries[3];
+    static u16 page_owners[6];
+    static u32 index_buckets[16];
+    static u8 storage[6 * kEncodedMediaCachePageBytes];
+    EncodedMediaCache cache{};
+    encoded_media_cache_initialize(&cache, {entries, 3}, {page_owners, 6}, {storage, sizeof(storage)},
+                                   {index_buckets, 16}, false);
+    MediaAssetKey keys[8];
+    u8 payload[8][8];
+    for (u32 i = 0; i < 8; ++i) {
+        keys[i] = effect_key(0xEC00 + i, false);
+        for (u32 j = 0; j < 8; ++j) payload[i][j] = static_cast<u8>(i * 16 + j);
+    }
+    const EncodedMediaCachePolicy policy{{reinterpret_cast<const u8*>("\"e\""), 3}, 2'000, true, false};
+    const auto store = [&](u32 i) noexcept {
+        return encoded_media_cache_store(&cache, keys[i], {payload[i], 8}, policy);
+    };
+    const auto found = [&](u32 i) noexcept { return encoded_media_cache_find(&cache, keys[i], 1'000); };
+    const auto same = [&](u32 i) noexcept {
+        const auto lookup = found(i);
+        if (!lookup.found() || lookup.state != EncodedMediaCacheLookupState::fresh || lookup.bytes.count != 8)
+            return false;
+        for (u32 j = 0; j < 8; ++j)
+            if (lookup.bytes.data[j] != payload[i][j]) return false;
+        return true;
+    };
+    bool ok = store(0).stored() && store(1).stored() && store(2).stored() && cache.entry_count == 3;
+    // Acquire touches key 0 (now newest), then a find touches key 2: key 1 is the oldest.
+    EncodedMediaCacheLease lease = encoded_media_cache_acquire(&cache, keys[0], 1'000);
+    ok = ok && lease.acquired;
+    static_cast<void>(found(2));
+    // Full table: the victim is the oldest unleased entry (old linear scan order: 1, then 2, then 3).
+    const auto s3 = store(3);
+    ok = ok && s3.stored() && cache.entry_count == 3 && !found(1).found();
+    const auto s4 = store(4); // key 0 is leased and oldest: skip it and evict key 2
+    ok = ok && s4.stored() && !found(2).found();
+    const auto s5 = store(5); // key 0 still leased: evict key 3
+    ok = ok && s5.stored() && !found(3).found();
+    encoded_media_cache_release(&cache, &lease);
+    const auto s6 = store(6); // key 0 is evictable again and remains the least recently used
+    ok = ok && s6.stored() && !found(0).found();
+    for (u32 i = 4; i <= 6; ++i) ok = ok && same(i);
+    // Replacing an existing entry refreshes it and evicts nothing; key 5 becomes the newest.
+    payload[5][0] ^= 0x5a;
+    const auto replaced = store(5);
+    ok = ok && replaced.state == EncodedMediaCacheStoreState::replaced && cache.entry_count == 3 && same(5);
+    const auto s7 = store(7); // key 4 was the oldest unleased entry
+    ok = ok && s7.stored() && !found(4).found() && same(5) && same(6) && same(7);
+    check(ok, "encoded cache: intrusive LRU list evicts the same least-recently-used unleased entries");
+}
+
 void test_worker(u8* source, const Encoder& encoder) noexcept {
     AccountMedia* media = commit_pages<AccountMedia>();
     if (!media || !account_media_initialize(media).ok()) {
@@ -279,6 +331,7 @@ MAICORD_TEST_ENTRY(maicord_profile_media_fit_entry) {
         test_process_exit(2);
     }
     test_filter(source, fitted, scratch, static_cast<u32>(scratch_bytes));
+    test_encoded_cache_lru();
     test_worker(source, {workspace, workspace_bytes, output, output_bytes});
     test_write_text(g_failures ? "profile media fit: FAILED\n" : "profile media fit: passed\n");
     test_process_exit(g_failures ? 1 : 0);

@@ -6,7 +6,6 @@
 #include "maicord/app/settings/account_settings_rest.hpp"
 #include "maicord/protocol/media/attachment_refresh.hpp"
 #include "maicord/app/guild/account_guild_assets.hpp"
-#include "maicord/app/account/account_logout.hpp"
 #include "maicord/app/account/account_profile_edit.hpp"
 #include "maicord/core/virtual_memory.hpp"
 #include "maicord/protocol/messages/typing.hpp"
@@ -89,9 +88,7 @@ RestClientSubmitResult account_module_account_settings(void* instance, const Acc
 }
 bool account_module_credential_replace(void* instance, const u8* token, u32 bytes) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    if (!user_account_coordinator_replace_credential(&runtime->coordinator, {token, bytes})) return false;
-    spotify_activity_set_credential(&runtime->spotify, {token, bytes});
-    return true;
+    return user_account_coordinator_replace_credential(&runtime->coordinator, {token, bytes});
 }
 namespace account_module_detail {
 // Thread, forum and poll requests act as the signed-in user of this profile; forum posts and polls also
@@ -220,39 +217,9 @@ RestClientSubmitResult account_module_media_url_refresh(void* instance, Utf8View
 
 RestClientTakeResult account_module_rest_take(void* instance, RestClientResponse* response,
                                               Slice<u8> body_output) noexcept {
-    RestClientTakeResult invalid{};
-    invalid.error = RestClientTakeError::invalid_input;
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    if (runtime->logout_request_id)
-        return module_rest(instance) ? rest_client_take_response(&runtime->coordinator.details, response, body_output)
-                                     : invalid;
     // The startup history page may complete before READY.
     return user_account_coordinator_take(&runtime->coordinator, response, body_output);
-}
-
-AccountLogoutResult account_module_logout(void* instance, AccountLogoutOperation operation, u64 request_id,
-                                          AccountLogoutResponse* response) noexcept {
-    auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    if (!request_id) return {RestClientSubmitError::invalid_input, false, false};
-    if (operation == AccountLogoutOperation::begin) {
-        if ((runtime->logout_request_id && runtime->logout_request_id != request_id) ||
-            runtime->logout_submitted)
-            return {RestClientSubmitError::busy, false, false};
-        runtime->logout_request_id = request_id;
-    } else if (runtime->logout_request_id != request_id) {
-        return {RestClientSubmitError::invalid_input, false, false};
-    }
-    // A 401 can fail the coordinator before the UI reads this response. The
-    // PRIMARY worker stays alive until module_stop joins it.
-    const auto result = account_logout(&runtime->coordinator.rest, operation, request_id, response);
-    if (operation == AccountLogoutOperation::begin &&
-        result.submit_error == RestClientSubmitError::none)
-        runtime->logout_submitted = true;
-    if (result.consumed) {
-        runtime->logout_request_id = 0;
-        runtime->logout_submitted = false;
-    }
-    return result;
 }
 
 AccountMediaRequestResult account_module_media_request(void* instance, MediaAssetKey key,
@@ -321,8 +288,6 @@ AccountModuleStatus account_module_stop(void** instance, u32 timeout_ms) noexcep
     if (!https_file_upload_release(&runtime->upload, timeout_ms))
         return stop_failure(runtime, AccountModuleError::upload);
     runtime->upload_id = 0;
-    if (!spotify_activity_stop(&runtime->spotify, timeout_ms))
-        return stop_failure(runtime, AccountModuleError::spotify);
     if (!account_soundboard_stop(&runtime->soundboard, user_account_coordinator_gateway(&runtime->coordinator),
                                  timeout_ms))
         return stop_failure(runtime, AccountModuleError::media);

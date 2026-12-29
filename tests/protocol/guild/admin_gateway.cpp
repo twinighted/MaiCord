@@ -548,9 +548,9 @@ void test_guild_details() noexcept {
     constexpr char kRun[] = "\x04" "NEWS" "\x1E" "ACTIVITY_FEED_DISABLED_BY_USER" "\x0C" "FUTURE_THING" "\x09"
                             "COMMUNITY";
     check(updated.ok() && gateway_client_event_guild_details(event, payload, &d, &description, &vanity, &names) &&
-              d.known == guild_detail_all && d.premium_tier == 2 && d.premium_subscription_count == 14 &&
+              d.known == guild_detail_all && d.premium_tier == 2 &&
               d.system_channel_flags == 2176 && d.rules_channel_id == 501 && !d.public_updates_channel_id &&
-              d.safety_alerts_channel_id == 502 && d.premium_progress_bar_enabled && d.member_count == 42 &&
+              d.safety_alerts_channel_id == 502 && d.member_count == 42 &&
               utf8_equal(description, utf8_literal("A lab \xC3\xA9")) &&
               utf8_equal(vanity, utf8_literal("lab")) && d.feature_count == 4 &&
               utf8_equal({d.splash, d.splash_bytes}, utf8_literal("0123456789abcdef0123456789abcdef")) &&
@@ -594,7 +594,7 @@ void test_guild_details() noexcept {
     append(utf8_literal("}"));
     check(route(utf8_literal("GUILD_UPDATE"), {body, used}).ok() &&
               gateway_client_event_guild_details(event, payload, &d, &description, &vanity, &names) &&
-              !(d.known & guild_detail_features) && !(d.known & guild_detail_boost_count) &&
+              !(d.known & guild_detail_features) &&
               (d.known & guild_detail_description) && !description.bytes && !d.premium_tier &&
               !d.system_channel_flags && !names.count,
           "guild details: malformed values read as absent and a malformed feature list is left out, keeping the guild");
@@ -617,9 +617,9 @@ void test_guild_details() noexcept {
     append(utf8_literal("}"));
     check(route(utf8_literal("READY_GUILD"), {body, used}).ok() &&
               gateway_client_event_guild_details(event, payload, &d, &description, &vanity, &names) &&
-              d.premium_tier == 1 && d.system_channel_flags == 4 && d.premium_subscription_count == 3 &&
+              d.premium_tier == 1 && d.system_channel_flags == 4 &&
               d.member_count == 12 && utf8_equal(vanity, utf8_literal("lab")) && d.feature_count == 1 &&
-              (d.known & guild_detail_boost_count) && (d.known & guild_detail_member_count),
+              (d.known & guild_detail_member_count),
           "guild details: user-account READY guilds read properties and the top-level counts");
 
     GatewayClientEvent removal{};

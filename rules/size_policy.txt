@@ -40,7 +40,7 @@ options ${size} UNLESS -Oz TARGETS maicord_ui maicord_renderer maicord_message_r
         platform/crypto/remote_auth_crypto app/account/login/captcha_bridge app/account/login/captcha_challenge
         app/account/login/account_action_captcha app/account/login/browser_sign_in_receiver
         app/account/login/loopback_server app/account/login/browser_login app/account/account_session_store
-        app/account/account_profile app/account/account_profile_promotion app/account/account_logout
+        app/account/account_profile app/account/account_profile_promotion
         app/guild/account_guild_admin app/chat/threads/account_forum_post app/media/account_gif_favorites
         app/notifications/account_notification_settings app/chat/threads/account_thread_creation
         app/chat/threads/account_thread_actions app/chat/threads/account_thread_browser

@@ -34,7 +34,6 @@ enum class Page : u8 {
     profile,
     server_tag,
     engagement,
-    boost_perks,
     emoji,
     stickers,
     soundboard,
@@ -91,14 +90,13 @@ constexpr u64 kServerIconAction = 0x5345525649434F4Eull;
 #endif
 constexpr u32 kMenuChoiceBase = 1'000;
 
-// Inline editors: server or role name, list search, the
-// server description and the custom invite link; AutoMod's word lists:
+// Inline editors: server or role name, list search, the server description;
+// AutoMod's word lists:
 // blocked words, regex patterns (one per line) and allowed words.
 enum Editor : u32 {
     editor_name,
     editor_search,
     editor_description,
-    editor_vanity,
     editor_words,
     editor_patterns,
     editor_allowed,
@@ -132,8 +130,6 @@ enum Control : u64 {
     control_more,
     control_icon,
     control_icon_remove,
-    control_banner,
-    control_banner_remove,
     control_role_icon,
     control_role_icon_remove,
     control_upload,
@@ -160,12 +156,6 @@ enum Control : u64 {
     control_description,
     control_private,
     control_banner_colors,
-    control_progress_bar,
-    control_splash,
-    control_splash_remove,
-    control_vanity_category,
-    control_vanity,
-    control_vanity_remove,
     control_filter_joined,
     control_filter_created,
     control_filter_method,
@@ -208,7 +198,6 @@ enum Control : u64 {
     control_tag_preview,
 #if defined(MAICORD_TOUCH_SHELL)
     control_inactive_category,
-    control_boost_category,
     control_description_help,
     control_delete_server,
     control_channels_help,
@@ -226,9 +215,6 @@ enum Control : u64 {
 enum class Op : u8 {
     none,
     profile_update,
-    boost_update,
-    vanity_get,
-    vanity_update,
     engagement_update,
     widget_get,
     widget_update,
@@ -266,12 +252,10 @@ enum class Op : u8 {
 enum class Pick : u8 {
     none,
     icon,
-    banner,
     role_icon,
     emoji,
     sticker,
     sound,
-    splash,
     webhook_avatar,
     // Access: the Discovery banner (the guild's discovery_splash), held in Settings::splash.
     discovery_splash,
@@ -380,7 +364,7 @@ struct Settings : SettingsModal {
     MessageComposer models[editor_count];
     BoundedEdit bindings[editor_count];
     char name_text[kGuildAdminNameBytes], search_text[kSearchBytes],
-        description_text[kGuildAdminProfileDescriptionBytes], vanity_text[kGuildAdminVanityCodeBytes];
+        description_text[kGuildAdminProfileDescriptionBytes];
     u64 lifetime, guild_id, account_scope, profile_id, self_user_id;
     u16 guild_generation;
     GuildSettingsAccess access;
@@ -411,18 +395,10 @@ struct Settings : SettingsModal {
     u32 icon_color;
     bool has_icon_color;
     u32 lookup_revision;
-    // Boost Perks: the guild PATCH draft, the picked splash, the data URIs of
-    // new images (made when the save starts) and the custom invite link.
-    GuildBoostDraft boost_base, boost_draft;
-    u64 boost_echo_until;
+    // Access: the Discovery banner (the guild's discovery_splash) file and its data URI.
     Picked splash;
-    u8 *banner_uri, *splash_uri;
-    u32 banner_uri_bytes, splash_uri_bytes;
-    char vanity_base[kGuildAdminVanityCodeBytes];
-    u8 vanity_base_bytes;
-    u32 vanity_uses;
-    u64 vanity_error_code;
-    bool vanity_requested, vanity_loaded, vanity_failed, vanity_error;
+    u8* splash_uri;
+    u32 splash_uri_bytes;
     // Engagement. The widget loads once per open; the guild PATCH of a save
     // is followed by the widget PATCH even when it failed.
     GuildEngagementDraft engagement_base, engagement_draft;
@@ -512,7 +488,7 @@ struct Settings : SettingsModal {
     bool audit_requested, audit_complete, audit_filter_action_set, audit_failed;
     GuildAdminAuditEntry audit_page[kAuditPage];
     GuildAdminUser audit_page_users[kAuditPage * 2];
-    Picked icon, banner, role_icon, upload;
+    Picked icon, role_icon, upload;
     NativeFilePicker picker;
     Pick pick;
     bool picker_consumed;
@@ -610,7 +586,7 @@ struct PageOps {
     void (*context)(const SettingsLayerActivation&) noexcept;
 };
 
-extern const PageOps kProfilePage, kServerTagPage, kEngagementPage, kBoostPage, kExpressionPage, kMembersPage,
+extern const PageOps kProfilePage, kServerTagPage, kEngagementPage, kExpressionPage, kMembersPage,
     kRolesPage, kInvitesPage, kAccessPage, kIntegrationsPage, kSafetyPage, kAuditLogPage, kBansPage, kAutoModPage,
     kCommunityPage, kTemplatePage;
 #if defined(MAICORD_TOUCH_SHELL)
@@ -767,17 +743,7 @@ void tag_profile_loaded() noexcept;
 void tag_edited(const Utf8View& text) noexcept;
 // Host colours of the page's swatches: the sample names' and the custom colour pair's.
 bool tag_color(u64 id, u32 choice, u32* rgb) noexcept;
-void boost_vanity_loaded(const GuildAdminVanity* vanity) noexcept;
-bool boost_vanity_patch(GuildSettingsPatch* patch) noexcept;
-bool boost_guild_patch(GuildSettingsPatch* patch) noexcept;
-void boost_saved(Op op, bool ok, const Utf8View& body, u64 now) noexcept;
 #if defined(MAICORD_TOUCH_SHELL)
-// The touch Overview's Show Boost progress bar (Discord mobile's Overview holds it): the boost draft loads with the
-// Overview, and its change saves with it (Op::boost_update after the engagement steps).
-void boost_overview_load() noexcept;
-bool boost_overview_dirty() noexcept;
-bool boost_overview_bar() noexcept;
-void boost_overview_set_bar(bool shown) noexcept;
 // Delete Server's confirmation, as the list's row opens it (the touch Overview ends with it).
 void delete_server() noexcept;
 // The touch Overview's Server Name and Server Description (Discord mobile's Overview holds them): the profile draft

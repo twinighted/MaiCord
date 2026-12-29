@@ -197,8 +197,6 @@ void test_protocol() noexcept {
         utf8_literal(R"({"icon":"data:image/png;base64,AQIDBAU="})"));
     r.image = {};
     add(r, {}, RestMethod::patch, utf8_literal("/api/v9/guilds/10"), utf8_literal(R"({"icon":null})"));
-    r = asset(GuildAssetOperation::guild_banner);
-    add(r, {}, RestMethod::patch, utf8_literal("/api/v9/guilds/10"), utf8_literal(R"({"banner":null})"));
     r = asset(GuildAssetOperation::role_icon, 30);
     r.image = {png, sizeof(png)};
     add(r, image, RestMethod::patch, utf8_literal("/api/v9/guilds/10/roles/30"),
@@ -448,11 +446,6 @@ void test_images() noexcept {
           "image: a square emoji within limits uploads unchanged without allocation");
 
     const auto banner_png = make_png(1000, 1000);
-    info = guild_image_prepare(GuildImageProfile::banner, banner_png, &buffer, &prepared);
-    check(info.error == GuildImageError::none && info.resized && info.width == 1000 && info.height == 562 &&
-              prepared.bytes.count == info.bytes,
-          "image: a square banner is centre-cropped to 16:9");
-    guild_image_release(&buffer);
     info = guild_image_prepare(GuildImageProfile::profile_banner, banner_png, &buffer, &prepared);
     check(info.error == GuildImageError::none && info.resized && info.width == 1000 && info.height == 352 &&
               prepared.bytes.count == info.bytes,
@@ -543,18 +536,18 @@ void test_account() noexcept {
                        utf8_literal(R"({"icon":null})")),
           "account: removing the icon sends null");
 
-    // 700x394 is within 1% of 16:9: uploaded unchanged, over 64 KiB as base64.
-    const auto banner_png = make_png(700, 394);
-    request = asset(GuildAssetOperation::guild_banner);
+    // A server icon over 64 KiB takes the large-body path.
+    const auto banner_png = make_png(700, 700);
+    request = asset(GuildAssetOperation::guild_icon);
     request.image = banner_png;
     const u32 before_large = capture.large_submissions;
     const bool banner_ok = account_guild_assets_submit(&details, &request, 203).ok();
     const auto banner_uri = data_uri(utf8_literal("image/png"), banner_png);
     check(banner_ok && capture.large_submissions == before_large + 1 && capture.large &&
               capture.timeout_ms == kGuildAssetLargeTimeoutMs &&
-              capture.body_bytes == banner_uri.bytes + sizeof(R"({"banner":""})") - 1 &&
-              bytes_equal(capture.body + 11, banner_uri.data, banner_uri.bytes),
-          "account: a banner body over 64 KiB takes the large-body path with the upload timeout");
+              capture.body_bytes == banner_uri.bytes + sizeof(R"({"icon":""})") - 1 &&
+              bytes_equal(capture.body + 9, banner_uri.data, banner_uri.bytes),
+          "account: a server icon body over 64 KiB takes the large-body path with the upload timeout");
 
     request = asset(GuildAssetOperation::role_icon, 30);
     request.image = make_png(256, 256);

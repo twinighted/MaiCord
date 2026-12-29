@@ -11,11 +11,11 @@ namespace maicord::app_detail {
 // asks (Userdoccers: authentication#mfa-verification). Texts borrowed by projected controls live until release.
 void application_account_settings_visible(SettingsPanel) noexcept;
 bool application_account_settings_project(SettingBinding, UiSettingsControl*, UiSettingsControlPresentation*) noexcept;
-// Expands a list binding (devices_list, apps_list, connections_list, security_keys_list, blocked_list, ignored_list)
-// into rows after its category; returns the number written.
+// Expands a list binding (devices_list, security_keys_list, blocked_list, ignored_list) into rows after its
+// category; returns the number written.
 u32 application_account_settings_list(SettingBinding, Slice<UiSettingsControl>, Slice<UiSettingsControlPresentation>) noexcept;
-// Connected Apps' rows (every connection's display options and every authorized app) and Messaging Permissions' rows
-// (every blocked and ignored account) project into this bank.
+// Devices, security keys, and Messaging Permissions' rows (every blocked and ignored account) project into this
+// bank.
 inline constexpr u32 kAccountSettingsBankRows = 192;
 bool application_account_settings_bank(UiSettingsControl** controls, UiSettingsControlPresentation** presentation) noexcept;
 // checked is a toggle's new state; choice the pressed button of a button row.

@@ -64,7 +64,7 @@ library maicord_protocol src/protocol/ messages/poll gateway/message_poll auth/b
     gateway/message_rich_embeds messages/interaction gateway/payload gateway/runtime gateway/session http/http1
     http/http_response_stream media/attachment_download encoding/json_write messages/history messages/ack
     messages/bulk_message_ack messages/preload messages/saved messages/create messages/delete user/private_conversation
-    user/profile_connection messages/edit messages/reaction user/profile_decode gateway/activity_decode
+    messages/edit messages/reaction user/profile_decode gateway/activity_decode
     messages/reaction_users messages/typing auth/remote_auth auth/user_auth auth/webauthn_mfa http/websocket_frame
     http/websocket_handshake messages/application_commands encoding/writer auth/login_continuations user/relationships
     messages/search messages/pins messages/thread_actions messages/thread_browser messages/thread_creation
@@ -75,7 +75,7 @@ library maicord_protocol src/protocol/ messages/poll gateway/message_poll auth/b
     user/guild_settings guild/moderation voice/channel_info guild/automation
     media/embed_provider media/embed_player media/embed_player_video media/embed_player_audio media/dash_manifest
     media/steam_player media/hls_playlist media/twitch_playback http/cookie_jar gateway/qos_token gateway/etf
-    messages/interaction_data media/embed_offer user/spotify
+    messages/interaction_data media/embed_offer
 library maicord_unicode
     src/text/ scripts/arabic_joining unicode/line_break windows,linux:unicode/thai_word_break
     windows,linux:unicode/thai_lexical windows,linux:unicode/thai_syllable

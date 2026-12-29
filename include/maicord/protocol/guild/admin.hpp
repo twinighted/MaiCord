@@ -34,8 +34,6 @@ enum class GuildAdminOperation : u8 {
     widget_update,       // PATCH  /guilds/{g}/widget           {"enabled","channel_id"}
     profile_get,         // GET    /guilds/{g}/profile
     profile_update,      // PATCH  /guilds/{g}/profile          (GuildServerProfileWrite)
-    vanity_get,          // GET    /guilds/{g}/vanity-url
-    vanity_update,       // PATCH  /guilds/{g}/vanity-url       {"code"}
     member_role_add,     // PUT    /guilds/{g}/members/{u}/roles/{r} (no body)
     member_role_remove,  // DELETE /guilds/{g}/members/{u}/roles/{r} (no body)
     // Server Profile games: the server's most played (Manage Server), the
@@ -70,7 +68,6 @@ inline constexpr u32 kGuildAdminPageMaximum = 1'000;
 inline constexpr u32 kGuildAdminAuditPageMaximum = 100;
 
 enum GuildSettingsPatchField : u32 {
-    guild_settings_patch_banner = 1u << 0,
     guild_settings_patch_system_channel = 1u << 1,
     guild_settings_patch_afk_channel = 1u << 2,
     guild_settings_patch_afk_timeout = 1u << 3,
@@ -81,12 +78,8 @@ enum GuildSettingsPatchField : u32 {
     guild_settings_patch_features = 1u << 8,
     // widget_update only, and alone: enabled and channel_id.
     guild_settings_patch_widget = 1u << 9,
-    guild_settings_patch_splash = 1u << 10,
-    guild_settings_patch_progress_bar = 1u << 11,
     // profile_update only, and alone: the server profile.
     guild_settings_patch_profile = 1u << 12,
-    // vanity_update only, and alone: the code.
-    guild_settings_patch_vanity = 1u << 13,
     // Community and Access: the rules, Community Updates and Safety
     // Notifications channels (1 asks for a new rules or updates channel),
     // the description (empty sends null), the primary language and the
@@ -117,8 +110,6 @@ inline constexpr u32 kGuildAdminGamesListMaximum = 25;
 // A game search query: trimmed, lowercased, '_' as ' ', at most 100 characters.
 inline constexpr u32 kGuildAdminGameQueryCodepoints = 100;
 inline constexpr u32 kGuildAdminBrandColorBytes = 16;
-inline constexpr u32 kGuildAdminVanityCodeCharacters = 25;
-inline constexpr u32 kGuildAdminVanityCodeBytes = kGuildAdminVanityCodeCharacters * 4;
 // A server tag: 2-4 characters (UTF-16 units, as the official field's
 // maxLength counts them); decoding keeps room for a longer one.
 inline constexpr u32 kGuildAdminTagCharacters = 4;
@@ -186,7 +177,6 @@ struct GuildTagWrite {
 // Features are the complete list, each name one length byte and its bytes,
 // in the order sent.
 struct GuildSettingsPatch {
-    Utf8View banner;
     u64 system_channel_id;
     u64 afk_channel_id;
     u32 afk_timeout_seconds;
@@ -199,15 +189,7 @@ struct GuildSettingsPatch {
     u16 feature_count;
     bool widget_enabled;
     u64 widget_channel_id;
-    Utf8View splash;
-    bool premium_progress_bar_enabled;
-    // The original files of a new banner and splash: the account layer sends
-    // their MD5s as X-Discord-Original-MD5. Empty sends no entry.
-    ConstSlice<u8> banner_original;
-    ConstSlice<u8> splash_original;
     const GuildServerProfileWrite* profile;
-    // vanity_update: the code; empty clears it ("").
-    Utf8View vanity_code;
     // tag_update only (no field bits): the tag fields.
     const GuildTagWrite* tag;
     u64 rules_channel_id;
@@ -374,11 +356,6 @@ GuildAdminResult guild_admin_write_reason(const GuildAdminRequest& request, Slic
 bool guild_admin_reason_header(const GuildAdminRequest& request) noexcept;
 // Bytes of the data URIs the body carries (the server's images).
 u32 guild_admin_image_bytes(const GuildAdminRequest& request) noexcept;
-// X-Discord-Original-MD5 for guild images: `key="md5"` entries sorted by key
-// (guild_banner, then guild_invite_splash) and joined by ", ". Values that
-// are not 32 lowercase hex characters are skipped; zero bytes when none is
-// left or the output is short.
-u32 guild_admin_write_md5_header(Utf8View banner_md5, Utf8View splash_md5, Slice<u8> output) noexcept;
 // ISO 8601 UTC with an explicit offset (YYYY-MM-DDTHH:MM:SS+00:00).
 u32 guild_admin_format_timestamp(u64 unix_seconds, Slice<char> output) noexcept;
 // Date.prototype.toISOString's form, YYYY-MM-DDTHH:MM:SS.mmmZ (24 bytes), as
@@ -520,14 +497,6 @@ struct GuildAdminProfile {
 };
 GuildAdminResult guild_admin_decode_profile(const Utf8View& body, const Slice<u32>& scratch,
                                             GuildAdminProfile* output) noexcept;
-// GET or PATCH /guilds/{g}/vanity-url: the code (null as empty) and uses.
-struct GuildAdminVanity {
-    u32 uses;
-    u8 code_bytes;
-    char code[kGuildAdminVanityCodeBytes];
-};
-GuildAdminResult guild_admin_decode_vanity(const Utf8View& body, const Slice<u32>& scratch,
-                                           GuildAdminVanity* output) noexcept;
 GuildAdminResult guild_admin_decode_role(Utf8View body, Slice<u32> scratch, GuildAdminRole* output) noexcept;
 GuildAdminResult guild_admin_decode_role_counts(Utf8View body, Slice<u32> scratch,
                                                 Slice<GuildAdminRoleCount> output) noexcept;

@@ -79,10 +79,7 @@ void load() noexcept {
     p.engagement_conflict = p.engagement_guild_sent = false;
     p.engagement_echo_until = 0;
 #if defined(MAICORD_TOUCH_SHELL)
-    if (touch_settings()) {
-        boost_overview_load();
-        profile_overview_load();
-    }
+    if (touch_settings()) profile_overview_load();
 #endif
 }
 
@@ -142,9 +139,6 @@ void project_overview(Bank& bank) noexcept {
                   "Which messages notify members who did not choose for themselves. Mentions only is best for a Community server.");
     push_names(control_notifications, {}, {}, UiSettingsControlKind::radio, edit, kNotificationChoices, 2,
                d.default_notifications);
-    push_category(control_boost_category, "Boost Progress Bar",
-                  "The bar shows Boost progress at the top of the channel list, under the server name or banner.");
-    push_toggle(control_progress_bar, "Show Boost progress bar", {}, edit, boost_overview_bar());
     if (p.profile_loaded) {
         u32 used = 0;
         const Utf8View text = editor_text(editor_description);
@@ -277,14 +271,6 @@ void activate(const SettingsLayerActivation& activation) noexcept {
 #endif
     if (!can_manage_guild()) return;
     const bool checked = activation.value.checked;
-#if defined(MAICORD_TOUCH_SHELL)
-    if (id == control_progress_bar && touch_settings()) {
-        boost_overview_set_bar(checked);
-        animate_toggle(activation);
-        repaint();
-        return;
-    }
-#endif
     if (id >= control_message && id < control_message + 32) {
         if (!d.system_channel_id) return;
         guild_engagement_set_message(&d, 1u << (id - control_message), checked);
@@ -332,8 +318,8 @@ void choose(Menu menu, u32 index) noexcept {
 
 bool dirty() noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
-    // The touch Overview's Boost progress bar, name and description save with it.
-    if (touch_settings() && (boost_overview_dirty() || profile_overview_dirty())) return true;
+    // The touch Overview's name and description save with it.
+    if (touch_settings() && profile_overview_dirty()) return true;
 #endif
     return !guild_engagement_equal(owner->engagement_base, owner->engagement_draft);
 }
@@ -343,7 +329,7 @@ bool can_save() noexcept {
 #if defined(MAICORD_TOUCH_SHELL)
     if (touch_settings() && !profile_overview_valid()) return false;
     const bool engagement = !guild_engagement_equal(p.engagement_base, p.engagement_draft);
-    if (touch_settings() && (boost_overview_dirty() || profile_overview_dirty()) && !engagement)
+    if (touch_settings() && profile_overview_dirty() && !engagement)
         return !p.engagement_conflict;
 #endif
     return can_manage_guild() && !p.engagement_conflict && dirty() &&
@@ -357,8 +343,7 @@ Op next_save() noexcept {
     case GuildEngagementStep::widget: return Op::widget_update;
     default:
 #if defined(MAICORD_TOUCH_SHELL)
-        // Then the Overview's Boost progress bar, then its name and description (the profile save ends the chain).
-        if (touch_settings() && boost_overview_dirty()) return Op::boost_update;
+        // Then the Overview's name and description (the profile save ends the chain).
         if (touch_settings() && profile_overview_dirty()) return Op::profile_update;
 #endif
         return Op::none;

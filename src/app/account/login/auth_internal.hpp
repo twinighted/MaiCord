@@ -3,7 +3,6 @@
 #include "auth.hpp"
 
 #include "../application_account_module.hpp"
-#include "../application_account_logout.hpp"
 #include "input.hpp"
 #include "ui.hpp"
 #include "../../shell/state.hpp"

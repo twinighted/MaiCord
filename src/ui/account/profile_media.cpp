@@ -14,7 +14,6 @@
 #include "maicord/ui/guild/banner.hpp"
 #include "maicord/ui/media/avatar_media.hpp"
 #include "maicord/ui/chat/game_media.hpp"
-#include "maicord/model/user/profile_connection.hpp"
 #include "maicord/model/chat/game_store.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "maicord/ui/theme/touch_table.hpp"
@@ -208,21 +207,6 @@ bool profile_media_resolve(const ProfileScene& scene, u32 index, ProfileMedia* o
         result.mask = result.rectangle;
         result.mask_radius = cover ? scene.activity_art_radius : scene.game_icon_radius;
         if (!cover) result.opacity = part.style ? .5f : 0.f;
-        return media_asset_key_valid(result.key);
-    }
-    if (part.media == ProfileMediaKind::connection_logo || part.media == ProfileMediaKind::connection_chip) {
-        // The service's logo or a game's picture, from the web client's asset host, drawn inside its tile; no
-        // file (an unlisted type) draws the bare tile.
-        const bool logo = part.media == ProfileMediaKind::connection_logo;
-        Utf8View file{};
-        if (!logo) file = profile_connection_chip_icon(static_cast<ProfileConnectionChipIcon>(part.source));
-        else if (part.source < p.connection_count)
-            file = profile_connection_icon(profile_connection_kind(p.connections[part.source].type.view()));
-        if (!file.bytes || !append(&result.url, "https://discord.com/assets/") ||
-            !append(&result.url, file) || !append(&result.url, ".png"))
-            return false;
-        if (logo) result.rectangle = ui_rect_inset(result.rectangle, {4, 4, 4, 4});
-        result.key = profile_key(result.url, MediaAttachmentFormat::png, false);
         return media_asset_key_valid(result.key);
     }
     auto& url = result.url;

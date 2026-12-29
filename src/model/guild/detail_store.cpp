@@ -6,16 +6,16 @@ namespace maicord {
 namespace {
 
 // The feature names Server Settings reads, and the guild_feature_* bit (as a shift) of each, in the same order.
-constexpr char kFeatureNames[] = "MORE_EMOJI\0MORE_STICKERS\0ROLE_ICONS\0BANNER\0ANIMATED_BANNER\0COMMUNITY\0"
+constexpr char kFeatureNames[] = "MORE_EMOJI\0MORE_STICKERS\0ROLE_ICONS\0COMMUNITY\0"
                                  "ACTIVITY_FEED_ENABLED_BY_USER\0ACTIVITY_FEED_DISABLED_BY_USER\0VANITY_URL\0"
-                                 "INVITE_SPLASH\0CREATOR_MONETIZABLE\0CREATOR_MONETIZABLE_PROVISIONAL\0"
+                                 "CREATOR_MONETIZABLE\0CREATOR_MONETIZABLE_PROVISIONAL\0"
                                  "CREATOR_MONETIZABLE_DISABLED\0SUMMARIES_ENABLED_GA\0SUMMARIES_ENABLED_BY_USER\0"
                                  "GUILD_TAGS\0GUILD_TAGS_BADGE_PACK_PETS\0GUILD_TAGS_BADGE_PACK_FLEX\0"
                                  "GUILD_TAGS_BADGE_PACK_PLANT\0GUILD_TAGS_BADGE_PACK_CREEPY_CRAWLIES\0DISCOVERABLE\0"
                                  "MEMBER_VERIFICATION_GATE_ENABLED\0MEMBER_VERIFICATION_MANUAL_APPROVAL\0"
-                                 "PREVIEW_ENABLED\0VERIFIED\0PARTNERED\0PREMIUM_TIER_3_OVERRIDE\0";
-constexpr u8 kFeatureShifts[]{0,  1,  2,  3,  5,  6,  7,  8,  9,  10, 18, 19, 20, 24,
-                              25, 32, 33, 34, 35, 36, 40, 41, 42, 43, 44, 45, 46};
+                                 "PREVIEW_ENABLED\0VERIFIED\0PARTNERED\0";
+constexpr u8 kFeatureShifts[]{0,  1,  2,  6,  7,  8,  9, 18, 19, 20, 24,
+                              25, 32, 33, 34, 35, 36, 40, 41, 42, 43, 44, 45};
 static_assert(name_list_count(kFeatureNames) == sizeof(kFeatureShifts));
 
 GuildDetailRecord* find(GuildDetailStore* store, u64 guild_id) noexcept {
@@ -118,7 +118,6 @@ bool guild_detail_store_apply(GuildDetailStore* store, const GuildDetailInput& i
     }
     const u16 k = d.known;
     if (k & guild_detail_premium_tier) record->premium_tier = d.premium_tier;
-    if (k & guild_detail_boost_count) record->premium_subscription_count = d.premium_subscription_count;
     if (k & guild_detail_member_count) record->member_count = d.member_count;
     if (k & guild_detail_system_channel_flags) record->system_channel_flags = d.system_channel_flags;
     if (k & guild_detail_rules_channel) record->rules_channel_id = d.rules_channel_id;
@@ -126,8 +125,6 @@ bool guild_detail_store_apply(GuildDetailStore* store, const GuildDetailInput& i
         record->public_updates_channel_id = d.public_updates_channel_id;
     if (k & guild_detail_safety_alerts_channel)
         record->safety_alerts_channel_id = d.safety_alerts_channel_id;
-    if (k & guild_detail_progress_bar)
-        record->premium_progress_bar_enabled = d.premium_progress_bar_enabled;
     if (k & guild_detail_splash) {
         copy_bytes(record->splash, d.splash, d.splash_bytes);
         record->splash_bytes = d.splash_bytes;

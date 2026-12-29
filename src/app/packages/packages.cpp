@@ -1,5 +1,4 @@
 #include "packages.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../chat/composer/attachments.hpp"
 #include "../notifications/desktop.hpp"
 #include "../settings/custom_theme.hpp"
@@ -472,7 +471,7 @@ bool application_packages_open_link(ConstSlice<wchar_t> text) noexcept {
 
 void application_packages_tick(u64 now_ms) noexcept {
     if (!g.pending.active) return;
-    const bool ready = g_app.account_ui && g_app.account.instance && !g_app.login.visible && !application_account_logout_blocked();
+    const bool ready = g_app.account_ui && g_app.account.instance && !g_app.login.visible;
     if (!ready) {
         if (now_ms - g.pending.queued_ms > kLinkWaitMs) g.pending.active = false;
         return;

@@ -27,7 +27,6 @@
 #include "maicord/model/voice/channel_info_store.hpp"
 #include "maicord/ui/widgets/icon.hpp"
 #include "maicord/ui/chat/private_channel_rows.hpp"
-#include "maicord/ui/guild/banner.hpp"
 #include "maicord/ui/guild/card_scene.hpp"
 #include "maicord/model/guild/member_list.hpp"
 #include "maicord/model/guild/member_store.hpp"
@@ -276,10 +275,10 @@ bool paint_folder_header(PaintStream* stream, const NavigationView* navigation,
     return true;
 }
 
-// The server header: the dropdown's fill while hovered or open, the server's badge, the chevron after the measured
-// bold name (an X while open), then Invite People.
+// The server header: the dropdown's fill while hovered or open, the chevron after the measured bold name (an X while
+// open), then Invite People.
 bool paint_guild_header(PaintStream* stream, const UiScene& scene, const NavigationView* navigation,
-                        ShellTextMeasure measure, const Theme& theme, const Color& hover, const Color& pressed,
+                        ShellTextMeasure measure, const Theme&, const Color& hover, const Color& pressed,
                         const Color& ink, const Color& quiet) noexcept {
     static_cast<void>(quiet);
     const auto* menu = ui_scene_node(scene, UiSemantic::guild_menu);
@@ -290,30 +289,24 @@ bool paint_guild_header(PaintStream* stream, const UiScene& scene, const Navigat
     const UiRect r = menu->rectangle;
 #if defined(MAICORD_TOUCH_SHELL)
     if (scene.layout_flags & ui_shell_layout_touch) {
-        // Discord's: the server's badge (the desktop header's, ui_guild_badge_paint) and the chevron after the name,
-        // the invite glyph in its square (its fill: the search field's).
-        const bool badge = navigation->guild_badge != 0;
-        const auto g = shell_touch_guild_geometry(r, badge,
+        // Discord's: the chevron after the server name, and the invite glyph in its square (its fill: the search
+        // field's).
+        const auto g = shell_touch_guild_geometry(r, false,
                                                   shell_text_width(measure.cache, guild_id, kShellMeasureTouchGuild,
                                                                    name, kShellTouchGuildStyle, ui_rect_width(r)));
         const auto* invite = ui_scene_node(scene, UiSemantic::guild_invite);
         static_cast<void>(invite);
-        return (!badge || ui_guild_badge_paint(stream, g.badge, static_cast<UiGuildCardBadge>(navigation->guild_badge),
-                                               navigation->guild_boost_tier, navigation->guild_boosted, theme, 1.f)) &&
-               ui_icon_paint(stream, UiIcon::chevron_right, g.chevron, quiet);
+        return ui_icon_paint(stream, UiIcon::chevron_right, g.chevron, quiet);
     }
 #endif
-    const bool badge = navigation->guild_badge != 0;
     const auto geometry = shell_guild_header_geometry(
         r, shell_text_width(measure.cache, guild_id, kShellMeasureGuildName, name, text_style_bold,
-                            shell_guild_header_name_space(r, badge)),
-        badge);
+                            shell_guild_header_name_space(r, false)),
+        false);
     const bool hovered = ui_widget_handle_equal(scene.widgets.hovered, ui_scene_widget(scene, UiSemantic::guild_menu));
     if (((hovered || scene.guild_menu_expanded) &&
          !paint_stream_push_rounded(stream, geometry.hover, scene.guild_menu_expanded ? pressed : hover,
                                     kUiShellGuildMenuRadius)) ||
-        (badge && !ui_guild_badge_paint(stream, geometry.badge, static_cast<UiGuildCardBadge>(navigation->guild_badge),
-                                        navigation->guild_boost_tier, navigation->guild_boosted, theme, 1.f)) ||
         !ui_icon_paint(stream, scene.guild_menu_expanded ? UiIcon::close : UiIcon::chevron_down, geometry.chevron,
                        ink))
         return false;
@@ -727,13 +720,10 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                 const float row_top = row_rectangle.top;
                 const bool private_row = channel_is_private(row.type);
                 const bool category = row.type == 4;
-                // Voice rows extend below their head (and status line) for
-                // users and the invite row; the leading events row ends with
-                // its divider band.
+                // Voice rows extend below their head (and status line) for users and the invite row.
                 const float row_height = row.voice_count || row.stage_live || row.voice_subtitle || row.voice_invite
                                              ? shell_navigation_voice_top(row)
-                                         : navigation_lead_row(row.type) ? shell_navigation_head_height()
-                                                                                : ui_rect_height(row_rectangle);
+                                             : ui_rect_height(row_rectangle);
                 const float selected_right = row_rectangle.right - kShellChannelHighlightRight;
                 const bool thread = shell_navigation_thread_row(row) && !private_row;
                 const auto sibling = [&](u32 at) noexcept {
@@ -764,8 +754,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                                                         row_selected ? .28f : .20f)
                         : row_selected ? theme.tokens.state.row_selected
                                        : theme.tokens.state.row_hover;
-                    // The Boost Goal row draws its own pill instead of a highlight.
-                    const bool boost = row.type == kNavigationBoostRowType;
 #if defined(MAICORD_TOUCH_SHELL)
                     // Touch: Discord's selected conversation, a faint fill under a hairline in the rounded highlight;
                     // a touch row has no hover.
@@ -778,31 +766,10 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                             return false;
                     } else
 #endif
-                    if ((row_selected || (row_hovered && !category)) && !boost &&
+                    if ((row_selected || (row_hovered && !category)) &&
                         !paint_stream_push_rounded(stream, selected_rectangle, highlight,
                                                    private_row ? theme.scale.radius_sm : theme.scale.radius_md))
                         return false;
-                    // The Boost Goal row, as the official one: a fully rounded track with a 1-DIP edge
-                    // (shell_boost_goal_track), filled from its start (2 DIPs inside) to the share of the goal in the
-                    // boost colour, brighter while hovered; a chevron ends it.
-                    if (boost && navigation->boost_goal) {
-                        const UiRect track = shell_boost_goal_track(row_rectangle, touch_chrome);
-                        UiRect fill = ui_rect_shrink(track, 2.0f);
-                        fill.right = fill.left + ui_rect_width(fill) *
-                                                     minimum(1.0f, static_cast<float>(navigation->boost_count) /
-                                                                       navigation->boost_goal);
-                        Color tint = theme.tokens.accent.boost;
-                        tint.alpha *= row_hovered ? .45f : .3f;
-                        const float centre = (track.top + track.bottom) * .5f;
-                        const UiRect chevron{track.right - 18.0f, centre - 6.0f, track.right - 6.0f, centre + 6.0f};
-                        if (!paint_stream_push_rounded_border(stream, track, theme.tokens.state.row_hover,
-                                                              theme.tokens.border.subtle, theme.scale.radius_full,
-                                                              1.0f) ||
-                            (fill.right > fill.left &&
-                             !paint_stream_push_rounded(stream, fill, tint, theme.scale.radius_full)) ||
-                            !ui_icon_paint(stream, UiIcon::chevron_right, chevron, theme.text_secondary))
-                            return false;
-                    }
                     const UiRect& icon_rectangle = icon_layout->rectangle;
                     const Color row_color = ui_navigation_foreground(theme, row, row_selected);
                     // Unread: a 4 x 8 pill against the list's edge, rounded on its right.
@@ -866,11 +833,9 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                                        shell_navigation_control_rectangle(row_rectangle, row, channel_row_settings),
                                        control_ink))
                         return false;
-                    // The divider closes the Boost Goal row, the band of the last leading row, and the pinned
-                    // conversations under the last of them (in the rows' 2-DIP gap). On touch it runs 16 DIPs inside
-                    // the column's sides, as Discord's hairlines.
-                    if ((navigation_lead_row(row.type) || private_row) && row.collapsed &&
-                        index + 1 < channel_scene->count) {
+                    // The divider closes the pinned conversations under the last of them (in the rows' 2-DIP gap).
+                    // On touch it runs 16 DIPs inside the column's sides, as Discord's hairlines.
+                    if (private_row && row.collapsed && index + 1 < channel_scene->count) {
                         const float line = row_rectangle.bottom - 1.0f;
                         if (!paint_stream_push(stream, row_rectangle.left + (touch_chrome ? 16.0f : kShellCategoryNameLeft),
                                                line, row_rectangle.right - (touch_chrome ? 16.0f : 3.0f), line + 1.0f,
@@ -966,14 +931,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
             shell_header_topic(scene, *navigation, visual_selected_channel_id, *measure.state, measure.cache,
                                theme.scale.space_4, &topic) &&
             !paint_stream_push(stream, topic.geometry.divider, theme.tokens.border.strong))
-            return false;
-        // A content page's row glyph leads its name, as in the official client's header.
-        const float middle = (line.top + line.bottom) * .5f;
-        if (navigation_page_row(visual_selected_channel_id) &&
-            !ui_icon_paint(stream,
-                           visual_selected_channel_id == kNavigationGuideRowId ? UiIcon::compass
-                                                                                 : UiIcon::list_search,
-                           {line.left, middle - 10, line.left + 20, middle + 10}, theme.text_secondary))
             return false;
 #if defined(MAICORD_TOUCH_SHELL)
         const ChannelRecord* channel =
@@ -1213,8 +1170,8 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
     const bool raised = composer_enabled || follow;
     if (!composer) return true;
 #if defined(MAICORD_TOUCH_SHELL)
-    // A page in the chat's place (Channels & Roles, the Server Hub, the Server Guide, the thread list) passes no
-    // composer: the touch shell has no empty box under it.
+    // A page in the chat's place (the Server Hub, the thread list) passes no composer: the touch shell has no empty
+    // box under it.
     if (!composer_scene) return true;
 #endif
     const UiLayoutNode* composer_surface =

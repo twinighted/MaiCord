@@ -210,7 +210,6 @@ UiRect tab_anchor(UiTabHit hit) noexcept {
 }
 
 bool activate_tab(UiTabHit hit) noexcept {
-    if (application_input_blocked()) return false;
     switch (hit.kind) {
     case UiTabHitKind::tab: return application_tabs_activate(hit.index);
     case UiTabHitKind::close: return application_tabs_close(hit.index);
@@ -302,7 +301,7 @@ bool item_pointer(const WindowEvent& event) noexcept {
             set_hover(hit.part, hit.part, hit.tab, hit.tab);
             // A press selects the tab at once (a dimmed one cannot be selected, and still drags). The drag is armed
             // first: whatever the selection does to the capture ends the press with it.
-            if (hit.tab.kind == UiTabHitKind::tab && !application_input_blocked()) {
+            if (hit.tab.kind == UiTabHitKind::tab) {
                 const float x = to_dips(static_cast<i32>(event.pointer.x), window_dpi());
                 g_caption.drag = {true, false, hit.tab.index, hit.tab.index, x, x - hit.tab_left};
                 application_tabs_activate(hit.tab.index);
@@ -311,7 +310,7 @@ bool item_pointer(const WindowEvent& event) noexcept {
         }
         // The bar's items take no other buttons; content never sees them. A tab's right click opens its menu and a
         // middle click closes it.
-        if (tab && !application_input_blocked() &&
+        if (tab &&
             hit.tab.kind != UiTabHitKind::none && hit.tab.kind != UiTabHitKind::plus &&
             hit.tab.kind != UiTabHitKind::overflow) {
             if (event.button == static_cast<u8>(PointerButton::right))

@@ -101,10 +101,6 @@ Utf8View member_initials(Utf8View label, const Slice<char>& storage) noexcept {
     return {storage.data, used};
 }
 constexpr TextLook kLookCount{.style_flags = kTextStyleSizeCodeXs, .overflow = TextOverflow::clip, .owned = true};
-constexpr TextLook kLookBoostCount{.style_flags = text_style_subtext | text_style_bold,
-                                   .horizontal = UiTextAlignment::end,
-                                   .overflow = TextOverflow::clip,
-                                   .owned = true};
 
 bool append_command(const UiWidgetManager& manager, UiWidgetHandle owner, const Utf8View& text,
                     const UiRect& rectangle, const UiRect& clip, const Color& color, UiTextOutput* stream,
@@ -202,10 +198,6 @@ static __declspec(noinline) bool title_output(const UiScene& scene, const ChatSt
     } else if (visual_selected_channel_id == kNavigationServersRowId) {
         title_text = utf8_literal("Servers");
 #endif
-    } else if (visual_selected_channel_id == kNavigationGuideRowId) {
-        title_text = utf8_literal("Server Guide");
-    } else if (visual_selected_channel_id == kNavigationChannelsRolesRowId) {
-        title_text = navigation.browse_channels ? utf8_literal("Browse Channels") : utf8_literal("Channels & Roles");
     } else if (selected_channel) {
         const Utf8View name = channel_is_private(selected_channel->type)
                                   ? private_channel_title(state, users, *selected_channel,
@@ -223,8 +215,6 @@ static __declspec(noinline) bool title_output(const UiScene& scene, const ChatSt
     if (title_label && selected_channel && channel_is_private(selected_channel->type) &&
         scene.view != UiShellView::friends)
         title_text_rectangle.left += kUiPrivateHeaderAvatar + 8.0f;
-    // A content page's name follows its row's glyph (presentation.cpp).
-    if (title_label && navigation_page_row(visual_selected_channel_id)) title_text_rectangle.left += 28.0f;
     // A one-to-one DM's name wears its peer's display-name font and effect, as in the DM list.
     TextLook title_look = selected_channel && channel_is_private(selected_channel->type) ? kLookLineOwned : kLookLine;
     UiTextEffect title_effect;
@@ -650,11 +640,6 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                 layout->rectangle.top < channel_navigation->rectangle.bottom) {
                 const ChannelRecord* channel = chat_state_store_find_channel(state, row.id);
                 const Utf8View name = row.type == kNavigationRequestsRowType ? utf8_literal("Message Requests")
-                                      : row.type == kNavigationBoostRowType    ? utf8_literal("Boost Goal")
-                                      : row.type == kNavigationGuideRowType    ? utf8_literal("Server Guide")
-                                      : row.type == kNavigationChannelsRolesRowType
-                                          ? navigation.browse_channels ? utf8_literal("Browse Channels")
-                                                                       : utf8_literal("Channels & Roles")
                                       : !channel ? Utf8View{}
                                       : channel_is_private(channel->type)
                                           ? private_channel_title(state, users, *channel,
@@ -809,47 +794,16 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                     }
                 }
 #endif
-                // The Boost Goal's count ends its pill, before the chevron: "N/33 Boosts", then "N Boosts" at the
-                // goal. As in the official row, the bold name starts 8 DIPs inside the pill and ends 8 DIPs before
-                // the count, and both centre on the row's head, where its pill and chevron centre.
-                char boost[32];
-                u32 boost_bytes = 0;
-                UiRect count{};
-                if (row.type == kNavigationBoostRowType) {
-                    boost_bytes = decimal_write(boost, navigation.boost_count);
-                    if (navigation.boost_count < navigation.boost_goal) {
-                        boost[boost_bytes++] = '/';
-                        boost_bytes += decimal_write(boost + boost_bytes, navigation.boost_goal);
-                    }
-                    copy_bytes(boost + boost_bytes, " Boosts", 7);
-                    boost_bytes += 7;
-#if defined(MAICORD_TOUCH_SHELL)
-                    const UiRect track =
-                        shell_boost_goal_track(layout->rectangle, (scene.layout_flags & ui_shell_layout_touch) != 0);
-#else
-                    const UiRect track = shell_boost_goal_track(layout->rectangle, false);
-#endif
-                    name_rectangle = {track.left + 8.0f, layout->rectangle.top, name_rectangle.right,
-                                      layout->rectangle.top + shell_navigation_head_height()};
-                    count = {name_rectangle.left, name_rectangle.top, track.right - 22.0f, name_rectangle.bottom};
-                    name_rectangle.right = minimum(
-                        name_rectangle.right,
-                        count.right - theme.scale.space_4 -
-                            shell_text_width(measure, row.id, kShellMeasureBoostCount, {boost, boost_bytes},
-                                             kLookBoostCount.style_flags, ui_rect_width(count)));
-                }
                 if (name.bytes != 0) {
                     const bool private_row = channel && channel_is_private(channel->type);
-                    TextLook look = private_row                         ? kLookLineOwned
-                                    : row.type == kNavigationBoostRowType ? kLookGroup
-                                                                          : kLookTop;
+                    TextLook look = private_row ? kLookLineOwned : kLookTop;
                     UiTextEffect effect;
                     if (appearance) {
                         look.face = profile_name_face(appearance->name.font_id);
                         effect = profile_name_effect(appearance->name, hovered, channel_scene.widgets.hover_started_ms);
                         look.effect = &effect;
                     }
-                    Color ink = row.type == kNavigationBoostRowType ? theme.text_primary : color;
+                    Color ink = color;
                     if (row.type == 4) {
                         // A category: 14-DIP text centred on its line, ending
                         // where the chevron starts (shell_category_geometry).
@@ -880,9 +834,6 @@ bool shell_text_presentation_build_output(const UiScene& scene, const ChatStateS
                                         ink, stream, look))
                         return reject(stream);
                 }
-                if (boost_bytes && !append_command(channel_scene.widgets, row_widget.label, {boost, boost_bytes}, count,
-                                                   visible_clip, theme.text_secondary, stream, kLookBoostCount))
-                    return reject(stream);
                 // A live stage's topic sits on its own line under the name.
                 if (const auto* instance = row.stage_live && navigation.stage_instances
                                                ? stage_instance_store_find(*navigation.stage_instances, row.id)

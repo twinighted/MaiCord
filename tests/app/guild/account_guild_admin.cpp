@@ -925,23 +925,6 @@ void test_profile_and_boost() noexcept {
     patch.fields = guild_settings_patch_profile | guild_settings_patch_description;
     check(!guild_admin_request_valid(request), "guild admin account: the profile travels alone");
 
-    request = guild_request(GuildAdminOperation::vanity_get);
-    check(account_guild_admin_submit(&details, &request, 161).ok() &&
-              captured(RestMethod::get, RestMajorParameter::guild, 10, GuildAdminOperation::vanity_get,
-                       utf8_literal("/api/v9/guilds/10/vanity-url"), {}),
-          "guild admin account: the custom invite link is read from /vanity-url");
-    GuildSettingsPatch vanity{};
-    vanity.fields = guild_settings_patch_vanity;
-    vanity.vanity_code = utf8_literal("cool-server");
-    request = guild_request(GuildAdminOperation::vanity_update);
-    request.guild = &vanity;
-    check(account_guild_admin_submit(&details, &request, 162).ok() &&
-              captured(RestMethod::patch, RestMajorParameter::guild, 10, GuildAdminOperation::vanity_update,
-                       utf8_literal("/api/v9/guilds/10/vanity-url"), utf8_literal(R"({"code":"cool-server"})")),
-          "guild admin account: the custom invite link PATCH sends only its code");
-    vanity.vanity_code = utf8_literal("this-code-is-much-too-long-for-it");
-    check(!guild_admin_request_valid(request), "guild admin account: codes stop at 25 characters");
-
     // Server Tag: the tag fields alone on PATCH /guilds/{g}/profile, and
     // adopting the tag with PUT /users/@me/clan.
     const GuildTagWrite tag{utf8_literal("BUG"), utf8_literal("#32a070"), {}, 6};
@@ -964,38 +947,6 @@ void test_profile_and_boost() noexcept {
                        utf8_literal(R"({"identity_guild_id":"10","identity_enabled":true})")),
           "guild admin account: adopting the tag PUTs /users/@me/clan");
 
-    // Boost Perks: a new banner's MD5 (of the original file, "abc") rides
-    // along; the unchanged splash resends its hash.
-    const u8 original[] = {'a', 'b', 'c'};
-    GuildSettingsPatch boost{};
-    boost.fields = guild_settings_patch_splash | guild_settings_patch_banner | guild_settings_patch_progress_bar;
-    boost.splash = utf8_literal("fedcba9876543210fedcba9876543210");
-    boost.banner = utf8_literal("data:image/png;base64,iVBORw0KGgo=");
-    boost.banner_original = {original, 3};
-    boost.premium_progress_bar_enabled = true;
-    request = guild_request(GuildAdminOperation::guild_update);
-    request.guild = &boost;
-    constexpr auto header = utf8_literal("X-Discord-Original-MD5: guild_banner=\"900150983cd24fb0d6963f7d28e17f72\"\r\n");
-    check(account_guild_admin_submit(&details, &request, 163).ok() &&
-              captured(RestMethod::patch, RestMajorParameter::guild, 10, GuildAdminOperation::guild_update,
-                       utf8_literal("/api/v9/guilds/10"),
-                       utf8_literal(R"({"splash":"fedcba9876543210fedcba9876543210",)"
-                                    R"("banner":"data:image/png;base64,iVBORw0KGgo=","premium_progress_bar_enabled":true})")) &&
-              same(capture.headers, capture.header_bytes, header),
-          "guild admin account: Boost Perks sends splash, banner and the bar with the new banner's MD5");
-    boost.banner = utf8_literal("0123456789abcdef0123456789abcdef");
-    check(!guild_admin_request_valid(request), "guild admin account: an original file needs a new image");
-    boost.banner_original = {};
-    check(account_guild_admin_submit(&details, &request, 164).ok() && !capture.header_bytes,
-          "guild admin account: without new images there is no MD5 header");
-    boost.fields = guild_settings_patch_splash | guild_settings_patch_progress_bar;
-    boost.banner_original = {original, 3};
-    check(!guild_admin_request_valid(request), "guild admin account: an original file needs its image field");
-    boost.banner_original = {};
-    boost.splash_original = {original, 3};
-    check(!guild_admin_request_valid(request), "guild admin account: an original splash file needs a new image");
-    boost.splash_original = {};
-    check(guild_admin_request_valid(request), "guild admin account: a stored splash hash is valid on its own");
 }
 
 } // namespace guild_admin_test

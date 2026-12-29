@@ -5,7 +5,6 @@
 #include "../guild/card.hpp"
 #include "../chat/channel_topic.hpp"
 #include "expression_card.hpp"
-#include "../guild/banner.hpp"
 #include "../guild/settings/settings.hpp"
 #include "catalog_preview_log.hpp"
 #include "maicord/render/media/inline_media.hpp"

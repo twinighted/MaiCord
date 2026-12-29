@@ -1,5 +1,4 @@
 #include "desktop.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../shell/content_input.hpp"
 #include "../shell/state.hpp"
 #include "../shell/window_state.hpp"
@@ -159,10 +158,10 @@ inline void tray_command(u32 command) noexcept {
         reveal();
         break;
     case tray_command_mute:
-        if (!g_app.deep_sleep_active && !application_account_logout_blocked()) application_voice_toggle_mute();
+        if (!g_app.deep_sleep_active) application_voice_toggle_mute();
         break;
     case tray_command_deafen:
-        if (!g_app.deep_sleep_active && !application_account_logout_blocked()) application_voice_toggle_deafen();
+        if (!g_app.deep_sleep_active) application_voice_toggle_deafen();
         break;
     case tray_command_quit:
         application_desktop_request_quit();
@@ -306,8 +305,7 @@ void tick_link(u64 now_ms) noexcept {
         g_desktop.link_pending = false;
         return;
     }
-    const bool ready = g_app.account_ui && g_app.account.instance && !g_app.login.visible &&
-                       !application_account_logout_blocked();
+    const bool ready = g_app.account_ui && g_app.account.instance && !g_app.login.visible;
     if (!ready) {
         g_desktop.link_account_ms = 0;
         if (now_ms - g_desktop.link_queued_ms > kLinkAccountWaitMs) g_desktop.link_pending = false;

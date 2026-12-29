@@ -1,4 +1,5 @@
 #include "auth_internal.hpp"
+#include "maicord/app/account/account_paths.hpp"
 #include "maicord/core/trace_record.hpp"
 #include "browser_auth.hpp"
 #include "captcha_auth.hpp"
@@ -227,7 +228,6 @@ bool login_control_mfa_type(LoginControl control, UserAuthMfaType* type) noexcep
 }
 
 bool request_sms(bool allow_resend) noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     LoginRuntime& login = g_app.login;
     AccountHost& host = g_app.account;
@@ -254,7 +254,6 @@ bool request_sms(bool allow_resend) noexcept {
 }
 
 bool begin_webauthn() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     if (!webauthn_platform_available()) {
         log_write(LogLevel::info, "auth", "webauthn_unavailable");
@@ -309,11 +308,11 @@ bool application_login_auth_cooldown_active() noexcept {
 void application_login_retain_auth_retry() noexcept { retain_auth_retry(g_app.account.login_status); }
 
 u64 application_login_auth_deadline() noexcept {
-    return !application_account_logout_locked() && g_app.login.visible ? g_app.login.auth_retry_at_ms : 0;
+    return g_app.login.visible ? g_app.login.auth_retry_at_ms : 0;
 }
 
 bool application_login_tick_auth_cooldown(u64 now_ms) noexcept {
-    if (application_account_logout_locked() || !g_app.login.auth_retry_at_ms ||
+    if (!g_app.login.auth_retry_at_ms ||
         now_ms < g_app.login.auth_retry_at_ms)
         return true;
     g_app.login.auth_retry_at_ms = 0;
@@ -322,7 +321,6 @@ bool application_login_tick_auth_cooldown(u64 now_ms) noexcept {
 }
 
 void application_login_schedule_remote_restart(LoginRemoteStatus status) noexcept {
-    if (application_account_logout_locked()) return;
     LoginRuntime& login = g_app.login;
     const u32 shift = minimum<u32>(login.remote_retry_attempt, 4);
     const u32 base = minimum<u32>(kRemoteAuthRetryMinimumMs << shift, kRemoteAuthRetryMaximumMs);
@@ -344,7 +342,6 @@ u64 application_login_backup_deadline() noexcept {
 }
 
 bool application_login_tick_backup_acknowledgement(u64 now_ms) noexcept {
-    if (application_account_logout_locked()) return true;
     LoginRuntime& login = g_app.login;
     const u64 ready_at_ms = application_login_backup_deadline();
     if (ready_at_ms == 0) return true;
@@ -356,7 +353,6 @@ bool application_login_tick_backup_acknowledgement(u64 now_ms) noexcept {
 }
 
 bool application_login_select_mfa(UserAuthMfaType type, bool allow_resend) noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     LoginRuntime& login = g_app.login;
     const u8 capability = login_mfa_capability(type);
@@ -421,7 +417,6 @@ struct WebAuthnFlight {
 // the answer of the call in *result.
 bool webauthn_begin(u64 posted_epoch, WebAuthnMfaRequestOptions* request, WebAuthnFlight* flight, bool* result) noexcept {
     *result = true;
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return false;
     AccountHost& host = g_app.account;
     if (!g_app.login.visible || !posted_epoch || posted_epoch != g_app.login.webauthn_post_epoch ||
@@ -494,7 +489,7 @@ bool webauthn_begin(u64 posted_epoch, WebAuthnMfaRequestOptions* request, WebAut
 // the credential goes to the server, or the failure is shown.
 bool webauthn_finish(WebAuthnFlight& flight, bool asserted_ok, u64 error, u32 native, u32 api_version) noexcept {
     AccountHost& host = g_app.account;
-    if (application_account_logout_locked() || application_login_auth_cooldown_active() ||
+    if (application_login_auth_cooldown_active() ||
         host.login_instance != flight.owner || host.module != flight.module ||
         host.stop_failed || host.login_status.generation != flight.generation ||
         host.login_status.request_id != flight.request_id || host.login_status.phase != flight.phase ||
@@ -534,7 +529,7 @@ bool g_flight_active;
 bool flight_current() noexcept {
     const AccountHost& host = g_app.account;
     const WebAuthnFlight& flight = g_flight;
-    return g_flight_active && !application_account_logout_locked() && !application_login_auth_cooldown_active() &&
+    return g_flight_active && !application_login_auth_cooldown_active() &&
            host.login_instance == flight.owner && host.module == flight.module && !host.stop_failed &&
            host.login_status.generation == flight.generation && host.login_status.request_id == flight.request_id &&
            host.login_status.phase == flight.phase && g_app.login.application_auth_epoch == flight.epoch &&
@@ -653,7 +648,6 @@ void application_login_webauthn_release() noexcept {
 #endif
 
 bool application_login_submit_mfa() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     AccountHost& host = g_app.account;
     if (!host.login_instance) return present_focus(LoginControl::password);
@@ -690,7 +684,6 @@ bool application_login_submit_mfa() noexcept {
 namespace {
 
 bool submit_password() noexcept {
-    if (application_account_logout_locked()) return false;
     if (!g_app.login.visible || g_app.login.status == LoginStatus::restoring_session ||
         g_app.login.status == LoginStatus::submitting)
         return true;
@@ -801,23 +794,20 @@ bool submit_password() noexcept {
 }
 
 bool application_login_pump() noexcept {
-    if (application_account_logout_locked()) return true;
     AccountHost& host = g_app.account;
     // A failed stop still owns its worker. Do not accept queued authentication
     // results after the user cancelled; Back retries stop, shutdown keeps it.
     if (g_app.login.status == LoginStatus::cancelling) return true;
     if (!host.login_instance) return true;
     host.login_status = account_host_login_pump(&host);
-    if (application_account_logout_locked()) return true;
     if (host.login_status.event != UserAuthCoordinatorEventKind::none ||
         host.login_status.remote_event != RemoteAuthClientEventKind::none)
         retain_auth_retry(host.login_status);
     bool browser_handled = false;
     if (!application_browser_auth_pump(&browser_handled)) return false;
-    if (application_account_logout_locked()) return true;
     if (browser_handled) return true;
     if (!application_captcha_auth_pump()) return false;
-    if (application_account_logout_locked() || !host.login_instance) return true;
+    if (!host.login_instance) return true;
     if (host.login_status.event == UserAuthCoordinatorEventKind::none &&
         host.login_status.remote_event == RemoteAuthClientEventKind::none && host.login_status.ok() &&
         !(host.login_status.phase == AccountLoginPhase::authenticated && host.login_status.profile_saved) &&
@@ -986,7 +976,6 @@ bool application_login_pump() noexcept {
         application_account_attach_if_present();
         // Startup-marker recovery may block this late authenticated result.
         // Preserve that owner's presentation instead of reporting bad login.
-        if (application_account_logout_locked()) return true;
         if (!host.instance) {
             g_app.login.visible = true;
             return g_app.login.reset_mode ? present(LoginStatus::reset_failed, LoginControl::back)
@@ -1132,7 +1121,6 @@ bool application_login_pump() noexcept {
 }
 
 bool application_login_begin_remote_auth() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) {
         g_app.login.remote_restart_at_ms = g_app.login.auth_retry_time_unknown ? 0 : application_login_auth_deadline();
         return true;
@@ -1196,7 +1184,6 @@ bool application_login_back_available() noexcept { return g_app.login.visible &&
 #endif
 
 bool application_login_cancel_blocked() noexcept {
-    if (application_account_logout_locked()) return true;
     auto& login = g_app.login;
     if (!login.visible || !back_available()) return true;
 #if defined(__ANDROID__)
@@ -1269,7 +1256,6 @@ bool choose_listed_method(UserAuthMfaType type) noexcept {
 #endif
 
 bool activate_login_control(LoginControl control) noexcept {
-    if (application_account_logout_locked()) return true;
 #if defined(__ANDROID__)
     if (g_app.login.mfa_list && phone_mfa_step_shown()) {
         UserAuthMfaType listed{};
@@ -1333,7 +1319,6 @@ bool activate_login_control(LoginControl control) noexcept {
 }
 
 bool application_login_handle_click(const WindowEvent& event) noexcept {
-    if (application_account_logout_locked()) return true;
     if (!g_app.login.visible) return false;
     if (g_app.login.status == LoginStatus::restoring_session) return true;
     const i32 x = static_cast<short>(event.pointer.x);
@@ -1368,7 +1353,6 @@ bool application_login_handle_click(const WindowEvent& event) noexcept {
 }
 
 bool application_login_handle_key(u32 key, bool repeated) noexcept {
-    if (application_account_logout_locked()) return true;
     if (!g_app.login.visible) return false;
     if (repeated && (key == key::enter || key == key::space)) return true;
     if (g_app.login.status == LoginStatus::restoring_session) return true;

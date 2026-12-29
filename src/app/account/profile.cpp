@@ -41,7 +41,6 @@
 #include "../settings/settings.hpp"
 #include "../settings/catalog.hpp"
 #include "../settings/streamer_mode.hpp"
-#include "maicord/model/user/profile_connection.hpp"
 #include "maicord/ui/account/profile_appearance.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "../shell/touch_layout.hpp"
@@ -50,7 +49,7 @@
 namespace maicord::app_detail {
 namespace {
 constexpr int kWheelNotch = 120; // The wheel's delta for one notch (WHEEL_DELTA).
-// metadata_button for a Spotify card's album art (0 and 1 are custom buttons).
+// metadata_button for an activity card's artwork (0 and 1 are custom buttons).
 constexpr u8 kMetadataAlbum = 2;
 // The card stack's motion owner ("PROFSTK1"); scene.opens is its lifetime.
 constexpr u64 kStackMotionOwner = 0x5052'4f46'5354'4b31ull;
@@ -353,7 +352,6 @@ bool activate(ProfileAction action, UiWidgetHandle target = {}) noexcept {
     case ProfileAction::widget_more:
     case ProfileAction::game:
     case ProfileAction::add_game:
-    case ProfileAction::connection:
     case ProfileAction::activity_spotify: return true;
     case ProfileAction::command: {
         // The chip closes the profile, then fills the composer

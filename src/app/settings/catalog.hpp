@@ -78,12 +78,10 @@ enum class SettingBinding : u16 {
     account_notice,
     profile_notice,
     devices_notice,
-    apps_notice,
     profile_display_name,
     profile_pronouns,
     profile_bio,
     devices_list,
-    apps_list,
     // My Account's security and removal rows, Devices' log-out-all, Connected Apps' connections and Data & Privacy's
     // consents and data request (application_account_settings).
     account_totp,
@@ -94,7 +92,6 @@ enum class SettingBinding : u16 {
     account_disable,
     account_delete,
     devices_logout_all,
-    connections_list,
     data_notice,
     data_usage_statistics,
     data_activity_link,
@@ -201,8 +198,6 @@ enum class SettingBinding : u16 {
     game_status_pick,
     // Appearance > Server list (ClientPreferences::server_list_top): Left or Top, on the desktop.
     server_list,
-    // Appearance > Hide typing indicator (ClientPreferences::hide_typing).
-    hide_typing,
     // System > Performance: Clear cache (an action), Deep Sleep mode and "Don't check server messages" (local
     // toggles of ClientPreferences::deep_sleep and ClientPreferences::pause_server_messages).
     cache_clear,

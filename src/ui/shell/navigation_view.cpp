@@ -546,7 +546,6 @@ NavigationViewResult navigation_view_rebuild(NavigationView* view,
         return view_error(NavigationViewError::channel_capacity);
     bool guild_changed = view->selected_guild_id != state.selected_guild_id;
     bool channel_changed = view->channel_count != channel_count + lead ||
-                           view->source_events_revision != view->events_revision ||
                            view->source_requests_revision != view->requests_revision ||
                            view->selected_guild_id != state.selected_guild_id ||
                            view->selected_channel_id != state.selected_channel_id;
@@ -618,7 +617,6 @@ NavigationViewResult navigation_view_rebuild(NavigationView* view,
     view->connected_voice_stale = false;
     sync_voice_revisions(view);
     view->source_folder_revision = view->folder_revision;
-    view->source_events_revision = view->events_revision;
     view->source_requests_revision = view->requests_revision;
     const bool changed = guild_changed || channel_changed;
     saturating_increment_if(guild_changed, view->guild_revision);

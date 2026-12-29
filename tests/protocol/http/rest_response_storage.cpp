@@ -976,7 +976,8 @@ void test_rest_response_storage(void (*check)(bool, const char*) noexcept) noexc
         bool valid = probe.initialize(4096) && probe.begin_request(true) &&
                      probe.respond(200, utf8_literal("{}"), {}, 1000);
         auto* r = probe.runtime;
-        valid = valid && r->transport_idle_since_ms == 1000 && r->connection_request_count == 1;
+        valid = valid && r->transport_idle_since_ms == 1000 && r->connection_request_count == 1 &&
+                kTlsStreamIdleReuseMs == 30'000;
         r->transport_ready = true;
         retire_idle_transport(r, 1000 + kTlsStreamIdleReuseMs - 1);
         valid = valid && r->transport_ready && r->transport.state == TlsStreamState::ready;

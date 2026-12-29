@@ -267,22 +267,6 @@ bool gateway_client_local_presence(GatewayClient* client, const GatewayLocalPres
     if (changed) post_subscription_change(client, runtime);
     return true;
 }
-bool gateway_client_local_spotify(GatewayClient* client, const GatewayLocalSpotify* input) noexcept {
-    auto* runtime = user_runtime(client);
-    if (!runtime || (input && !gateway_local_spotify_valid(*input))) return false;
-    const GatewayLocalSpotify next = input ? *input : GatewayLocalSpotify{};
-    bool changed = false;
-    AcquireSRWLockExclusive(&runtime->subscription_lock);
-    auto& owner = runtime->self_status;
-    if (!gateway_local_spotify_equal(runtime->local_spotify, next)) {
-        copy_value(&runtime->local_spotify, next);
-        if (++owner.revision == 0) owner.revision = 1;
-        changed = true;
-    }
-    ReleaseSRWLockExclusive(&runtime->subscription_lock);
-    if (changed) post_subscription_change(client, runtime);
-    return true;
-}
 void gateway_client_activity_changed(GatewayClient* client) noexcept {
     if (user_runtime(client))
         network_signal_post(&client->worker.loop,

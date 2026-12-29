@@ -212,7 +212,7 @@ constexpr u64 kGalleryMoon = 0x5c0010, kGalleryCity = 0x5c0011;
 // The guild, channel and member list the views show: MaiCord Lab's #general, or the gallery.
 bool g_gallery;
 u64 g_guild = kGuild, g_channel = kChannel, g_list = kList;
-// The row of the content page that shows (the Server Hub, Channels & Roles), 0 for the channel.
+// The row of the content page that shows (the Server Hub), 0 for the channel.
 u64 g_page_row;
 // The shot's theme as the settings rows read it.
 constinit ClientPreferences g_preferences = client_preferences_defaults();
@@ -411,7 +411,7 @@ bool build_state(Fixture& f) noexcept {
         GuildInput input{guilds[i].id, text(guilds[i].name), GuildMutationKind::create, 999};
         input.icon_hash = {f.icon_hashes[i], 32};
         input.icon_known = true;
-        // MaiCord Lab is a community server with onboarding questions (its list leads with Channels & Roles) and
+        // MaiCord Lab is a community server with onboarding questions and
         // enhanced role colours.
         if (guilds[i].id == kGuild) {
             input.upload_features = guild_record_community | guild_record_onboarding_prompts;
@@ -467,7 +467,7 @@ bool build_state(Fixture& f) noexcept {
         input.secondary_color = seed.secondary ? seed.secondary | kRoleColorPresent : 0;
         return chat_state_store_upsert_role(&f.state, input);
     };
-    // The channels Mai follows (Browse Channels): the Information category, #general, #design-crit, #plugins and the
+    // The channels Mai follows: the Information category, #general, #design-crit, #plugins and the
     // Lounge.
     constexpr u64 kFollowed[]{300, 311, 312, 314, 321};
     for (const u64 followed : kFollowed)
@@ -1247,7 +1247,7 @@ void close_settings(D3D11Renderer& r) noexcept {
     renderer_bind_settings_scene(&r, nullptr);
 }
 
-// --- Content pages (the Server Hub, Channels & Roles) ---------------------------------------------------------------
+// --- Content pages (the Server Hub) ---------------------------------------------------------------------------------
 
 // The hub's numbers: the members' week of play, the games and their players. All invented. Eight leaders fill the
 // leaderboard's list without a scroll.
@@ -1323,14 +1323,11 @@ bool upload_page_pictures(D3D11Renderer& r, bool hub) noexcept {
     }
     return ok;
 }
-void browse_clock(Fixture& f, bool now) noexcept;
-bool show_page(Fixture& f, D3D11Renderer& r, const app_detail::ContentPageOwner* owner, bool hub) noexcept {
+bool show_page(Fixture& f, D3D11Renderer& r, const app_detail::ContentPageOwner* owner) noexcept {
     if (!check(owner != nullptr, "page_owner_missing")) return false;
     g_page_owner = owner;
     g_page_row = owner->row;
     if (!project(f, r)) return false;
-    // Browse Channels reads the times after the channel list was laid out, so the list keeps its unread marks.
-    if (!hub) browse_clock(f, true);
     if (!g_page_scene.nodes && !check(ui_store_scene_open(&g_page_scene), "page_open_failed")) return false;
     g_page_measure = ui_store_cache_measure(r.message_measure_cache);
     g_page_scene.measure = &g_page_measure;
@@ -1359,28 +1356,6 @@ void close_page(Fixture& f, D3D11Renderer& r) noexcept {
     g_page_row = 0;
     project(f, r);
 }
-// Browse Channels says when each channel was last active by the real clock: for its shot the channels of the server
-// take messages from minutes to days before now, and give back their own afterwards.
-u64 g_saved_last[kChannels];
-void browse_clock(Fixture& f, bool now) noexcept {
-    constexpr u32 kMinutesAgo[]{0, 2 * 1440, 5, 0, 3, 40, 6 * 60, 2 * 1440 + 30, 26 * 60, 0, 0, 0};
-    u32 next = 0;
-    for (u32 i = 0; i < f.state.channel_count && i < kChannels; ++i) {
-        ChannelRecord& c = f.state.channels[i];
-        if (c.guild_id != kGuild) continue;
-        if (now) {
-            g_saved_last[i] = c.last_message_id;
-            const u32 minutes = next < sizeof(kMinutesAgo) / sizeof(kMinutesAgo[0]) ? kMinutesAgo[next] : 60;
-            ++next;
-            if (c.type != 4 && c.type != 2)
-                c.last_message_id =
-                    ((clock_unix_milliseconds() - minutes * 60'000ull - kSnowflakeEpochMs) << 22) + i;
-        } else {
-            c.last_message_id = g_saved_last[i];
-        }
-    }
-}
-
 wchar_t g_frame_name[64];
 const wchar_t* frame_name(const wchar_t* stem, u32 index) noexcept {
     u32 n = 0;
@@ -2181,10 +2156,6 @@ bool setup(Fixture& f, D3D11Renderer& r, MessageTextPresentation& presentation) 
         g_gallery ? utf8_literal("Search Pixel Garden") : utf8_literal("Search MaiCord Lab");
     f.search_content.revision = 1;
     build_folders(f);
-    // The rows that lead MaiCord Lab's list: the Server Hub and Channels & Roles, as the hub and community modules
-    // set them for a community server with a published hub.
-    f.view.channels_roles_row = !g_gallery;
-    ++f.view.events_revision;
     // The application always binds its voice view: the account panel shows the microphone and deafen buttons, and
     // the connection card stays hidden while no call is up.
     static constexpr UiVoicePanelView kNoCall{};
@@ -2221,18 +2192,14 @@ bool setup(Fixture& f, D3D11Renderer& r, MessageTextPresentation& presentation) 
     return check(bound, "presentation_bind_failed");
 }
 
-// The Server Hub and Channels & Roles (Browse Channels) as content pages of MaiCord Lab.
-void page_shots(Fixture& f, D3D11Renderer& r, const wchar_t* hub, const wchar_t* channels) noexcept {
-    if (show_page(f, r, showcase_hub_page(world(f, r)), true)) shot(f, r, hub);
-    close_page(f, r);
-    // Its times go back before the next layout (close_page).
-    if (show_page(f, r, showcase_channels_page(world(f, r)), false)) shot(f, r, channels);
-    browse_clock(f, false);
+// The Server Hub as a content page of MaiCord Lab.
+void page_shots(Fixture& f, D3D11Renderer& r, const wchar_t* hub) noexcept {
+    if (show_page(f, r, showcase_hub_page(world(f, r)))) shot(f, r, hub);
     close_page(f, r);
 }
 // MAICORD_SHOWCASE_README: the README's stills, the window at 1600x900 DIPs and 2x (readme-*.bmp): the channel in
-// Dark and Light, the profile popout, the Server Hub, Channels & Roles, and Settings on Appearance, Themes, Effects
-// and Plugins in the Aurora theme. With MAICORD_SHOWCASE_GALLERY only Pixel Garden's #gallery (readme-servers.bmp).
+// Dark and Light, the profile popout, the Server Hub, and Settings on Appearance, Themes, Effects and Plugins in the
+// Aurora theme. With MAICORD_SHOWCASE_GALLERY only Pixel Garden's #gallery (readme-servers.bmp).
 bool readme_shots(Fixture& f, D3D11Renderer& r) noexcept {
     g_width = 1600;
     g_height = 900;
@@ -2245,7 +2212,7 @@ bool readme_shots(Fixture& f, D3D11Renderer& r) noexcept {
         shot(f, r, L"readme-chat.bmp");
         if (open_profile(f, r, false)) shot(f, r, L"readme-profile.bmp");
         r.profile_scene = nullptr;
-        page_shots(f, r, L"readme-hub.bmp", L"readme-channels.bmp");
+        page_shots(f, r, L"readme-hub.bmp");
     }
     if (set_theme(f, r, ClientTheme::light)) shot(f, r, L"readme-chat-light.bmp");
     if (set_theme(f, r, ClientTheme::aurora)) {
@@ -2392,8 +2359,7 @@ bool showcase_ui_probe(D3D11Renderer& r, MessageTextPresentation& presentation) 
                 shot(f, r,
                      two ? L"showcase-settings-appearance@2x.bmp" : L"showcase-settings-appearance@1x.bmp");
             renderer_bind_settings_scene(&r, nullptr);
-            page_shots(f, r, two ? L"showcase-hub@2x.bmp" : L"showcase-hub@1x.bmp",
-                       two ? L"showcase-channels@2x.bmp" : L"showcase-channels@1x.bmp");
+            page_shots(f, r, two ? L"showcase-hub@2x.bmp" : L"showcase-hub@1x.bmp");
             message_composer_insert_utf8(&f.composer, utf8_literal("/"));
             if (project(f, r) && open_commands(f, r))
                 shot(f, r, two ? L"showcase-commands@2x.bmp" : L"showcase-commands@1x.bmp");

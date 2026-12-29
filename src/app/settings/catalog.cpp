@@ -565,7 +565,6 @@ constexpr LocalToggle toggles[]{
     {SettingBinding::image_zoom_square, &ClientPreferences::image_zoom_square},
     {SettingBinding::game_detection, &ClientPreferences::game_detection},
     {SettingBinding::game_status, &ClientPreferences::game_status_on},
-    {SettingBinding::hide_typing, &ClientPreferences::hide_typing},
     {SettingBinding::silent_typer, &ClientPreferences::hide_typing},
     {SettingBinding::message_logger, &ClientPreferences::message_logger_enabled},
     {SettingBinding::deep_sleep, &ClientPreferences::deep_sleep},
@@ -638,7 +637,6 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::game_detection:
     case SettingBinding::game_status:
     case SettingBinding::game_status_pick:
-    case SettingBinding::hide_typing:
     case SettingBinding::silent_typer:
     case SettingBinding::message_logger:
     case SettingBinding::chat_font_size:
@@ -742,12 +740,10 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::account_notice:
     case SettingBinding::profile_notice:
     case SettingBinding::devices_notice:
-    case SettingBinding::apps_notice:
     case SettingBinding::profile_display_name:
     case SettingBinding::profile_pronouns:
     case SettingBinding::profile_bio:
     case SettingBinding::devices_list:
-    case SettingBinding::apps_list:
     case SettingBinding::account_totp:
     case SettingBinding::account_sms:
     case SettingBinding::account_backup_codes:
@@ -756,7 +752,6 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::account_disable:
     case SettingBinding::account_delete:
     case SettingBinding::devices_logout_all:
-    case SettingBinding::connections_list:
     case SettingBinding::data_notice:
     case SettingBinding::data_usage_statistics:
     case SettingBinding::data_activity_link:

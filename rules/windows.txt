@@ -49,7 +49,7 @@ library maicord_app_core
     account/login/browser_sign_in_receiver account/login/captcha_bridge account/login/loopback_server
     account/login/continuations shell/input_layers shell/navigation_shortcuts
     account/account_profile account/login/account_credential_forget account/login/account_credential_forget_io
-    account/account_logout account/account_profile_promotion account/account_session_store
+    account/account_profile_promotion account/account_session_store
     account/login/captcha_challenge net/cdn_client media/progressive_video_fetch net/https_file_upload
     net/https_file_download net/rest_client net/rest_client_transaction net/rest_client_trace net/rest_client_worker
     net/signed_out_session gateway/client gateway/client_storage gateway/client_transport gateway/client_outputs

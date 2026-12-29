@@ -13,8 +13,7 @@ namespace {
 inline constexpr u32 kNavigationRootWidgetId = 1;
 inline constexpr u32 kNavigationSpacerWidgetId = 2;
 bool row_focusable(const ChannelViewRow& row) noexcept {
-    return row.id && (row.selectable || row.type == 4 || navigation_lead_row(row.type) ||
-                      row.type == kNavigationRequestsRowType);
+    return row.id && (row.selectable || row.type == 4 || row.type == kNavigationRequestsRowType);
 }
 
 ShellNavigationSceneResult scene_error(const ShellNavigationScene* scene,
@@ -61,12 +60,8 @@ UiLayoutStyle label_style(const ChannelViewRow& row) noexcept {
     style.vertical_alignment = UiLayoutAlignment::stretch;
     const bool category = row.type == 4;
     const bool private_channel = channel_is_private(row.type);
-    // The Boost Goal's name starts 8 DIPs inside its pill (shell_boost_goal_track), never before the highlight's span.
     style.margin = UiInsets{
-        (private_channel                       ? 60.0f
-         : category                            ? kShellCategoryNameLeft
-         : row.type == kNavigationBoostRowType ? kShellChannelHighlightLeft + 8.0f
-                                               : kShellChannelLabelLeft) +
+        (private_channel ? 60.0f : category ? kShellCategoryNameLeft : kShellChannelLabelLeft) +
             shell_navigation_indent(row),
         private_channel ? 0.0f : category ? kShellCategoryLineTop : (shell_navigation_head_height() - 20.0f) * .5f,
         row.mention_count != 0 ? ui_mention_badge_width(row.mention_count) + 20.0f
@@ -126,8 +121,6 @@ ShellThreadSpine shell_navigation_thread_spine(UiRect row, float row_height, UiR
 float shell_navigation_row_height(const ChannelViewRow& row) noexcept {
     if (channel_is_private(row.type)) return ui_private_row_height();
     if (row.type == 4) return kShellCategoryHeight;
-    if (navigation_lead_row(row.type))
-        return shell_navigation_head_height() + (row.collapsed ? kShellNavigationDividerBand : 0.0f);
     return shell_navigation_voice_top(row) + static_cast<float>(row.voice_count) * kShellNavigationVoiceUserHeight +
            (row.voice_invite ? kShellNavigationVoiceInviteHeight : 0.0f);
 }
@@ -187,7 +180,7 @@ u32 shell_navigation_limit_digits(u32 value, char* out) noexcept {
     return count;
 }
 
-// Rows plus the 8 DIP insets above and below them (banner inset excluded). The update validated the view.
+// Rows plus the 8 DIP insets above and below them. The update validated the view.
 static float shell_navigation_content_height(const NavigationView* view) noexcept {
     if (!view) return 0.0f;
     float height = 16.0f;
@@ -239,7 +232,7 @@ ShellNavigationSceneResult shell_navigation_scene_update(ShellNavigationScene* s
 #endif
     const float inset = shell_navigation_top_inset(*scene);
     const float content_height =
-        source_changed ? shell_navigation_content_height(view) + scene->banner_inset : scene->content_height;
+        source_changed ? shell_navigation_content_height(view) : scene->content_height;
     const float maximum_scroll =
         content_height > ui_rect_height(viewport) ? content_height - ui_rect_height(viewport) : 0.0f;
     const float scroll = minimum(maximum(requested_scroll_dips, 0.0f), maximum_scroll);
@@ -363,21 +356,6 @@ ShellNavigationSceneResult shell_navigation_scene_update(ShellNavigationScene* s
     saturating_increment(scene->layout_passes);
     if (restore_focus != 0) shell_navigation_scene_focus_channel(scene, restore_focus);
     return ShellNavigationSceneResult{ShellNavigationSceneError::none, first, row_count, scroll, true};
-}
-
-bool shell_navigation_scene_set_banner(ShellNavigationScene* scene, float inset, bool header_hovered,
-                                       u32 revision) noexcept {
-    if (!ui_extent_valid(inset)) return false;
-    const bool changed = scene->banner_inset != inset || scene->banner_header_hovered != header_hovered ||
-                         scene->banner_revision != revision;
-    if (scene->banner_inset != inset) {
-        // The top inset sizes the spacer and the content: rebuild the rows.
-        scene->banner_inset = inset;
-        scene->source_rows = nullptr;
-    }
-    scene->banner_header_hovered = header_hovered;
-    scene->banner_revision = revision;
-    return changed;
 }
 
 ShellNavigationSceneResult shell_navigation_scene_scroll(ShellNavigationScene* scene,

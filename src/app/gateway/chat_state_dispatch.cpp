@@ -113,8 +113,7 @@ RoleInput packed_role_input(u64 guild_id, const GatewayClientRoleMutation& role,
                      (role.flags & gateway_client_role_linked) != 0};
 }
 
-GuildInput guild_input(const GatewayClientEvent& event, ConstSlice<u8> payload, Utf8View name,
-                              Utf8View icon_hash,
+GuildInput guild_input(const GatewayClientEvent& event, Utf8View name, Utf8View icon_hash,
                               GuildMutationKind kind,
                               const GuildSettings* settings = nullptr) noexcept {
     const GatewayClientStateMutation& state = event.state;
@@ -129,8 +128,6 @@ GuildInput guild_input(const GatewayClientEvent& event, ConstSlice<u8> payload, 
                                  state.content_policy & ~kGatewayStateContentGuildLevelMarker : 0u),
                              state.content_policy_known && (state.content_policy & kGatewayStateContentGuildLevelMarker) != 0,
                              settings && settings->known ? settings : nullptr};
-    // Presentation only: a malformed banner leaves the stored one unchanged.
-    input.banner_known = gateway_client_event_guild_banner(event, payload, &input.banner_hash);
     input.joined_seconds = state.guild_join_seconds;
     return input;
 }
@@ -161,7 +158,7 @@ ChannelInput channel_input(const GatewayClientStateMutation& state, const Utf8Vi
 
 // The router sets each thread flag and the content policy only together with its known flag, and a slowmode of at
 // most 21600 seconds (state_dispatch_objects.cpp, state_dispatch_records.cpp). It reads an id only as a nonzero
-// snowflake, sets guild_banner only for guild events, and sets channel_event_flags only to the new-thread bit of a
+// snowflake and sets channel_event_flags only to the new-thread bit of a
 // THREAD_CREATE (a channel_create event; state_dispatch.cpp): only the shapes the data decides are checked here.
 bool validate_channel_state(const GatewayClientStateMutation& state) noexcept {
     const bool private_channel = channel_is_private(state.type);
@@ -738,7 +735,7 @@ ChatStateApplyResult chat_state_apply_gateway_event(ChatStateStore* store,
                 return apply_error(ChatStateApplyError::invalid_payload);
             if (event.state.unavailable) {
                 const ChatStateStoreResult applied = chat_state_store_upsert_guild(
-                    store, guild_input(event, payload, name, icon_hash,
+                    store, guild_input(event, name, icon_hash,
                                        GuildMutationKind::unavailable));
                 if (!applied.ok()) return store_error(applied);
                 result.guilds = 1;
@@ -822,7 +819,7 @@ ChatStateApplyResult chat_state_apply_gateway_event(ChatStateStore* store,
                 }
                 const GuildSettings settings = guild_settings(event.state);
                 const auto input =
-                    guild_input(event, payload, name, icon_hash, GuildMutationKind::create, &settings);
+                    guild_input(event, name, icon_hash, GuildMutationKind::create, &settings);
                 const GuildRoleInputContext role_input{&event, payload, offsets};
                 const GuildChannelInputContext channel_input_context{&event, payload, channels_begin, 0};
                 const auto admission = chat_state_store_preflight_guild_create(*store, input,
@@ -914,7 +911,7 @@ ChatStateApplyResult chat_state_apply_gateway_event(ChatStateStore* store,
             }
             const GuildSettings settings = guild_settings(event.state);
             const auto guild =
-                guild_input(event, payload, name, icon_hash, GuildMutationKind::update, &settings);
+                guild_input(event, name, icon_hash, GuildMutationKind::update, &settings);
             const GuildRoleInputContext role_input{&event, payload, offsets};
             const auto admission = chat_state_store_preflight_guild_role_update(
                 *store, guild, event.state.role_count, read_guild_role_input, &role_input);

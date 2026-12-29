@@ -645,15 +645,11 @@ struct GatewayClientStateMutation {
     u8 content_policy_known : 1;
     // Channel: nsfw bit; Guild: marker | documented nsfw_level (0 through 3).
     u8 content_policy;
-    // Guild create/update: 0 when the object carried no "banner" key, else 1
-    // plus the banner hash bytes that follow the icon (1: a null banner).
-    // Zero on channel records and every other event.
-    u8 guild_banner;
     union {
         // Channel: slowmode seconds plus one (0 through 21601); zero means absent.
         u16 rate_limit_per_user;
         // Guild create/update: bytes of the GuildDetails record that
-        // follows the banner; zero when the record has none.
+        // follows the icon; zero when the record has none.
         u16 guild_details_bytes;
     };
     // Guild settings (GUILD_CREATE/UPDATE) and the current member's timeout

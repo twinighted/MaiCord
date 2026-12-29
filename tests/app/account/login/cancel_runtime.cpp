@@ -34,7 +34,6 @@ struct Audit {
     bool fail_browser_launch;
     AccountLoginStatus browser_response;
     bool scripted_mfa;
-    bool logout_blocked, logout_host_owned, logout_on_browser_copy;
     u32 login_starts, module_loads, path_resolves, password_submits, remote_starts;
     u16 stop_http_status;
     u64 stop_retry_at_ms;
@@ -152,7 +151,6 @@ AccountLoginStatus WINAPI browser_start(void* instance, u64 generation, u32 time
 }
 SecureBufferResult WINAPI browser_copy(void*, u64 generation, SecureBuffer* output) noexcept {
     ++audit.browser_copies;
-    if (audit.logout_on_browser_copy) audit.logout_blocked = true;
     if (generation != audit.browser_response.browser_generation || audit.browser_response.phase != AccountLoginPhase::browser_waiting)
         return {0, 0, SecureBufferError::invalid_input};
     constexpr auto url = utf8_literal(
@@ -252,7 +250,6 @@ bool seed(bool remote) noexcept {
     audit.browser_starts = audit.browser_copies = audit.browser_launches = 0;
     audit.fail_browser_launch = false; audit.browser_response = {};
     audit.scripted_mfa = false;
-    audit.logout_blocked = audit.logout_host_owned = audit.logout_on_browser_copy = false;
     audit.login_starts = audit.module_loads = audit.path_resolves = 0;
     audit.password_submits = audit.remote_starts = 0;
     audit.stop_http_status = 0;
@@ -622,8 +619,6 @@ void run() noexcept {
 } // namespace maicord::login_cancel_test
 
 namespace maicord::app_detail {
-bool application_account_logout_blocked() noexcept { return login_cancel_test::audit.logout_blocked; }
-bool application_account_logout_host_owned() noexcept { return login_cancel_test::audit.logout_host_owned; }
 bool application_refresh_login_view() noexcept {
     ++login_cancel_test::audit.refreshes;
     return true;
@@ -698,8 +693,6 @@ WindowsWebAuthnResult windows_webauthn_authenticate(Window, const WebAuthnMfaReq
     case 10: g_app.account.module = reinterpret_cast<HMODULE>(2); break;
     case 11: ++g_app.account.login_status.request_id; break;
     case 12: ++g_app.login.application_auth_epoch; break;
-    case 13: audit.logout_blocked = true; break;
-    case 14: audit.logout_host_owned = true; break;
     default: break;
     }
     WindowsWebAuthnResult result{};

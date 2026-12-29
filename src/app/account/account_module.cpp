@@ -99,9 +99,7 @@ void persist_refreshed_credential(AccountModuleRuntime* runtime, bool retry) noe
     const bool fresh = user_account_coordinator_take_refreshed_credential(&runtime->coordinator, &taken);
     if (fresh) {
         secure_buffer_release(&runtime->refreshed_credential);
-        if (secure_buffer_transfer(&runtime->refreshed_credential, &taken))
-            spotify_activity_set_credential(&runtime->spotify,
-                                            secure_buffer_view(runtime->refreshed_credential));
+        static_cast<void>(secure_buffer_transfer(&runtime->refreshed_credential, &taken));
     }
     // A failed save keeps the token; the session autosave and the stop try again.
     if ((fresh || retry) && runtime->refreshed_credential.data &&
@@ -255,15 +253,11 @@ AccountModuleStartResult account_module_start(const wchar_t* profile_path, const
     // The persisted Gateway resume token is tied to its matching guild/channel/message model. That model is not
     // persisted, so a cross-process RESUMED dispatch cannot reconstruct the UI: the session file is validated, but
     // the coordinator identifies as a fresh session.
-    // The Spotify poller gets the account's token copy first: the coordinator consumes the profile's credential.
-    // Without a poller the account still runs, with no Spotify activity.
-    // Spotify listening activity is removed (Connections are gone): no worker or requests start.
     const UserAccountCoordinatorResult started = user_account_coordinator_start(
         &runtime->coordinator, &profile, &configuration.configuration,
         {configuration.timezone, configuration.timezone_bytes},
         {configuration.accept_language, configuration.accept_language_bytes});
     if (!started.ok()) {
-        spotify_activity_stop(&runtime->spotify, 5'000);
         discard_runtime(runtime, &profile, true);
         result.error = AccountModuleError::coordinator_start;
         result.native_error = started.native_error;
@@ -276,24 +270,6 @@ AccountModuleStartResult account_module_start(const wchar_t* profile_path, const
     return result;
 }
 
-namespace {
-
-// Hands the Gateway the poller's latest Spotify playback: on every change, and again for a new Gateway session.
-void publish_spotify_activity(AccountModuleRuntime* runtime) noexcept {
-    GatewayClient* gateway = user_account_coordinator_gateway(&runtime->coordinator);
-    if (!gateway) return;
-    if (runtime->spotify_republish) {
-        runtime->spotify_republish = false;
-        spotify_activity_republish(&runtime->spotify);
-    }
-    GatewayLocalSpotify activity{};
-    if (!spotify_activity_take(&runtime->spotify, &activity)) return;
-    if (!activity.active || !gateway_client_local_spotify(gateway, &activity))
-        gateway_client_local_spotify(gateway, nullptr);
-}
-
-} // namespace
-
 AccountModuleStatus account_module_pump(void* instance, u64 monotonic_now_ms) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
     user_account_coordinator_pump(&runtime->coordinator, monotonic_now_ms);
@@ -305,12 +281,7 @@ AccountModuleStatus account_module_pump(void* instance, u64 monotonic_now_ms) no
         user_account_coordinator_restart_gateway(&runtime->coordinator,
                                                  &runtime->client_configuration.configuration,
                                                  monotonic_now_ms);
-        runtime->spotify_republish = true;
     }
-    // A rejected token ends the session: its Spotify activity stops with it.
-    if (runtime->coordinator.state.error == UserAccountCoordinatorError::authentication_rejected)
-        spotify_activity_clear(&runtime->spotify);
-    publish_spotify_activity(runtime);
     if (!account_media_worker_healthy(&runtime->media)) return module_failure(AccountModuleError::media);
     account_media_worker_expire_retries(&runtime->media, monotonic_now_ms);
     account_soundboard_pump(&runtime->soundboard, user_account_coordinator_gateway(&runtime->coordinator),
@@ -321,7 +292,7 @@ AccountModuleStatus account_module_pump(void* instance, u64 monotonic_now_ms) no
 
 u32 account_module_notification_handles(void* instance, HANDLE* output, u32 capacity) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    // The coordinator writes at most three handles; the media, upload, download, soundboard and Spotify handles
+    // The coordinator writes at most three handles; the media, upload, download and soundboard handles
     // fit in kAccountHostNotificationHandleCapacity.
     u32 count = user_account_coordinator_notification_handles(&runtime->coordinator, output);
     const auto push = [&](HANDLE handle) noexcept {
@@ -332,7 +303,6 @@ u32 account_module_notification_handles(void* instance, HANDLE* output, u32 capa
     if (runtime->download && runtime->download->transfer.notification && !runtime->download->transfer.stop_requested)
         push(runtime->download->transfer.notification);
     push(account_soundboard_notification_handle(&runtime->soundboard));
-    push(spotify_activity_notification_handle(&runtime->spotify));
     return count;
 }
 

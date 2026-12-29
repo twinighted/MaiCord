@@ -159,8 +159,7 @@ void voice_playback_render(VoicePlayback* playback, Slice<i16> output, u64 now_u
     AcquireSRWLockExclusive(playback->lock.native());
     if (!playback->deafened) {
         const u32 samples = frames * kVoiceChannels;
-        i32* mix = mix_of(*playback);
-        clear_bytes(mix, samples * static_cast<u32>(sizeof(i32)));
+        i32* mix = nullptr;
         for (u32 i = 0; i < playback->stream_count; ++i) {
             auto& stream = playback->streams[i];
             if (!stream.active) continue;
@@ -169,6 +168,21 @@ void voice_playback_render(VoicePlayback* playback, Slice<i16> output, u64 now_u
             const u32 gain = minimum(user_gain * static_cast<u32>(100 + playback->master_delta) / 100,
                                      kVoiceGainMaximumPercent);
             // Muted streams keep decoding so their timeline and decoder history stay current.
+            if (!gain) {
+                for (u32 produced = 0; produced < frames;) {
+                    if (!stream.pcm_frames && !refill(stream, now_us)) break;
+                    const u32 take = minimum(frames - produced, stream.pcm_frames);
+                    stream.pcm_offset += take;
+                    stream.pcm_frames -= take;
+                    produced += take;
+                }
+                continue;
+            }
+            // The mix accumulator is cleared only when a stream contributes or effects render.
+            if (!mix) {
+                mix = mix_of(*playback);
+                clear_bytes(mix, samples * static_cast<u32>(sizeof(i32)));
+            }
             for (u32 produced = 0; produced < frames;) {
                 if (!stream.pcm_frames && !refill(stream, now_us)) break;
                 const u32 take = minimum(frames - produced, stream.pcm_frames);
@@ -179,6 +193,16 @@ void voice_playback_render(VoicePlayback* playback, Slice<i16> output, u64 now_u
                 stream.pcm_frames -= take;
                 produced += take;
             }
+        }
+        if (!mix) {
+            if (!playback->effects) {
+                // Every audible source is silent: write the all-zero PCM the mixer would produce directly.
+                clear_bytes(output.data, output.count * static_cast<u32>(sizeof(i16)));
+                ReleaseSRWLockExclusive(playback->lock.native());
+                return;
+            }
+            mix = mix_of(*playback);
+            clear_bytes(mix, samples * static_cast<u32>(sizeof(i32)));
         }
         if (playback->effects)
             soundboard_mixer_render(playback->effects, {mix, samples}, static_cast<u32>(100 + playback->master_delta),

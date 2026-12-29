@@ -3,8 +3,7 @@
 
 namespace maicord {
 // Client presence (opcode 3). MaiCord publishes the account's custom status
-// and, when the user shares activity, one detected or added game and the
-// linked Spotify account's playback.
+// and, when the user shares activity, one detected or added game.
 struct GatewayPresenceUpdate {
     u64 since_ms;
     GatewayUserStatus status;
@@ -27,24 +26,9 @@ struct GatewayGameActivity {
     Utf8View details, state;
     u8 type;
 };
-// {"name":"Spotify","type":2,"details":track,"state":artists,"sync_id":track_id,
-// "timestamps":{"start":ms,"end":ms},"assets":{"large_image":image,"large_text":album},
-// "party":{"id":"spotify:<user>"},"flags":48}. details (1..128 bytes), track_id (22
-// alphanumeric characters), user_id and both timestamps are required; state and album
-// are valid UTF-8 of at most 128 bytes and image is empty or "spotify:" and 40
-// alphanumeric characters. Empty state, album and image are omitted.
-struct GatewaySpotifyActivity {
-    Utf8View details, state, album, image, track_id;
-    u64 user_id, started_ms, ends_ms;
-};
 GatewayCommandWriteResult gateway_write_presence_update(const GatewayPresenceUpdate& presence,
                                                         const GatewayCustomStatusActivity* custom,
                                                         const GatewayGameActivity* game,
-                                                        Slice<u8> output) noexcept;
-GatewayCommandWriteResult gateway_write_presence_update(const GatewayPresenceUpdate& presence,
-                                                        const GatewayCustomStatusActivity* custom,
-                                                        const GatewayGameActivity* game,
-                                                        const GatewaySpotifyActivity* spotify,
                                                         Slice<u8> output) noexcept;
 
 // Local presence the UI owns: automatic idle and the shared activity (a
@@ -70,26 +54,6 @@ struct GatewayLocalPresence {
 static_assert(sizeof(GatewayLocalPresence) == 424);
 bool gateway_local_presence_valid(const GatewayLocalPresence&) noexcept;
 bool gateway_local_presence_equal(const GatewayLocalPresence&, const GatewayLocalPresence&) noexcept;
-// The linked Spotify account's playback: the session's "Listening to Spotify"
-// activity. Text is the track (details), the artists (state) and the album;
-// image is the asset key "spotify:<art>" or empty, track_id the Spotify track id.
-// An inactive presence shares nothing.
-inline constexpr u32 kGatewayLocalSpotifyTextBytes = 128;
-inline constexpr u32 kGatewayLocalSpotifyImageBytes = 48;
-inline constexpr u32 kGatewayLocalSpotifyTrackIdBytes = 22;
-struct GatewayLocalSpotify {
-    u64 started_ms;
-    u64 ends_ms;
-    char details[kGatewayLocalSpotifyTextBytes];
-    char state[kGatewayLocalSpotifyTextBytes];
-    char album[kGatewayLocalSpotifyTextBytes];
-    char image[kGatewayLocalSpotifyImageBytes];
-    char track_id[kGatewayLocalSpotifyTrackIdBytes];
-    u8 details_bytes, state_bytes, album_bytes, image_bytes, track_id_bytes;
-    bool active;
-};
-bool gateway_local_spotify_valid(const GatewayLocalSpotify&) noexcept;
-bool gateway_local_spotify_equal(const GatewayLocalSpotify&, const GatewayLocalSpotify&) noexcept;
 // Automatic idle: an online user becomes idle with since and afk; a chosen idle,
 // Do Not Disturb or invisible status is kept and only afk is set, so a manual
 // choice is never overridden.

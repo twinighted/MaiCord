@@ -11,7 +11,6 @@
 #include "perf_shared.hpp"
 #include "../../tests/support/account_module_fake.hpp"
 #include "maicord/app/media/account_download.hpp"
-#include "maicord/app/account/account_logout.hpp"
 #include "maicord/app/media/account_upload.hpp"
 #include "maicord/app/media/account_video_playback.hpp"
 #include "maicord/app/account/login/captcha_bridge.hpp"
@@ -1027,7 +1026,6 @@ bool fill_api(AccountFake* api) noexcept {
     MC_STUB(57, thread_creation);
     MC_STUB(58, forum_post);
     MC_STUB(59, media_local_preview);
-    MC_STUB(60, logout);
     MC_STUB(61, bulk_message_ack);
     MC_STUB(62, poll);
     MC_STUB(63, guild_admin);

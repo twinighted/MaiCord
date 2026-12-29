@@ -202,11 +202,8 @@ void startup_shell_capture(const StartupShellStores& stores, const MessageStore*
                                     (guild.notification_muted ? startup_shell_guild_muted : 0) |
                                     (guild.hide_muted_channels ? startup_shell_guild_hide_muted : 0) |
                                     (guild.channel_opt_in ? startup_shell_guild_opt_in : 0));
-        out.banner = {};
         if (startup_shell_add_text(shell, chat_state_store_guild_name(state, guild), &out.name) &&
-            startup_shell_add_text(shell, chat_state_store_guild_icon_hash(guild), &out.icon) &&
-            (guild.id != s.guild_id ||
-             startup_shell_add_text(shell, chat_state_store_guild_banner_hash(guild), &out.banner)))
+            startup_shell_add_text(shell, chat_state_store_guild_icon_hash(guild), &out.icon))
             ++s.guild_count;
     }
     if (s.guild_id) capture_channels(shell, state);
@@ -229,8 +226,6 @@ bool startup_shell_apply(const StartupShell& s, const StartupShellStores& stores
                          0};
         input.icon_hash = text(s, g.icon);
         input.icon_known = true;
-        input.banner_hash = text(s, g.banner);
-        input.banner_known = true;
         if (!chat_state_store_upsert_guild(&state, input).ok()) continue;
         chat_state_store_set_guild_mute(&state, g.id, (g.flags & startup_shell_guild_muted) != 0);
         chat_state_store_set_guild_hide_muted(&state, g.id, (g.flags & startup_shell_guild_hide_muted) != 0);

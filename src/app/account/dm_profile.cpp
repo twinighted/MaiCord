@@ -11,7 +11,6 @@
 #include "../chat/search/search.hpp"
 #include "../shell/state.hpp"
 #include "../settings/streamer_mode.hpp"
-#include "maicord/model/user/profile_connection.hpp"
 #include "profile_commands.hpp"
 #include "user_actions.hpp"
 #include "../voice/voice.hpp"
@@ -396,7 +395,6 @@ bool activate(const ProfileScene& s, UiWidgetHandle target) noexcept {
         if (part->source < s.profile->badge_count && s.profile->badges[part->source].link.bytes)
             application_open_content_url(s.profile->badges[part->source].link.view());
         return true;
-    case ProfileAction::connection: return true;
     case ProfileAction::activity_watch:
         if (s.activity_set && part->source < s.activity_set->count)
             application_link_open(user_activity_text(s.activity_set->items[part->source], UserActivityField::url),

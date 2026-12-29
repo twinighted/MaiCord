@@ -404,8 +404,7 @@ RendererPresentationStamp renderer_capture_presentation_stamp(const D3D11Rendere
     }
     if (renderer.shell_navigation_scene) {
         const ShellNavigationScene& scene = *renderer.shell_navigation_scene;
-        s.push(scene.active, scene.focused_channel_id, scene.banner_revision, scene.chevron_category,
-               scene.chevron_turn)
+        s.push(scene.active, scene.focused_channel_id, scene.chevron_category, scene.chevron_turn)
             .span(scene.scroll_dips, scene.layout_passes)
             .widgets(scene.widgets);
     }

@@ -191,11 +191,11 @@ void resample(const PngImage& image, const u8* scanlines, u32 cx, u32 cy, u32 cw
     }
 }
 
-// Width:height of each use: server banners 16:9, profile banners 17:6
-// (680x240), everything else square.
+// Width:height of each use: profile banners 17:6 (680x240), everything else
+// square.
 void aspect(GuildImageProfile profile, u64* aw, u64* ah) noexcept {
-    *aw = profile == GuildImageProfile::banner ? 16 : profile == GuildImageProfile::profile_banner ? 17 : 1;
-    *ah = profile == GuildImageProfile::banner ? 9 : profile == GuildImageProfile::profile_banner ? 6 : 1;
+    *aw = profile == GuildImageProfile::profile_banner ? 17 : 1;
+    *ah = profile == GuildImageProfile::profile_banner ? 6 : 1;
 }
 
 // Largest re-encoded size of each use.
@@ -203,7 +203,6 @@ void maximum_size(GuildImageProfile profile, u32* width, u32* height) noexcept {
     *width = *height = 0;
     switch (profile) {
     case GuildImageProfile::icon: *width = *height = 1'024; break;
-    case GuildImageProfile::banner: *width = 1'280, *height = 720; break;
     case GuildImageProfile::profile_banner: *width = 1'360, *height = 480; break;
     case GuildImageProfile::emoji:
     case GuildImageProfile::role_icon: *width = *height = 128; break;

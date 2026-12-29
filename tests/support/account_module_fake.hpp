@@ -84,7 +84,6 @@ struct AccountFake {
     decltype(&account_module_thread_creation) thread_creation;
     decltype(&account_module_forum_post) forum_post;
     decltype(&account_module_media_local_preview) media_local_preview;
-    decltype(&account_module_logout) logout;
     decltype(&account_module_bulk_message_ack) bulk_message_ack;
     decltype(&account_module_poll) poll;
     decltype(&account_module_guild_admin) guild_admin;

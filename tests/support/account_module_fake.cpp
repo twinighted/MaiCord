@@ -1,6 +1,5 @@
 #include "account_module_fake.hpp"
 
-#include "maicord/app/account/account_logout.hpp"
 #include "maicord/app/account/account_profile_edit.hpp"
 #include "maicord/app/account/account_relationships.hpp"
 #include "maicord/app/account/account_user_social.hpp"
@@ -84,10 +83,6 @@ AccountDownloadResult unavailable<AccountDownloadResult>() noexcept {
     AccountDownloadResult result{};
     result.submit_error = HttpsFileDownloadError::invalid_input;
     return result;
-}
-template <>
-AccountLogoutResult unavailable<AccountLogoutResult>() noexcept {
-    return {RestClientSubmitError::invalid_input, false, false};
 }
 template <>
 AccountVideoResult unavailable<AccountVideoResult>() noexcept {
@@ -409,10 +404,6 @@ AccountMediaRequestResult account_module_media_local_preview(void* instance, Acc
                                                              u64 monotonic_now_ms, u64 unix_now_seconds) noexcept {
     return run<AccountMediaRequestResult>(g_account_fake.media_local_preview, instance, operation, request,
         monotonic_now_ms, unix_now_seconds);
-}
-AccountLogoutResult account_module_logout(void* instance, AccountLogoutOperation operation, u64 request_id,
-                                          AccountLogoutResponse* response) noexcept {
-    return run<AccountLogoutResult>(g_account_fake.logout, instance, operation, request_id, response);
 }
 RestClientSubmitResult account_module_bulk_message_ack(void* instance, const BulkMessageAckEntry* entries, u32 count,
                                                        u64 request_id) noexcept {

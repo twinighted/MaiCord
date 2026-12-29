@@ -27,9 +27,8 @@ void admission() noexcept {
                 utf8_literal(
                     "{\"read_states\":[{\"channel_id\":\"11\",\"message_id\":\"21\",\"read_state_type\":0},"
                     "{\"channel_id\":\"12\",\"message_id\":\"22\",\"read_state_type\":0}]}")) &&
-            !p.runtime->extended_body && !p.runtime->logout_request_id &&
-            !account_logout_request_valid(retained),
-        "bulk transport: canonical route/JSON and no logout admission exception or extra body owner");
+            !p.runtime->extended_body,
+        "bulk transport: canonical route/JSON and no extra body owner");
     // A batch without entries is the scoped read's cancel of the one in flight.
     check(account_bulk_message_ack_submit(&p.client, nullptr, 0, 502).error ==
                   RestClientSubmitError::busy &&

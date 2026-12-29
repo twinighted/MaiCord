@@ -5,7 +5,6 @@
 #include "../account/profile_editor.hpp"
 #include "../account/activity.hpp"
 #include "../account/account_presentation.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../notifications/notifications.hpp"
 #include "theme_editor.hpp"
 #include "../chat/application_link_trust.hpp"

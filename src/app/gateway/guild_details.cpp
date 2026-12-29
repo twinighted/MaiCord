@@ -14,12 +14,10 @@ using protocol_detail::member_index;
 // In the order of the detail keys that gateway_guild_detail_visit lists.
 constexpr u16 kFields[] = {
     guild_detail_premium_tier,
-    guild_detail_boost_count,
     guild_detail_system_channel_flags,
     guild_detail_rules_channel,
     guild_detail_public_updates_channel,
     guild_detail_safety_alerts_channel,
-    guild_detail_progress_bar,
     guild_detail_description,
     guild_detail_vanity,
     guild_detail_incidents,
@@ -152,8 +150,8 @@ u8 space_bits(const JsonIndexedDocument& document, JsonValue value, u8 known) no
 }
 
 void gateway_guild_detail_visit(GatewayGuildDetailValues* d, u32 index, JsonValue value) noexcept {
-    if (index >= 15) {
-        JsonValue& kept = index == 15 ? d->space_settings : d->experiments;
+    if (index >= 13) {
+        JsonValue& kept = index == 13 ? d->space_settings : d->experiments;
         if (!kept.source.bytes) kept = value;
         return;
     }
@@ -166,16 +164,11 @@ void gateway_guild_detail_visit(GatewayGuildDetailValues* d, u32 index, JsonValu
         valid = json_value_to_u64(value, &number) && number <= 255;
         if (valid) d->premium_tier = static_cast<u8>(number);
         break;
-    case guild_detail_boost_count: valid = nullable_u32(value, &d->premium_subscription_count); break;
     case guild_detail_member_count: valid = nullable_u32(value, &d->member_count); break;
     case guild_detail_system_channel_flags: valid = nullable_u32(value, &d->system_channel_flags); break;
     case guild_detail_rules_channel: valid = nullable_id(value, &d->rules_channel_id); break;
     case guild_detail_public_updates_channel: valid = nullable_id(value, &d->public_updates_channel_id); break;
     case guild_detail_safety_alerts_channel: valid = nullable_id(value, &d->safety_alerts_channel_id); break;
-    case guild_detail_progress_bar:
-        d->premium_progress_bar_enabled = false;
-        valid = is_null(value) || json_value_to_bool(value, &d->premium_progress_bar_enabled);
-        break;
     case guild_detail_description:
         valid = is_null(value) || value.kind == JsonValueKind::string;
         d->description = value;
@@ -205,7 +198,6 @@ void gateway_guild_detail_visit(GatewayGuildDetailValues* d, u32 index, JsonValu
 void gateway_guild_detail_merge(GatewayGuildDetailValues* to, const GatewayGuildDetailValues& from) noexcept {
     const u16 take = from.seen & ~to->seen;
     if (take & guild_detail_premium_tier) to->premium_tier = from.premium_tier;
-    if (take & guild_detail_boost_count) to->premium_subscription_count = from.premium_subscription_count;
     if (take & guild_detail_member_count) to->member_count = from.member_count;
     if (take & guild_detail_system_channel_flags) to->system_channel_flags = from.system_channel_flags;
     if (take & guild_detail_rules_channel) to->rules_channel_id = from.rules_channel_id;
@@ -213,8 +205,6 @@ void gateway_guild_detail_merge(GatewayGuildDetailValues* to, const GatewayGuild
         to->public_updates_channel_id = from.public_updates_channel_id;
     if (take & guild_detail_safety_alerts_channel)
         to->safety_alerts_channel_id = from.safety_alerts_channel_id;
-    if (take & guild_detail_progress_bar)
-        to->premium_progress_bar_enabled = from.premium_progress_bar_enabled;
     if (take & guild_detail_description) to->description = from.description;
     if (take & guild_detail_vanity) to->vanity_url_code = from.vanity_url_code;
     if (take & guild_detail_splash) to->splash = from.splash;
@@ -238,7 +228,7 @@ bool gateway_guild_details_append(const GatewayGuildDetailValues& v, JsonValue f
         return result;
     };
     GuildDetails header{};
-    constexpr u16 counts = guild_detail_boost_count | guild_detail_member_count;
+    constexpr u16 counts = guild_detail_member_count;
     // The locale and content levels only when the object carried them.
     constexpr u16 optional = guild_detail_preferred_locale | guild_detail_content_level;
     header.known = static_cast<u16>((guild_detail_all & ~(counts | optional | guild_detail_description |
@@ -248,10 +238,8 @@ bool gateway_guild_details_append(const GatewayGuildDetailValues& v, JsonValue f
     header.public_updates_channel_id = v.public_updates_channel_id;
     header.safety_alerts_channel_id = v.safety_alerts_channel_id;
     header.system_channel_flags = v.system_channel_flags;
-    header.premium_subscription_count = v.premium_subscription_count;
     header.member_count = v.member_count;
     header.premium_tier = v.premium_tier;
-    header.premium_progress_bar_enabled = v.premium_progress_bar_enabled;
     header.owner_configured_content_level = v.owner_configured_content_level;
     header.nsfw_level = v.nsfw_level;
     header.space = static_cast<u8>(space_bits(document, v.experiments, guild_space_trial_known) |
@@ -335,8 +323,7 @@ bool gateway_client_event_guild_details(const GatewayClientEvent& event, ConstSl
         event.dispatch_payload_bytes != payload.count || event.state.guild_details_bytes < sizeof(GuildDetails) ||
         gateway_client_guild_strings_bytes(event.state) > payload.count)
         return false;
-    const u32 offset = static_cast<u32>(event.state.name_bytes) + event.state.icon_bytes +
-                       gateway_client_guild_banner_bytes(event.state);
+    const u32 offset = static_cast<u32>(event.state.name_bytes) + event.state.icon_bytes;
     GuildDetails header{};
     copy_bytes(&header, payload.data + offset, sizeof(header));
     const u32 text = static_cast<u32>(header.description_bytes) + header.vanity_bytes + header.feature_names_bytes;

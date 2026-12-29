@@ -13,7 +13,6 @@
 #include "../chat/private_header.hpp"
 #include "../guild/card.hpp"
 #include "../media/expression_card.hpp"
-#include "../guild/banner.hpp"
 #include "cursor.hpp"
 #include "../chat/unread_banner.hpp"
 #include "../media/downloads.hpp"
@@ -38,7 +37,6 @@
 #include "input_routing.hpp"
 #include "input_modality.hpp"
 #include "../account/login/auth.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../account/login/input.hpp"
 #include "../account/login/ui.hpp"
 #include "../chat/messages/interaction.hpp"
@@ -179,58 +177,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
             content.pointer.y -= caption;
     }
     const bool system_key = (event.flags & ev_system) != 0;
-    const bool keyboard = type == EventType::key_down || type == EventType::key_up || type == EventType::character;
-    const bool logout_blocked = application_input_blocked();
-    if (logout_blocked) {
-        // The current confirmation/retry owner receives native input before
-        // any account selection, read activity, tooltip or login observer.
-        if (application_text_form_window_event(content)) return true;
-        // Generic form keys normally arrive through the application router.
-        // Dispatch them directly here so locked Retry remains keyboard usable
-        // while every account/login route is fenced below.
-        if (keyboard) {
-            const auto kind = type == EventType::key_down ? (system_key ? UiInputKind::system_key_down : UiInputKind::key_down)
-                              : type == EventType::key_up ? UiInputKind::key_up
-                              : system_key                ? UiInputKind::system_character
-                                                          : UiInputKind::character;
-            update_keyboard_focus_visible(content);
-            const bool repeated = type == EventType::key_down && input_repeated(event);
-            const u32 code = type == EventType::character ? event.character.unit : event.key.key;
-            if (application_text_form_input(kind, code, repeated)) return true;
-        }
-        if (window_event_sent(EventType::drop_files) && type == EventType::drop_files) {
-            dropped_files_release(event.drop.files);
-            return true;
-        }
-        if ((system_key && (type == EventType::key_down || type == EventType::key_up) &&
-             (event.key.key == key::f4 || event.key.key == key::space)) ||
-            (system_key && type == EventType::character && event.character.unit == ' '))
-            return false;
-        if (keyboard || input_pointer(event) || type == EventType::context_menu ||
-            (type == EventType::wake && event.wake.cause != wake_poke) || type == EventType::activation_changed ||
-            type == EventType::focus_changed || type == EventType::capture_lost || type == EventType::cancel_input ||
-            type == EventType::pointer_leave)
-            return true;
-        if (window_event_sent(EventType::cursor_query) && type == EventType::cursor_query) {
-            application_set_cursor(UiCursor::arrow);
-            return true;
-        }
-        // Retain the existing native paint/resize/DPI lifecycle. Other OS
-        // controls (including non-client system commands) use their default
-        // handler without passing through the account UI routes below.
-        switch (type) {
-        case EventType::settings_changed:
-        case EventType::size_limits:
-        case EventType::resize_begin:
-        case EventType::state_changed:
-        case EventType::resize_end:
-        case EventType::scale_changed:
-        case EventType::paint:
-        case EventType::close_requested:
-        case EventType::destroyed: break;
-        default: return false;
-        }
-    }
     if (type == EventType::wake && event.wake.cause == wake_notifications) {
         application_notifications_wake(&g_app);
         return true;
@@ -238,124 +184,118 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
     struct NotificationSelection {
         bool observe;
         ~NotificationSelection() {
-            // The confirmation can commit logout during this same release.
-            if (observe && !application_account_logout_blocked() &&
-                !application_account_logout_host_owned())
-                application_notifications_selection(&g_app);
+            if (observe) application_notifications_selection(&g_app);
         }
-    } notification_selection{!logout_blocked && (input_release(event) || input_plain_key_up(event) ||
-                                                 type == EventType::activation_changed ||
-                                                 type == EventType::focus_changed)};
+    } notification_selection{input_release(event) || input_plain_key_up(event) ||
+                             type == EventType::activation_changed || type == EventType::focus_changed};
     struct ScrollbarPointer {
         const WindowEvent* event;
         ~ScrollbarPointer() {
             if (event) track_scrollbar_pointer(*event);
         }
-    } scrollbar_pointer{logout_blocked ? nullptr : &content};
-    if (!logout_blocked) {
-        // Observe native input before modal handlers consume it. The read-state
-        // controller independently decides whether the message pane is eligible.
-        if (type == EventType::key_down || input_plain_key_up(event) ||
-            (type == EventType::character && !system_key) ||
-            (type == EventType::pointer_up && event.button <= static_cast<u8>(PointerButton::middle)) ||
-            type == EventType::wheel)
-            application_read_state_activity();
-        update_keyboard_focus_visible(content);
-        // Typing, focus loss or another button ends a multi-click sequence.
-        if (type == EventType::key_down || (type == EventType::character && !system_key) || input_focus_lost(event) ||
-            input_press(event, PointerButton::right) || input_press(event, PointerButton::middle))
-            ui_click_tracker_reset(&g_app.click_tracker);
-        // Input that can change what lies under a still pointer re-resolves
-        // the cursor after the next presented frame.
-        if (input_press(event) || input_release(event) || input_release(event, PointerButton::right) ||
-            input_vertical_wheel(event) || input_plain_key_down(event) || input_plain_key_up(event))
-            application_cursor_invalidate();
-        application_tooltip_input(content);
-        // An active splitter drag owns the pointer until release, whichever
-        // panel (thread browser, search, pins) lies under it.
-        if (!kUiTouchShell && g_app.pane_resize != PaneResizeKind::none) {
-            if (type == EventType::pointer_move) {
-                handle_pane_resize_drag(content);
-                return true;
-            }
-            if (input_release(event)) {
-                end_pane_resize();
-                return true;
-            }
-            if (input_plain_key_down(event) && event.key.key == key::escape) {
-                cancel_pane_resize();
-                return true;
-            }
-        }
-        // A rail or channel-list drag owns the pointer and Esc until release.
-        if (application_navigation_drag_window_event(content)) return true;
-        // Leaving the client retires video hover even when a modal owns the event.
-        // The observer preserves an active seek/volume capture and never consumes it.
-        if (type == EventType::pointer_leave) {
-            application_video_pointer(content);
-            if (g_app.renderer_ready && !application_message_hover_leave())
-                log_write(LogLevel::error, "ui", "message_hover_leave_failed");
-            application_dm_profile_hover({-1, -1});
-        }
-        if (input_focus_lost(event)) application_video_blur();
-        // The image magnifier watches the pointer, Ctrl and focus; only the wheel over a shown lens is its own.
-        if (g_app.renderer_ready && application_image_zoom_message(content)) return true;
-        // A layer that consumes a cursor query must choose a shape. If it did
-        // not, present the arrow rather than leaving the previous cursor stuck.
-        const u32 cursor_serial = g_application_cursor_serial;
-        const auto consumed = [&]() noexcept -> bool {
-            if (window_event_sent(EventType::cursor_query) && type == EventType::cursor_query &&
-                g_application_cursor_serial == cursor_serial)
-                application_set_cursor(UiCursor::arrow);
-            return true;
-        };
-        if (application_custom_keybind_button(content)) return consumed();
-        if (g_app.text_form && application_forum_form_active() && application_text_form_window_event(content))
-            return consumed();
-        if (application_forum_form_window_event(content)) return consumed();
-        if (application_text_form_window_event(content)) return consumed();
-        if (application_theme_editor_window_event(content)) return consumed();
-        if (application_settings_window_event(content)) return consumed();
-        if (application_shortcuts_overlay_window_event(content)) return consumed();
-        if (application_downloads_window_event(content)) return consumed();
-        if (application_image_viewer_event(content)) return consumed();
-        if (application_message_forward_window_event(content)) return consumed();
-        if (application_quick_switcher_window_event(content)) return consumed();
-        // The server tag popout traps clicks outside it while open.
-        if (application_guild_card_window_event(content)) return consumed();
-        // The emoji/sticker popout; a click outside closes it and still acts.
-        if (application_expression_card_window_event(content)) return consumed();
-        if (application_private_header_window_event(content)) return consumed();
-        if (application_call_window_event(content)) return consumed();
-        if (application_friends_window_event(content)) return consumed();
-        if (application_media_picker_window_event(content)) return consumed();
-        // Splitter grips sit on panel borders (the channel splitter is the
-        // thread browser's left edge), so they win over the panels below.
-        if (input_press(content) && g_app.renderer_ready && handle_pane_resize_begin(content)) {
-            application_focus_window();
+    } scrollbar_pointer{&content};
+    // Observe native input before modal handlers consume it. The read-state
+    // controller independently decides whether the message pane is eligible.
+    if (type == EventType::key_down || input_plain_key_up(event) ||
+        (type == EventType::character && !system_key) ||
+        (type == EventType::pointer_up && event.button <= static_cast<u8>(PointerButton::middle)) ||
+        type == EventType::wheel)
+        application_read_state_activity();
+    update_keyboard_focus_visible(content);
+    // Typing, focus loss or another button ends a multi-click sequence.
+    if (type == EventType::key_down || (type == EventType::character && !system_key) || input_focus_lost(event) ||
+        input_press(event, PointerButton::right) || input_press(event, PointerButton::middle))
+        ui_click_tracker_reset(&g_app.click_tracker);
+    // Input that can change what lies under a still pointer re-resolves
+    // the cursor after the next presented frame.
+    if (input_press(event) || input_release(event) || input_release(event, PointerButton::right) ||
+        input_vertical_wheel(event) || input_plain_key_down(event) || input_plain_key_up(event))
+        application_cursor_invalidate();
+    application_tooltip_input(content);
+    // An active splitter drag owns the pointer until release, whichever
+    // panel (thread browser, search, pins) lies under it.
+    if (!kUiTouchShell && g_app.pane_resize != PaneResizeKind::none) {
+        if (type == EventType::pointer_move) {
+            handle_pane_resize_drag(content);
             return true;
         }
-        if (application_media_page_window_event(content)) return consumed();
-        if (application_thread_browser_window_event(content)) return consumed();
-        if (application_content_page_window_event(content)) return consumed();
-        if (application_poll_window_event(content)) return consumed();
-        if (application_pinned_messages_window_event(content)) return consumed();
-        if (input_press(content) && !application_video_search_active() &&
-            g_app.renderer.search_scene &&
-            ui_search_scene_contains(*g_app.renderer.search_scene, client_dip_x(content),
-                                     client_dip_y(content)))
-            application_video_blur();
-        if (application_video_search_active() &&
-            (input_press(content) || input_release(content) || input_move(content)) &&
-            application_video_pointer(content))
+        if (input_release(event)) {
+            end_pane_resize();
             return true;
-        if (application_search_window_event(content)) return consumed();
-        if (application_unread_banner_window_event(content)) return consumed();
-        if ((input_press(content) || input_release(content) || input_move(content)) &&
-            application_video_pointer(content))
+        }
+        if (input_plain_key_down(event) && event.key.key == key::escape) {
+            cancel_pane_resize();
             return true;
-        if (application_button_pointer(content)) return true;
+        }
     }
+    // A rail or channel-list drag owns the pointer and Esc until release.
+    if (application_navigation_drag_window_event(content)) return true;
+    // Leaving the client retires video hover even when a modal owns the event.
+    // The observer preserves an active seek/volume capture and never consumes it.
+    if (type == EventType::pointer_leave) {
+        application_video_pointer(content);
+        if (g_app.renderer_ready && !application_message_hover_leave())
+            log_write(LogLevel::error, "ui", "message_hover_leave_failed");
+        application_dm_profile_hover({-1, -1});
+    }
+    if (input_focus_lost(event)) application_video_blur();
+    // The image magnifier watches the pointer, Ctrl and focus; only the wheel over a shown lens is its own.
+    if (g_app.renderer_ready && application_image_zoom_message(content)) return true;
+    // A layer that consumes a cursor query must choose a shape. If it did
+    // not, present the arrow rather than leaving the previous cursor stuck.
+    const u32 cursor_serial = g_application_cursor_serial;
+    const auto consumed = [&]() noexcept -> bool {
+        if (window_event_sent(EventType::cursor_query) && type == EventType::cursor_query &&
+            g_application_cursor_serial == cursor_serial)
+            application_set_cursor(UiCursor::arrow);
+        return true;
+    };
+    if (application_custom_keybind_button(content)) return consumed();
+    if (g_app.text_form && application_forum_form_active() && application_text_form_window_event(content))
+        return consumed();
+    if (application_forum_form_window_event(content)) return consumed();
+    if (application_text_form_window_event(content)) return consumed();
+    if (application_theme_editor_window_event(content)) return consumed();
+    if (application_settings_window_event(content)) return consumed();
+    if (application_shortcuts_overlay_window_event(content)) return consumed();
+    if (application_downloads_window_event(content)) return consumed();
+    if (application_image_viewer_event(content)) return consumed();
+    if (application_message_forward_window_event(content)) return consumed();
+    if (application_quick_switcher_window_event(content)) return consumed();
+    // The server tag popout traps clicks outside it while open.
+    if (application_guild_card_window_event(content)) return consumed();
+    // The emoji/sticker popout; a click outside closes it and still acts.
+    if (application_expression_card_window_event(content)) return consumed();
+    if (application_private_header_window_event(content)) return consumed();
+    if (application_call_window_event(content)) return consumed();
+    if (application_friends_window_event(content)) return consumed();
+    if (application_media_picker_window_event(content)) return consumed();
+    // Splitter grips sit on panel borders (the channel splitter is the
+    // thread browser's left edge), so they win over the panels below.
+    if (input_press(content) && g_app.renderer_ready && handle_pane_resize_begin(content)) {
+        application_focus_window();
+        return true;
+    }
+    if (application_media_page_window_event(content)) return consumed();
+    if (application_thread_browser_window_event(content)) return consumed();
+    if (application_content_page_window_event(content)) return consumed();
+    if (application_poll_window_event(content)) return consumed();
+    if (application_pinned_messages_window_event(content)) return consumed();
+    if (input_press(content) && !application_video_search_active() &&
+        g_app.renderer.search_scene &&
+        ui_search_scene_contains(*g_app.renderer.search_scene, client_dip_x(content),
+                                 client_dip_y(content)))
+        application_video_blur();
+    if (application_video_search_active() &&
+        (input_press(content) || input_release(content) || input_move(content)) &&
+        application_video_pointer(content))
+        return true;
+    if (application_search_window_event(content)) return consumed();
+    if (application_unread_banner_window_event(content)) return consumed();
+    if ((input_press(content) || input_release(content) || input_move(content)) &&
+        application_video_pointer(content))
+        return true;
+    if (application_button_pointer(content)) return true;
     switch (type) {
     case EventType::settings_changed:
         application_surface_motion_refresh_system_preference();
@@ -661,10 +601,6 @@ bool chain(const WindowEvent& event, WindowEventResult* answer) noexcept {
     return false;
 }
 
-}
-
-bool application_input_blocked() noexcept {
-    return application_account_logout_blocked() || application_account_logout_host_owned();
 }
 
 void application_window_event(const WindowEvent& event, WindowEventResult* result) noexcept {

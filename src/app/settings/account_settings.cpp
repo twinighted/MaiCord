@@ -37,9 +37,8 @@ enum Load : u16 {
     load_sessions = 4,
     load_tokens = 8,
     load_keys = 16,
-    load_connections = 32,
-    load_consents = 64,
-    load_harvest = 128,
+    load_consents = 32,
+    load_harvest = 64,
 };
 constexpr u64 kMfaRequired = 60003;
 // A data request may be made once every 30 days (the official client's cooldown).
@@ -89,7 +88,6 @@ enum class Form : u8 {
     session_logout,
     logout_all,
     token_revoke,
-    connection_remove,
     consent_off,
     key_register,
     key_pin,
@@ -110,7 +108,6 @@ struct Bank {
     AccountSession sessions[kAccountSessionMaximum];
     AccountAuthorizedApp apps[kAccountAuthorizedAppMaximum];
     AccountSecurityKey keys[kAccountSecurityKeyMaximum];
-    AccountConnection connections[kAccountConnectionMaximum];
     AccountBackupCode codes[kAccountBackupCodeMaximum];
     AccountConsents consents;
     AccountHarvest harvest;
@@ -132,7 +129,7 @@ struct Bank {
     char date[64];
     char webauthn[4096];
     u32 webauthn_bytes;
-    // Connected Apps' rows (connections and their display options, then authorized apps).
+    // The lists' rows (devices, security keys, blocked and ignored accounts).
     UiSettingsControl controls[kAccountSettingsBankRows];
     UiSettingsControlPresentation presentation[kAccountSettingsBankRows];
     u32 structurals[8192];
@@ -140,7 +137,7 @@ struct Bank {
 struct Owner {
     Bank* bank;
     u64 profile_id, self_user_id, request_id, lifetime, form_serial, form_revision;
-    u32 session_count, app_count, key_count, connection_count, code_count;
+    u32 session_count, app_count, key_count, code_count;
     u16 loaded, failed, wanted, inflight_load;
     // The flow's request: queued, then in flight; the one an MFA verification (account/mfa_verification.hpp)
     // interrupted is retried with its token. `verifying` while the verification's dialog asks.
@@ -154,7 +151,7 @@ struct Owner {
     Utf8View carry;
     u64 op_id;
     u8 op_option;
-    // The connection, security key or session a flow acts on.
+    // The security key, session or authorized app a flow acts on.
     u32 target;
     Form form;
     SettingsPanel flow_panel;
@@ -251,8 +248,6 @@ Utf8View failure_text(Op op) noexcept {
     switch (op) {
     case Op::session_logout: return utf8_literal("Couldn't log out of that device. Try again.");
     case Op::token_revoke: return utf8_literal("Couldn't deauthorize that app. Try again.");
-    case Op::connection_patch:
-    case Op::connection_delete: return utf8_literal("Couldn't change that connection. Try again.");
     default: return utf8_literal("That did not work. Try again.");
     }
 }
@@ -495,17 +490,13 @@ constexpr char kFormTexts[] =
     "will not be able to log in again.\0"
     "Password\0"
     "Delete Account\0"
-    // session_logout, logout_all, token_revoke, connection_remove
+    // session_logout, logout_all, token_revoke
     "Log out this device?\0" "It will need to sign in again to use your account.\0" "\0" "Log Out\0"
     "Log out on every device?\0"
     "Each device needs a new login.\0"
     "\0"
     "Log Out All Known Devices\0"
     "\0" "It loses access to your account until you authorize it again.\0" "\0" "Deauthorize\0"
-    "\0"
-    "Disconnecting removes this account from your profile and leaves any server you joined through it.\0"
-    "\0"
-    "Disconnect\0"
     // consent_off, key_register, key_pin, key_name
     "Turn off data use for Discord's improvements?\0"
     "Discord stops using new data from your account for analytics. New experimental features and usage-based "
@@ -551,7 +542,6 @@ constexpr FormSpec kForms[]{
     {form_confirm | form_danger, 0},                 // session_logout
     {form_confirm | form_danger, 0},                 // logout_all
     {form_confirm | form_danger, 0},                 // token_revoke
-    {form_confirm | form_danger, 0},                 // connection_remove
     {form_confirm | form_danger, 0},                 // consent_off
     {form_confirm, 0},                               // key_register
     {form_secret, kSecretCodepoints},                // key_pin
@@ -664,13 +654,6 @@ void open_form(Form form) noexcept {
         const auto& app = b.apps[g_owner.target];
         append(b.context, b.context_bytes, utf8_literal("Deauthorize "));
         append(b.context, b.context_bytes, app.name_bytes ? view(app.name, app.name_bytes) : utf8_literal("this app"));
-        r.title = append(b.context, b.context_bytes, utf8_literal("?"));
-        break;
-    }
-    case Form::connection_remove: {
-        const auto& connection = b.connections[g_owner.target];
-        append(b.context, b.context_bytes, utf8_literal("Disconnect "));
-        append(b.context, b.context_bytes, view(connection.name, connection.name_bytes));
         r.title = append(b.context, b.context_bytes, utf8_literal("?"));
         break;
     }
@@ -970,9 +953,6 @@ bool form_save(TextFormOwnerKey key, Utf8View text) noexcept {
     case Form::token_revoke:
         queue(Op::token_revoke, b.apps[g_owner.target].token_id);
         return false;
-    case Form::connection_remove:
-        queue(Op::connection_delete);
-        return false;
     case Form::consent_off:
         queue(Op::consent_patch, 0, static_cast<u8>(AccountConsent::usage_statistics));
         return false;
@@ -1085,87 +1065,6 @@ __forceinline void update_masks() noexcept {
                                                                      {b.phone_mask, sizeof(b.phone_mask)}));
 }
 
-// Connected accounts: each platform's type and name (one NameList of pairs) and which display options it has
-// (Userdoccers' connection types; the official client offers the status option for platforms that report activity and
-// the details option for platforms with profile metadata).
-constexpr char kPlatforms[] =
-    "amazon-music\0" "Amazon Music\0" "battlenet\0" "Battle.net\0" "bluesky\0" "Bluesky\0" "bungie\0" "Bungie.net\0"
-    "crunchyroll\0" "Crunchyroll\0" "domain\0" "Domain\0" "ebay\0" "eBay\0" "epicgames\0" "Epic Games\0"
-    "facebook\0" "Facebook\0" "github\0" "GitHub\0" "instagram\0" "Instagram\0" "leagueoflegends\0" "League of Legends\0"
-    "mastodon\0" "Mastodon\0" "paypal\0" "PayPal\0" "playstation\0" "PlayStation Network\0" "reddit\0" "Reddit\0"
-    "riotgames\0" "Riot Games\0" "roblox\0" "Roblox\0" "soundcloud\0" "SoundCloud\0" "spotify\0" "Spotify\0"
-    "steam\0" "Steam\0" "tiktok\0" "TikTok\0" "twitch\0" "Twitch\0" "twitter\0" "X\0"
-    "xbox\0" "Xbox\0" "youtube\0" "YouTube\0";
-enum PlatformOption : u8 { platform_activity = 1, platform_metadata = 2 };
-constexpr u8 kPlatformOptions[]{platform_activity, platform_activity, 0, 0, platform_activity, 0, platform_metadata,
-                                platform_activity, 0, 0, 0, platform_activity, 0, platform_metadata,
-                                platform_activity, platform_metadata, platform_activity, platform_activity, 0,
-                                platform_activity, platform_activity | platform_metadata, platform_metadata,
-                                platform_activity, platform_metadata, platform_activity, platform_activity};
-static_assert(name_list_count(kPlatforms) == 2 * sizeof(kPlatformOptions));
-struct Platform {
-    Utf8View name;
-    u8 options;
-};
-inline bool& connection_option(AccountConnection& connection, AccountConnectionField field) noexcept {
-    return field == AccountConnectionField::visibility            ? connection.visible
-           : field == AccountConnectionField::metadata_visibility ? connection.metadata_visible
-                                                                  : connection.show_activity;
-}
-// The connection's platform; unknown ones have no name.
-Platform platform(const AccountConnection& connection) noexcept {
-    u32 index = 0;
-    for (NameList list{kPlatforms}; list; ++index) {
-        const bool match = utf8_equal(view(connection.type, connection.type_bytes), list.name());
-        list.next();
-        if (match) return {list.name(), kPlatformOptions[index]};
-        list.next();
-    }
-    return {};
-}
-// A connection's rows: the account (Disconnect), then its display options.
-enum ConnectionPart : u32 { part_account, part_visible, part_metadata, part_activity, kConnectionParts };
-Utf8View g_activity_labels[kAccountConnectionMaximum];
-char g_activity_text[kAccountConnectionMaximum][48];
-
-u32 connection_rows(SettingBinding binding, Slice<UiSettingsControl> controls,
-                    Slice<UiSettingsControlPresentation> presentation) noexcept {
-    auto& b = *g_owner.bank;
-    const bool idle = online() && !action_pending();
-    u32 count = 0;
-    for (u32 i = 0; i < g_owner.connection_count && count + kConnectionParts <= controls.count; ++i) {
-        const auto& connection = b.connections[i];
-        const Platform p = platform(connection);
-        const Utf8View name = p.name.bytes ? p.name : view(connection.type, connection.type_bytes);
-        const auto row = [&](u32 part, Utf8View label, Utf8View description, UiSettingsControlKind kind, bool checked,
-                             Utf8View action) noexcept {
-            list_row(controls, presentation, count, settings_list_control_id(binding, i * kConnectionParts + part), label,
-                     description, kind, idle, action)
-                .checked = checked;
-            if (part == part_account && action.bytes)
-                presentation[count].variant = UiSettingsVariant::critical;
-            ++count;
-        };
-        // Streamer Mode keeps connected accounts' names off screen.
-        row(part_account, application_streamer_hide_personal() ? name : view(connection.name, connection.name_bytes),
-            connection.revoked ? utf8_literal("This connection was revoked. Disconnect it and connect again.") : name,
-            UiSettingsControlKind::action, false, utf8_literal("Disconnect"));
-        if (connection.revoked) continue;
-        row(part_visible, utf8_literal("Display on profile"), {}, UiSettingsControlKind::toggle, connection.visible, {});
-        if (p.options & platform_metadata)
-            row(part_metadata, utf8_literal("Display details on profile"), {}, UiSettingsControlKind::toggle,
-                connection.metadata_visible, {});
-        if (p.options & platform_activity) {
-            u8 used = 0;
-            append(g_activity_text[i], used, utf8_literal("Display "));
-            append(g_activity_text[i], used, name);
-            g_activity_labels[i] = append(g_activity_text[i], used, utf8_literal(" as your status"));
-            row(part_activity, g_activity_labels[i], {}, UiSettingsControlKind::toggle, connection.show_activity, {});
-        }
-    }
-    return count;
-}
-
 // Whether a data request may be made, and the page's line about it.
 bool harvest_allowed(Utf8View* reason) noexcept {
     auto& b = *g_owner.bank;
@@ -1259,7 +1158,7 @@ void application_account_settings_visible(SettingsPanel panel) noexcept {
         return;
     }
     // Lists are refreshed every time their page opens.
-    const u16 fresh = wanted & (load_sessions | load_tokens | load_keys | load_connections | load_harvest);
+    const u16 fresh = wanted & (load_sessions | load_tokens | load_keys | load_harvest);
     g_owner.loaded &= ~fresh;
     g_owner.failed &= ~wanted;
     // Only the open page loads: a list another page wanted is not fetched after it closes.
@@ -1292,8 +1191,6 @@ bool application_account_settings_project(SettingBinding binding, UiSettingsCont
         return project_notice(SettingsPanel::profiles, load_self | load_profile, control, presentation);
     case SettingBinding::devices_notice:
         return project_notice(SettingsPanel::devices, load_sessions, control, presentation);
-    case SettingBinding::apps_notice:
-        return project_notice(SettingsPanel::count, load_tokens | load_connections, control, presentation);
     case SettingBinding::data_notice:
         return project_notice(SettingsPanel::data_privacy, load_self | load_consents | load_harvest, control,
                               presentation);
@@ -1434,8 +1331,6 @@ bool application_account_settings_project(SettingBinding binding, UiSettingsCont
         return true;
     }
     case SettingBinding::devices_list:
-    case SettingBinding::apps_list:
-    case SettingBinding::connections_list:
     case SettingBinding::security_keys_list:
     case SettingBinding::blocked_list:
     case SettingBinding::ignored_list: return true;
@@ -1457,18 +1352,9 @@ u32 application_account_settings_list(SettingBinding binding, Slice<UiSettingsCo
     if (binding == SettingBinding::blocked_list || binding == SettingBinding::ignored_list)
         return b ? relation_rows(binding, controls, presentation) : 0;
     const u16 load = binding == SettingBinding::devices_list         ? load_sessions
-                    : binding == SettingBinding::apps_list          ? load_tokens
-                    : binding == SettingBinding::connections_list   ? load_connections
                     : binding == SettingBinding::security_keys_list ? load_keys
                                                                     : 0;
     if (!(g_owner.loaded & load)) return 0;
-    if (binding == SettingBinding::connections_list) {
-        const u32 count = connection_rows(binding, controls, presentation);
-        if (count || !controls.count) return count;
-        list_row(controls, presentation, 0, settings_list_control_id(binding, 0xFF), utf8_literal("No connections"),
-                 utf8_literal("Accounts you connect to Discord show here."), UiSettingsControlKind::notice, true, {});
-        return 1;
-    }
     const bool idle = online() && !action_pending();
     u32 count = 0;
     if (binding == SettingBinding::security_keys_list) {
@@ -1532,8 +1418,7 @@ bool application_account_settings_activate(SettingBinding binding, bool checked,
     auto* b = g_owner.bank;
     const bool self = self_loaded();
     if (binding == SettingBinding::account_notice || binding == SettingBinding::profile_notice ||
-        binding == SettingBinding::devices_notice || binding == SettingBinding::apps_notice ||
-        binding == SettingBinding::data_notice) {
+        binding == SettingBinding::devices_notice || binding == SettingBinding::data_notice) {
         g_owner.failed = 0;
         reset_value(&g_owner.status);
         application_settings_refresh_pages();
@@ -1654,7 +1539,7 @@ bool application_account_settings_activate(SettingBinding binding, bool checked,
     }
 }
 
-bool application_account_settings_activate_row(u64 id, bool checked, u32 choice) noexcept {
+bool application_account_settings_activate_row(u64 id, bool, u32 choice) noexcept {
     scope();
     const auto* b = g_owner.bank;
     if (!b || !online() || action_pending() || g_owner.form_shown) return false;
@@ -1664,11 +1549,6 @@ bool application_account_settings_activate_row(u64 id, bool checked, u32 choice)
         !current_session(b->sessions[index])) {
         g_owner.target = index;
         begin(Form::session_logout, SettingsPanel::devices);
-        return true;
-    }
-    if (binding == SettingBinding::apps_list && index < g_owner.app_count) {
-        g_owner.target = index;
-        begin(Form::token_revoke, SettingsPanel::count);
         return true;
     }
     if ((binding == SettingBinding::blocked_list || binding == SettingBinding::ignored_list) && index < kRelationRows) {
@@ -1681,23 +1561,6 @@ bool application_account_settings_activate_row(u64 id, bool checked, u32 choice)
     if (binding == SettingBinding::security_keys_list && index < g_owner.key_count && choice <= 1) {
         g_owner.target = index;
         begin(choice ? Form::key_delete : Form::key_rename, SettingsPanel::account);
-        return true;
-    }
-    if (binding == SettingBinding::connections_list && index / kConnectionParts < g_owner.connection_count) {
-        g_owner.target = index / kConnectionParts;
-        const u32 part = index % kConnectionParts;
-        if (part == part_account) {
-            begin(Form::connection_remove, SettingsPanel::count);
-            return true;
-        }
-        clear_flow();
-        g_owner.flow_panel = SettingsPanel::count;
-        const auto field = part == part_visible    ? AccountConnectionField::visibility
-                           : part == part_metadata ? AccountConnectionField::metadata_visibility
-                                                   : AccountConnectionField::show_activity;
-        // The switch shows the change at once; a refused one switches back.
-        connection_option(g_owner.bank->connections[g_owner.target], field) = checked;
-        queue(Op::connection_patch, checked ? 1 : 0, static_cast<u8>(field));
         return true;
     }
     return false;
@@ -1814,13 +1677,6 @@ bool application_account_settings_submit(u64 request_id, u64 now_ms) noexcept {
         case Op::security_key_rename:
             text(field(field_text));
             break;
-        case Op::connection_patch:
-        case Op::connection_delete: {
-            const auto& connection = b.connections[g_owner.target];
-            text(view(connection.type, connection.type_bytes));
-            text(view(connection.id, connection.id_bytes));
-            break;
-        }
         default: break;
         }
         request.texts = {texts, text_count};
@@ -1828,9 +1684,9 @@ bool application_account_settings_submit(u64 request_id, u64 now_ms) noexcept {
         const u16 missing = g_owner.wanted & ~g_owner.loaded & ~g_owner.failed;
         load = static_cast<u16>(missing & -missing);
         // Each load bit's GET, in bit order. A load with no bit below bit 7 takes the last GET.
-        constexpr Op kLoads[]{Op::self_user,   Op::profile,  Op::sessions,      Op::tokens,
-                              Op::security_keys, Op::connections, Op::consents, Op::harvest};
-        request.operation = kLoads[lowest_set_bit(static_cast<u32>(load | 0x80u))];
+        constexpr Op kLoads[]{Op::self_user, Op::profile, Op::sessions, Op::tokens,
+                              Op::security_keys, Op::consents, Op::harvest};
+        request.operation = load ? kLoads[lowest_set_bit(static_cast<u32>(load))] : Op::harvest;
         if (load == load_profile) request.id = g_owner.self_user_id;
     }
     const auto admitted = account_module_account_settings(g_app.account.instance, &request, request_id);
@@ -1931,7 +1787,6 @@ constexpr SettledFlows kSettled = [] {
     set(Op::account_disable, 0, 12);
     set(Op::account_delete, 0, 13);
     set(Op::token_revoke, load_tokens, 14);
-    set(Op::connection_delete, load_connections, 15);
     return table;
 }();
 // A successful answer to the flow's request: the next dialog, or the flow's result.
@@ -2114,9 +1969,6 @@ bool application_account_settings_response(const RestClientResponse& response, U
                                       : 0;
                 b->message_bytes = static_cast<u16>(bytes);
                 const Utf8View reason = bytes ? view(b->message, bytes) : failure_text(op);
-                if (op == Op::connection_patch && g_owner.target < g_owner.connection_count)
-                    connection_option(b->connections[g_owner.target],
-                                      static_cast<AccountConnectionField>(g_owner.op_option)) = !g_owner.op_id;
                 if (op == Op::consent_patch) b->consents.usage_statistics = !g_owner.op_id;
                 // A failure after verifying cannot reuse the spent ticket: the flow ends with it.
                 if (g_owner.form_shown && !g_owner.verified) {
@@ -2154,12 +2006,6 @@ bool application_account_settings_response(const RestClientResponse& response, U
             const u32 count = account_settings_decode_security_keys(body, structurals, {b->keys, kAccountSecurityKeyMaximum});
             decoded = count != ~0u;
             g_owner.key_count = decoded ? count : 0;
-            break;
-        }
-        case load_connections: {
-            const u32 count = account_settings_decode_connections(body, structurals, {b->connections, kAccountConnectionMaximum});
-            decoded = count != ~0u;
-            g_owner.connection_count = decoded ? count : 0;
             break;
         }
         case load_consents:

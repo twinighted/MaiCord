@@ -169,7 +169,6 @@ void application_tooltip_clear() noexcept {
 bool dismiss_popup() noexcept { return true; }
 bool application_tab_menu_open(u32, const UiRect&) noexcept { return true; }
 bool application_tab_list_open(const UiRect&) noexcept { return true; }
-bool application_input_blocked() noexcept { return false; }
 bool application_settings_open() noexcept { return true; }
 bool application_settings_open_page(UiPageKey) noexcept { return true; }
 u8 application_loading_spinner_phase() noexcept { return 0; }

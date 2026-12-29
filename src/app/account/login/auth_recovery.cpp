@@ -1,9 +1,9 @@
 #include "auth_internal.hpp"
+#include "maicord/app/account/account_paths.hpp"
 
 namespace maicord::app_detail {
 
 u64 application_login_recovery_deadline() noexcept {
-    if (application_account_logout_locked()) return 0;
     return g_app.login.visible && g_app.login.status == LoginStatus::recovery_rate_limited &&
                    !g_app.account.stop_failed && g_app.account.login_instance
                ? g_app.account.login_status.retry_at_ms
@@ -11,7 +11,6 @@ u64 application_login_recovery_deadline() noexcept {
 }
 
 bool application_login_tick_recovery(u64 now_ms) noexcept {
-    if (application_account_logout_locked()) return true;
     const u64 due = application_login_recovery_deadline();
     if (!due || now_ms < due) return true;
     g_app.account.login_status.retry_at_ms = 0;
@@ -21,7 +20,6 @@ bool application_login_tick_recovery(u64 now_ms) noexcept {
 namespace auth_detail {
 
 bool quiesce_recovery_owner() noexcept {
-    if (application_account_logout_locked()) return false;
     auto& login = g_app.login;
     invalidate_auth();
     application_login_end_pointer_selection();
@@ -45,7 +43,6 @@ bool quiesce_recovery_owner() noexcept {
 }
 
 bool adopt_reset_token(SecureBuffer* token) noexcept {
-    if (application_account_logout_locked()) return false;
     auto& login = g_app.login;
     secure_text_store_unbind(&login.text_store);
     application_login_end_pointer_selection();
@@ -71,7 +68,6 @@ void restore_identifier_bound() noexcept {
 }
 
 bool application_login_begin_recovery() noexcept {
-    if (application_account_logout_locked()) return false;
     if (!g_app.login.visible || login_control_action(LoginControl::forgot_password, g_app.login.status,
                                                      g_app.login.remote_status) != LoginAction::recovery)
         return true;
@@ -80,7 +76,6 @@ bool application_login_begin_recovery() noexcept {
 }
 
 bool application_login_begin_reset() noexcept {
-    if (application_account_logout_locked()) return false;
     auto& login = g_app.login;
     if (!login.visible || login.reset_mode || login_requires_back(login.status, login.remote_status)) return true;
     VerificationInput input{};
@@ -102,7 +97,6 @@ bool application_login_begin_reset() noexcept {
 }
 
 bool application_login_submit_reset() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     auto& login = g_app.login;
     auto& host = g_app.account;
@@ -136,7 +130,6 @@ bool application_login_submit_reset() noexcept {
 }
 
 u64 application_login_reset_deadline() noexcept {
-    if (application_account_logout_locked()) return 0;
     return g_app.login.visible && g_app.login.reset_mode &&
                    g_app.login.status == LoginStatus::reset_rate_limited && !g_app.account.stop_failed &&
                    g_app.account.login_instance
@@ -145,7 +138,6 @@ u64 application_login_reset_deadline() noexcept {
 }
 
 bool application_login_tick_reset(u64 now_ms) noexcept {
-    if (application_account_logout_locked()) return true;
     const auto due = application_login_reset_deadline();
     if (!due || now_ms < due) return true;
     g_app.account.login_status.retry_at_ms = 0;
@@ -164,7 +156,6 @@ bool application_login_tick_reset(u64 now_ms) noexcept {
 }
 
 bool application_login_submit_recovery() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     auto& login = g_app.login;
     auto& host = g_app.account;
@@ -192,7 +183,6 @@ bool application_login_submit_recovery() noexcept {
 }
 
 bool application_login_submit_phone_verify() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     auto& login = g_app.login;
     if (phone_request_blocked()) return true;
@@ -213,7 +203,6 @@ bool application_login_submit_phone_verify() noexcept {
 }
 
 bool application_login_submit_phone_resend() noexcept {
-    if (application_account_logout_locked()) return false;
     if (application_login_auth_cooldown_active()) return true;
     auto& login = g_app.login;
     if (phone_request_blocked()) return true;
@@ -228,7 +217,6 @@ bool application_login_submit_phone_resend() noexcept {
 }
 
 bool application_login_run_phone_verify(u64 posted_epoch, u32 posted_revision) noexcept {
-    if (application_account_logout_locked()) return true;
     const auto& login = g_app.login;
     if (!login.visible || posted_epoch != login.application_auth_epoch || posted_revision != login.mfa.revision ||
         !login_phone_editable(login.status)) return true;
@@ -238,7 +226,6 @@ bool application_login_run_phone_verify(u64 posted_epoch, u32 posted_revision) n
 }
 
 u64 application_login_phone_deadline() noexcept {
-    if (application_account_logout_locked()) return 0;
     const auto& login = g_app.login;
     return login.visible && (login.status == LoginStatus::recovery_phone_verify_rate_limited ||
         login.status == LoginStatus::recovery_phone_resend_rate_limited) &&
@@ -246,7 +233,6 @@ u64 application_login_phone_deadline() noexcept {
 }
 
 bool application_login_tick_phone(u64 now_ms) noexcept {
-    if (application_account_logout_locked()) return true;
     const u64 due = application_login_phone_deadline();
     if (!due || now_ms < due) return true;
     g_app.account.login_status.retry_at_ms = 0;

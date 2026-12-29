@@ -228,19 +228,11 @@ constexpr u32 gateway_client_channel_topic_bytes(const GatewayClientStateMutatio
 // A channel create or update's topic (empty for a null or empty one); false when the event carried no topic.
 bool gateway_client_event_channel_topic(const GatewayClientEvent& event, ConstSlice<u8> payload,
                                         Utf8View* topic) noexcept;
-// Guild create/update payloads lead with the name, icon and banner strings.
-constexpr u32 gateway_client_guild_banner_bytes(const GatewayClientStateMutation& state) noexcept {
-    return state.guild_banner ? state.guild_banner - 1u : 0u;
-}
+// Guild create/update payloads lead with the name and icon strings.
 constexpr u32 gateway_client_guild_strings_bytes(const GatewayClientStateMutation& state) noexcept {
-    return static_cast<u32>(state.name_bytes) + state.icon_bytes + gateway_client_guild_banner_bytes(state) +
-           state.guild_details_bytes;
+    return static_cast<u32>(state.name_bytes) + state.icon_bytes + state.guild_details_bytes;
 }
-// The banner hash (empty for a null banner); false when the event carried no
-// banner key or the payload is malformed.
-bool gateway_client_event_guild_banner(const GatewayClientEvent& event, ConstSlice<u8> payload,
-                                       Utf8View* banner_hash) noexcept;
-// Server details after the banner: the GuildDetails header (model/guild/detail_store.hpp), then the description, the
+// Server details after the icon: the GuildDetails header (model/guild/detail_store.hpp), then the description, the
 // vanity code and the feature names. Each name is one length byte and its UTF-8 bytes, in the order the server sent
 // them. Fields are valid only where `known` (GuildDetailField) has their bit.
 // False when the event carries no details record or it is malformed.

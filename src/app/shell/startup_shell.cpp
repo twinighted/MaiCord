@@ -128,7 +128,7 @@ bool startup_shell_decode(ConstSlice<u8> input, StartupShell* shell) noexcept {
     bool valid = text_valid(s, s.status_text) && text_valid(s, s.status_emoji);
     for (u32 i = 0; valid && i < s.guild_count; ++i) {
         const auto& g = s.guilds[i];
-        valid = g.id && text_valid(s, g.name) && text_valid(s, g.icon) && text_valid(s, g.banner);
+        valid = g.id && text_valid(s, g.name) && text_valid(s, g.icon);
     }
     for (u32 i = 0; valid && i < s.channel_count; ++i) {
         const auto& c = s.channels[i];

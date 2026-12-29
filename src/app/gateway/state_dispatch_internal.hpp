@@ -36,8 +36,6 @@ struct StateObjectContext {
     // The channel topic, when topic_seen is kTopicText (kTopicNull: null).
     JsonString topic;
     JsonString icon;
-    // Guild banner hash; banner_seen with an empty value is a null banner.
-    JsonString banner;
     JsonValue channels;
     JsonValue threads;
     JsonValue roles;
@@ -86,7 +84,6 @@ struct StateObjectContext {
     bool available_seen;
     bool require_colons_seen;
     bool features_seen;
-    bool banner_seen;
     bool thread_metadata_seen;
     bool thread_member_seen;
     u8 guild_nsfw_level;

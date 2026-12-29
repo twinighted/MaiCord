@@ -1,7 +1,6 @@
 #include "application_startup_shell.hpp"
 
 #include "../account/account_ui_runtime.hpp"
-#include "../account/application_account_logout.hpp"
 #include "../chat/channel_authority.hpp"
 #include "../guild/folders.hpp"
 #include "state.hpp"
@@ -400,7 +399,7 @@ void application_startup_shell_stop() noexcept {
     if (!owner) return;
     wait(*owner);
     release_shell(*owner);
-    if (!application_account_logout_blocked() && capturable() && capture(*owner) &&
+    if (capturable() && capture(*owner) &&
         !startup_shell_save_file(owner->path, &owner->key, *owner->shell))
         log_write(LogLevel::warning, "shell", "startup_shell_save_failed");
 #if defined(MAICORD_ACCOUNT_IMAGE)

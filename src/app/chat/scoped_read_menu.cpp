@@ -7,7 +7,6 @@
 #include "scoped_read_menu.hpp"
 
 #include "../account/account_presentation.hpp"
-#include "../account/application_account_logout.hpp"
 #include "composer/composer.hpp"
 #include "messages/interaction.hpp"
 #include "messages/navigation.hpp"
@@ -59,7 +58,7 @@ bool navigation_row(ReadScopeKind kind, u64 id, UiWidgetHandle* row, u32* revisi
 bool popup_current() noexcept {
     const auto& popup = g_app.popup_scene;
     return menu.active && g_app.account_ui && !g_app.login.visible &&
-           !application_account_logout_blocked() && menu.navigation == &g_app.account_ui->navigation_view &&
+           menu.navigation == &g_app.account_ui->navigation_view &&
            popup.active && popup.kind == PopupKind::context_menu && popup.owner_id == menu.id &&
            popup.opens == menu.popup_opens && popup.widgets.generation == menu.popup_generation &&
            g_app.popup_owner_kind ==
@@ -88,7 +87,7 @@ inline bool activation_current(u32 action) noexcept {
 }
 // `refresh` rebuilds the open menu in place: same popup lifetime, same footer status.
 bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept {
-    if (!g_app.account_ui || g_app.login.visible || application_account_logout_blocked() || !id)
+    if (!g_app.account_ui || g_app.login.visible || !id)
         return false;
 #if defined(MAICORD_TOUCH_SHELL)
     // A phone's long press on a server shows the server sheet (its icon and name over the S2 cards) instead.
@@ -112,7 +111,7 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
     if (kind == ReadScopeKind::guild) {
         if (!guild_context_target_valid(state, id)) return dismiss_popup();
         // The official client's server menu: Mark as read | Invite people | Mute, Notification
-        // settings, Hide muted channels, Channels & Roles | Server settings (its
+        // settings, Hide muted channels, Server settings (its
         // pages), Privacy settings, Edit per-server profile | Create channel,
         // Create category, Create event | Leave server | Copy server ID.
         bool separate = false;
@@ -129,7 +128,6 @@ bool open_menu(ReadScopeKind kind, u64 id, UiRect anchor, bool refresh) noexcept
         separate = true;
         append(application_notification_menu_items(id, 0, {items + builtins, kNotificationMenuItemCount}));
         append(application_guild_menu_context_items(id, GuildMenuContextGroup::channel_list, {items + builtins, 1}));
-        append(application_guild_community_menu_items(id, popup_action_guild_onboarding, 0, {items + builtins, 1}));
         separate = true;
         append(application_guild_menu_context_items(id, GuildMenuContextGroup::server,
                                                     {items + builtins, kGuildMenuContextMaximumRows}));
@@ -245,8 +243,7 @@ bool application_scoped_read_menu_refresh() noexcept {
 }
 
 bool application_scoped_read_shortcut() noexcept {
-    if (!g_app.account_ui || g_app.login.visible || application_account_logout_blocked() ||
-        g_app.popup_scene.active || g_app.text_form)
+    if (!g_app.account_ui || g_app.login.visible || g_app.popup_scene.active || g_app.text_form)
         return false;
     const auto& state = g_app.account_ui->chat_state;
     const auto* guild = !state.home_selected && state.selected_guild_id

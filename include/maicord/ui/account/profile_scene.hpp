@@ -90,8 +90,6 @@ enum class ProfileAction : u16 {
     // when already there); "in <server>" opens the server (target: its ID).
     voice_join,
     voice_guild,
-    // A connected account's name and its arrow (source: its index in connections): opens the account's page.
-    connection,
 #if defined(MAICORD_TOUCH_SHELL)
     // The touch You page: the avatar opens Set Status, the name's chevron the Account sheet, the thought bubble the
     // custom status editor; the floating dock's Settings pushes Settings. The touch profile sheet's Main tab.
@@ -162,17 +160,13 @@ enum class ProfileMediaKind : u8 {
     voice_avatar,
     // The editor preview's member row: the drafted nameplate's still behind it.
     nameplate,
-    // A connected account's logo (source: its index in connections), and the small game picture beside one of
-    // its statistics (source: a ProfileConnectionChipIcon).
-    connection_logo,
-    connection_chip
 };
 // How a part paints (its widget kind stays text, button or container).
 enum class ProfileLook : u8 {
     plain,
     // 32 DIP circle over the banner (header buttons, the modal's close).
     header_button,
-    // A bare icon control (note button, role remove, connection mark).
+    // A bare icon control (note button, role remove).
     icon,
     // Primary and secondary buttons; icon_only secondary buttons are square.
     primary,
@@ -200,8 +194,6 @@ enum class ProfileLook : u8 {
     count_veil,
     // A circle behind a voice card member's avatar and its "+N".
     avatar_plate,
-    // The white tile behind a connected account's logo.
-    connection_tile,
 #if defined(MAICORD_TOUCH_SHELL)
     // The You page's floating dock: a card with a border.
     dock
@@ -263,7 +255,7 @@ struct ProfileTextHit {
 };
 // The full profile's tabs in the official order; a tab shows only where it
 // applies (Board with game widgets; the mutual lists not for oneself, a bot
-// only Mutual Servers). The touch profile sheet adds its Main tab (bio, dates, connections).
+// only Mutual Servers). The touch profile sheet adds its Main tab (bio and dates).
 #if defined(MAICORD_TOUCH_SHELL)
 enum class ProfileTab : u8 { widgets, activity, friends, servers, main };
 #else
@@ -386,7 +378,7 @@ struct ProfileScene {
     // layout); while note_editing the edit view belongs to the note field.
     Utf8View note_text;
     // note_failed: the last save was refused (an error shows under the note).
-    // hide_personal: Streamer Mode hides the bio, connections and the note.
+    // hide_personal: Streamer Mode hides the bio and the note.
     bool note_visible, note_loading, note_editing, note_failed, hide_personal;
     UiWidgetHandle note_field;
     // The full profile opened at its Note: the next layout scrolls the card

@@ -11,8 +11,8 @@ struct RoleRecord;
 // Server Settings: what the current account may open and change in one
 // guild, plus the drafts and request bodies of its pages. Pure functions over
 // the state cache; the application layer owns transport and presentation.
-// Sections visible in the sidebar. Server Profile, Engagement and Boost Perks
-// show to anyone who may open Server Settings; editing needs Manage Server.
+// Sections visible in the sidebar. Server Profile and Engagement show to
+// anyone who may open Server Settings; editing needs Manage Server.
 enum GuildSettingsSection : u32 {
     guild_settings_profile = 1u << 0,
     guild_settings_engagement = 1u << 1,
@@ -26,8 +26,6 @@ enum GuildSettingsSection : u32 {
     guild_settings_audit_log = 1u << 7,
     // Ban Members or View Audit Log; lifting a ban needs Ban Members.
     guild_settings_bans = 1u << 8,
-    // Shown like Server Profile; the custom invite link needs Administrator.
-    guild_settings_boost_perks = 1u << 9,
     // Integrations (apps, webhooks, followed channels): Manage Server or Manage Webhooks.
     guild_settings_integrations = 1u << 10,
     // AutoMod rules: Manage Server.
@@ -156,24 +154,6 @@ bool guild_server_profile_write(const GuildServerProfileDraft& draft, Utf8View i
                                 const ChatStateStore& state, u64 guild_id, Slice<GuildServerProfileTraitWrite> traits,
                                 GuildServerProfileWrite* write) noexcept;
 
-// Boost Perks draft: the guild PATCH sends all three every time; unchanged
-// images resend their stored hash (empty for none).
-struct GuildBoostDraft {
-    GuildProfileImageEdit banner;
-    GuildProfileImageEdit splash;
-    bool progress_bar;
-};
-bool guild_boost_equal(const GuildBoostDraft&, const GuildBoostDraft&) noexcept;
-// banner_uri and splash_uri are the replaced images; the stored hashes come
-// from the guild record and its details. False when a replaced image has no
-// data URI.
-bool guild_boost_patch(const GuildBoostDraft& draft, Utf8View banner_hash, Utf8View splash_hash,
-                       Utf8View banner_uri, Utf8View splash_uri, GuildSettingsPatch* patch) noexcept;
-// Custom invite link input: spaces become dashes and the code stops at 25
-// UTF-16 units, as the official field does. Returns the bytes written.
-u32 guild_vanity_code_input(Utf8View typed, Slice<char> output) noexcept;
-// The message of a rejected vanity change (the error body's code).
-Utf8View guild_vanity_error_text(u64 code) noexcept;
 inline constexpr u32 kGuildAfkTimeouts[]{60, 300, 900, 1'800, 3'600};
 
 // Channel picker orders: the system message and inactive channel pickers

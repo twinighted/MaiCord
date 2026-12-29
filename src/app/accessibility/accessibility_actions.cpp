@@ -15,7 +15,6 @@
 // The wheel delta of one notch, as the Win32 headers name it.
 #define WHEEL_DELTA 120
 #endif
-#include "../account/application_account_logout.hpp"
 #include "../account/account_presentation.hpp"
 #include "../guild/channel_overview.hpp"
 #include "../chat/composer/composer.hpp"
@@ -470,19 +469,18 @@ void run_action(const PendingAction& pending) noexcept {
     const u32 index = ui_access_find(*tree, pending.key);
     if (index == kUiAccessNone) return;
     UiAccessNode node = tree->nodes[index];
-    const bool locked = application_account_logout_blocked() || application_account_logout_host_owned();
     const bool row = node.role == UiAccessRole::list_item;
     const bool edit = node.role == UiAccessRole::edit || node.role == UiAccessRole::combo_box;
     const Utf8View text{g_access.pending_text, g_access.pending_text_bytes};
     switch (pending.action) {
     case UiAccessAction::focus:
-        if (!locked && row && focus_item(node.surface, node.item)) return;
-        if (node.surface == surface_composer && node.role == UiAccessRole::edit && !locked) {
+        if (row && focus_item(node.surface, node.item)) return;
+        if (node.surface == surface_composer && node.role == UiAccessRole::edit) {
             if (focus_message_composer_control(MessageComposerControl::edit))
                 focus_owner(&g_app.message_composer_scene.widgets);
             return;
         }
-        if (!locked && row && select_overlay_item(node)) return;
+        if (row && select_overlay_item(node)) return;
         if (edit) {
             if (ui_access_needs_reveal(node) && !reveal_and_resolve(&node)) return;
             click_node(node);
@@ -492,7 +490,7 @@ void run_action(const PendingAction& pending) noexcept {
     case UiAccessAction::invoke:
     case UiAccessAction::toggle:
         if (node.surface == surface_page && node.item) {
-            if (!locked) access_page(node, 0);
+            access_page(node, 0);
             return;
         }
         if (node.surface == surface_caption) {
@@ -503,17 +501,17 @@ void run_action(const PendingAction& pending) noexcept {
             application_notice_activate(static_cast<UiNoticeBandPart>(node.item));
             return;
         }
-        if (!locked && row && (node.surface == surface_guilds || node.surface == surface_channels) &&
+        if (row && (node.surface == surface_guilds || node.surface == surface_channels) &&
             pending.action != UiAccessAction::toggle && !(node.state & (ui_access_expanded | ui_access_collapsed))) {
             if (focus_item(node.surface, node.item) && !activate_focused_navigation())
                 log_write(LogLevel::warning, "accessibility", "navigation_activation_failed");
             return;
         }
-        if (!locked && row && node.surface == surface_messages) {
+        if (row && node.surface == surface_messages) {
             focus_item(node.surface, node.item);
             return;
         }
-        if (!locked && pending.action == UiAccessAction::select && select_overlay_item(node)) return;
+        if (pending.action == UiAccessAction::select && select_overlay_item(node)) return;
         if (ui_access_needs_reveal(node) &&
             (!(node.actions & ui_access_action_scroll_item) || !reveal_and_resolve(&node)))
             return;
@@ -538,7 +536,6 @@ void run_action(const PendingAction& pending) noexcept {
         reveal_node(node);
         return;
     case UiAccessAction::set_value:
-        if (locked) return;
         if (node.surface == surface_composer && node.role == UiAccessRole::edit) set_composer_text(text);
         else if (node.surface == surface_settings) set_settings_text(node, text);
         else if (node.surface == surface_login) set_login_text(node, text);
@@ -546,23 +543,22 @@ void run_action(const PendingAction& pending) noexcept {
     case UiAccessAction::select_text: {
         u32 anchor = 0, caret = 0;
         ui_access_text_selection_unpack(pending.number, &anchor, &caret);
-        if (locked) return;
         if (node.surface == surface_composer) select_composer_text(anchor, caret);
         else if (node.surface == surface_settings) select_settings_text(node, anchor, caret);
         return;
     }
     case UiAccessAction::set_range:
         if (node.surface == surface_settings) set_settings_slider(node, pending.number);
-        else if (node.surface == surface_form && !locked)
+        else if (node.surface == surface_form)
             application_text_form_set_slider(center(node.visible), pending.number);
-        else if (node.surface == surface_page && !locked) access_page(node, pending.number);
+        else if (node.surface == surface_page) access_page(node, pending.number);
         return;
 #if !defined(_WIN32)
     // A message's named actions (AT-SPI, Android): UI Automation has no pattern that asks for them.
     case UiAccessAction::reply:
     case UiAccessAction::view_profile:
     case UiAccessAction::add_reaction: {
-        if (locked || node.surface != surface_messages || !node.item) return;
+        if (node.surface != surface_messages || !node.item) return;
         if (pending.action == UiAccessAction::reply) {
             if (begin_message_reply(node.item)) refresh_message_composer_ui();
         } else if (pending.action == UiAccessAction::add_reaction) {
