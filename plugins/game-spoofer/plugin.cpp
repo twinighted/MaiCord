@@ -38,18 +38,36 @@ constexpr u32 kGameCount = sizeof(kGames) / sizeof(kGames[0]);
 static_assert(kGameCount == 10);
 
 struct State {
-    u64 started_ms; // when the shown game began; kept while the same pick stays on
-    u32 pick;       // index in kGames of the activity the host holds
-    u8 applied;     // the host accepted the activity
-    u8 reserved[3];
+    u64 started_ms;  // when the shown game began; kept while the same pick stays on
+    u32 pick;        // index in kGames of the activity the host holds
+    u8 applied;      // the host accepted the activity
+    u8 retry;        // the one-shot retry timer is armed
+    u8 reserved[2];
 };
-MC_STATE(State, .version = 1);
+MC_STATE(State, .version = 2);
 
-static constexpr u64 kTimerId = 1;
+static constexpr u64 kRetryTimerId = 1;
 static constexpr u32 kRetryMs = 2000;
+
+// Stops the one-shot retry timer when no retry is needed (activity accepted,
+// spoofer switched off, or plugin stopping).
+static void cancel_retry(Ctx& ctx) {
+    State& state = ctx.state<State>();
+    if (!state.retry) return;
+    static_cast<void>(ctx.cancel_timer(kRetryTimerId));
+    state.retry = 0;
+}
+
+// Arms one one-shot retry; the timer callback re-arms it only if apply fails again.
+static void schedule_retry(Ctx& ctx) {
+    State& state = ctx.state<State>();
+    if (state.retry) return;
+    if (ctx.timer(kRetryTimerId, kRetryMs, false) == MC_OK) state.retry = 1;
+}
 
 static void clear_activity(Ctx& ctx) {
     State& state = ctx.state<State>();
+    cancel_retry(ctx);
     if (state.applied) ctx.set_activity(nullptr);
     state = {};
 }
@@ -73,27 +91,35 @@ static void apply(Ctx& ctx) {
     activity.application_id = kGames[pick].application_id;
     activity.name = kGames[pick].name;
     activity.start_ms = state.started_ms;
-    state.applied = ctx.set_activity(&activity) == MC_OK ? 1 : 0;
+    if (ctx.set_activity(&activity) == MC_OK) {
+        state.applied = 1;
+        cancel_retry(ctx);
+    } else {
+        // The account may not be ready (signed out or still connecting): retry later.
+        state.applied = 0;
+        schedule_retry(ctx);
+    }
 }
 
+// The toggle or the game changed: apply or clear right away.
 static void on_setting(Ctx& ctx, const SettingChanged&) { apply(ctx); }
 
-// The account may not be ready when the plugin starts or while signed out:
-// retry until the host accepts the activity.
-static void on_timer(Ctx& ctx, const Timer&) {
-    if (ctx.settings().enabled && !ctx.state<State>().applied) apply(ctx);
+static void on_timer(Ctx& ctx, const Timer& timer) {
+    if (timer.id != kRetryTimerId) return;
+    State& state = ctx.state<State>();
+    state.retry = 0;
+    if (ctx.settings().enabled && !state.applied) apply(ctx);
 }
 
-static void start(Ctx& ctx) {
-    apply(ctx);
-    static_cast<void>(ctx.timer(kTimerId, kRetryMs, true));
-}
+static void start(Ctx& ctx) { apply(ctx); }
 
 // The host also clears the plugin's activity when the plugin stops; doing it
 // here keeps the state and the host in step.
 static void stop(Ctx& ctx) {
+    State& state = ctx.state<State>();
+    cancel_retry(ctx);
     ctx.set_activity(nullptr);
-    ctx.state<State>().applied = 0;
+    state = {};
 }
 
 MC_HOOKS(on_setting, on_timer);
