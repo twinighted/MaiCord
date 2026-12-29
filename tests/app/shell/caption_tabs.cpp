@@ -21,6 +21,7 @@
 #include "maicord/core/win32_kernel.hpp"
 #include "account/application_account_reconnect.hpp"
 #include "maicord/ui/shell/connection_status.hpp"
+#include "maicord/ui/shell/page_registry.hpp"
 #include "maicord/media/core/asset.hpp"
 
 // The caption bar's hit test and its window state on the headless window: issue #29.

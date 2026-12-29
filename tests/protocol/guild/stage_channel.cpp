@@ -233,7 +233,7 @@ void dave_cases(Check check) noexcept {
     const JsonString session{utf8_literal("stage-session"), 0, false};
     check(voice_setup_bind_utf8(&control.setup, 3, session.encoded) == VoiceSetupResult::updated,
           "stage DAVE: voice control binds the session");
-    gateway_voice_request(&control, {5, 7, false, false, false, true});
+    gateway_voice_request(&control, {5, 7, false, false, true});
     GatewayVoiceStateUpdate command{};
     check(gateway_voice_next(control, &command) && command.stage && gateway_voice_submitted(&control, command, 1000) &&
               control.setup.stage,
@@ -242,11 +242,11 @@ void dave_cases(Check check) noexcept {
     gateway_voice_server(&control, {5, 0, {utf8_literal("token"), 0, false}, {utf8_literal("host:443"), 0, false},
                                     false});
     VoiceSetupCredentials credentials{};
-    check(voice_setup_credentials(control.setup, &credentials) && credentials.stage && !credentials.stream,
+    check(voice_setup_credentials(control.setup, &credentials) && credentials.stage,
           "stage DAVE: the stage flag is in the connection credentials");
-    gateway_voice_request(&control, {5, 7, true, false, false, false});
+    gateway_voice_request(&control, {5, 7, true, false, false});
     check(!control.setup.stage, "stage DAVE: a same-channel request updates the channel kind");
-    gateway_voice_request(&control, {5, 8, false, false, false, false});
+    gateway_voice_request(&control, {5, 8, false, false, false});
     check(gateway_voice_next(control, &command) && gateway_voice_submitted(&control, command, 2000) &&
               !control.setup.stage && !(control.setup.flags & gateway_voice_suppress),
           "stage DAVE: moving to a voice channel requires DAVE again");

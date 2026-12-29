@@ -950,7 +950,7 @@ void ready_outputs(void (*check)(bool, const char*) noexcept) noexcept {
               frame(ready_presence(&runtime), true,
                     utf8_literal(R"({"op":3,"d":{"status":"online","since":0,"activities":[],"afk":false}})")),
           "Gateway after the launch's first READY sends op 3 unknown, op 4, op 3 online");
-    const auto idle = gateway_write_voice_state({0, 0, false, false, false, false}, 0,
+    const auto idle = gateway_write_voice_state({0, 0, false, false, false}, 0,
                                                 {runtime.gateway_payload, sizeof(runtime.gateway_payload)});
     constexpr char idle_voice[] =
         R"({"op":4,"d":{"guild_id":null,"channel_id":null,"self_mute":false,"self_deaf":false,"self_video":false,"flags":0}})";
