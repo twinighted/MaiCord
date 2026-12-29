@@ -882,9 +882,8 @@ void renderer_channel_media_release(D3D11Renderer* renderer) noexcept;
 bool renderer_finish_resize(D3D11Renderer* renderer, u32 width, u32 height) noexcept;
 void renderer_set_live_resize(D3D11Renderer* renderer, bool live_resize) noexcept;
 void renderer_accept_begin_frame(D3D11Renderer* renderer) noexcept;
-// `hidden` marks a hidden or minimized window's single paced frame: it does not wait for a display slot and presents
-// with no vsync wait, so a hidden window never blocks on a display clock that has stopped signaling.
-bool renderer_present(D3D11Renderer* renderer, const Theme& theme, bool hidden = false) noexcept;
+// Presents only while the window is presenting: hidden, minimized and covered windows never call it.
+bool renderer_present(D3D11Renderer* renderer, const Theme& theme) noexcept;
 bool renderer_bind_ui_scene(D3D11Renderer* renderer, const UiScene* scene) noexcept;
 bool renderer_bind_thread_header(D3D11Renderer* renderer, const UiThreadHeader* header) noexcept;
 void renderer_bind_thread_browser_scene(D3D11Renderer* renderer, UiThreadBrowserScene* scene) noexcept;
@@ -945,15 +944,17 @@ bool renderer_bind_media_atlas(D3D11Renderer* renderer, MediaAtlas* atlas) noexc
 // media atlases, release unused disposal backups and idle frame caches).
 // allow_glyph_trim=false defers the glyph atlas trim while the window is shown
 // and idle: evicting glyphs rebuilds text and presents a frame, so the trim
-// waits for the next real frame (or the hidden window's release).
+// waits for the next real frame. A hidden, minimized or covered window never
+// trims glyphs and its trim deadline wakes nothing.
 // True when a surface changed; retained quads refresh their UVs at the next paint.
 bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms, bool allow_glyph_trim = true) noexcept;
 // Earliest pending idle trim (0: none), for the scheduler's wait timeout. Pass the
 // same allow_glyph_trim as renderer_media_maintain so a deferred glyph trim wakes nothing.
 u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_trim = true) noexcept;
-// UI thread, every loop turn: whether the window is shown. kHiddenMediaReleaseMs after it was hidden,
-// renderer_media_maintain releases the preview pages and the animation caches (the owners request what shows again
-// when the window returns); on Android it also lets the GPU driver return their memory.
+// UI thread, every loop turn: whether the window is presenting. Hidden, minimized and covered windows share one
+// pause path: kHiddenMediaReleaseMs after it paused, renderer_media_maintain releases the media surfaces and
+// animation caches (the owners request what shows again when the window presents); on Android it also lets the GPU
+// driver return their memory. The only hidden wake is that delayed release/return (and surface trimming on Android).
 void renderer_set_shown(D3D11Renderer* renderer, bool shown, u64 now_ms) noexcept;
 // The shaped text cache's retained struct bytes (two inline generations), for the memory summary.
 u64 renderer_shaped_text_cache_bytes(const D3D11Renderer& renderer) noexcept;

@@ -109,21 +109,10 @@ inline void observe_window_state(const WindowEvent& event) noexcept {
     case EventType::state_changed:
         // Creation-time events see a window not yet handed back to the application. The event carries the show state.
         if (g_app.window) {
-            const bool was_shown = g_window_state.visible && !g_window_state.minimized;
             const bool was_presenting = application_window_presenting();
+            const bool was_shown = was_presenting || g_window_state.covered;
             application_window_observe_position(g_app.window, event.window_state.state);
-            if (was_shown && !(g_window_state.visible && !g_window_state.minimized)) heap_trim();
-            // Restored or uncovered: draw the state that arrived while nothing was visible. A long-hidden window
-            // also returned its media GPU surfaces and forgot their residency, so the visible scan asks again.
-            if (!was_presenting && application_window_presenting()) {
-                if (g_app.renderer_ready && g_app.renderer.hidden_media_released) {
-                    message_media_controller_clear_channel(&g_app.message_media);
-                    g_app.message_media.scan_pending = true;
-                }
-                application_repaint();
-            } else if (was_presenting != application_window_presenting() && g_app.renderer_ready) {
-                application_animation_activity_synchronize();
-            }
+            application_window_presenting_synchronize(was_presenting, was_shown);
 #if defined(__ANDROID__)
             application_effects_note_stopped(!g_window_state.visible);
 #endif

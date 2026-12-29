@@ -392,7 +392,7 @@ bool application_present_frame() noexcept {
     MAICORD_PERF_MARK("frame_surfaces");
     const u64 before =
         static_cast<u64>(g_app.renderer.full_present_draws) + g_app.renderer.partial_present_draws;
-    const bool presented = renderer_present(&g_app.renderer, application_theme(), !application_window_presenting());
+    const bool presented = renderer_present(&g_app.renderer, application_theme());
     g_app.renderer.keep_idle_permit = false;
     // An animation the frame now draws, held while its clip cut it off, plays from the next scan.
     if (g_app.renderer.drawn_media_changed) {

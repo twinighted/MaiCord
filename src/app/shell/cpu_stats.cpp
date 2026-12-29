@@ -36,9 +36,8 @@ u64 process_cpu_microseconds() noexcept {
 }
 
 const char* window_state_name() noexcept {
-    if (!g_window_state.visible || g_window_state.minimized) return "hidden";
-    if (g_window_state.covered) return "covered";
-    return "presenting";
+    if (application_window_presenting()) return "presenting";
+    return g_window_state.covered ? "covered" : "hidden";
 }
 
 }

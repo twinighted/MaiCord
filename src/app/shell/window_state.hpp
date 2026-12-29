@@ -53,6 +53,11 @@ inline void application_window_observe_activation(bool gained, u64 now_ms) noexc
 inline bool application_window_presenting() noexcept {
     return g_window_state.visible && !g_window_state.minimized && !g_window_state.covered;
 }
+// Runs the one pause/resume transition after the state changed. `was_shown` is the old visible-and-unminimized
+// state (presenting or covered); `was_presenting` is the old presenting predicate. Entering a pause trims the
+// working set and holds animations; leaving it asks for a repaint, rescans media released while paused, and resumes
+// animations. Every event and live-state path uses this so hidden, minimized and covered take the same path.
+void application_window_presenting_synchronize(bool was_presenting, bool was_shown) noexcept;
 inline bool application_window_foreground() noexcept { return g_window_state.foreground; }
 inline bool application_window_keyboard_focus() noexcept { return g_window_state.keyboard_focus; }
 // Window focus as the official client sees it (its WINDOW_FOCUS state): a

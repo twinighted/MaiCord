@@ -304,12 +304,14 @@
     application_window_refresh_idle_inhibit();
     // Another window may have moved over this one without sending it a message. Check the live state when a frame is
     // about to present (work-driven, not a timer poll) and keep the pending damage for the moment it is uncovered.
-    if (g_app.window && g_window_state.visible && !g_window_state.minimized) {
+    if (g_app.window && (application_window_presenting() || g_window_state.covered)) {
         const u32 live = window_state(g_app.window);
         const bool live_covered = (live & kApplicationWindowStateCovered) != 0;
         if (live_covered != g_window_state.covered) {
+            const bool was_presenting = application_window_presenting();
+            const bool was_shown = was_presenting || g_window_state.covered;
             application_window_observe_position(g_app.window, live & ~static_cast<u32>(state_geometry));
-            if (application_window_presenting()) application_repaint();
+            application_window_presenting_synchronize(was_presenting, was_shown);
         }
     }
     if (application_window_presenting()) application_present_pending_frame();

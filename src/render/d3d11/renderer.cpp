@@ -347,7 +347,7 @@ void renderer_accept_begin_frame(D3D11Renderer* renderer) noexcept {
         renderer->begin_frame_permit = true;
 }
 
-bool renderer_present(D3D11Renderer* renderer, const Theme& theme, bool hidden) noexcept {
+bool renderer_present(D3D11Renderer* renderer, const Theme& theme) noexcept {
     if (!gpu_surface_target(&renderer->graphics.surface) || !gpu_surface_valid(&renderer->graphics.surface) ||
         renderer->device_lost)
         return false;
@@ -372,7 +372,7 @@ bool renderer_present(D3D11Renderer* renderer, const Theme& theme, bool hidden) 
     // Modal resize presents must consume a slot too. Skipping these waits
     // accumulates semaphore credits, allowing normal frames to queue far ahead
     // of the compositor after the drag ends.
-    if (!hidden && gpu_frame_clock_waitable(&renderer->graphics.surface) && !renderer->begin_frame_permit) {
+    if (gpu_frame_clock_waitable(&renderer->graphics.surface) && !renderer->begin_frame_permit) {
         if (!gpu_frame_wait(&renderer->graphics.surface, 1'000u)) {
             log_write(LogLevel::error, "render", "frame_latency_wait_failed");
             return false;
@@ -417,7 +417,7 @@ bool renderer_present(D3D11Renderer* renderer, const Theme& theme, bool hidden) 
     if (!renderer->present_required) return true;
     // The first image has no prior frame to pace against. Avoid making startup
     // pay a complete refresh interval; later invalidations remain synchronized.
-    const UINT sync_interval = hidden || renderer->live_resize || !renderer->has_presented ? 0u : 1u;
+    const UINT sync_interval = renderer->live_resize || !renderer->has_presented ? 0u : 1u;
     // Content damage is in content rows; the caption is its own rectangle.
 #if !defined(_WIN32)
     // The frame's own change, not what this buffer missed of the frames before it (previous_buffer_damage): the GLES

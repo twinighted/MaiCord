@@ -9,6 +9,7 @@
 #include "maicord/app/chat/messages/view_runtime.hpp"
 #include "maicord/app/shell/background_frame_policy.hpp"
 #include "maicord/app/gateway/wake_coalescing.hpp"
+#include "maicord/core/heap.hpp"
 #include "maicord/core/log.hpp"
 #include "maicord/core/log_event.hpp"
 #include "maicord/app/chat/messages/message_log.hpp"
@@ -161,6 +162,23 @@ __declspec(noinline) void maintain_renderer_caches(u64 now_ms) noexcept {
 } // namespace
 
 namespace app_detail {
+
+void application_window_presenting_synchronize(bool was_presenting, bool was_shown) noexcept {
+    const bool presenting = application_window_presenting();
+    if (!was_presenting && presenting) {
+        if (g_app.renderer_ready && g_app.renderer.hidden_media_released) {
+            message_media_controller_clear_channel(&g_app.message_media);
+            g_app.message_media.scan_pending = true;
+        }
+        if (g_app.renderer_ready) application_animation_activity_synchronize();
+        application_repaint();
+        return;
+    }
+    if (was_presenting != presenting || (was_shown && !presenting)) {
+        if (was_shown && !presenting) heap_trim();
+        if (g_app.renderer_ready) application_animation_activity_synchronize();
+    }
+}
 
 // Once, at startup: compiled for size with the setup it inlines.
 bool application_initialize_ui_runtime() noexcept {

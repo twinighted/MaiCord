@@ -1128,8 +1128,7 @@ bool application_text_form_window_event(const WindowEvent& event) noexcept {
             reset_value(&form->composition);
             secure_edit_cancel_composition(&form->edit);
         }
-        caret_blink_disarm(form->caret_visible, form->blink_at_ms);
-        refresh(form);
+        if (caret_blink_disarm(form->caret_visible, form->blink_at_ms)) refresh(form);
         return true;
     }
     if (event.type == EventType::focus_changed) {

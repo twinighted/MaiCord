@@ -817,21 +817,6 @@ bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms, bool allow_gly
     changed = trim_media_atlas(renderer, renderer->preview_media_atlas, true, now_ms) || changed;
     if (allow_glyph_trim)
         changed = d3d11_glyph_text_trim(&renderer->glyph_text, renderer->graphics.context, now_ms) || changed;
-    if (renderer->hidden_since_ms && !renderer->hidden_media_released &&
-        now_ms - renderer->hidden_since_ms >= kHiddenMediaReleaseMs) {
-        release_hidden_media(renderer);
-        changed = true;
-    }
-#if defined(_WIN32)
-    if (renderer->hidden_media_released && !renderer->hidden_memory_returned &&
-        now_ms - renderer->hidden_since_ms >= kHiddenMemoryReturnMs) {
-        renderer->hidden_memory_returned = true;
-        gpu_device_trim(renderer->graphics.context);
-    }
-#endif
-#if defined(__ANDROID__)
-    gpu_surface_trim(&renderer->graphics.surface, now_ms);
-#endif
     return changed;
 }
 
@@ -839,11 +824,18 @@ u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_
     // A hidden, minimized or covered window wakes only for the delayed media release and memory return.
     if (renderer.hidden_since_ms) {
         if (!renderer.graphics.device || !renderer.graphics.context1) return 0;
-        if (!renderer.hidden_media_released) return renderer.hidden_since_ms + kHiddenMediaReleaseMs;
+        u64 hidden_deadline = 0;
+        const auto take_hidden = [&hidden_deadline](u64 value) noexcept {
+            hidden_deadline = earliest_deadline(hidden_deadline, value);
+        };
+        if (!renderer.hidden_media_released) take_hidden(renderer.hidden_since_ms + kHiddenMediaReleaseMs);
 #if defined(_WIN32)
-        if (!renderer.hidden_memory_returned) return renderer.hidden_since_ms + kHiddenMemoryReturnMs;
+        else if (!renderer.hidden_memory_returned) take_hidden(renderer.hidden_since_ms + kHiddenMemoryReturnMs);
 #endif
-        return 0;
+#if defined(__ANDROID__)
+        take_hidden(gpu_surface_trim_deadline(&renderer.graphics.surface));
+#endif
+        return hidden_deadline;
     }
     u64 deadline = 0;
     const auto take = [&deadline](u64 value) noexcept { deadline = earliest_deadline(deadline, value); };
