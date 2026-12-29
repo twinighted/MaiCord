@@ -848,6 +848,10 @@ void renderer_shutdown(D3D11Renderer* renderer) noexcept {
     renderer->content_page = nullptr;
     renderer->zoom_lens = nullptr;
     renderer->game_store = nullptr;
+    renderer->settings_profile_preview = nullptr;
+    renderer->settings_profile_dialog = nullptr;
+    renderer->settings_guild_preview = nullptr;
+    renderer->channel_topic = nullptr;
     renderer->begin_frame_permit = false;
     renderer->present_required = false;
     renderer->has_presented = false;

@@ -416,9 +416,17 @@ int application_run() noexcept {
             u32 count = account_count;
             const u32 quit_i = count;
             handles[count++] = application_platform_quit_signal();
-            // No timers at all while asleep: no periodic deadline, no tolerance timer. The wait ends only for a
-            // Gateway/REST notification handle, the quit signal, or a window/tray/RPC message.
-            const WindowWaitResult waited = window_wait(handles, count, kDeepSleepWaitTimeoutMs, 0);
+            // Sleep without a periodic timer: only account-owned deadlines (gateway restart/reconnect, media
+            // worker timers, login browser waits) shorten the infinite base wait, so the connection stays healthy.
+            const u64 deep_sleep_now_ms = clock_monotonic_milliseconds();
+            u32 deep_sleep_timeout = kDeepSleepWaitTimeoutMs;
+            const u32 account_timeout = account_host_wait_timeout(&g_app.account, deep_sleep_now_ms);
+            if (account_timeout != INFINITE) deep_sleep_timeout = minimum(deep_sleep_timeout, account_timeout);
+            const u64 login_deadline = application_login_browser_deadline();
+            if (login_deadline)
+                deep_sleep_timeout = minimum(deep_sleep_timeout,
+                                             wait_milliseconds_until(deep_sleep_now_ms, login_deadline));
+            const WindowWaitResult waited = window_wait(handles, count, deep_sleep_timeout, 0);
             if (waited.failed) {
                 log_u64(LogLevel::error, "app", "message_wait_native_error", thread_last_error());
                 exit_code = 5;
@@ -429,8 +437,14 @@ int application_run() noexcept {
                 application_desktop_request_quit();
                 window_request_close(g_app.window);
             }
-            if (account_count && (waited.ready_mask & ((u64{1} << account_count) - 1)) != 0)
-                application_deep_sleep_pump_account();
+            const bool account_ready =
+                account_count && (waited.ready_mask & ((u64{1} << account_count) - 1)) != 0;
+            const u64 after_wait_ms = clock_monotonic_milliseconds();
+            const bool deadline_due =
+                waited.timed_out &&
+                (account_host_wake_due(&g_app.account, after_wait_ms) ||
+                 (login_deadline && after_wait_ms >= login_deadline));
+            if (account_ready || deadline_due) application_deep_sleep_pump_account();
             application_preferences_poll();
             const WindowPumpHooks pump_hooks{pump_before_event, pump_key_prefilter, pump_after_event, nullptr};
             g_app.window_dispatch_active = true;
@@ -498,6 +512,8 @@ bool application_turn() noexcept {
     bool& remote_auth_started = g_remote_auth_started;
 #endif
     for (;;) {
+        if (g_app.deep_sleep_requested && !g_app.deep_sleep_active)
+            application_deep_sleep_enter();
 #include "loop_wait.inc"
         const WindowWaitResult waited = window_wait(wait_handles, wait_handle_count, timeout, tolerance);
 #include "loop_turn.inc"

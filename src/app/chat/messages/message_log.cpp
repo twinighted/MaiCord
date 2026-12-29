@@ -348,7 +348,6 @@ bool message_log_lookup(u64 id, char* text, u32 capacity, MessageLogLookup* out)
             bytes = g_lookup_oldest_bytes;
         }
     }
-    ReleaseSRWLockExclusive(&g_lock);
     if (source && text && capacity > 1) {
         u32 copy = minimum<u32>(bytes, capacity - 1);
         // Keep a whole UTF-8 character at the cut.
@@ -357,6 +356,7 @@ bool message_log_lookup(u64 id, char* text, u32 capacity, MessageLogLookup* out)
         text[copy] = 0;
         result.bytes = copy;
     }
+    ReleaseSRWLockExclusive(&g_lock);
     *out = result;
     return result.found;
 }

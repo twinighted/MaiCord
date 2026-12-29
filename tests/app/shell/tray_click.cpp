@@ -65,10 +65,10 @@ MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     check(auto_deep_sleep_deadline(sleep, true, 2, 60'000) == 180'000,
           "after being shown once Auto Deep Sleep arms again with the chosen minutes");
 
-    // Deep Sleep sleeps without a deadline timer; wake waits for the show, minimize/restore arm it again, and both
-    // tray click and an RPC forward (desktop reveal) share the single leave-asleep path.
+    // Deep Sleep has no periodic timer of its own; only account-owned deadlines shorten its wait. Wake waits for the
+    // show, minimize/restore arm it again, and both tray click and an RPC forward share the leave-asleep path.
     check(kDeepSleepWaitTimeoutMs == 0xFFFF'FFFFu,
-          "Deep Sleep waits without a timeout timer");
+          "Deep Sleep has no periodic timeout of its own");
     check(!auto_deep_sleep_due(sleep, true, 1, 119'999) && auto_deep_sleep_due(sleep, true, 1, 120'000),
           "a hidden minimized window sleeps at the chosen deadline");
     auto_deep_sleep_wait_shown(sleep);
