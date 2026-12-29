@@ -151,6 +151,10 @@ __declspec(noinline) void maintain_renderer_caches(u64 now_ms) noexcept {
     }
 }
 
+} // namespace
+
+namespace app_detail {
+
 // Once, at startup: compiled for size with the setup it inlines.
 bool application_initialize_ui_runtime() noexcept {
     u64 stage = 1;
@@ -188,6 +192,10 @@ failed:
     log_u64(LogLevel::error, "ui", "ui_runtime_initialization_failed", stage);
     return false;
 }
+
+} // namespace app_detail
+
+namespace {
 
 // Once per process, before the notification owner's lifetime starts. Returns the exit code of a refused start,
 // else 0. Like the two functions after it, compiled for size with the setup it inlines: the loop between them is

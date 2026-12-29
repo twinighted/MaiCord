@@ -54,7 +54,9 @@ void win32_cursor_handles_reset() noexcept {
     g_current_cursor_valid = false;
 }
 
+namespace win32_detail {
 void win32_cursor_current_reset() noexcept { g_current_cursor_valid = false; }
+} // namespace win32_detail
 
 void win32_menu_appearance(bool dark) noexcept {
     // Ordinal 135 takes its argument in ECX on every build: PreferredAppMode from 1903 (2 ForceDark, 0 Default), a

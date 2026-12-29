@@ -10,8 +10,8 @@
 #if defined(_WIN32)
 #include "hevc_dxva_parameters.hpp"
 #include "gpu_decoder_surfaces.hpp"
-#include "maicord/sys/d3d11.hpp"
 #include "maicord/sys/initguid.hpp"
+#include "maicord/sys/d3d11.hpp"
 #include "maicord/sys/dxva.hpp"
 #else
 #include "maicord/core/win32_error.hpp"
