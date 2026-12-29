@@ -232,7 +232,12 @@ bool renderer_initialize(D3D11Renderer* renderer, const GpuSurfaceDesc& surface)
     reset_value(&renderer->present_dirty_rect);
     renderer->present_required = false;
     renderer->previous_buffer_damage_valid = false;
+    renderer->previous_buffer_damage_full = false;
     renderer->begin_frame_permit = false;
+    renderer->device_lost = false;
+    renderer->hidden_since_ms = 0;
+    renderer->hidden_media_released = false;
+    renderer->hidden_memory_returned = false;
 
     // The surface is the caller's: its window handle (null for an offscreen surface where the backend has them), size and DPI.
     const D3D11DeviceOwnerResult graphics = d3d11_device_owner_initialize(&renderer->graphics, surface);
@@ -780,6 +785,14 @@ void renderer_shutdown(D3D11Renderer* renderer) noexcept {
     renderer->background_motion_running = false;
     renderer->draw_calls_last_frame = 0;
     renderer->login_caret_visible = false;
+    renderer->login_visible = false;
+    renderer->login_qr_ready = false;
+    renderer->login_status = LoginStatus::idle;
+    renderer->login_composition_metric_count = 0;
+    reset_value(&renderer->login_qr_code);
+    renderer->tooltip_entrance_remaining = 0;
+    renderer->gif_favorite = false;
+    renderer->gif_favorite_pending = false;
     renderer->uploaded_text_storage = nullptr;
     renderer->uploaded_text_rebuild = 0;
     renderer->uploaded_text_quad_count = 0;
@@ -805,9 +818,55 @@ void renderer_shutdown(D3D11Renderer* renderer) noexcept {
     renderer->interaction_text_poll_revision = 0;
     renderer->interaction_text_poll_voters_revision = 0;
     renderer->message_measure_cache = nullptr;
+    // Borrowed scenes and measure caches die with the account UI; a rebuilt renderer starts with none bound.
+    renderer->profile_scene = nullptr;
+    renderer->dm_profile_panel = nullptr;
+    renderer->thread_header = nullptr;
+    renderer->focus_owner = nullptr;
+    renderer->guild_rail_scene = nullptr;
+    renderer->image_viewer = nullptr;
+#if defined(MAICORD_TOUCH_SHELL)
+    renderer->qr_scanner = nullptr;
+#endif
+    renderer->video_scene = nullptr;
+    renderer->media_page = nullptr;
+    renderer->settings_scene = nullptr;
+    renderer->tooltip_scene = nullptr;
+    renderer->unread_banner_scene = nullptr;
+    renderer->toast_scene = nullptr;
+#if defined(MAICORD_TOUCH_SHELL)
+    renderer->in_app_notice_scene = nullptr;
+#endif
+    renderer->friends_scene = nullptr;
+    renderer->friends_requests_scene = nullptr;
+    renderer->search_scene = nullptr;
+    renderer->search_message_text = nullptr;
+    renderer->search_message_measure_cache = nullptr;
+    renderer->search_message_users = nullptr;
+    renderer->pinned_messages_scene = nullptr;
+    renderer->thread_browser_scene = nullptr;
+    renderer->content_page = nullptr;
+    renderer->zoom_lens = nullptr;
+    renderer->game_store = nullptr;
+    renderer->begin_frame_permit = false;
+    renderer->present_required = false;
     renderer->has_presented = false;
     renderer->live_resize = false;
     renderer->paint_overflow_reported = false;
+    // Every retained GPU or frame state belonged to the released device: a new initialization starts cold.
+    renderer->retained_presentation.valid = false;
+    renderer->paint_diff.valid = renderer->paint_diff.pending = false;
+    renderer->shell_segment.valid = false;
+    renderer->typing_dots.upload_pending = false;
+    renderer->typing_dots.moved = false;
+    renderer->settings_backdrop_valid = renderer->settings_backdrop_frozen = false;
+    renderer->hidden_since_ms = 0;
+    renderer->hidden_media_released = false;
+    renderer->hidden_memory_returned = false;
+    renderer->device_lost = false;
+    renderer->previous_buffer_damage_valid = false;
+    renderer->previous_buffer_damage_full = false;
+    ++renderer->instance_ring_epoch;
 }
 
 bool renderer_device_lost(D3D11Renderer* renderer) noexcept {

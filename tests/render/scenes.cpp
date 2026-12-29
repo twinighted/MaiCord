@@ -263,8 +263,36 @@ void run() noexcept {
     check(gpu_ok(gpu_buffer_create(g_renderer.graphics.device, lazy, nullptr, &g_renderer.settings_backdrop_quad)) &&
               gpu_ok(gpu_buffer_create(g_renderer.graphics.device, lazy, nullptr, &g_renderer.text_effect_buffer)),
           "the lazily made buffers are created");
+    // State that a released device leaves behind (device loss, retained frame, hidden media) must not survive into
+    // the next initialization (Deep Sleep wake rebuilds on the same window).
+    g_renderer.device_lost = true;
+    g_renderer.retained_presentation.valid = true;
+    g_renderer.hidden_media_released = true;
+    g_renderer.hidden_memory_returned = true;
+    g_renderer.search_message_measure_cache = reinterpret_cast<UiTextMeasureCache*>(1);
+    g_renderer.profile_scene = reinterpret_cast<ProfileScene*>(1);
+    g_renderer.settings_scene = reinterpret_cast<UiSettingsScene*>(1);
+    g_renderer.login_visible = true;
+    g_renderer.login_qr_ready = true;
+    g_renderer.begin_frame_permit = true;
+    g_renderer.present_required = true;
     renderer_shutdown(&g_renderer);
     check(!g_renderer.settings_backdrop_quad && !g_renderer.text_effect_buffer, "shutdown releases the lazily made buffers");
+    check(!g_renderer.device_lost && !g_renderer.retained_presentation.valid && !g_renderer.hidden_media_released &&
+              !g_renderer.hidden_memory_returned && !g_renderer.settings_backdrop_valid,
+          "shutdown clears retained, hidden and device-lost state before a rebuild");
+    check(!g_renderer.search_message_measure_cache && !g_renderer.profile_scene && !g_renderer.settings_scene &&
+              !g_renderer.login_visible && !g_renderer.login_qr_ready && !g_renderer.begin_frame_permit &&
+              !g_renderer.present_required,
+          "shutdown drops borrowed scenes, measure caches and pending frame state before a rebuild");
+    // Deep Sleep releases the whole renderer; wake initializes it again on the same window and draws what it needs.
+    const bool rebuilt = renderer_initialize(&g_renderer, surface);
+    check(rebuilt, "the renderer rebuilds after a full Deep Sleep shutdown");
+    if (rebuilt) {
+        check(g_renderer.width == kWidth && g_renderer.height == kHeight,
+              "the rebuilt renderer takes the same surface size");
+        renderer_shutdown(&g_renderer);
+    }
 }
 
 } // namespace

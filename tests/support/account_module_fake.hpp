@@ -13,6 +13,8 @@ struct AccountFake {
     decltype(&account_module_notification_handles) notification_handles;
     decltype(&account_module_gateway_source) gateway_source;
     decltype(&account_module_gateway_pop) gateway_pop;
+    decltype(&account_module_gateway_resume_refresh) gateway_resume_refresh;
+    decltype(&account_module_gateway_drop) gateway_drop;
     decltype(&account_module_guild_subscribe) guild_subscribe;
     decltype(&account_module_gateway_refresh) gateway_refresh;
 #if defined(MAICORD_ACCOUNT_IMAGE)

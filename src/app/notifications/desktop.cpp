@@ -140,7 +140,7 @@ inline bool tray_visible() noexcept {
 #endif
 }
 void reveal() noexcept {
-    if (g_app.deep_sleep_active) application_deep_sleep_leave();
+    if (g_app.deep_sleep_active && !application_deep_sleep_leave()) return;
     desktop_window_reveal(g_app.window);
     application_request_frame();
 }

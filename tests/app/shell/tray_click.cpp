@@ -65,6 +65,22 @@ MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     check(auto_deep_sleep_deadline(sleep, true, 2, 60'000) == 180'000,
           "after being shown once Auto Deep Sleep arms again with the chosen minutes");
 
+    // Deep Sleep sleeps without a deadline timer; wake waits for the show, minimize/restore arm it again, and both
+    // tray click and an RPC forward (desktop reveal) share the single leave-asleep path.
+    check(kDeepSleepWaitTimeoutMs == 0xFFFF'FFFFu,
+          "Deep Sleep waits without a timeout timer");
+    check(!auto_deep_sleep_due(sleep, true, 1, 119'999) && auto_deep_sleep_due(sleep, true, 1, 120'000),
+          "a hidden minimized window sleeps at the chosen deadline");
+    auto_deep_sleep_wait_shown(sleep);
+    check(auto_deep_sleep_deadline(sleep, true, 1, 200'000) == 0,
+          "waking from Deep Sleep disarms the timer until the window shows");
+    auto_deep_sleep_observe(sleep, true, 210'000);
+    auto_deep_sleep_observe(sleep, false, 220'000);
+    check(auto_deep_sleep_deadline(sleep, true, 1, 220'000) == 280'000,
+          "minimize/restore re-arms Auto Deep Sleep after the wake");
+    check(desktop_tray_click(true, false, false, true, 0) == DesktopTrayClick::reveal,
+          "a tray click reveals a hidden window from Deep Sleep");
+
     // Hidden/minimized frame pacing: at most one changed frame per second; shown windows are never paced here.
     check(hidden_frame_allowed(true, true, 0, 100) && hidden_frame_deadline(true, true, 0, 100) == 0,
           "a shown window keeps normal on-demand frames");

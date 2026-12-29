@@ -498,6 +498,14 @@ struct Application {
     // System > Performance > Deep Sleep mode: the window is hidden and the loop runs only account work, the window
     // pump and preferences polls until the user reveals the window or the tray icon.
     bool deep_sleep_active;
+    // Set around window_pump: a Deep Sleep request from a message handler (Settings, caption button) waits until
+    // every queued message is dispatched, so teardown never frees scenes still used by the pump or this turn.
+    bool window_dispatch_active;
+    bool deep_sleep_requested;
+    // Deep Sleep releases every UI/GPU owner; wake restores this selection after the fresh READY.
+    u64 deep_sleep_channel_id;
+    u64 deep_sleep_guild_id;
+    bool deep_sleep_resume_state_pending;
     AutoDeepSleepPolicy auto_deep_sleep;
     // Monotonic ms of the last hidden-window frame attempt (gates hidden repaints to one per second).
     u64 hidden_frame_last_present_ms;
@@ -617,8 +625,13 @@ void application_repaint() noexcept;
 void application_cache_clear() noexcept;
 // System > Performance > Deep Sleep mode: only the account connection keeps running.
 void application_deep_sleep_enter() noexcept;
-// Leaves Deep Sleep mode; the shown channel reloads and the window repaints.
-void application_deep_sleep_leave() noexcept;
+// Leaves Deep Sleep mode: rebuilds the renderer, UI owners and account UI, then restores the shown channel.
+// Returns false when a rebuild failed and the app stays asleep (the caller must not reveal the window).
+bool application_deep_sleep_leave() noexcept;
+// While asleep the UI owners do not exist: pumps account status and drops Gateway events without applying them.
+bool application_deep_sleep_pump_account() noexcept;
+// Builds the shell, composer, message and login UI owners (startup and Deep Sleep wake).
+bool application_initialize_ui_runtime() noexcept;
 // Auto Deep Sleep (System > Performance): observes the window state, restarts the timer on input and enters Deep
 // Sleep when due. The scheduler wake is the timer; no separate OS timer exists.
 void application_auto_deep_sleep_synchronize(u64 now_ms) noexcept;

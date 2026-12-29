@@ -152,7 +152,7 @@ __declspec(noinline) void maintain_renderer_caches(u64 now_ms) noexcept {
 }
 
 // Once, at startup: compiled for size with the setup it inlines.
-__attribute__((minsize)) bool initialize_ui_runtime() noexcept {
+bool application_initialize_ui_runtime() noexcept {
     u64 stage = 1;
     if (!animation_visual_runtime_initialize(&g_app.animations)) goto failed;
     application_preferences_apply();
@@ -300,7 +300,7 @@ __attribute__((minsize)) int start_interface() noexcept {
     application_trace_load_stage("renderer_ready");
     application_log_start_gpu(g_app.renderer.graphics.device);
     MAICORD_PERF_MARK("renderer_ready");
-    if (!initialize_ui_runtime()) {
+    if (!application_initialize_ui_runtime()) {
         application_release_login_ui();
         message_composer_release(&g_app.message_composer);
         renderer_shutdown(&g_app.renderer);
@@ -406,6 +406,8 @@ int application_run() noexcept {
         // Auto Deep Sleep uses the scheduler's deadline wait (no extra OS timer); once asleep the loop below runs
         // without the one-second visual tick or any UI work.
         application_auto_deep_sleep_tick(clock_monotonic_milliseconds());
+        if (g_app.deep_sleep_requested && !g_app.deep_sleep_active)
+            application_deep_sleep_enter();
         if (g_app.deep_sleep_active) {
             // Deep Sleep: only the account host's handles (RPC and gateway), the quit signal and window messages wake
             // this wait. Nothing is drawn, ticked, scanned or presented; the window pump serves the tray icon.
@@ -414,12 +416,9 @@ int application_run() noexcept {
             u32 count = account_count;
             const u32 quit_i = count;
             handles[count++] = application_platform_quit_signal();
-            // No periodic Deep Sleep timer: the wait ends only for the account host's own deadline, an account/RPC
-            // handle, the quit signal or a window/tray message.
-            const u32 timeout =
-                account_host_wait_timeout(&g_app.account, clock_monotonic_milliseconds());
-            const WindowWaitResult waited =
-                window_wait(handles, count, timeout, wake_tolerance_ms(timeout, WakeContext::hidden));
+            // No timers at all while asleep: no periodic deadline, no tolerance timer. The wait ends only for a
+            // Gateway/REST notification handle, the quit signal, or a window/tray/RPC message.
+            const WindowWaitResult waited = window_wait(handles, count, kDeepSleepWaitTimeoutMs, 0);
             if (waited.failed) {
                 log_u64(LogLevel::error, "app", "message_wait_native_error", thread_last_error());
                 exit_code = 5;
@@ -431,10 +430,12 @@ int application_run() noexcept {
                 window_request_close(g_app.window);
             }
             if (account_count && (waited.ready_mask & ((u64{1} << account_count) - 1)) != 0)
-                application_pump_account();
+                application_deep_sleep_pump_account();
             application_preferences_poll();
             const WindowPumpHooks pump_hooks{pump_before_event, pump_key_prefilter, pump_after_event, nullptr};
+            g_app.window_dispatch_active = true;
             const WindowPumpResult pumped = window_pump(32, 500, pump_hooks);
+            g_app.window_dispatch_active = false;
             if (pumped.before_failed || pumped.quit) {
                 exit_code = pumped.before_failed ? 6 : pumped.exit_code;
                 break;

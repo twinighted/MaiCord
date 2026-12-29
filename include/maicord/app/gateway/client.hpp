@@ -146,6 +146,10 @@ bool gateway_client_voice_audio_status(GatewayClient* client, VoiceAudioStatus* 
 bool gateway_client_attach_soundboard(GatewayClient* client, struct SoundboardMixer* mixer) noexcept;
 // UI-thread request; transport teardown and fresh identify run on the worker.
 GatewayStateRecoveryResult gateway_client_request_fresh_state(GatewayClient* client) noexcept;
+// Deep Sleep wake: resets the bounded recovery budget, then requests a fresh READY.
+GatewayStateRecoveryResult gateway_client_request_fresh_state_reset(GatewayClient* client) noexcept;
+// Drops one queued event without copying its payload (Deep Sleep keeps the worker flowing).
+bool gateway_client_drop_event(GatewayClient* client, GatewayClientEvent* event) noexcept;
 #if defined(MAICORD_ACCOUNT_IMAGE)
 // Connect now: the app is in front again. A reconnect that waits starts at once with its backoff
 // reset; a live connection sends a heartbeat at once and reconnects (resuming) when no ACK comes within 5 s. The next

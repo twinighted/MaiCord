@@ -5,6 +5,7 @@
 
 #include "../account/application_account_module.hpp"
 #include "composer/composer.hpp"
+#include "composer/attachments.hpp"
 #include "composer/text_input.hpp"
 #include "composer/input.hpp"
 #include "messages/edit.hpp"
@@ -13,6 +14,13 @@
 #include "maicord/ui/chat/messages/text_presentation.hpp"
 #include "../shell/state.hpp"
 #include "../shell/quick_switcher.hpp"
+#include "../shell/ui_runtime.hpp"
+#include "../shell/shutdown_metrics.hpp"
+#include "../account/login/ui.hpp"
+#include "../account/account_pump.hpp"
+#include "../notifications/notifications.hpp"
+#include "../chat/application_channel_memory.hpp"
+#include "../packages/packages.hpp"
 #include "../media/video.hpp"
 #include "../media/image_viewer.hpp"
 #include "maicord/core/heap.hpp"
@@ -74,25 +82,120 @@ void application_cache_clear() noexcept {
 }
 
 void application_deep_sleep_enter() noexcept {
-    if (g_app.deep_sleep_active) return;
+    if (g_app.deep_sleep_active) {
+        g_app.deep_sleep_requested = false;
+        return;
+    }
+    // Called from a Settings/caption message handler: keep the UI alive until window_pump returns and the turn
+    // reaches its next boundary. The loop starts the actual teardown there.
+    if (g_app.window_dispatch_active) {
+        g_app.deep_sleep_requested = true;
+        return;
+    }
+    g_app.deep_sleep_requested = false;
+    g_app.deep_sleep_active = true;
+    g_app.deep_sleep_channel_id =
+        g_app.account_ui ? g_app.account_ui->chat_state.selected_channel_id : 0;
+    g_app.deep_sleep_guild_id =
+        g_app.account_ui ? g_app.account_ui->chat_state.selected_guild_id : 0;
+    g_app.deep_sleep_resume_state_pending = false;
     if (g_app.settings) application_settings_close();
     application_cache_clear();
-    // The selected channel reloads on wake, so every poll record and its text pages go now.
-    if (g_app.account_ui) message_poll_store_trim_channel(&g_app.account_ui->message_poll_store, 0);
-    application_video_leave_channel();
+    application_prepare_account_stop();
+    if (!application_release_attachments())
+        log_write(LogLevel::warning, "attachments", "deep_sleep_release_pending");
+    application_release_account_ui(g_app);
+    application_release_login_ui();
+    application_release_widget_storage(g_app);
+    application_notifications_release(&g_app);
+    g_app.renderer_ready = false;
+    renderer_shutdown(&g_app.renderer);
+    message_composer_release(&g_app.message_composer);
+    application_packages_release();
+    // Flush pending preference saves and retire the writer thread; the next save creates it again (wake persists
+    // the Deep Sleep preference change through that lazy path).
+    application_preferences_shutdown();
+    message_view_runtime_release(&g_app.message_view);
     reset_value(&g_app.message_view.timeline);
     reset_value(&g_app.message_pump);
     reset_value(&g_app.message_scene);
     heap_trim();
-    g_app.deep_sleep_active = true;
     auto_deep_sleep_wait_shown(g_app.auto_deep_sleep);
     g_app.hidden_frame_last_present_ms = 0;
     if (g_app.window) window_show(g_app.window, ShowMode::hide);
     log_write(LogLevel::info, "platform", "deep_sleep_enter");
 }
 
-void application_deep_sleep_leave() noexcept {
-    if (!g_app.deep_sleep_active) return;
+namespace {
+// Frees everything the wake built up to the failing step, leaving the app able to retry a later wake.
+void release_wake_rebuild() noexcept {
+    application_release_account_ui(g_app);
+    application_release_login_ui();
+    application_release_widget_storage(g_app);
+    message_composer_release(&g_app.message_composer);
+    if (g_app.renderer_ready) {
+        g_app.renderer_ready = false;
+        renderer_shutdown(&g_app.renderer);
+    }
+    message_view_runtime_release(&g_app.message_view);
+    reset_value(&g_app.message_view.timeline);
+    reset_value(&g_app.message_pump);
+    reset_value(&g_app.message_scene);
+    heap_trim();
+}
+} // namespace
+
+bool application_deep_sleep_leave() noexcept {
+    if (!g_app.deep_sleep_active) return true;
+    if (!g_app.window) return false;
+    const u64 channel_id = g_app.deep_sleep_channel_id;
+    const u64 guild_id = g_app.deep_sleep_guild_id;
+    const u64 profile_id = g_app.account.status.profile_id;
+    const MessageViewRuntimeResult view = message_view_runtime_initialize(
+        &g_app.message_view, ui_extent_units(kUiBootstrapMessageRowHeight), 1, true);
+    if (!view.ok()) {
+        log_u64(LogLevel::error, "ui", "deep_sleep_message_view_failed", static_cast<u64>(view.error));
+        release_wake_rebuild();
+        return false;
+    }
+    if (!renderer_initialize(&g_app.renderer, renderer_window_surface(g_app.window))) {
+        log_write(LogLevel::error, "gpu", "deep_sleep_renderer_failed");
+        release_wake_rebuild();
+        return false;
+    }
+    g_app.renderer_ready = true;
+    renderer_set_dpi(&g_app.renderer, application_zoomed_dpi(g_app.renderer.dpi));
+    g_app.renderer.zoom_lens = &g_app.image_zoom.lens;
+    if (!application_initialize_ui_runtime()) {
+        log_write(LogLevel::error, "ui", "deep_sleep_ui_failed");
+        release_wake_rebuild();
+        return false;
+    }
+    if (!application_initialize_account_ui(g_app)) {
+        log_write(LogLevel::error, "ui", "deep_sleep_account_ui_failed");
+        release_wake_rebuild();
+        return false;
+    }
+    application_channel_memory_start(profile_id);
+    if (!application_notifications_initialize(&g_app))
+        log_write(LogLevel::warning, "notifications", "deep_sleep_notifications_unavailable");
+    else
+        application_notifications_attach_window(&g_app);
+    if (AccountUiRuntime* ui = g_app.account_ui) {
+        ui->active_channel_id = 0;
+        ui->chat_state.selected_channel_id = 0;
+        // A guild selected without a channel restores its default channel: the guild ID marks the pending target.
+        ui->chat_state.restore_channel_id = channel_id ? channel_id : guild_id;
+        ui->chat_state.restore_guild_id = guild_id;
+        ui->chat_state.restore_deadline_ms = 0;
+        ui->chat_state.home_selected = guild_id == 0;
+        ++ui->chat_state.selection_revision;
+    }
+    application_deep_sleep_resume_account_ui(profile_id);
+    g_app.deep_sleep_channel_id = 0;
+    g_app.deep_sleep_guild_id = 0;
+    g_app.deep_sleep_resume_state_pending = profile_id != 0 && g_app.account.instance != nullptr;
+    g_app.deep_sleep_requested = false;
     g_app.deep_sleep_active = false;
     // Do not re-arm until the revealed window has been shown once.
     auto_deep_sleep_wait_shown(g_app.auto_deep_sleep);
@@ -102,15 +205,11 @@ void application_deep_sleep_leave() noexcept {
         application_preferences_apply();
         settings_detail::persist();
     }
-    // The timeline was released: reload the selected channel from the start (private state, member list, first page).
-    if (g_app.account_ui) {
-        g_app.account_ui->active_channel_id = 0;
-        ++g_app.account_ui->chat_state.selection_revision;
-    }
     g_app.message_media.scan_pending = true;
     application_request_frame();
     application_repaint();
     LogEvent("deep_sleep_leave").write(LogLevel::info, "platform");
+    return true;
 }
 
 bool synchronize_selected_channel() noexcept {

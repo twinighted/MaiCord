@@ -13,6 +13,8 @@ inline constexpr u64 kAutoDeepSleepMinuteMs = 60'000;
 // While the window is hidden, a changed frame repaints at most once per second. A hidden window with no change
 // repaints nothing.
 inline constexpr u32 kHiddenFrameIntervalMs = 1'000;
+// Deep Sleep waits with no deadline timer (Windows INFINITE): only handles, tray/RPC messages or quit wake it.
+inline constexpr u32 kDeepSleepWaitTimeoutMs = 0xFFFF'FFFFu;
 
 struct AutoDeepSleepPolicy {
     bool hidden;

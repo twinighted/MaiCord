@@ -134,6 +134,12 @@ bool account_module_guild_subscribe(void* instance, const GatewayGuildSubscripti
 GatewayStateRecoveryResult account_module_gateway_refresh(void* instance) noexcept {
     return run<GatewayStateRecoveryResult>(g_account_fake.gateway_refresh, instance);
 }
+GatewayStateRecoveryResult account_module_gateway_resume_refresh(void* instance) noexcept {
+    return run<GatewayStateRecoveryResult>(g_account_fake.gateway_resume_refresh, instance);
+}
+bool account_module_gateway_drop(void* source, GatewayClientEvent* event) noexcept {
+    return run<bool>(g_account_fake.gateway_drop, source, event);
+}
 #if defined(MAICORD_ACCOUNT_IMAGE)
 bool account_module_gateway_session(void* instance, GatewayUserSessionSnapshot* session) noexcept {
     return run<bool>(g_account_fake.gateway_session, instance, session);

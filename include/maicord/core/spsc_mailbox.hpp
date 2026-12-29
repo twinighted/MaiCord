@@ -191,4 +191,26 @@ SpscMailboxResult spsc_mailbox_pop(
     return SpscMailboxResult{payload_bytes, SpscMailboxError::none, outside};
 }
 
+// Pops and discards one record without copying its payload (deep-sleep event drain).
+template <typename T, u32 EventCapacity, u32 PayloadCapacity>
+SpscMailboxResult spsc_mailbox_discard(
+    SpscMailbox<T, EventCapacity, PayloadCapacity>* mailbox, T* value, ConstSlice<u8> external = {}) noexcept {
+    const u32 read = spsc_mailbox_load_u32(&mailbox->read_sequence);
+    const u32 write = spsc_mailbox_load_u32(&mailbox->write_sequence);
+    if (read == write) return SpscMailboxResult{0, SpscMailboxError::empty};
+    const SpscMailboxRecord<T>& record = mailbox->records[read & (EventCapacity - 1)];
+    const u64 payload_read = spsc_mailbox_load_u64(&mailbox->payload_read_sequence);
+    const bool outside = (record.flags & kSpscMailboxExternalPayload) != 0;
+    const bool valid = record.payload_sequence == payload_read && !(record.flags & ~kSpscMailboxExternalPayload) &&
+                       (outside ? record.payload_bytes != 0 && external.data && external.count >= record.payload_bytes
+                                : record.payload_bytes <= PayloadCapacity);
+    if (!valid) return SpscMailboxResult{record.payload_bytes, SpscMailboxError::corrupt, outside};
+    if (value) *value = record.value;
+    const u32 payload_bytes = record.payload_bytes;
+    if (!outside)
+        spsc_mailbox_store(&mailbox->payload_read_sequence,
+                       static_cast<Atomic64>(payload_read + payload_bytes));
+    spsc_mailbox_store(&mailbox->read_sequence, static_cast<Atomic32>(read + 1));
+    return SpscMailboxResult{payload_bytes, SpscMailboxError::none, outside};
+}
 } // namespace maicord

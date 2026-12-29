@@ -90,6 +90,21 @@ GatewayClientPopResult gateway_client_pop_event_payload(GatewayClient* client, G
     return GatewayClientPopResult{popped.payload_bytes, kErrors[static_cast<u8>(popped.error)]};
 }
 
+bool gateway_client_drop_event(GatewayClient* client, GatewayClientEvent* event) noexcept {
+    if (!client || !client->runtime) return false;
+    auto* runtime = static_cast<GatewayClientRuntime*>(client->runtime);
+    const u32 before = spsc_mailbox_load_u32(&runtime->events.read_sequence);
+    const ConstSlice<u8> large =
+        spsc_mailbox_head_external(runtime->events) && ReadAcquire(&runtime->large_record_lease)
+            ? ConstSlice<u8>{runtime->large_record.base, runtime->large_record.committed}
+            : ConstSlice<u8>{};
+    const SpscMailboxResult popped = spsc_mailbox_discard(&runtime->events, event, large);
+    if (popped.ok() && popped.external) release_large_record(runtime);
+    if (spsc_mailbox_load_u32(&runtime->events.read_sequence) != before)
+        gateway_mailbox_signal_space(&runtime->events, runtime->mailbox_space);
+    return popped.ok();
+}
+
 HANDLE gateway_client_notification_handle(const GatewayClient* client) noexcept {
     return client->notification_event;
 }
@@ -351,6 +366,23 @@ GatewayStateRecoveryResult gateway_client_request_fresh_state(GatewayClient* cli
         return GatewayStateRecoveryResult::unavailable;
     auto* runtime = static_cast<GatewayClientRuntime*>(client->runtime);
     AcquireSRWLockExclusive(&runtime->subscription_lock);
+    auto result = gateway_state_recovery_request(&runtime->state_recovery,
+                                                 load_phase(client) == GatewayClientPhase::ready);
+    if (result == GatewayStateRecoveryResult::queued &&
+        !wake_worker(client, &runtime->subscription_signal)) {
+        gateway_state_recovery_cancel_post(&runtime->state_recovery);
+        result = GatewayStateRecoveryResult::unavailable;
+    }
+    ReleaseSRWLockExclusive(&runtime->subscription_lock);
+    return result;
+}
+
+GatewayStateRecoveryResult gateway_client_request_fresh_state_reset(GatewayClient* client) noexcept {
+    if (!client || !client->runtime || !client->worker.thread)
+        return GatewayStateRecoveryResult::unavailable;
+    auto* runtime = static_cast<GatewayClientRuntime*>(client->runtime);
+    AcquireSRWLockExclusive(&runtime->subscription_lock);
+    runtime->state_recovery = {};
     auto result = gateway_state_recovery_request(&runtime->state_recovery,
                                                  load_phase(client) == GatewayClientPhase::ready);
     if (result == GatewayStateRecoveryResult::queued &&

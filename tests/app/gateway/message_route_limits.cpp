@@ -5,6 +5,7 @@
 #include "maicord/model/chat/chat_state.hpp"
 #include "maicord/model/user/activity.hpp"
 #include "maicord/model/chat/message_rich_store.hpp"
+#include "maicord/core/arena.hpp"
 #include "../../support/test_check.hpp"
 #include "../../support/gateway_message_scratch.hpp"
 #include "../../support/message_timeline_fixture.hpp"
@@ -131,7 +132,108 @@ void self_sessions() noexcept {
           "sessions: an empty all session clears the own activities and malformed data is ignored");
     user_activity_release(&store);
 }
+
+// L3/L4: the routed, packed event decodes to the same fields and timeline content as direct typed decode,
+// the packed payload is compact typed data instead of the JSON frame, and routing/applying short text and names
+// commits no heap arena pages once the fixed stores exist.
+void typed_route_matches_direct_and_allocates_nothing() noexcept {
+    const Utf8View wire = utf8_literal(
+        R"({"op":0,"t":"MESSAGE_CREATE","s":7,"d":{"id":"700","channel_id":"7",)"
+        R"("author":{"id":"41","username":"ab","global_name":"Al"},"member":{"nick":"Ally","roles":[]},)"
+        R"("content":"hi","timestamp":"2026-10-04T12:00:00Z","flags":0,)"
+        R"("mentions":[{"id":"43","username":"bo"}],"nonce":"123"}})");
+    static GatewayMessageDecodeScratch direct_scratch;
+    static u32 structurals[1024];
+    static char direct_content[1024];
+    static u64 mention_roles[kGatewayMessageMentionRoleMaximumIds];
+    static u64 member_roles[kGatewayMessageMemberRoleMaximumIds];
+    GatewayEnvelope direct_envelope{};
+    GatewayMessageEvent direct{};
+    const bool env_ok = gateway_decode_envelope(wire, {structurals, 1024}, 32, &direct_envelope).ok();
+    GatewayEventDecodeResult msg_result{};
+    if (env_ok)
+        msg_result = gateway_decode_message_create(direct_envelope.data, {structurals, 1024}, 32,
+                                                   {direct_content, sizeof(direct_content)},
+                                                   {mention_roles, kGatewayMessageMentionRoleMaximumIds},
+                                                   {member_roles, kGatewayMessageMemberRoleMaximumIds},
+                                                   {direct_scratch.mention_users, kGatewayMessageMentionUserMaximum},
+                                                   direct_scratch.rich.view(), 42, &direct);
+    GatewayClientEvent routed{};
+    ConstSlice<u8> payload{};
+    const bool route_ready = route(wire, &routed, &payload);
+    GatewayMessageEvent unpacked{};
+    const bool unpacked_ready =
+        route_ready && gateway_client_event_as_message(routed, payload, gateway_test_message_scratch()->rich.view(),
+                                                       &unpacked);
+    u64 pushed_mention_id = 0;
+    Utf8View pushed_mention_name{};
+    const bool mention_getter = unpacked_ready &&
+        gateway_client_event_message_mention_user_at(routed, payload, 0, &pushed_mention_id, &pushed_mention_name) &&
+        !gateway_client_event_message_mention_user_at(routed, payload, 1, &pushed_mention_id, &pushed_mention_name);
+    const bool same = env_ok && msg_result.ok() && mention_getter && direct.id == unpacked.id && direct.channel_id == unpacked.channel_id &&
+                      direct.author_id == unpacked.author_id && direct.timestamp_ms == unpacked.timestamp_ms &&
+                      direct.nonce == unpacked.nonce && direct.flags == unpacked.flags &&
+                      utf8_equal(direct.content, unpacked.content) &&
+                      utf8_equal(direct.author_name, unpacked.author_name) &&
+                      utf8_equal(direct.member_nick, unpacked.member_nick) &&
+                      direct.mention_users.count == 1 && direct.mention_users.data[0].id == 43 &&
+                      utf8_equal(direct.mention_users.data[0].name, utf8_literal("bo")) &&
+                      pushed_mention_id == 43 && utf8_equal(pushed_mention_name, utf8_literal("bo")) &&
+                      payload.count > 0 && payload.count < wire.bytes;
+    check(same, "gateway typed route packs short text and names and matches direct decode output");
+    struct Pair : MessageTimelineStorage<8, 4096>, MessageRichStorage<8, 4096> {};
+    static Pair direct_timeline{}, routed_timeline{};
+    const bool timelines_ready = direct_timeline.open_store() && direct_timeline.open_rich() &&
+                                 direct_timeline.open_timeline(0, 100, 100, true) &&
+                                 message_timeline_bind_rich_store(&direct_timeline.timeline, &direct_timeline.rich) &&
+                                 routed_timeline.open_store() && routed_timeline.open_rich() &&
+                                 routed_timeline.open_timeline(0, 100, 100, true) &&
+                                 message_timeline_bind_rich_store(&routed_timeline.timeline, &routed_timeline.rich);
+    u64 ids[8]{};
+    const bool applied_direct = timelines_ready && message_timeline_apply_created(&direct_timeline.timeline, direct).ok();
+    const bool applied_routed = applied_direct &&
+                                message_timeline_apply(&routed_timeline.timeline, routed, payload, {ids, 8}).ok();
+    const MessageRecord* direct_record = applied_routed ? message_store_find_record(direct_timeline.store, 700) : nullptr;
+    const MessageRecord* routed_record = applied_routed ? message_store_find_record(routed_timeline.store, 700) : nullptr;
+    const bool same_output = direct_record && routed_record && direct_record->id == routed_record->id &&
+                             direct_record->channel_id == routed_record->channel_id &&
+                             direct_record->author_id == routed_record->author_id &&
+                             direct_record->timestamp_ms == routed_record->timestamp_ms &&
+                             utf8_equal(message_store_content(direct_timeline.store, message_store_find(direct_timeline.store, 700).handle),
+                                        message_store_content(routed_timeline.store, message_store_find(routed_timeline.store, 700).handle));
+    check(same_output, "gateway typed route and direct decode apply to the same stored message output");
+    const ArenaAccount before = arena_account(ArenaTag::messages);
+    bool hot_route = true, hot_open = true, hot_apply = true;
+    GatewayClientEvent repeated{};
+    ConstSlice<u8> repeated_payload{};
+    for (u32 i = 0; i < 64 && hot_route; ++i) {
+        hot_route = route(wire, &repeated, &repeated_payload);
+    }
+    static MessageTimelineStorage<8, 4096> plain{};
+    GatewayMessageEvent short_message{};
+    short_message.id = 900;
+    short_message.channel_id = 7;
+    short_message.author_id = 41;
+    short_message.timestamp_ms = 1'760'000'000'000ull;
+    short_message.content = utf8_literal("ok");
+    short_message.author_name = utf8_literal("ab");
+    short_message.fields = gateway_message_field_id | gateway_message_field_channel_id |
+                           gateway_message_field_author_id | gateway_message_field_content |
+                           gateway_message_field_timestamp;
+    hot_open = plain.open_store() && plain.open_timeline(0, 100, 100, true);
+    if (hot_open) {
+        for (u32 i = 0; i < 64 && hot_apply; ++i) {
+            short_message.id = 900 + i;
+            hot_apply = message_timeline_apply_created(&plain.timeline, short_message).ok();
+        }
+    }
+    const ArenaAccount after = arena_account(ArenaTag::messages);
+    check(hot_route && hot_open && hot_apply && after.committed == before.committed,
+          "gateway short message route and apply commit no message-arena heap pages per message");
+}
+
 void run() noexcept {
+    typed_route_matches_direct_and_allocates_nothing();
     thread_name_message();
     self_sessions();
 }

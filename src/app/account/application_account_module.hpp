@@ -50,6 +50,9 @@ bool application_account_restart() noexcept;
 void application_account_report_focus(bool focused) noexcept;
 // Main-thread quiescence retains borrowed account UI storage until stop joins.
 void application_prepare_account_stop() noexcept;
+// Deep Sleep wake rebuilt the account UI: reconnect draft persistence and, for a live signed-in account, hide the
+// freshly initialized sign-in form so the restored account shell stays visible.
+void application_deep_sleep_resume_account_ui(u64 profile_id) noexcept;
 void application_account_stop_observed(const AccountHostStopResult& result, bool had_account) noexcept;
 bool application_account_publish_logged_out(bool unconfirmed) noexcept;
 // Closes popups and deactivates the account scenes, then rebuilds the empty message view. False when

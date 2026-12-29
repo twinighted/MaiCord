@@ -564,6 +564,27 @@ void application_prepare_account_stop() noexcept {
     }
 }
 
+void application_deep_sleep_resume_account_ui(u64 profile_id) noexcept {
+    AccountUiRuntime* ui = g_app.account_ui;
+    if (!ui) return;
+    if (profile_id) {
+        AccountPaths paths;
+        if (account_paths_resolve(&paths).ok()) {
+            if (!message_draft_session_configure(ui->message_draft_session, ui->message_drafts, paths.drafts,
+                                                 profile_id, clock_monotonic_milliseconds()))
+                log_write(LogLevel::warning, "draft", "deep_sleep_configuration_failed");
+        } else {
+            log_write(LogLevel::warning, "draft", "deep_sleep_paths_failed");
+        }
+        if (g_app.account.instance) {
+            g_app.login.visible = false;
+            g_app.login.status = LoginStatus::idle;
+            if (!application_synchronize_login_view())
+                log_write(LogLevel::error, "ui", "deep_sleep_login_view_hide_failed");
+        }
+    }
+}
+
 void application_account_stop_observed(const AccountHostStopResult& stopped, bool had_account) noexcept {
     application_log_account_observations(stopped.account_status, stopped.observations);
     if (had_account) {

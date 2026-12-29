@@ -696,6 +696,7 @@ bool application_pump_account() noexcept {
     if (status.failed) {
         // Fatal worker results must be read before teardown destroys their
         // mailbox. This path consumes no ordinary dispatch/model callbacks.
+        g_app.deep_sleep_resume_state_pending = false;
         drain_terminal_gateway_diagnostics();
         return application_account_return_to_login(
             status.coordinator_error ==
@@ -704,6 +705,13 @@ bool application_pump_account() noexcept {
     if (!drain_account_events()) {
         application_account_stop_recoverable(g_drain_failure);
         return false;
+    }
+    if (g_app.deep_sleep_resume_state_pending && status.running) {
+        // Deep Sleep wake dropped the events that built the old UI state; request a fresh READY when the worker
+        // is ready again (retried here while the awake loop runs, also after a reconnect).
+        const GatewayStateRecoveryResult refreshed = account_module_gateway_resume_refresh(host.instance);
+        if (refreshed != GatewayStateRecoveryResult::unavailable)
+            g_app.deep_sleep_resume_state_pending = false;
     }
     application_scoped_read_synchronize();
     const u32 channel_publication =
@@ -742,6 +750,31 @@ bool application_pump_account() noexcept {
         g_app.login.status = LoginStatus::idle;
         if (!application_synchronize_login_view()) return false;
         application_request_frame();
+    }
+    return true;
+}
+
+// Deep Sleep keeps the account worker alive without any UI owner. Status deadlines still update; queued Gateway
+// events are dropped without copying their payloads, and wake asks for a fresh READY when the worker is ready.
+bool application_deep_sleep_pump_account() noexcept {
+    AccountHost& host = g_app.account;
+    if (!host.instance) return true;
+    u32 observations = 0;
+    const AccountModuleStatus status =
+        account_host_pump(&host, clock_monotonic_milliseconds(), &observations);
+    application_log_account_observations(status, observations);
+    if (g_app.deep_sleep_resume_state_pending && status.running) {
+        const GatewayStateRecoveryResult refreshed = account_module_gateway_resume_refresh(host.instance);
+        if (refreshed != GatewayStateRecoveryResult::unavailable)
+            g_app.deep_sleep_resume_state_pending = false;
+    }
+    if (void* const source = account_module_gateway_source(host.instance)) {
+        for (u32 count = 0; count < kGatewayClientEventCapacity; ++count) {
+            GatewayClientEvent event{};
+            if (!account_module_gateway_drop(source, &event)) break;
+            if (event.kind == GatewayClientEventKind::failed || event.kind == GatewayClientEventKind::closed)
+                application_log_gateway_event(event);
+        }
     }
     return true;
 }

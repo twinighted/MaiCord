@@ -68,7 +68,9 @@
     // Input precedes this frame's scroll sample. A paint event only records damage here; independent codec
     // completions must not consume display slots from inside event dispatch with an old scroll position.
     const WindowPumpHooks pump_hooks{pump_before_event, pump_key_prefilter, pump_after_event, nullptr};
+    g_app.window_dispatch_active = true;
     const WindowPumpResult pumped = window_pump(256, 2'000, pump_hooks);
+    g_app.window_dispatch_active = false;
     const bool dispatched_messages = pumped.dispatched != 0;
     // Input in this window ends automatic idle now, not at the next idle poll.
     if (dispatched_messages) application_activity_note_input();
@@ -76,6 +78,9 @@
         exit_code = pumped.before_failed ? 6 : pumped.exit_code;
         break;
     }
+    // A Settings/caption Deep Sleep click deferred its teardown to the loop top; do not run the rest of this turn
+    // against the event that requested it.
+    if (g_app.deep_sleep_requested) continue;
     // Input that asked for the first frame since the display clock went quiet takes a free display slot in this turn,
     // as a timer that made a visual deadline due does above: the next turn would only wait for that slot and find it
     // free (DXGI's waitable stays set between frames), then present the same state.

@@ -289,6 +289,10 @@ GatewayClientPopResult account_module_gateway_pop(void* source, GatewayClientEve
                                                   Slice<u8> payload_output) noexcept;
 bool account_module_guild_subscribe(void* instance, const GatewayGuildSubscription* subscription) noexcept;
 GatewayStateRecoveryResult account_module_gateway_refresh(void* instance) noexcept;
+// Deep Sleep wake: resets the recovery budget and requests a fresh READY.
+GatewayStateRecoveryResult account_module_gateway_resume_refresh(void* instance) noexcept;
+// Drops one queued Gateway event (Deep Sleep has no UI state to apply it to).
+bool account_module_gateway_drop(void* source, GatewayClientEvent* event) noexcept;
 #if defined(MAICORD_ACCOUNT_IMAGE)
 struct GatewayUserSessionSnapshot;
 // The Gateway session the account image records (account_image.hpp); false without one.

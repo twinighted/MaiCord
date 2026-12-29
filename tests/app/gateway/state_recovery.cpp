@@ -45,5 +45,16 @@ void test_gateway_state_recovery(void (*check)(bool, const char*) noexcept) noex
     gateway_state_recovery_ready(&state);
     check(!state.due_ms && state.attempts == 1,
         "fresh READY cancels recovery but retains the lifetime retry budget");
+    // Deep Sleep wake resets the spent lifetime budget, so a resume can always ask for a fresh READY.
+    state.attempts = 3;
+    check(gateway_state_recovery_request(&state, true) == GatewayStateRecoveryResult::exhausted &&
+        gateway_state_recovery_request_reset(&state, false) == GatewayStateRecoveryResult::unavailable &&
+        state.attempts == 0 && !state.pending && !state.due_ms,
+        "resume reset clears the spent budget and stays quiet before the gateway is ready");
+    check(gateway_state_recovery_request_reset(&state, true) == GatewayStateRecoveryResult::queued &&
+              state.attempts == 1 && state.pending &&
+              gateway_state_recovery_request_reset(nullptr, true) == GatewayStateRecoveryResult::unavailable,
+          "resume reset requests one fresh READY with a fresh budget");
+    gateway_state_recovery_ready(&state);
 }
 }

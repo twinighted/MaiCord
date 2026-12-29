@@ -377,8 +377,13 @@ bool application_preferences_flush(u32 timeout_ms) noexcept {
     return true;
 }
 void application_preferences_shutdown() noexcept {
-    if (!client_preferences_writer_stop(&g_app.preferences_writer, kAccountStopTimeoutMs))
+    if (g_app.preferences_writer) application_preferences_poll();
+    if (!client_preferences_writer_stop(&g_app.preferences_writer, kAccountStopTimeoutMs)) {
         log_write(LogLevel::warning, "preferences", "shutdown_write_still_pending");
+        return;
+    }
+    // Stop flushes the pending save before it joins the writer; a wake must not show the old "Saving…" state.
+    g_app.preferences_save_pending = false;
 }
 bool application_settings_open() noexcept {
     if (application_channel_overview_active()) return false;

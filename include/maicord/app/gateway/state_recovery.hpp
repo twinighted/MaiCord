@@ -23,6 +23,14 @@ inline GatewayStateRecoveryResult gateway_state_recovery_request(GatewayStateRec
     return GatewayStateRecoveryResult::queued;
 }
 
+// Deep Sleep wake starts a new recovery window: reset the spent budget, then request.
+inline GatewayStateRecoveryResult gateway_state_recovery_request_reset(GatewayStateRecovery* state,
+                                                                        bool ready) noexcept {
+    if (!state) return GatewayStateRecoveryResult::unavailable;
+    *state = {};
+    return gateway_state_recovery_request(state, ready);
+}
+
 // A pending request has 1 to 3 attempts: only gateway_state_recovery_request sets pending, after it counts one.
 inline bool gateway_state_recovery_schedule(GatewayStateRecovery* state, u64 now_ms) noexcept {
     if (!state->pending) return false;
