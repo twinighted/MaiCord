@@ -6,7 +6,7 @@
   Samples a running MaiCord process every -IntervalSeconds seconds (default 30) for -Hours hours
   (default 10), or until the process exits. Each sample is appended to a CSV file with:
   timestamp, phase, working set (MB), private bytes (MB), CPU percent since the previous sample,
-  thread count, handle count, GDI object count and USER object count.
+  thread count, handle count, GDI object count, USER object count and context switches per minute.
 
   The script computes a baseline per phase from the first -WarmupSamples samples of that phase
   (default 4). After warmup it checks a rolling average of the last -SustainedSamples samples
@@ -31,6 +31,50 @@
   CPU percent is normalized by logical processor count (100% = all logical cores busy), like Task
   Manager. GDI/USER counts use user32!GetGuiResources through built-in .NET P/Invoke; if that is
   unavailable the columns are 0. The script needs no admin rights and no external modules.
+
+  Wake/context-switch samples: every interval also reads the process's threads through
+  Win32_PerfRawData_PerfProc_Thread and writes context_switches_per_min (all threads, summed,
+  normalised to a minute). This is the Windows-side wake proxy for the idle, minimized and Deep
+  Sleep phases; the exact main-loop wake counts come from tools\perf\run_perf.ps1 (phases
+  idle_static, idle_final and idle_hidden). If the counter is unavailable the column stays 0.
+
+  Measurement phases (all numbers below are Windows-only except where noted in the report):
+  1. 10-minute idle CPU + idle wakes:
+       powershell -ExecutionPolicy Bypass -File tools\windows_soak.ps1 -Hours 0.1667 -IntervalSeconds 15 `
+         -OutputPath "$env:TEMP\maicord-idle10.csv" -PhaseFilesDirectory "$env:TEMP\maicord-phases"
+     Bring the window to the foreground, leave it idle, and read the normal phase's avg_cpu_percent
+     and avg_ctx_switches_per_min (or wakes/min from run_perf). Switch phases by copying the marker:
+       Copy-Item "$env:TEMP\maicord-phases\phase-minimized.txt" "$env:TEMP\maicord-phases\phase-current.txt"
+       Copy-Item "$env:TEMP\maicord-phases\phase-deep-sleep.txt" "$env:TEMP\maicord-phases\phase-current.txt"
+     Minimize the window (or enter Deep Sleep) after copying the matching phase file.
+  2. Main-loop wakes/min in idle and minimized (short, exact); Deep Sleep uses the soak phase:
+       powershell -ExecutionPolicy Bypass -File tools\perf\run_perf.ps1 -Runs 2
+     Read the 'wakes' column for idle_static (idle), idle_final (idle after the workload) and
+     idle_hidden (minimized) and divide by the phase's ms/60000. The probe documents its phase
+     durations in tools\perf\README.md. For Deep Sleep, copy phase-deep-sleep.txt over phase-current.txt
+     while the app is in Deep Sleep: the phase's avg_cpu_percent, avg_private_mb and
+     avg_ctx_switches_per_min show the CPU, RAM and thread activity left after the UI, renderer and
+     caches are torn down (the account worker stays alive for RPC by design, so read the measured
+     values rather than expecting zero). The Auto Deep Sleep timer policy itself is covered by
+     maicord_tray_click; the full teardown and wake path is only exercised on a running Windows
+     build (manual or soak).
+  3. Startup to window and first content:
+       powershell -ExecutionPolicy Bypass -File tools\perf\run_perf.ps1 -ProductionStartup -Runs 5
+     The table prints process TTFF (first successful Present = window) and app TTFF; the named
+     startup points include window_shown, ui_ready, frame_begin and account_ui_initialized.
+     The offline probe's startup table prints first_present_ms, ready_ms and history_ms; ready_ms
+     is the restored shell (window) and history_ms is the first message content.
+  4. RAM returns to baseline after 50k-message scroll and channel switching:
+       powershell -ExecutionPolicy Bypass -File tools\perf\run_perf.ps1 -Runs 2
+     The memory snapshot table shows private/resident bytes at shell, after_scroll and end;
+     the offline probe scrolls 90 notches (loading older history) and switches 24 channels.
+     The exact 50,000-message resident-window and history-cache caps are asserted locally and on
+     Windows by the registered tests maicord_history_retry and maicord_history_page_cache.
+
+  Phase files: pass -PhaseFilesDirectory DIR to write phase-normal.txt, phase-minimized.txt,
+  phase-deep-sleep.txt and phase-current.txt (initial value normal) there. Unless -PhaseFile is
+  given, the script follows phase-current.txt. Switch phases by copying or writing one marker
+  into phase-current.txt.
 
   Exit codes: 0 = soak finished, no growth beyond the thresholds; 2 = growth detected;
   other non-zero = the script or PowerShell failed.
@@ -113,6 +157,7 @@ param(
     [string]$SummaryPath = "",
     [string]$Phase = "normal",
     [string]$PhaseFile = "",
+    [string]$PhaseFilesDirectory = "",
     [ValidateRange(1, 1000)][int]$WarmupSamples = 4,
     [ValidateRange(1, 1000)][int]$SustainedSamples = 3,
     [ValidateRange(0, 100000)][double]$MaxWorkingSetGrowthMb = 12.0,
@@ -165,6 +210,8 @@ function New-PhaseState {
         MaxPrivate = 0.0
         SumCpu = 0.0
         MaxCpu = 0.0
+        SumContextPerMin = 0.0
+        MaxContextPerMin = 0.0
         MaxThreads = 0
         MaxHandles = 0
         MaxGdi = 0
@@ -199,6 +246,24 @@ if (-not $initialPhase) {
 $currentPhase = $initialPhase
 $Phase = $initialPhase
 
+if ($PhaseFilesDirectory) {
+    if (-not (Test-Path -LiteralPath $PhaseFilesDirectory)) {
+        New-Item -ItemType Directory -Path $PhaseFilesDirectory -Force | Out-Null
+    }
+    $phaseFiles = [ordered]@{
+        normal = "phase-normal.txt"
+        minimized = "phase-minimized.txt"
+        "deep sleep" = "phase-deep-sleep.txt"
+    }
+    foreach ($name in $phaseFiles.Keys) {
+        Set-Content -LiteralPath (Join-Path $PhaseFilesDirectory $phaseFiles[$name]) -Value $name -Encoding ASCII
+    }
+    $activePhaseFile = Join-Path $PhaseFilesDirectory "phase-current.txt"
+    Set-Content -LiteralPath $activePhaseFile -Value $initialPhase -Encoding ASCII
+    if (-not $PhaseFile) { $PhaseFile = $activePhaseFile }
+    Write-Host ("soak: phase files written under {0}; active marker {1}" -f $PhaseFilesDirectory, $activePhaseFile)
+}
+
 if (-not $SummaryPath) {
     $directory = Split-Path -Parent $OutputPath
     if (-not $directory) { $directory = "." }
@@ -206,7 +271,7 @@ if (-not $SummaryPath) {
     $SummaryPath = Join-Path $directory $summaryName
 }
 
-$header = "timestamp,phase,working_set_mb,private_mb,cpu_percent,threads,handles,gdi_objects,user_objects"
+$header = "timestamp,phase,working_set_mb,private_mb,cpu_percent,threads,handles,gdi_objects,user_objects,context_switches_per_min"
 if (Test-Path -LiteralPath $OutputPath) {
     $backup = "{0}.{1}.bak" -f $OutputPath, (Get-Date -Format "yyyyMMdd-HHmmss")
     Move-Item -LiteralPath $OutputPath -Destination $backup -Force -ErrorAction Stop
@@ -237,6 +302,9 @@ public static class MaiCordSoakNative {
 $deadline = (Get-Date).AddHours($Hours)
 $previousCpu = $null
 $previousTime = $null
+$previousContextSwitches = $null
+$previousWakeTime = $null
+$previousWakeProcessId = 0
 $samples = 0
 $peakWorkingSet = 0.0
 $maxCpu = 0.0
@@ -268,6 +336,7 @@ while ((Get-Date) -lt $deadline -and -not $stopEarly) {
     $handles = 0
     $gdi = 0
     $user = 0
+    $contextPerMin = 0.0
     $now = Get-Date
     try {
         $cpuSeconds = $process.TotalProcessorTime.TotalSeconds
@@ -277,6 +346,31 @@ while ((Get-Date) -lt $deadline -and -not $stopEarly) {
                 $cpuPercent = [math]::Round(100.0 * ($cpuSeconds - $previousCpu) / $elapsed / [Environment]::ProcessorCount, 2)
                 if ($cpuPercent -lt 0) { $cpuPercent = 0.0 }
             }
+        }
+        try {
+            $threadRows = @(Get-CimInstance -ClassName Win32_PerfRawData_PerfProc_Thread `
+                -Filter ("IDProcess={0}" -f $process.Id) -ErrorAction Stop)
+            $contextSwitches = 0.0
+            foreach ($threadRow in $threadRows) {
+                $switches = 0.0
+                if ($null -ne $threadRow.ContextSwitchesPerSec -and
+                    [double]::TryParse([string]$threadRow.ContextSwitchesPerSec, [ref]$switches)) {
+                    $contextSwitches += $switches
+                }
+            }
+            if ($null -ne $previousContextSwitches -and $null -ne $previousWakeTime -and
+                $previousWakeProcessId -eq $process.Id) {
+                $wakeElapsed = ($now - $previousWakeTime).TotalSeconds
+                if ($wakeElapsed -gt 0) {
+                    $contextPerMin = [math]::Round(($contextSwitches - $previousContextSwitches) * 60.0 / $wakeElapsed, 1)
+                    if ($contextPerMin -lt 0) { $contextPerMin = 0.0 }
+                }
+            }
+            $previousContextSwitches = $contextSwitches
+            $previousWakeTime = $now
+            $previousWakeProcessId = $process.Id
+        } catch {
+            $contextPerMin = 0.0
         }
         $previousCpu = $cpuSeconds
         $previousTime = $now
@@ -338,6 +432,8 @@ while ((Get-Date) -lt $deadline -and -not $stopEarly) {
     $st.SumWorkingSet += $workingMb
     $st.SumPrivate += $privateMb
     $st.SumCpu += $cpuPercent
+    $st.SumContextPerMin += $contextPerMin
+    if ($contextPerMin -gt $st.MaxContextPerMin) { $st.MaxContextPerMin = $contextPerMin }
     if ($workingMb -gt $st.MaxWorkingSet) { $st.MaxWorkingSet = $workingMb }
     if ($privateMb -gt $st.MaxPrivate) { $st.MaxPrivate = $privateMb }
     if ($cpuPercent -gt $st.MaxCpu) { $st.MaxCpu = $cpuPercent }
@@ -400,10 +496,10 @@ while ((Get-Date) -lt $deadline -and -not $stopEarly) {
         }
     }
 
-    $line = "{0},{1},{2},{3},{4},{5},{6},{7},{8}" -f $now.ToString("yyyy-MM-dd HH:mm:ss"), $currentPhase, $workingMb, $privateMb, $cpuPercent, $threads, $handles, $gdi, $user
+    $line = "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9}" -f $now.ToString("yyyy-MM-dd HH:mm:ss"), $currentPhase, $workingMb, $privateMb, $cpuPercent, $threads, $handles, $gdi, $user, $contextPerMin
     Add-Content -LiteralPath $OutputPath -Value $line -Encoding ASCII
     $samples++
-    Write-Host ("soak #{0}: [{1}] RAM {2} MB (private {3} MB) CPU {4}% threads {5} handles {6} GDI {7} USER {8}" -f $samples, $currentPhase, $workingMb, $privateMb, $cpuPercent, $threads, $handles, $gdi, $user)
+    Write-Host ("soak #{0}: [{1}] RAM {2} MB (private {3} MB) CPU {4}% threads {5} handles {6} GDI {7} USER {8} ctxsw/min {9}" -f $samples, $currentPhase, $workingMb, $privateMb, $cpuPercent, $threads, $handles, $gdi, $user, $contextPerMin)
     if (-not $stopEarly) { Start-Sleep -Seconds $IntervalSeconds }
 }
 
@@ -411,7 +507,7 @@ $summaryLines = New-Object System.Collections.ArrayList
 [void]$summaryLines.Add("MaiCord soak summary")
 [void]$summaryLines.Add(("process={0} samples={1} interval_s={2} planned_hours={3} finished={4}" -f $ProcessName, $samples, $IntervalSeconds, $Hours, (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")))
 [void]$summaryLines.Add(("thresholds: warmup_samples={0} sustained_samples={1} max_growth_percent={2} floors: working_set_mb={3} private_mb={4} threads={5} handles={6} gdi={7} user={8}; allowed_growth=max(floor, baseline*percent/100)" -f $WarmupSamples, $SustainedSamples, $MaxGrowthPercent, $MaxWorkingSetGrowthMb, $MaxPrivateGrowthMb, $MaxThreadGrowth, $MaxHandleGrowth, $MaxGdiGrowth, $MaxUserGrowth))
-[void]$summaryLines.Add("phase,samples,avg_working_set_mb,max_working_set_mb,avg_private_mb,max_private_mb,avg_cpu_percent,max_cpu_percent,max_threads,max_handles,max_gdi,max_user,status")
+[void]$summaryLines.Add("phase,samples,avg_working_set_mb,max_working_set_mb,avg_private_mb,max_private_mb,avg_cpu_percent,max_cpu_percent,avg_ctx_switches_per_min,max_ctx_switches_per_min,max_threads,max_handles,max_gdi,max_user,status")
 
 $phaseRows = New-Object System.Collections.ArrayList
 foreach ($name in $phases.Keys) {
@@ -419,9 +515,10 @@ foreach ($name in $phases.Keys) {
     $avgWorkingSet = if ($st.Samples -gt 0) { [math]::Round($st.SumWorkingSet / $st.Samples, 1) } else { 0.0 }
     $avgPrivate = if ($st.Samples -gt 0) { [math]::Round($st.SumPrivate / $st.Samples, 1) } else { 0.0 }
     $avgCpu = if ($st.Samples -gt 0) { [math]::Round($st.SumCpu / $st.Samples, 2) } else { 0.0 }
+    $avgContextPerMin = if ($st.Samples -gt 0) { [math]::Round($st.SumContextPerMin / $st.Samples, 1) } else { 0.0 }
     $status = if ($st.Failed.Count -gt 0) { "FAIL" } else { "ok" }
-    $row = "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12}" -f $name, $st.Samples, $avgWorkingSet, $st.MaxWorkingSet, $avgPrivate, $st.MaxPrivate, $avgCpu, $st.MaxCpu, $st.MaxThreads, $st.MaxHandles, $st.MaxGdi, $st.MaxUser, $status
-    [void]$phaseRows.Add(("phase '{0}': {1} samples, RAM avg {2:N1} MB (working set max {3:N1} MB), private avg {4:N1} MB (max {5:N1} MB), CPU avg {6:N2}% max {7:N2}%, threads max {8}, handles max {9}, GDI max {10}, USER max {11}, {12}" -f $name, $st.Samples, $avgWorkingSet, $st.MaxWorkingSet, $avgPrivate, $st.MaxPrivate, $avgCpu, $st.MaxCpu, $st.MaxThreads, $st.MaxHandles, $st.MaxGdi, $st.MaxUser, $status))
+    $row = "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14}" -f $name, $st.Samples, $avgWorkingSet, $st.MaxWorkingSet, $avgPrivate, $st.MaxPrivate, $avgCpu, $st.MaxCpu, $avgContextPerMin, $st.MaxContextPerMin, $st.MaxThreads, $st.MaxHandles, $st.MaxGdi, $st.MaxUser, $status
+    [void]$phaseRows.Add(("phase '{0}': {1} samples, RAM avg {2:N1} MB (working set max {3:N1} MB), private avg {4:N1} MB (max {5:N1} MB), CPU avg {6:N2}% max {7:N2}%, context switches/min avg {8:N1} max {9:N1}, threads max {10}, handles max {11}, GDI max {12}, USER max {13}, {14}" -f $name, $st.Samples, $avgWorkingSet, $st.MaxWorkingSet, $avgPrivate, $st.MaxPrivate, $avgCpu, $st.MaxCpu, $avgContextPerMin, $st.MaxContextPerMin, $st.MaxThreads, $st.MaxHandles, $st.MaxGdi, $st.MaxUser, $status))
     [void]$summaryLines.Add($row)
 }
 if ($failures.Count -gt 0) {

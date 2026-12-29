@@ -273,6 +273,8 @@ void application_release_account_ui(Application& application) noexcept {
     application.composer_menu_held_key = 0;
     application.pane_layout_pending = false;
     application.keyboard_focus_visible = false;
+    // Clear RAM and disk history caches even when a previous failure already dropped the account UI.
+    application_channel_snapshots_reset();
     if (!application.account_ui) return;
     message_composer_reset(&application.message_composer, 0, false);
     application.message_composer.focused = false;
@@ -289,7 +291,6 @@ void application_release_account_ui(Application& application) noexcept {
     if (composer_had_capture) window_release_capture(application.window);
     message_event_pump_reset(&application.message_pump);
     application.startup_shell_provisional = false;
-    application_channel_snapshots_reset();
     application_startup_history_reset();
     message_view_runtime_unbind_rich_store(&application.message_view);
     renderer_unbind_media_atlas(&application.renderer);

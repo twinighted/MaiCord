@@ -55,6 +55,7 @@ enum class GpuUsage : u8 {
 
 enum GpuBind : u8 {
     gpu_bind_vertex = 0x01,
+    gpu_bind_index = 0x02,
     gpu_bind_constant = 0x04,
     gpu_bind_srv = 0x08,
     gpu_bind_rtv = 0x20,
@@ -253,7 +254,10 @@ MAICORD_GPU_INLINE void gpu_set_raster(GpuContext* context, GpuRaster* raster);
 MAICORD_GPU_INLINE void gpu_set_blend(GpuContext* context, GpuBlend* blend, const float factor[4]);
 MAICORD_GPU_INLINE void gpu_set_input_layout(GpuContext* context, GpuInputLayout* layout);
 MAICORD_GPU_INLINE void gpu_set_vertex_buffer(GpuContext* context, GpuBuffer* buffer, u32 stride, u32 offset);
-// Triangle strips are the only topology; every draw uses them. Direct3D needs it set once, OpenGL ES ignores it.
+// One immutable quad index buffer is bound once and reused by every indexed draw (indices are 16-bit).
+MAICORD_GPU_INLINE void gpu_set_index_buffer(GpuContext* context, GpuBuffer* buffer);
+// Sets the triangle-strip topology for non-indexed draws; indexed quad draws use a triangle list. Direct3D needs it
+// set before strip draws, OpenGL ES ignores it.
 MAICORD_GPU_INLINE void gpu_set_strip_topology(GpuContext* context);
 MAICORD_GPU_INLINE void gpu_set_shader(GpuContext* context, GpuVertexShader* shader);
 MAICORD_GPU_INLINE void gpu_set_shader(GpuContext* context, GpuPixelShader* shader);
@@ -265,10 +269,14 @@ MAICORD_GPU_INLINE void gpu_set_srvs(GpuContext* context, GpuStage stage, u32 fi
 MAICORD_GPU_INLINE void gpu_set_samplers(GpuContext* context, GpuStage stage, u32 first, u32 count,
                                          GpuSampler* const* samplers);
 MAICORD_GPU_INLINE void gpu_set_uavs(GpuContext* context, u32 first, u32 count, GpuUav* const* views); // compute only
-// Triangle strips only.
+// Non-indexed draws use triangle strips.
 MAICORD_GPU_INLINE void gpu_draw(GpuContext* context, u32 vertices, u32 first_vertex);
 MAICORD_GPU_INLINE void gpu_draw_instanced(GpuContext* context, u32 vertices, u32 instances, u32 first_vertex,
                                            u32 first_instance);
+// Draws `instances` quads from the bound 16-bit index buffer: indices address the four quad corners, and the
+// per-instance records start at `first_instance`. The shared index buffer and instance ring are both reused.
+MAICORD_GPU_INLINE void gpu_draw_indexed_instanced(GpuContext* context, u32 indices, u32 instances,
+                                                   u32 first_instance);
 MAICORD_GPU_INLINE void gpu_dispatch(GpuContext* context, u32 x, u32 y, u32 z);
 MAICORD_GPU_INLINE void gpu_clear_rtv(GpuContext* context, GpuRtv* target, const float rgba[4]);
 // Clears only `rectangle` (D3D11 ClearView), ignoring the scissor.

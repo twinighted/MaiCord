@@ -90,6 +90,7 @@ enum D3D11_USAGE {
 };
 enum D3D11_BIND_FLAG {
     D3D11_BIND_VERTEX_BUFFER = 0x1L,
+    D3D11_BIND_INDEX_BUFFER = 0x2L,
     D3D11_BIND_CONSTANT_BUFFER = 0x4L,
     D3D11_BIND_SHADER_RESOURCE = 0x8L,
     D3D11_BIND_RENDER_TARGET = 0x20L,
@@ -520,8 +521,9 @@ struct __declspec(uuid("c0bfa96c-e089-44fb-8eaf-26f8796190da")) __declspec(novta
     virtual void __stdcall IASetInputLayout(ID3D11InputLayout* pInputLayout) = 0;
     virtual void __stdcall IASetVertexBuffers(UINT StartSlot, UINT NumBuffers, ID3D11Buffer* const* ppVertexBuffers,
         const UINT* pStrides, const UINT* pOffsets) = 0;
-    MAICORD_COM_UNUSED(IASetIndexBuffer);
-    MAICORD_COM_UNUSED(DrawIndexedInstanced);
+    virtual void __stdcall IASetIndexBuffer(ID3D11Buffer* pIndexBuffer, DXGI_FORMAT Format, UINT Offset) = 0;
+    virtual void __stdcall DrawIndexedInstanced(UINT IndexCountPerInstance, UINT InstanceCount,
+        UINT StartIndexLocation, INT BaseVertexLocation, UINT StartInstanceLocation) = 0;
     virtual void __stdcall DrawInstanced(UINT VertexCountPerInstance, UINT InstanceCount, UINT StartVertexLocation,
         UINT StartInstanceLocation) = 0;
     MAICORD_COM_UNUSED(GSSetConstantBuffers);

@@ -232,6 +232,110 @@ void test_profile_bio_spoiler() noexcept {
     renderer_unbind_text_storage(&r);
 }
 
+// L6 GPU frame pipeline through the renderer: one shared index buffer and retained instance ring, avatar and server
+// icon uploaded into one identity media atlas, and a second present with no change that draws and presents nothing.
+// Two dirty rectangles present as one merged rectangle.
+void test_l6_gpu_pipeline() noexcept {
+    auto& r = g_renderer;
+    renderer_set_dpi(&r, 96);
+    static LoginScene scene;
+    LoginView view{};
+    view.status = LoginStatus::idle;
+    view.visible = true;
+    check(login_scene_layout(&scene, static_cast<float>(r.width), static_cast<float>(r.height)),
+          "the l6 scene is laid out");
+    view.focus = scene.focus;
+    check(renderer_set_login_view(&r, &scene, view, kDefaultTheme), "the l6 login view is set");
+    const bool first_draw = d3d11_renderer_draw_stream(&r, kDefaultTheme, true, true, nullptr);
+    const u32 first_calls = r.draw_calls_last_frame;
+    const GpuBuffer* ring = r.pipeline.instance_ring;
+    const u32 ring_bytes = r.pipeline.instance_ring_bytes;
+    const GpuBuffer* index = r.pipeline.quad_index_buffer;
+    check(first_draw && first_calls > 0 && ring && ring_bytes >= kD3D11InstanceRingInitialBytes && index,
+          "l6 draw stream uses the shared index buffer and instance ring");
+    test_write_metric("L6 draw calls (login frame): ", first_calls);
+    test_write_metric("L6 index buffer bytes: ", static_cast<u64>(sizeof(kD3D11QuadIndices)));
+    test_write_metric("L6 instance ring bytes: ", ring_bytes);
+#if defined(_WIN32)
+    const u64 icon_atlas_bytes = r.icon_atlas.gpu.texture ? u64{kIconAtlasExtent} * kIconAtlasExtent : 0;
+#else
+    const u64 icon_atlas_bytes = gpu_texture_bytes(r.icon_atlas.gpu.texture);
+#endif
+    test_write_metric("L6 vector icon atlas bytes: ", icon_atlas_bytes);
+    const bool second_draw = d3d11_renderer_draw_stream(&r, kDefaultTheme, true, true, nullptr);
+    check(second_draw && r.draw_calls_last_frame > 0 && r.pipeline.instance_ring == ring &&
+              r.pipeline.instance_ring_bytes == ring_bytes && r.pipeline.quad_index_buffer == index,
+          "l6 instance and index buffers are reused across frames");
+
+    static MediaAtlasEntry atlas_entries[32];
+    static u32 atlas_buckets[64];
+    static GlyphAtlasEntry atlas_allocations[32];
+    static GlyphAtlasRow atlas_rows[16];
+    static MediaAtlas atlas{};
+    check(media_atlas_initialize(&atlas, kMediaAtlasExtent, kMediaAtlasPageRows, 1, {atlas_entries, 32},
+                                 {atlas_buckets, 64}, {atlas_allocations, 32}, {atlas_rows, 16}) &&
+              media_atlas_configure_surface(&atlas, MediaAtlasSurface::identity) &&
+              renderer_bind_media_atlas(&r, &atlas),
+          "the identity media atlas binds to the renderer");
+    static u8 avatar_pixels[16 * 16 * 4];
+    static u8 icon_pixels[16 * 16 * 4];
+    for (u32 i = 0; i < 16 * 16; ++i) {
+        avatar_pixels[i * 4] = 200; avatar_pixels[i * 4 + 1] = 40; avatar_pixels[i * 4 + 2] = 90;
+        avatar_pixels[i * 4 + 3] = 255;
+        icon_pixels[i * 4] = 30; icon_pixels[i * 4 + 1] = 80; icon_pixels[i * 4 + 2] = 210;
+        icon_pixels[i * 4 + 3] = 255;
+    }
+    const MediaAssetKey avatar = media_asset_user_avatar(101, 3, false);
+    const MediaAssetKey guild_icon = media_asset_guild_icon(202, 5, false);
+    const auto avatar_uploaded = renderer_upload_media_straight_rgba8(&r, avatar, 16, 16, 64,
+                                                                     {avatar_pixels, sizeof(avatar_pixels)});
+    const auto icon_uploaded = renderer_upload_media_straight_rgba8(&r, guild_icon, 16, 16, 64,
+                                                                    {icon_pixels, sizeof(icon_pixels)});
+    const MediaAtlasResult avatar_placed = media_atlas_peek(&atlas, avatar);
+    const MediaAtlasResult icon_placed = media_atlas_peek(&atlas, guild_icon);
+    check(avatar_uploaded.ok() && icon_uploaded.ok() && avatar_placed.ok() && icon_placed.ok() &&
+              avatar_placed.handle.slot != icon_placed.handle.slot && r.media_gpu.surface &&
+              gpu_paged_texture_bytes(r.media_gpu.surface) > 0,
+          "avatar and server icon share one identity media atlas surface");
+    test_write_metric("L6 identity atlas backed bytes: ", gpu_paged_texture_bytes(r.media_gpu.surface));
+    u8 avatar_back[16 * 16 * 4]{};
+    u8 icon_back[16 * 16 * 4]{};
+    u32 width = 0, height = 0;
+    const bool avatar_read = renderer_read_media_rgba(&r, avatar, {avatar_back, sizeof(avatar_back)}, &width, &height);
+    const bool icon_read = renderer_read_media_rgba(&r, guild_icon, {icon_back, sizeof(icon_back)}, &width, &height);
+    check(avatar_read && icon_read && width == 16 && height == 16 && avatar_back[0] == 200 &&
+              avatar_back[2] == 90 && icon_back[0] == 30 && icon_back[2] == 210,
+          "avatar and server icon draw their own pixels from the shared atlas");
+    renderer_unbind_media_atlas(&r);
+    check(!r.media_atlas && !r.media_gpu.surface, "unbinding the atlas releases the shared GPU surface");
+    check(renderer_set_login_view(&r, nullptr, LoginView{}, kDefaultTheme), "the l6 login view is hidden");
+    login_scene_release(&scene);
+
+    // Presenting a frame and then presenting again with nothing changed draws and presents nothing.
+    r.previous_buffer_damage_valid = false;
+    r.previous_buffer_damage_full = false;
+    const bool painted = renderer_present(&r, kDefaultTheme);
+    const u32 frames = r.painted_frames;
+    const u32 full_presents = r.full_present_draws;
+    const u32 partial_presents = r.partial_present_draws;
+    test_write_metric("L6 full presents after first present: ", full_presents);
+    test_write_metric("L6 partial presents after first present: ", partial_presents);
+    const bool idle = renderer_present(&r, kDefaultTheme);
+    check(painted && idle && r.painted_frames == frames && r.draw_calls_last_frame == 0 &&
+              r.full_present_draws == full_presents && r.partial_present_draws == partial_presents,
+          "an idle present draws no frame and presents nothing");
+    r.previous_buffer_damage_valid = false;
+    r.previous_buffer_damage_full = false;
+    const PresentationDamageRect clip{0, 0, static_cast<float>(r.width), static_cast<float>(r.height)};
+    presentation_damage_add(&r.presentation_damage, {20, 20, 50, 50}, clip);
+    presentation_damage_add(&r.presentation_damage, {70, 10, 90, 30}, clip);
+    const bool dirty_present = renderer_present(&r, kDefaultTheme);
+    const RECT dirty = *r.present_dirty_rect.native();
+    check(dirty_present && r.partial_present_draws == partial_presents + 1 && dirty.left == 20 &&
+              dirty.top == 10 && dirty.right == 90 && dirty.bottom == 50,
+          "two dirty rectangles present as one merged rectangle");
+}
+
 // The surface the scenes draw into: offscreen on Linux (the GLES backend draws to a frame texture of its own), a hidden
 // popup window of the same client size on Windows (the swap chain needs one).
 bool host_surface(GpuSurfaceDesc* desc) noexcept {
@@ -257,6 +361,7 @@ void run() noexcept {
     test_signin_glyph_trim();
     test_live_resize();
     test_profile_bio_spoiler();
+    test_l6_gpu_pipeline();
     // The buffers the settings page and the text effects make on first use: shutdown releases them through the GPU seam.
     // It once released them as COM objects, which crashed every Linux run that had opened Settings when it closed.
     const GpuBufferDesc lazy{64, GpuUsage::dynamic, gpu_bind_vertex, false};

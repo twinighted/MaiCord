@@ -351,9 +351,11 @@ void drop_buffer(GpuBuffer* buffer) noexcept {
     d.gl.glDeleteBuffers(1, &buffer->name);
     forget_pointer(c.constants, buffer);
     if (c.vertex_buffer == buffer) c.vertex_buffer = nullptr;
+    if (c.index_buffer == buffer) c.index_buffer = nullptr;
     forget_name(c.applied_uniform_buffer, buffer->name);
     forget_name(c.applied_storage_buffer, buffer->name);
     if (c.applied_vertex_buffer == buffer->name) c.applied_vertex_buffer = kUnknown;
+    if (c.applied_index_buffer == buffer->name) c.applied_index_buffer = kUnknown;
     d.buffer_bytes -= buffer->bytes;
     --d.buffer_count;
     d.buffers.release(buffer);
@@ -755,6 +757,7 @@ void gpu_clear_state(GpuContext* context) {
     context->compute_shader = nullptr;
     context->layout = nullptr;
     context->vertex_buffer = nullptr;
+    context->index_buffer = nullptr;
     context->target = nullptr;
     context->blend = nullptr;
     gl.glBindFramebuffer(gl::kFramebuffer, 0);
@@ -764,6 +767,7 @@ void gpu_clear_state(GpuContext* context) {
     context->applied_program = 0;
     context->applied_vertex_array = 0;
     context->applied_vertex_buffer = kUnknown;
+    context->applied_index_buffer = kUnknown;
     context->applied_viewport_valid = false;
     context->applied_scissor_valid = false;
     context->applied_blend_valid = false;

@@ -56,6 +56,7 @@ MAICORD_TEST_ENTRY(maicord_tests_entry) {
     maicord::test_apng_decode();
     maicord::test_gif_decode();
     maicord::test_png_decode();
+    maicord::test_l6_frame_pipeline(maicord::expect);
 
     if (maicord::g_failures == 0) maicord::test_write_text("PASS maicord_core\n");
     maicord::test_process_exit(maicord::g_failures);

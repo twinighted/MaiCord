@@ -176,6 +176,7 @@ struct GpuContext {
     GpuComputeShader* compute_shader;
     GpuInputLayout* layout;
     GpuBuffer* vertex_buffer;
+    GpuBuffer* index_buffer;
     u32 vertex_stride, vertex_offset;
     GpuBuffer* constants[3][kGlesConstantSlots];
     GpuSrv* srvs[3][kGlesResourceSlots];
@@ -192,6 +193,7 @@ struct GpuContext {
     u32 applied_vertex_array;
     u32 applied_draw_framebuffer;
     u32 applied_vertex_buffer, applied_vertex_buffer_stride;
+    u32 applied_index_buffer;
     i64 applied_vertex_buffer_offset;
     float applied_viewport[4];
     GpuRect applied_scissor;

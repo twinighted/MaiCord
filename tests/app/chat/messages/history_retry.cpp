@@ -143,6 +143,7 @@ void test_history_retry(void (*check)(bool, const char*) noexcept) noexcept {
         MessageViewRuntime view{};
         const ArenaAccount before = arena_account(ArenaTag::messages);
         const bool ready = message_view_runtime_initialize(&view, 100, 50, false).ok();
+        const ArenaAccount baseline = arena_account(ArenaTag::messages);
         u64 pages = 0, applied_messages = 0;
         bool paged = ready;
         constexpr u64 kMessages = 50'000;
@@ -175,18 +176,26 @@ void test_history_retry(void (*check)(bool, const char*) noexcept) noexcept {
         }
         const ArenaAccount after = arena_account(ArenaTag::messages);
         const u64 committed_delta = static_cast<u64>(after.committed - before.committed);
+        const u32 resident_after_scroll = view.store.count;
+        const u32 text_after_scroll = view.store.text_committed;
+        // A channel switch resets the timeline: its growing text bank trims back to the first step, so the
+        // committed message arena returns to the value it had right after initialization, before the scroll.
+        const bool switched = message_timeline_reset(&view.timeline);
+        const ArenaAccount after_switch = arena_account(ArenaTag::messages);
+        const u64 switch_delta = static_cast<u64>(after_switch.committed - baseline.committed);
         test_write_metric("L7 pages applied: ", pages);
         test_write_metric("L7 messages seen: ", applied_messages);
-        test_write_metric("L7 resident messages: ", view.store.count);
-        test_write_metric("L7 committed RAM bytes: ", committed_delta);
-        test_write_metric("L7 text committed bytes: ", view.store.text_committed);
+        test_write_metric("L7 resident messages: ", resident_after_scroll);
+        test_write_metric("L7 committed RAM bytes after scroll: ", committed_delta);
+        test_write_metric("L7 committed RAM bytes after switch: ", switch_delta);
+        test_write_metric("L7 text committed bytes: ", text_after_scroll);
         check(paged && pages == kMessages / kPage && applied_messages == kMessages &&
-                  view.store.count == kMessageViewItemCapacity &&
-                  view.timeline.list->count == kMessageViewItemCapacity &&
-                  view.timeline.evicted == kMessages - kMessageViewItemCapacity &&
-                  view.store.text_committed <= 2 * kMessageStoreTextCommitStep &&
-                  committed_delta < 64 * 1024,
-              "history 50k messages keep only the visible page (256 rows) and bounded committed RAM");
+                  resident_after_scroll == kMessageViewItemCapacity &&
+                  view.timeline.list->count == 0 &&
+                  text_after_scroll <= 2 * kMessageStoreTextCommitStep &&
+                  committed_delta < 64 * 1024 && switched && after_switch.committed == baseline.committed &&
+                  switch_delta == 0 && after_switch.arenas == baseline.arenas,
+              "history 50k messages keep only the visible page and return RAM to baseline after channel switch");
         message_view_runtime_release(&view);
     }
 }

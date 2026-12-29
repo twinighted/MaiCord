@@ -12,6 +12,8 @@ inline constexpr u32 kD3D11UiFrameConstantBytes = 48;
 // that does not fit discards the ring and writes every stream again from its start. A written range starts on a
 // multiple of kD3D11InstanceRingAlign bytes: a whole number of instances of either stride (64 and 48 bytes).
 inline constexpr u32 kD3D11InstanceRingAlign = 192;
+// The shared 16-bit quad index buffer: two triangles over the four quad corners (0,1,2,3).
+inline constexpr u16 kD3D11QuadIndices[6]{0, 2, 1, 1, 2, 3};
 inline constexpr u32 kD3D11InstanceRingInitialBytes = 256 * 1024;
 // UiBackground (ui.hlsl b1): the stop colours (colors[1].w flags a light
 // theme), the gradient direction XY, the stop count (at most five) and the segment count (stops - 1).
@@ -28,6 +30,7 @@ enum class D3D11DrawPipelineError : u8 {
     ui_pixel_shader,
     ui_input_layout,
     instance_ring,
+    quad_index_buffer,
     ui_frame_buffer,
     rasterizer_state,
     blend_state,
@@ -59,6 +62,7 @@ struct D3D11DrawPipelineOwner {
     GpuPixelShader* ui_pixel_shader;
     GpuInputLayout* ui_input_layout;
     GpuBuffer* instance_ring;
+    GpuBuffer* quad_index_buffer;
     GpuBuffer* ui_frame_buffer;
     GpuRaster* ui_rasterizer_state;
     GpuBlend* ui_blend_state;
@@ -89,7 +93,7 @@ struct D3D11DrawPipelineOwner {
 
 static_assert(sizeof(D3D11DrawPipelineResult) == 8);
 static_assert(sizeof(D3D11DrawPipelineConfig) == 16);
-static_assert(sizeof(D3D11DrawPipelineOwner) == 272);
+static_assert(sizeof(D3D11DrawPipelineOwner) == 280);
 
 // Creates the shaders, states and buffers without touching a context, so any
 // thread may build them (startup does so beside swap-chain creation).

@@ -110,6 +110,30 @@ void message_snapshot_cache_observe(MessageSnapshotCache* cache, const GatewayCl
                                     ConstSlice<u8> payload, Slice<u64> bulk_ids, u64 self_user_id,
                                     MessageContentAvailability content_availability) noexcept;
 
+// Metadata of one packed snapshot row block, as written to or read from the disk history page cache. The rows keep the
+// exact layout of MessageSnapshotRow in the live cache's pool.
+struct MessageSnapshotBlobInfo {
+    u64 channel_id;
+    u64 newest_id;
+    u64 anchor_id;
+    u64 older_cursor;
+    u32 count;
+    u32 creates;
+    u32 anchor_units;
+    bool follow_bottom;
+    bool live_edge;
+    bool older_exhausted;
+    bool speculative;
+};
+
+// Copies one channel's packed rows out of the RAM cache. Fails when the channel has no entry or the output is too small.
+bool message_snapshot_cache_export(const MessageSnapshotCache& cache, u64 channel_id, u8* out, u32 capacity,
+                                   u32* out_bytes, MessageSnapshotBlobInfo* info) noexcept;
+// Validates and installs one packed row block into the RAM cache without replaying any events. The rows must be 8-byte
+// aligned, carry strictly increasing ids and sum to their count and length exactly.
+bool message_snapshot_cache_import(MessageSnapshotCache* cache, const MessageSnapshotBlobInfo& info,
+                                   ConstSlice<u8> rows) noexcept;
+
 // Press-intent preload policy: a pointer press on a channel row that waits for
 // its release to open the channel requests the row's latest page, so the click
 // finds it in flight or cached. One request in flight, per-channel

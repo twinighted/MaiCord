@@ -813,7 +813,7 @@ static_assert(offsetof(D3D11Renderer, dpi) < 128);
 // The whole D3D11Renderer of the Windows x64 desktop client: all fields above, the inline text, glyph and media
 // state, and the Win32 NativeWindow with 8-byte pointers. tools/check_windows_layout.py compiles this target on the
 // build host, because the Linux build does not define _WIN32 and skips this assert.
-static_assert(sizeof(D3D11Renderer) == 128104);
+static_assert(sizeof(D3D11Renderer) == 128112);
 #endif
 
 // Starts hardware device and draw-pipeline creation on a worker at process

@@ -228,6 +228,7 @@ void bind_shared_state(D3D11Renderer* renderer, DrawSubmissionState* submission)
     }
     gpu_set_render_target(context, gpu_surface_target(&renderer->graphics.surface));
     gpu_set_strip_topology(context);
+    gpu_set_index_buffer(context, pipeline.quad_index_buffer);
     gpu_set_raster(context, pipeline.ui_rasterizer_state);
     gpu_set_blend(context, pipeline.ui_blend_state, blend_factor);
     gpu_set_constants(context, GpuStage::vertex, 0, 1, &pipeline.ui_frame_buffer);
@@ -343,12 +344,12 @@ static_assert(__builtin_offsetof(PaintQuad, bottom) == 12 && __builtin_offsetof(
 void draw_instances(D3D11Renderer* renderer, const RingPlacement& ring, u32 first, u32 end) noexcept {
     auto* context = renderer->graphics.context;
     if (first < end && first < ring.prefix) {
-        gpu_draw_instanced(context, 4, minimum(end, ring.prefix) - first, 0, ring.prefix_base + first);
+        gpu_draw_indexed_instanced(context, 6, minimum(end, ring.prefix) - first, ring.prefix_base + first);
         ++renderer->draw_calls_last_frame;
     }
     if (first < end && end > ring.prefix) {
         const u32 from = maximum(first, ring.prefix);
-        gpu_draw_instanced(context, 4, end - from, 0, ring.suffix_base + (from - ring.prefix));
+        gpu_draw_indexed_instanced(context, 6, end - from, ring.suffix_base + (from - ring.prefix));
         ++renderer->draw_calls_last_frame;
     }
 }
@@ -383,8 +384,8 @@ void draw_run(DrawStream* stream, const RunTarget& target, const DrawRun& run) n
     }
     const u32 first = maximum(run.first, ring.moved_first), end = minimum(run.end, ring.moved_end);
     draw_instances(renderer, ring, run.first, first);
-    gpu_draw_instanced(renderer->graphics.context, 4, end - first, 0,
-                       ring.moved_base + (first - ring.moved_first));
+    gpu_draw_indexed_instanced(renderer->graphics.context, 6, end - first,
+                               ring.moved_base + (first - ring.moved_first));
     ++renderer->draw_calls_last_frame;
     draw_instances(renderer, ring, end, run.end);
 }
@@ -865,7 +866,8 @@ bool draw_settings_backdrop(D3D11Renderer* renderer, DrawSubmissionState* submis
     RECT scissor{0, 0, static_cast<LONG>(renderer->width), static_cast<LONG>(renderer->height)};
     if (intersect_scissor(&scissor, damage)) {
         set_scissor(renderer, submission, {scissor.left, scissor.top, scissor.right, scissor.bottom});
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_set_index_buffer(context, renderer->pipeline.quad_index_buffer);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
         ++renderer->draw_calls_last_frame;
     }
     return true;
@@ -891,7 +893,8 @@ bool draw_view_quad(D3D11Renderer* renderer, DrawStream* stream, GpuBuffer* buff
     GpuSrv* views[3]{view, nullptr, nullptr};
     gpu_set_srvs(context, GpuStage::pixel, 0, 3, views);
     set_scissor(renderer, stream, {part.left, part.top, part.right, part.bottom});
-    gpu_draw_instanced(context, 4, 1, 0, 0);
+    gpu_set_index_buffer(context, renderer->pipeline.quad_index_buffer);
+    gpu_draw_indexed_instanced(context, 6, 1, 0);
     ++renderer->draw_calls_last_frame;
     return true;
 }
@@ -1184,7 +1187,8 @@ bool draw_touch_quads(D3D11Renderer* renderer, DrawStream* stream, const RECT& p
     // The next paint draw binds the stream's instances again.
     draw_submission_bind_other(stream);
     set_scissor(renderer, stream, {part.left, part.top, part.right, part.bottom});
-    gpu_draw_instanced(context, 4, count, 0, 0);
+    gpu_set_index_buffer(context, renderer->pipeline.quad_index_buffer);
+    gpu_draw_indexed_instanced(context, 6, count, 0);
     ++renderer->draw_calls_last_frame;
     return true;
 }

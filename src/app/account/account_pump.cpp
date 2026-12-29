@@ -346,9 +346,10 @@ GatewayClientPopResult pop_browser_gateway(void* opaque, GatewayClientEvent* eve
                                                       : event->state.id;
         drain.pending_scope = {guild, parent};
         if (decoded_receipt && kind == GatewayClientDispatchKind::channel_delete &&
-            event->state.id && (event->state.fields & gateway_client_state_field_id) &&
-            navigation_gateway_scope_current(drain))
-            drain.navigation_deleted = event->state.id;
+            event->state.id && (event->state.fields & gateway_client_state_field_id)) {
+            application_channel_snapshots_channel_deleted(event->state.id);
+            if (navigation_gateway_scope_current(drain)) drain.navigation_deleted = event->state.id;
+        }
         drain.pending_thread = thread || unknown_delete ? event->state.id : 0;
         drain.forum_metadata =
             kind == GatewayClientDispatchKind::channel_update &&

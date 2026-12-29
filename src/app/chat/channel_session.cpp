@@ -283,8 +283,9 @@ bool synchronize_selected_channel() noexcept {
     // snapshot or prefetch already owns them, and trimming to another channel's id keeps them for the new view.
     message_poll_store_trim_channel(&ui.message_poll_store, state.selected_channel_id);
     const bool restored = application_channel_snapshot_restore(state.selected_channel_id);
-    // Restore consumed the selected channel's entry: release the snapshot pool so the freed pages return.
-    application_channel_snapshots_reset();
+    // Restore finished: release the temporary RAM snapshot pool; the selected channel's disk page stays for switching
+    // back, and Clear RAM, Deep Sleep and log out remove the disk cache.
+    application_channel_snapshots_release_ram();
     application_history_decode_storage_trim(ui);
     message_media_controller_clear_channel(&g_app.message_media);
     reset_value<MediaAssetFailures>(&g_app.media_failures);

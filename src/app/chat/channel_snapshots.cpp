@@ -6,6 +6,7 @@
 #include "../shell/state.hpp"
 #include "../shell/memory_summary.hpp"
 #include "messages/history_decode.hpp"
+#include "maicord/app/chat/messages/history_page_cache.hpp"
 
 #include "maicord/core/log.hpp"
 #include "maicord/core/time.hpp"
@@ -44,37 +45,69 @@ void application_channel_snapshot_capture(u64 channel_id) noexcept {
         // The summary is rate-limited: a minute at least between two.
         application_memory_summary("memory_low");
         message_snapshot_cache_release(&cache);
+        history_page_cache_reset();
         return;
     }
     message_snapshot_cache_prune(&cache, keep_readable);
+    history_page_cache_prune(keep_readable);
     const MessageHistoryCatchup& catchup = g_app.message_catchup;
     const MessageHistoryOlder& older = g_app.message_older;
     const MessageTimeline& timeline = g_app.message_view.timeline;
-    // The active channel never has an entry (restore consumes it), so an
-    // incoherent or partial window is simply not retained.
-    if (missed || !message_history_window_retainable(catchup, older, timeline, channel_id) ||
-        g_app.message_pump.resync_required || g_app.pending_message_jump_message_id ||
-        !application_channel_readable(g_app, channel_id))
+    // A missed event, a required resync, a pending jump or a channel that became unreadable makes any older page
+    // for this channel unsafe to restore, so drop it. A merely partial or still-catching-up window is not retained,
+    // but its earlier disk page stays usable for switching back.
+    if (missed || g_app.message_pump.resync_required || g_app.pending_message_jump_message_id ||
+        !application_channel_readable(g_app, channel_id)) {
+        history_page_cache_drop(channel_id);
         return;
+    }
+    if (!message_history_window_retainable(catchup, older, timeline, channel_id)) return;
     const bool exhausted = older.channel_id == channel_id && older.state == MessageHistoryOlderState::exhausted;
-    if (!message_snapshot_cache_capture(&cache, timeline,
-                                        {channel_id, exhausted ? older.cursor_before : 0, exhausted,
-                                         !timeline.newer_refetch_required, false}))
+    if (!history_page_cache_capture(channel_id, timeline,
+                                    {channel_id, exhausted ? older.cursor_before : 0, exhausted,
+                                     !timeline.newer_refetch_required, false})) {
+        history_page_cache_drop(channel_id);
         log_u64(LogLevel::info, "snapshot", "capture_skipped", channel_id);
+    }
 }
 
 bool application_channel_snapshot_restore(u64 channel_id) noexcept {
     if (!channel_id || !g_app.account_ui) return false;
+    // Account image restoration still uses the RAM cache; normal channel switches read the disk page cache.
     MessageSnapshotCache& cache = snapshots();
-    if (!message_snapshot_cache_find(cache, channel_id)) return false;
+    if (message_snapshot_cache_find(cache, channel_id)) {
+        const auto& state = g_app.account_ui->chat_state;
+        const auto* channel = chat_state_store_find_channel(state, channel_id);
+        if (!channel || !application_channel_record_readable(state, *channel)) {
+            message_snapshot_cache_drop(&cache, channel_id);
+            return false;
+        }
+        const MessageSnapshotRestoreResult restored = message_snapshot_cache_restore(
+            &cache, channel_id, channel->last_message_id, kMessageHistoryRequestLimit, &g_app.message_view.timeline);
+        if (restored.status != MessageSnapshotRestoreStatus::restored) {
+            log_u64(LogLevel::info, "snapshot", restored.status == MessageSnapshotRestoreStatus::gap
+                                                    ? "restore_gap"
+                                                    : "restore_failed",
+                    channel_id);
+            return false;
+        }
+        if (restored.older_exhausted) {
+            reset_value<MessageHistoryOlder>(&g_app.message_older);
+            g_app.message_older.channel_id = channel_id;
+            g_app.message_older.cursor_before = restored.older_cursor;
+            g_app.message_older.state = MessageHistoryOlderState::exhausted;
+        }
+        return true;
+    }
+    if (!history_page_cache_contains(channel_id)) return false;
     const auto& state = g_app.account_ui->chat_state;
     const auto* channel = chat_state_store_find_channel(state, channel_id);
     if (!channel || !application_channel_record_readable(state, *channel)) {
-        message_snapshot_cache_drop(&cache, channel_id);
+        history_page_cache_drop(channel_id);
         return false;
     }
-    const MessageSnapshotRestoreResult restored = message_snapshot_cache_restore(
-        &cache, channel_id, channel->last_message_id, kMessageHistoryRequestLimit, &g_app.message_view.timeline);
+    const MessageSnapshotRestoreResult restored = history_page_cache_restore(
+        channel_id, channel->last_message_id, kMessageHistoryRequestLimit, &g_app.message_view.timeline);
     if (restored.status != MessageSnapshotRestoreStatus::restored) {
         log_u64(LogLevel::info, "snapshot", restored.status == MessageSnapshotRestoreStatus::gap
                                                 ? "restore_gap" : "restore_failed", channel_id);
@@ -96,10 +129,21 @@ void application_channel_snapshots_begin_switch(u64 keep_channel_id) noexcept {
     message_snapshot_cache_prune(&g_snapshots, keep_selected_only);
 }
 
-void application_channel_snapshots_reset() noexcept {
+void application_channel_snapshots_release_ram() noexcept {
     message_snapshot_cache_release(&g_snapshots);
     reset_value<ChannelPrefetch>(&g_prefetch);
     g_active_missed = false;
+}
+
+void application_channel_snapshots_reset() noexcept {
+    application_channel_snapshots_release_ram();
+    history_page_cache_reset();
+}
+
+void application_channel_snapshots_channel_deleted(u64 channel_id) noexcept {
+    if (!channel_id) return;
+    history_page_cache_drop(channel_id);
+    if (g_snapshots.budget) message_snapshot_cache_drop(&g_snapshots, channel_id);
 }
 
 #if defined(MAICORD_ACCOUNT_IMAGE)
@@ -139,6 +183,34 @@ void application_channel_snapshots_observe(void*, const GatewayClientEvent& even
         channel_id = gateway_client_event_as_message_reaction(event, payload, &reaction) ? reaction.channel_id : 0;
     }
     if (channel_id && channel_id == ui->active_channel_id) g_active_missed = true;
+    // A live event can change any cached page of its channel; keep the disk copy authoritative by dropping it so the
+    // next switch restores only an unchanged page.
+    u64 stale_channel = 0;
+    switch (event.dispatch_kind) {
+    case GatewayClientDispatchKind::message_delete: {
+        GatewayMessageDeleteEvent message{};
+        if (gateway_client_event_as_message_delete(event, payload, &message)) stale_channel = message.channel_id;
+        break;
+    }
+    case GatewayClientDispatchKind::message_bulk_delete: {
+        GatewayMessageBulkDeleteEvent message{};
+        Slice<u64> bulk_ids = g_app.message_pump.bulk_id_scratch;
+        if (gateway_client_event_as_message_bulk_delete(event, payload, bulk_ids, &message)) stale_channel = message.channel_id;
+        break;
+    }
+    case GatewayClientDispatchKind::message_reaction_add:
+    case GatewayClientDispatchKind::message_reaction_remove:
+    case GatewayClientDispatchKind::message_reaction_remove_all:
+    case GatewayClientDispatchKind::message_reaction_remove_emoji: {
+        GatewayMessageReactionEvent reaction{};
+        if (gateway_client_event_as_message_reaction(event, payload, &reaction)) stale_channel = reaction.channel_id;
+        break;
+    }
+    case GatewayClientDispatchKind::message_create:
+    case GatewayClientDispatchKind::message_update: stale_channel = event.message.channel_id; break;
+    default: break;
+    }
+    if (stale_channel) history_page_cache_drop(stale_channel);
     message_snapshot_cache_observe(&g_snapshots, event, payload, g_app.message_pump.bulk_id_scratch,
                                    ui->chat_state.self_user_id, availability);
 }
@@ -156,8 +228,8 @@ u64 application_channel_prefetch_take(u64 now_ms) noexcept {
     AccountUiRuntime* ui = g_app.account_ui;
     if (!channel_id || !ui) return 0;
     if (channel_id == ui->active_channel_id || channel_id == ui->chat_state.selected_channel_id ||
-        message_snapshot_cache_find(snapshots(), channel_id) || g_app.message_pump.resync_required ||
-        !application_channel_readable(g_app, channel_id)) {
+        message_snapshot_cache_find(snapshots(), channel_id) || history_page_cache_contains(channel_id) ||
+        g_app.message_pump.resync_required || !application_channel_readable(g_app, channel_id)) {
         channel_prefetch_skip(&g_prefetch);
         return 0;
     }
@@ -189,7 +261,8 @@ bool application_channel_prefetch_response(const RestClientResponse& response, U
     AccountUiRuntime* ui = g_app.account_ui;
     if (!ui || !channel_id || channel_id == ui->active_channel_id || !response.transport_ok() ||
         response.status_code != 200 || !body.data || !body.bytes || body.bytes != response.body_bytes ||
-        message_snapshot_cache_find(snapshots(), channel_id) || !application_channel_readable(g_app, channel_id))
+        message_snapshot_cache_find(snapshots(), channel_id) || history_page_cache_contains(channel_id) ||
+        !application_channel_readable(g_app, channel_id))
         return true;
     MessageHistoryDecodeScratch scratch;
     if (!application_message_decode_scratch(*ui, &scratch, body)) return true;
@@ -201,10 +274,9 @@ bool application_channel_prefetch_response(const RestClientResponse& response, U
     if (!message_history_observe_page(&ui->user_store, &ui->guild_member_store, &ui->chat_state, messages))
         return true;
     if (!application_message_history_publish_polls(*ui, messages)) return true;
-    if (!message_snapshot_cache_capture_page(&g_snapshots, channel_id, messages, &ui->chat_state,
-                                             MessageContentAvailability::unknown,
-                                             g_app.message_view.timeline.default_item_units,
-                                             decoded.page.count < kMessageHistoryRequestLimit))
+    if (!history_page_cache_capture_page(channel_id, messages, &ui->chat_state, MessageContentAvailability::unknown,
+                                         g_app.message_view.timeline.default_item_units,
+                                         decoded.page.count < kMessageHistoryRequestLimit))
         log_u64(LogLevel::info, "snapshot", "prefetch_capture_skipped", channel_id);
     return true;
 }

@@ -72,6 +72,7 @@ inline constexpr Enum kBlue = 0x1905;
 inline constexpr Enum kRgba = 0x1908;
 inline constexpr Enum kRg = 0x8227;
 inline constexpr Enum kUnsignedByte = 0x1401;
+inline constexpr Enum kUnsignedShort = 0x1403;
 inline constexpr Enum kHalfFloat = 0x140B;
 inline constexpr Enum kFloat = 0x1406;
 inline constexpr Enum kR8 = 0x8229;
@@ -102,6 +103,8 @@ inline constexpr Enum kLinkStatus = 0x8B82;
 inline constexpr Enum kActiveUniformBlocks = 0x8A36;
 inline constexpr Enum kUniformBlockDataSize = 0x8A40;
 inline constexpr Enum kTriangleStrip = 0x0005;
+inline constexpr Enum kTriangles = 0x0004;
+inline constexpr Enum kElementArrayBuffer = 0x8893;
 
 inline constexpr Enum kSrcColor = 0x0300;
 inline constexpr Enum kOneMinusSrcColor = 0x0301;
@@ -187,6 +190,7 @@ inline constexpr Bitfield kAllBarrierBits = 0xFFFFFFFFu;
     X(void, glBindVertexBuffer, (Uint binding, Uint buffer, Intptr offset, Sizei stride))                              \
     X(void, glDrawArrays, (Enum mode, Int first, Sizei count))                                                         \
     X(void, glDrawArraysInstanced, (Enum mode, Int first, Sizei count, Sizei instances))                               \
+    X(void, glDrawElementsInstanced, (Enum mode, Sizei count, Enum type, const void* indices, Sizei instances))        \
     X(void, glDispatchCompute, (Uint x, Uint y, Uint z))                                                               \
     X(Sync, glFenceSync, (Enum condition, Bitfield flags))                                                             \
     X(Enum, glClientWaitSync, (Sync sync, Bitfield flags, u64 timeout))                                                \

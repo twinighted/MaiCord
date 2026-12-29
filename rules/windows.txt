@@ -104,7 +104,8 @@ library maicord_message_runtime src/app/ chat/messages/edit_runtime chat/compose
     chat/messages/event_pump chat/messages/event_pump_observers chat/messages/message_log
     chat/read_ack_controller chat/read_scope
     chat/bulk_read_ack_controller chat/messages/history_sync media/url_resolver chat/messages/timeline
-    chat/messages/view_runtime chat/messages/snapshot_cache src/ model/chat/message_reconcile
+    chat/messages/view_runtime chat/messages/snapshot_cache chat/messages/history_page_cache src/
+    model/chat/message_reconcile
     app/chat/messages/interaction_rules app/shell/startup_shell app/shell/startup_shell_state
 library maicord_message_media src/app/media/animation_visual_runtime.cpp src/app/media/message_media_controller.cpp
 # The Direct3D 11 backend of include/maicord/gpu/api.hpp.

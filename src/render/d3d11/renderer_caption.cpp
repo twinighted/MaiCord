@@ -684,6 +684,7 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
     const auto bind_paint = [&]() noexcept {
         gpu_set_render_target(context, gpu_surface_target(&renderer->graphics.surface));
         gpu_set_strip_topology(context);
+        gpu_set_index_buffer(context, pipeline.quad_index_buffer);
         gpu_set_raster(context, pipeline.ui_rasterizer_state);
         gpu_set_viewport(context, 0, 0, static_cast<float>(renderer->width), static_cast<float>(renderer->caption_height));
         gpu_set_scissor(context, scissor);
@@ -698,7 +699,7 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
     // over it in content DIPs, then the bar's own items.
     u32 first = 0;
     if (caption->paint.count && ui_background_canvas_quad(caption->paint.quads[0])) {
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
         ++renderer->draw_calls_last_frame;
         first = 1;
         const float top = -layout.height;
@@ -719,7 +720,7 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
     const bool scrim = caption->scrim_quad < bar_end;
     const u32 buttons = scrim ? caption->buttons_first_quad : bar_end;
     if (buttons > first) {
-        gpu_draw_instanced(context, 4, buttons - first, 0, first);
+        gpu_draw_indexed_instanced(context, 6, buttons - first, first);
         ++renderer->draw_calls_last_frame;
     }
     const auto draw_media_quad = [&](GpuBuffer* quad, GpuSrv* view) noexcept {
@@ -729,7 +730,7 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
         gpu_set_shader(context, pipeline.media_pixel_shader);
         GpuSrv* media_views[3]{view, nullptr, nullptr};
         gpu_set_srvs(context, GpuStage::pixel, 0, 3, media_views);
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
         ++renderer->draw_calls_last_frame;
     };
     if (caption->icon_view) draw_media_quad(caption->icon_quad, caption->icon_view);
@@ -753,14 +754,14 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
             if (glyph_page == kGlyphQuadNoPage) continue;
             if (page != kGlyphQuadNoPage && page != glyph_page) {
                 bind(page);
-                gpu_draw_instanced(context, 4, glyph - first, 0, first);
+                gpu_draw_indexed_instanced(context, 6, glyph - first, first);
                 ++renderer->draw_calls_last_frame;
                 first = glyph;
             }
             page = glyph_page;
         }
         bind(page == kGlyphQuadNoPage ? 0u : page);
-        gpu_draw_instanced(context, 4, first_glyph + count - first, 0, first);
+        gpu_draw_indexed_instanced(context, 6, first_glyph + count - first, first);
         ++renderer->draw_calls_last_frame;
     };
     if (glyph_count) draw_glyphs(caption->glyph_buffer, caption->glyph_pages, 0, glyph_count);
@@ -770,9 +771,9 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
         // The scrim over band, icon, title and items; the window buttons
         // follow undimmed.
         bind_paint_pipeline();
-        gpu_draw_instanced(context, 4, 1, 0, caption->scrim_quad);
+        gpu_draw_indexed_instanced(context, 6, 1, caption->scrim_quad);
         if (caption->scrim_quad > buttons)
-            gpu_draw_instanced(context, 4, caption->scrim_quad - buttons, 0, buttons);
+            gpu_draw_indexed_instanced(context, 6, caption->scrim_quad - buttons, buttons);
         renderer->draw_calls_last_frame += 2;
     }
     if (caption->paint.count > bar_end) {
@@ -788,7 +789,7 @@ bool d3d11_renderer_caption_draw(D3D11Renderer* renderer, const Theme& theme) no
         bind_paint_pipeline();
         gpu_set_viewport(context, 0, 0, static_cast<float>(renderer->width), static_cast<float>(target_height));
         gpu_set_scissor(context, {clip.left, clip.top, clip.right, clip.bottom});
-        gpu_draw_instanced(context, 4, caption->paint.count - bar_end, 0, bar_end);
+        gpu_draw_indexed_instanced(context, 6, caption->paint.count - bar_end, bar_end);
         ++renderer->draw_calls_last_frame;
         if (tooltip_glyphs)
             draw_glyphs(caption->glyph_buffer, caption->glyph_pages, glyph_count, tooltip_glyphs);

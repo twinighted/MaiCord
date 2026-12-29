@@ -152,6 +152,12 @@ bool apply_graphics(GpuContext& context, u32 first_instance) noexcept {
         gl.glBindVertexArray(vertex_array);
         context.applied_vertex_array = vertex_array;
         context.applied_vertex_buffer = kUnknown;
+        context.applied_index_buffer = kUnknown;
+    }
+    const u32 index_buffer = context.index_buffer ? context.index_buffer->name : 0;
+    if (context.applied_index_buffer != index_buffer) {
+        gl.glBindBuffer(gl::kElementArrayBuffer, index_buffer);
+        context.applied_index_buffer = index_buffer;
     }
     if (context.layout && context.vertex_buffer) {
         const i64 offset = static_cast<i64>(context.vertex_offset) + static_cast<i64>(first_instance) * context.vertex_stride;
@@ -243,6 +249,8 @@ void gpu_set_vertex_buffer(GpuContext* context, GpuBuffer* buffer, u32 stride, u
     context->vertex_offset = offset;
 }
 
+void gpu_set_index_buffer(GpuContext* context, GpuBuffer* buffer) { context->index_buffer = buffer; }
+
 void gpu_set_shader(GpuContext* context, GpuVertexShader* shader) { context->vertex_shader = shader; }
 
 void gpu_set_shader(GpuContext* context, GpuPixelShader* shader) { context->pixel_shader = shader; }
@@ -281,6 +289,12 @@ void gpu_draw_instanced(GpuContext* context, u32 vertices, u32 instances, u32 fi
     if (!apply_graphics(*context, first_instance)) return;
     api().glDrawArraysInstanced(gl::kTriangleStrip, static_cast<gl::Int>(first_vertex),
                                 static_cast<gl::Sizei>(vertices), static_cast<gl::Sizei>(instances));
+}
+
+void gpu_draw_indexed_instanced(GpuContext* context, u32 indices, u32 instances, u32 first_instance) {
+    if (!apply_graphics(*context, first_instance)) return;
+    api().glDrawElementsInstanced(gl::kTriangles, static_cast<gl::Sizei>(indices), gl::kUnsignedShort, nullptr,
+                                  static_cast<gl::Sizei>(instances));
 }
 
 void gpu_dispatch(GpuContext* context, u32 x, u32 y, u32 z) {

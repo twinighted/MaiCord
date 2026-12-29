@@ -51,6 +51,13 @@ D3D11DrawPipelineError create_pipeline_resources(D3D11DrawPipelineOwner* owner, 
         if (FAILED(result)) break;
         owner->instance_ring_bytes = config.instance_ring_bytes;
 
+        // One immutable 16-bit index buffer: indices address the quad's four corners as two triangles. Every
+        // pipeline draws indexed instances from the ring, so it is made once and reused.
+        failure = D3D11DrawPipelineError::quad_index_buffer;
+        result = gpu_buffer_create(device, {sizeof(kD3D11QuadIndices), GpuUsage::immutable, gpu_bind_index, false},
+                                   kD3D11QuadIndices, &owner->quad_index_buffer);
+        if (FAILED(result)) break;
+
         failure = D3D11DrawPipelineError::ui_frame_buffer;
         result = gpu_buffer_create(device, {sizeof(FrameTransform), GpuUsage::default_, gpu_bind_constant, false},
                                    nullptr, &owner->ui_frame_buffer);
@@ -147,25 +154,26 @@ void d3d11_draw_pipeline_warm(D3D11DrawPipelineOwner* pipeline, GpuDevice* devic
     gpu_set_constants(context, GpuStage::vertex, 0, 1, &pipeline->ui_frame_buffer);
     gpu_set_constants(context, GpuStage::pixel, 0, 1, &pipeline->ui_frame_buffer);
     gpu_set_strip_topology(context);
+    gpu_set_index_buffer(context, pipeline->quad_index_buffer);
     if (mapped) {
         gpu_set_input_layout(context, pipeline->ui_input_layout);
         gpu_set_vertex_buffer(context, pipeline->instance_ring, config.ui_instance_stride, 0);
         gpu_set_shader(context, pipeline->ui_vertex_shader);
         gpu_set_shader(context, pipeline->ui_pixel_shader);
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
         gpu_set_input_layout(context, pipeline->glyph_input_layout);
         gpu_set_vertex_buffer(context, pipeline->instance_ring, config.glyph_instance_stride, 0);
         gpu_set_shader(context, pipeline->glyph_vertex_shader);
         gpu_set_shader(context, pipeline->glyph_plain_pixel_shader);
         gpu_set_samplers(context, GpuStage::pixel, 0, 1, &pipeline->glyph_sampler);
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
         gpu_set_shader(context, pipeline->glyph_pixel_shader);
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
         gpu_set_input_layout(context, pipeline->media_input_layout);
         gpu_set_vertex_buffer(context, pipeline->instance_ring, config.media_instance_stride, 0);
         gpu_set_shader(context, pipeline->media_vertex_shader);
         gpu_set_shader(context, pipeline->media_pixel_shader);
-        gpu_draw_instanced(context, 4, 1, 0, 0);
+        gpu_draw_indexed_instanced(context, 6, 1, 0);
     }
     GpuSampler* null_sampler = nullptr;
     gpu_set_samplers(context, GpuStage::pixel, 0, 1, &null_sampler);
@@ -270,6 +278,7 @@ void d3d11_draw_pipeline_release(D3D11DrawPipelineOwner* owner) noexcept {
     gpu_release(owner->background_buffer);
     gpu_release(owner->glyph_sampler);
     gpu_release(owner->instance_ring);
+    gpu_release(owner->quad_index_buffer);
     gpu_release(owner->glyph_input_layout);
     gpu_release(owner->media_vertex_shader);
     gpu_release(owner->media_input_layout);

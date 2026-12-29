@@ -569,6 +569,88 @@ void message_snapshot_cache_observe(MessageSnapshotCache* cache, const GatewayCl
     }
 }
 
+bool message_snapshot_cache_export(const MessageSnapshotCache& cache, u64 channel_id, u8* out, u32 capacity,
+                                   u32* out_bytes, MessageSnapshotBlobInfo* info) noexcept {
+    if (out_bytes) *out_bytes = 0;
+    if (info) reset_value<MessageSnapshotBlobInfo>(info);
+    const MessageSnapshotEntry* entry = message_snapshot_cache_find(cache, channel_id);
+    if (!entry || !out || !out_bytes || !info || !cache.pool.base || entry->bytes > capacity ||
+        entry->offset > cache.used || entry->bytes > cache.used - entry->offset)
+        return false;
+    u32 cursor = entry->offset;
+    u64 previous = 0;
+    for (u32 index = 0; index < entry->count; ++index) {
+        if (cursor > cache.used || cache.used - cursor < sizeof(MessageSnapshotRow)) return false;
+        const auto* row = reinterpret_cast<const MessageSnapshotRow*>(cache.pool.base + cursor);
+        const u32 header = static_cast<u32>(sizeof(MessageSnapshotRow));
+        if (row->bytes < header || (row->bytes & 7u) || row->bytes > cache.used - cursor ||
+            row->content_bytes > row->bytes - header || row->rich_bytes > row->bytes - header - row->content_bytes ||
+            (index && row->id <= previous))
+            return false;
+        previous = row->id;
+        cursor += row->bytes;
+    }
+    if (cursor != entry->offset + entry->bytes) return false;
+    copy_bytes(out, cache.pool.base + entry->offset, entry->bytes);
+    *out_bytes = entry->bytes;
+    info->channel_id = entry->channel_id;
+    info->newest_id = entry->newest_id;
+    info->anchor_id = entry->anchor_id;
+    info->older_cursor = entry->older_cursor;
+    info->count = entry->count;
+    info->creates = entry->creates;
+    info->anchor_units = entry->anchor_units;
+    info->follow_bottom = entry->follow_bottom;
+    info->live_edge = entry->live_edge;
+    info->older_exhausted = entry->older_exhausted;
+    info->speculative = entry->speculative;
+    return true;
+}
+
+bool message_snapshot_cache_import(MessageSnapshotCache* cache, const MessageSnapshotBlobInfo& info,
+                                   ConstSlice<u8> rows) noexcept {
+    if (!cache->budget || !info.channel_id || !info.count || !rows.data || !rows.count || (rows.count & 7u) ||
+        rows.count > cache->budget / 2)
+        return false;
+    const u32 header = static_cast<u32>(sizeof(MessageSnapshotRow));
+    u32 cursor = 0;
+    u64 previous = 0;
+    for (u32 index = 0; index < info.count; ++index) {
+        if (rows.count - cursor < header) return false;
+        MessageSnapshotRow row{};
+        copy_bytes(&row, rows.data + cursor, sizeof(row));
+        if (row.bytes < header || (row.bytes & 7u) || row.bytes > rows.count - cursor ||
+            row.content_bytes > row.bytes - header || row.rich_bytes > row.bytes - header - row.content_bytes ||
+            (index && row.id <= previous))
+            return false;
+        previous = row.id;
+        cursor += row.bytes;
+    }
+    if (cursor != rows.count) return false;
+    u32 offset = 0;
+    MessageSnapshotEntry* entry = reserve_entry(cache, info.channel_id, rows.count, &offset);
+    if (!entry) return false;
+    copy_bytes(cache->pool.base + offset, rows.data, rows.count);
+    reset_value<MessageSnapshotEntry>(entry);
+    entry->channel_id = info.channel_id;
+    entry->newest_id = info.newest_id;
+    entry->anchor_id = info.anchor_id;
+    entry->older_cursor = info.older_cursor;
+    entry->used_tick = ++cache->tick;
+    entry->offset = offset;
+    entry->bytes = rows.count;
+    entry->count = info.count;
+    entry->creates = info.creates;
+    entry->anchor_units = info.anchor_units;
+    entry->occupied = true;
+    entry->follow_bottom = info.follow_bottom;
+    entry->live_edge = info.live_edge;
+    entry->older_exhausted = info.older_exhausted;
+    entry->speculative = info.speculative;
+    cache->used = offset + rows.count;
+    return true;
+}
+
 void channel_prefetch_press(ChannelPrefetch* prefetch, u64 channel_id, u64 now_ms) noexcept {
     if (!channel_id) return;
     if (prefetch->press_channel_id && prefetch->press_channel_id == prefetch->inflight_channel_id &&

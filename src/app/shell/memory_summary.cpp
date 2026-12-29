@@ -19,12 +19,23 @@ u64 g_last_summary_ms;
 
 inline u64 kib(i64 bytes) noexcept { return bytes > 0 ? static_cast<u64>(bytes) >> 10 : 0; }
 
+inline u64 icon_atlas_texture_bytes(const GlyphAtlasGpu& gpu) noexcept {
+    if (gpu.surface) return gpu_paged_texture_bytes(gpu.surface);
+    if (!gpu.texture) return 0;
+#if defined(_WIN32)
+    // The dedicated icon atlas is one R8 texture of kIconAtlasExtent x kIconAtlasExtent.
+    return u64{kIconAtlasExtent} * kIconAtlasExtent;
+#else
+    return gpu_texture_bytes(gpu.texture);
+#endif
+}
+
 inline u64 gpu_atlas_bytes(const D3D11Renderer& r) noexcept {
-    const GpuPagedTexture* const surfaces[] = {r.media_gpu.surface,  r.media_gpu.preview_surface,
-                                               r.media_gpu.backup,   r.media_gpu.preview_backup,
-                                               r.animation_gpu.surface, r.preview_animation_gpu.surface,
-                                               r.glyph_text.gpu.surface};
-    u64 bytes = 0;
+    const GpuPagedTexture* const surfaces[] = {r.media_gpu.surface,      r.media_gpu.preview_surface,
+                                               r.media_gpu.backup,       r.media_gpu.preview_backup,
+                                               r.animation_gpu.surface,  r.preview_animation_gpu.surface,
+                                               r.glyph_text.gpu.surface, d3d11_glyph_text_color_surface(r.glyph_text)};
+    u64 bytes = icon_atlas_texture_bytes(r.icon_atlas.gpu);
     for (const GpuPagedTexture* surface : surfaces) bytes += gpu_paged_texture_bytes(surface);
     return bytes;
 }

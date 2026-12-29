@@ -28,6 +28,7 @@ static_assert(static_cast<UINT>(GpuUsage::default_) == D3D11_USAGE_DEFAULT &&
               static_cast<UINT>(GpuUsage::immutable) == D3D11_USAGE_IMMUTABLE &&
               static_cast<UINT>(GpuUsage::dynamic) == D3D11_USAGE_DYNAMIC);
 static_assert(static_cast<UINT>(gpu_bind_vertex) == D3D11_BIND_VERTEX_BUFFER &&
+              static_cast<UINT>(gpu_bind_index) == D3D11_BIND_INDEX_BUFFER &&
               static_cast<UINT>(gpu_bind_constant) == D3D11_BIND_CONSTANT_BUFFER &&
               static_cast<UINT>(gpu_bind_srv) == D3D11_BIND_SHADER_RESOURCE &&
               static_cast<UINT>(gpu_bind_rtv) == D3D11_BIND_RENDER_TARGET &&
@@ -133,6 +134,10 @@ __forceinline void gpu_set_vertex_buffer(GpuContext* context, GpuBuffer* buffer,
     context->IASetVertexBuffers(0, 1, &buffer, &stride, &offset);
 }
 
+__forceinline void gpu_set_index_buffer(GpuContext* context, GpuBuffer* buffer) {
+    context->IASetIndexBuffer(buffer, DXGI_FORMAT_R16_UINT, 0);
+}
+
 __forceinline void gpu_set_strip_topology(GpuContext* context) {
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
 }
@@ -192,12 +197,21 @@ __forceinline void gpu_set_uavs(GpuContext* context, u32 first, u32 count, GpuUa
 }
 
 __forceinline void gpu_draw(GpuContext* context, u32 vertices, u32 first_vertex) {
+    // Every plain draw is a four-vertex strip quad: set the topology so an indexed draw's list does not change it.
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     context->Draw(vertices, first_vertex);
 }
 
 __forceinline void gpu_draw_instanced(GpuContext* context, u32 vertices, u32 instances, u32 first_vertex,
                                       u32 first_instance) {
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     context->DrawInstanced(vertices, instances, first_vertex, first_instance);
+}
+
+__forceinline void gpu_draw_indexed_instanced(GpuContext* context, u32 indices, u32 instances,
+                                              u32 first_instance) {
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context->DrawIndexedInstanced(indices, instances, 0, 0, first_instance);
 }
 
 __forceinline void gpu_dispatch(GpuContext* context, u32 x, u32 y, u32 z) {
