@@ -7,6 +7,7 @@
 #include "maicord/ui/shell/text_presentation.hpp"
 #include "maicord/ui/theme/background_presentation.hpp"
 #include "maicord/ui/account/profile_appearance.hpp"
+#include "maicord/ui/account/profile_media.hpp"
 #include "maicord/ui/theme/role_color.hpp"
 #include "maicord/ui/chat/private_channel_title.hpp"
 #include "maicord/ui/widgets/activity_status.hpp"
@@ -1080,8 +1081,13 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         const bool offline = !group && row.source_row.status == GuildMemberStatus::offline;
         const bool hovered = hovered_row == &row;
         if (offline && !hovered) color.alpha = .4f;
-        // Letter-tile avatars: no avatar image is decoded for member rows; the tile shows the name's initials.
-        if (const UiLayoutNode* avatar = group ? nullptr : member_list_scene_layout_node(*member_scene, row.avatar);
+        // Initials are only a placeholder: a row whose avatar image resolves (a server avatar or the shared
+        // default/user avatar) shows the picture, so the letters must not draw over it.
+        AvatarMedia plain_avatar{};
+        ProfileMedia custom_avatar{};
+        const bool avatar_resolved = !group && (member_plain_avatar_resolve(*member_scene, index, &plain_avatar) ||
+                                                member_media_resolve(*member_scene, index, MemberMedia::avatar, &custom_avatar));
+        if (const UiLayoutNode* avatar = group || avatar_resolved ? nullptr : member_list_scene_layout_node(*member_scene, row.avatar);
             avatar && avatar->content_rectangle.right > avatar->content_rectangle.left) {
             char initials_storage[16];
             const auto initials = member_initials(name, {initials_storage, sizeof(initials_storage)});

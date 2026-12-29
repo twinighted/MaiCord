@@ -218,11 +218,14 @@ inline constexpr u8 kClientPreferencesAutoDeepSleepMaximumMinutes = 60;
 inline constexpr u8 kClientPreferencesAutoDeepSleepDefaultMinutes = 1;
 inline constexpr u16 kClientPreferencesPaneWidthMinimum = 120;
 inline constexpr u16 kClientPreferencesPaneWidthMaximum = 1024;
-inline constexpr u32 kClientPreferencesVersion = 12;
+inline constexpr u32 kClientPreferencesVersion = 13;
 inline constexpr u32 kClientPreferencesRecordBytes = 104;
-// Version 11 records (104 bytes) load with Auto Deep Sleep at its default and their legacy bytes 81..87 ignored;
-// version 10 records (96 bytes, checksum at 88..95) load with Game status off and Auto Deep Sleep at its default.
-inline constexpr u32 kClientPreferencesPreviousVersion = 11;
+// Version 12 records (104 bytes) load with server messages checked (the old default paused them, so the stored bit is
+// ignored once) and every other switch kept; version 11 records (104 bytes) load with Auto Deep Sleep at its default
+// and their legacy bytes 81..87 ignored; version 10 records (96 bytes, checksum at 88..95) load with Game status off
+// and Auto Deep Sleep at its default.
+inline constexpr u32 kClientPreferencesPreviousVersion = 12;
+inline constexpr u32 kClientPreferencesLegacyVersion11 = 11;
 inline constexpr u32 kClientPreferencesLegacyVersion = 10;
 inline constexpr u32 kClientPreferencesLegacyRecordBytes = 96;
 
@@ -261,7 +264,7 @@ constexpr ClientPreferences client_preferences_defaults() noexcept {
     preferences.reduced_motion_sync = preferences.display_name_styles = preferences.profile_decorations = true;
     preferences.streamer_hide_personal = preferences.streamer_hide_invites = true;
     preferences.streamer_disable_sounds = preferences.streamer_disable_notifications = true;
-    preferences.pause_server_messages = true;
+    preferences.pause_server_messages = false;
     preferences.message_logger_enabled = true;
     preferences.auto_deep_sleep = true;
     preferences.auto_deep_sleep_minutes = kClientPreferencesAutoDeepSleepDefaultMinutes;

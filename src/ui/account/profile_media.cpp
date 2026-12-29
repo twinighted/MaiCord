@@ -352,16 +352,59 @@ bool member_row_media(const MemberListScene& s, u32 index, bool visible_only, Me
             user_appearance_find(s.users->appearance, row.user_id, s.source->guild_id)};
     return true;
 }
-// Member rows are letter tiles: no avatar, nameplate, decoration, badge or emoji image is resolved or fetched.
-bool member_layer_media(const MemberListScene&, u32, const MemberRowMedia&, MemberMedia, const UiBadgeWidget*,
-                        ProfileMedia*) noexcept {
-    return false;
+// One layer of member_media_resolve. `badge` is the row's member_list_badge_resolve when the caller holds it.
+bool member_layer_media(const MemberListScene& s, u32 index, const MemberRowMedia& m, MemberMedia layer,
+                        const UiBadgeWidget* badge, ProfileMedia* out) noexcept {
+    (void)index;
+    const auto& row = *m.row;
+    const auto *r = m.node, *avatar = m.avatar;
+    const auto *global = m.global, *guild = m.guild;
+    ProfileMedia& result = start(out);
+    result.clip = s.viewport;
+    result.rectangle = avatar->rectangle;
+    if (layer == MemberMedia::status_emoji) {
+        // Custom (server) status emojis are removed.
+        (void)global;
+        (void)guild;
+        return false;
+    }
+    // Nameplates, avatar decorations and server badges are removed: only a member's avatar resolves here.
+    (void)badge;
+    (void)r;
+    if (layer != MemberMedia::avatar) return false;
+    auto& url = result.url;
+    cdn_root(&url);
+    auto format = MediaAttachmentFormat::webp;
+    bool animated = false;
+    Utf8View hash{};
+    // Only a per-guild avatar needs its own URL identity. Plain avatars use
+    // the shared user-avatar key (member_plain_avatar_resolve), so the
+    // timeline, DM rows and member list decode each avatar once.
+    if (!guild || !guild->avatar.bytes || !s.source->guild_id) return false;
+    hash = guild->avatar.view();
+    if (!asset(hash)) return false;
+    member_path(&url, s.source->guild_id, row.user_id);
+    append(&url, "avatars/");
+    append(&url, hash);
+    append(&url, ".webp?size=64");
+    animated = ui_guild_banner_animated_hash(hash);
+    result.circular = true;
+    if (animated && format == MediaAttachmentFormat::webp) append(&url, "&animated=true");
+    result.key = profile_key(url, format, animated);
+    return media_asset_key_valid(result.key);
 }
 // member_plain_avatar_resolve past its row checks. `guild` is the user's server appearance record (null outside a
 // server).
-bool member_plain_avatar(const MemberListScene&, const MemberListRowWidget&, const UiLayoutNode&,
-                         const UserAppearanceRecord*, AvatarMedia*) noexcept {
-    return false;
+bool member_plain_avatar(const MemberListScene& s, const MemberListRowWidget& row, const UiLayoutNode& avatar,
+                         const UserAppearanceRecord* guild, AvatarMedia* out) noexcept {
+    if (guild && guild->avatar.bytes) return false;
+    const auto* user = user_store_find(*s.users, row.user_id);
+    if (!user) return false;
+    const Utf8View hash = user_store_avatar_hash(*user);
+    MediaAssetKey key;
+    if (!avatar_media_key(row.user_id, hash, &key)) return false;
+    *out = {key, hash, avatar.rectangle, s.viewport};
+    return true;
 }
 } // namespace
 bool member_media_resolve(const MemberListScene& s, u32 index, MemberMedia layer, ProfileMedia* out) noexcept {

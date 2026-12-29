@@ -128,21 +128,32 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
         checksum();
         return reject(ClientPreferencesError::format);
     };
-    check(reset() && record[8] == 12 && record[12] == kBytes && record[17] == 30 && record[18] == 100 &&
+    check(reset() && record[8] == 13 && record[12] == kBytes && record[17] == 30 && record[18] == 100 &&
               byte_load_le32(record + 20) == 0x6935b8 && byte_load_le16(record + 40) == 120 &&
               record[42] == 3 && record[43] == 40,
           "preferences: portable fields use a trailing checksum without struct serialization");
     // Older version 11 records may set bit 6 (the removed Developer Mode switch) and bytes 80..87 (the removed Test
-    // Mode id). They still load; the removed values are ignored and written back clear under version 12.
+    // Mode id). They still load; the removed values are ignored and written back clear under the current version.
     reset();
     record[17] |= 64;
-    byte_store_le32(record + 8, kClientPreferencesPreviousVersion);
+    byte_store_le32(record + 8, kClientPreferencesLegacyVersion11);
     byte_store_le64(record + 80, 0x1122334455667788ull);
     checksum();
     check(client_preferences_decode({record, kBytes}, &decoded).ok() && !decoded.legacy_reserved &&
-              decoded.legacy_application == 0 && client_preferences_encode(decoded, {record, kBytes}).ok() &&
-              record[17] == 30 && byte_load_le64(record + 80) == 0,
+              decoded.legacy_application == 0 && !decoded.pause_server_messages && decoded.message_logger_enabled &&
+              client_preferences_encode(decoded, {record, kBytes}).ok() && record[17] == 30 &&
+              byte_load_le64(record + 80) == 2,
           "preferences: removed Developer Mode and Test Mode record fields load cleanly and save as zero");
+    // Version 12 saved the old paused-messages default in byte 80 bit 1: it loads with server messages checked and
+    // keeps every other switch, including Auto Deep Sleep.
+    reset();
+    record[80] = 0;
+    record[81] = static_cast<u8>(1 | (6 << 1));
+    byte_store_le32(record + 8, kClientPreferencesPreviousVersion);
+    checksum();
+    check(client_preferences_decode({record, kBytes}, &decoded).ok() && !decoded.pause_server_messages &&
+              decoded.message_logger_enabled && !decoded.auto_deep_sleep && decoded.auto_deep_sleep_minutes == 7,
+          "preferences: version 12's paused-message default migrates to checked and keeps Auto Deep Sleep");
     decoded = sentinel;
     bool old_versions = true;
     for (u32 version = 1; version < kClientPreferencesLegacyVersion; ++version)
@@ -156,7 +167,7 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
         record[offset] ^= mask;
         return reject(error);
     };
-    check(tampered(0, 1, ClientPreferencesError::format) && tampered(8, 1, ClientPreferencesError::version) &&
+    check(tampered(0, 1, ClientPreferencesError::format) && tampered(8, 2, ClientPreferencesError::version) &&
               tampered(12, kBytes ^ 32, ClientPreferencesError::format) &&
               tampered(kSum, 1, ClientPreferencesError::checksum) && tampered(17, 1, ClientPreferencesError::checksum),
           "preferences: a damaged magic, future version, wrong header length, checksum or value is refused intact");
@@ -290,10 +301,17 @@ void test_client_preferences(void (*check)(bool, const char*) noexcept) noexcept
     auto logger = defaults;
     logger.message_logger_enabled = false;
     check(reset() && !(record[80] & 4) && round(logger) && (record[80] & 4) && !decoded.message_logger_enabled &&
-              decoded.pause_server_messages && !decoded.deep_sleep,
+              !decoded.pause_server_messages && !decoded.deep_sleep,
           "preferences: Message Logger off roundtrips at byte 80 bit 2");
     check(round(defaults) && defaults.message_logger_enabled && !(record[80] & 4) && decoded.message_logger_enabled,
           "preferences: Message Logger is on by default");
+    // Server messages are checked by default (bit 1 zero); pausing stores it inverted in byte 80 bit 1.
+    auto paused = defaults;
+    paused.pause_server_messages = true;
+    check(round(defaults) && record[80] == 2 && !decoded.pause_server_messages,
+          "preferences: server messages are checked by default");
+    check(reset() && round(paused) && record[80] == 0 && decoded.pause_server_messages,
+          "preferences: pausing server messages roundtrips at byte 80 bit 1");
     // Auto Deep Sleep is on by default at one minute, stored in byte 81: bit 0 off, bits 1..6 minutes minus one.
     check(round(defaults) && record[81] == 0 && defaults.auto_deep_sleep &&
               defaults.auto_deep_sleep_minutes == 1 && decoded.auto_deep_sleep &&
