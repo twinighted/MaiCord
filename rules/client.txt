@@ -16,7 +16,7 @@ if windows
 # The account module, linked into MaiCord.exe (and through the account host into every test that drives it).
 library maicord_account_module
     src/app/ chat/polls/account_message_poll settings/account_settings_rest
-    account/account_module account/account_module_login account/account_module_requests
+    account/account_module account/account_module_login account/account_module_requests account/spotify_activity
     chat/search/account_message_search media/account_media_catalog guild/account_guild_assets media/guild_image
     media/profile_image account/account_profile_edit
 # The linker map of every client link, in the tree (the audit's processor entry check reads it). The DLLs the device

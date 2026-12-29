@@ -6,6 +6,7 @@
 #include "maicord/app/account/account_session_store.hpp"
 #include "maicord/app/account/client_session_metadata.hpp"
 #include "maicord/app/media/account_media_worker.hpp"
+#include "maicord/app/account/spotify_activity.hpp"
 #include "maicord/app/account/user_account_coordinator.hpp"
 #include "maicord/app/account/user_client_configuration.hpp"
 
@@ -34,6 +35,9 @@ struct AccountDownloadOwner {
 struct AccountModuleRuntime {
     UserAccountCoordinator coordinator;
     AccountMediaWorker media;
+    // The linked Spotify account's playing track, polled while the account runs.
+    SpotifyActivity spotify;
+    bool spotify_republish;
     HttpsFileUpload upload;
     u64 upload_id;
     AccountDownloadOwner* download;

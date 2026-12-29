@@ -44,6 +44,7 @@ bool gateway_client_local_presence(GatewayClient*, const GatewayLocalPresence* i
 // The linked Spotify account's playback (the session's "Listening to Spotify" activity). A non-null input replaces
 // it and republishes opcode 3 when it changed; null clears it. It is sent only while activity sharing is on, the
 // status is not invisible and no other listening activity is shared. Returns false for invalid input.
+bool gateway_client_local_spotify(GatewayClient*, const GatewayLocalSpotify* input) noexcept;
 void gateway_client_activity_changed(GatewayClient*) noexcept;
 AccountRequirement gateway_client_required_action(const GatewayClient* client) noexcept;
 
