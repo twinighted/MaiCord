@@ -86,7 +86,7 @@ library maicord_account_media src/app/ media/local_video_poster media/account_me
     media/account_media_requests media/account_media_local_preview media/regional_flag_assets media/account_media_worker
     media/account_media_worker_lanes media/account_media_video media/account_video_session
     media/account_video_session_audio src/platform/ decode/mp4_decoder decode/h264_gpu_decoder decode/hevc_gpu_decoder
-    decode/h264_gpu_configuration platform/decode/gpu_decoder_surfaces
+    decode/h264_gpu_configuration decode/h264_gpu_configuration decode/gpu_decoder_surfaces
 library maicord_text src/ui/ text/text text/native_text_candidate text/native_text_catalog src/ core/log
 # The native layout adapter is compiled for size by a minsize attribute region in its source, which leaves
 # retained-layout publication and the single-line entry optimized for speed.
