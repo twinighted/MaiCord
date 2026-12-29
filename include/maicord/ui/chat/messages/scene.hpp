@@ -236,7 +236,7 @@ inline constexpr u32 kMessageSceneIntroSpanMaximum = 4;
 struct MessageSceneIntro {
     MessageSceneIntroKind kind;
     bool locked; // private channel / private thread glyph
-    u64 user_id; // DM recipient whose avatar fills the circle; zero otherwise
+    u64 user_id; // DM recipient the intro names; avatars are removed, so the circle has no picture
     u64 channel_id;
     // text = header | subtitle | description, without separators.
     u32 header_bytes, subtitle_bytes, description_bytes;

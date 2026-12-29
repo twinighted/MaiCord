@@ -85,8 +85,7 @@
     // as a timer that made a visual deadline due does above: the next turn would only wait for that slot and find it
     // free (DXGI's waitable stays set between frames), then present the same state.
     if (!begin_frame && dispatched_messages && frame_handle_index == 0xFFFFFFFFu && g_app.frame_pending &&
-        application_window_shown() && !application_window_covered() && g_app.renderer_ready &&
-        !g_app.renderer.live_resize &&
+        application_window_presenting() && g_app.renderer_ready && !g_app.renderer.live_resize &&
         gpu_frame_clock_waitable(&g_app.renderer.graphics.surface) &&
         !application_frame_retry_waiting(clock_monotonic_milliseconds()) &&
         gpu_frame_try_acquire(&g_app.renderer.graphics.surface)) {
@@ -307,10 +306,12 @@
     if (g_app.window && application_window_shown()) {
         const u32 live = window_state(g_app.window);
         const bool live_covered = (live & kApplicationWindowStateCovered) != 0;
-        if (live_covered != application_window_covered())
+        if (live_covered != application_window_covered()) {
             application_window_observe_position(g_app.window, live & ~static_cast<u32>(state_geometry));
+            if (!application_window_covered()) application_repaint();
+        }
     }
-    if (!application_window_covered()) application_present_pending_frame();
+    if (application_window_presenting()) application_present_pending_frame();
 #if !defined(MAICORD_ISOLATED_MAIN)
     if (!remote_auth_started && g_app.first_present_recorded) {
         remote_auth_started = true;

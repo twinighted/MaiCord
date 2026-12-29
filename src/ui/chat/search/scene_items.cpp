@@ -941,8 +941,8 @@ bool paint_items(PaintStream* out, const UiSearchScene& s, const Theme& theme,
 #if defined(MAICORD_TOUCH_SHELL)
         // Discord's card (touch_card_geometry): its ground; the thumbnail with its top corners rounded and a hairline
         // under it, holding the picture (drawn over the paint with the card's corners: the quad reaches past the
-        // thumbnail's bottom, which clips it square) or the item's glyph; the author's avatar placeholder (the renderer
-        // draws the avatar over it) and the channel's glyph.
+        // thumbnail's bottom, which clips it square) or the item's glyph; the author's placeholder cell (avatars are
+        // removed, so no picture is drawn over it) and the channel's glyph.
         if (touch_cards(s)) {
             const UiTouchTableColors colors = ui_touch_table_colors(theme);
             const UiSearchCardGeometry card = touch_card_geometry(screen);

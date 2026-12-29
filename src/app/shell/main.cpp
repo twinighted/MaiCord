@@ -142,11 +142,12 @@ __declspec(noinline) void maintain_renderer_caches(u64 now_ms) noexcept {
     // animation frames go (on Android its previews too; renderer_set_shown), and with them the decoders of looping
     // videos (a DXVA decoder of a 496 x 288 GIF holds about 4 MB of private and 4 MB of GPU memory; c2.qti.avc.decoder
     // four 3 MiB input buffers).
-    renderer_set_shown(&g_app.renderer, application_window_shown(), now_ms);
+    const bool presenting = application_window_presenting();
+    renderer_set_shown(&g_app.renderer, presenting, now_ms);
     const bool released = g_app.renderer.hidden_media_released;
-    // A visible window trims its glyph atlas only as part of a frame it already draws: evicting glyphs rebuilds the
-    // text and presents a frame, which an idle client must not do. A hidden window keeps the trim schedule.
-    renderer_media_maintain(&g_app.renderer, now_ms, !application_window_shown() || g_app.frame_pending);
+    // Glyphs are trimmed only as part of a frame the window already draws. A hidden, minimized or covered window has
+    // no visible glyphs: its trim wait must not wake the loop or rebuild text.
+    renderer_media_maintain(&g_app.renderer, now_ms, presenting && g_app.frame_pending);
     if (!released && g_app.renderer.hidden_media_released && g_app.account.instance)
         account_module_media_release_videos(g_app.account.instance);
     if (renderer_glyph_atlas_take_stale(&g_app.renderer)) {

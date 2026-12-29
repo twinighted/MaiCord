@@ -94,14 +94,13 @@ MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     check(desktop_tray_click(true, false, false, true, 0) == DesktopTrayClick::reveal,
           "a tray click reveals a hidden window from Deep Sleep");
 
-    // Hidden/minimized frame pacing: at most one changed frame per second; shown windows are never paced here.
+    // Hidden/minimized/covered windows never present or ask for a frame deadline; changed state waits for showing.
     check(hidden_frame_allowed(true, true, 0, 100) && hidden_frame_deadline(true, true, 0, 100) == 0,
           "a shown window keeps normal on-demand frames");
     check(!hidden_frame_allowed(false, false, 0, 100) && hidden_frame_deadline(false, false, 0, 100) == 0,
           "a hidden window with nothing changed skips the redraw");
-    check(hidden_frame_allowed(false, true, 0, 100) && hidden_frame_deadline(false, true, 0, 100) == 100 &&
-              !hidden_frame_allowed(false, true, 100, 1'099) && hidden_frame_allowed(false, true, 100, 1'100) &&
-              hidden_frame_deadline(false, true, 100, 500) == 1'100,
-          "a hidden window redraws a change at most once per second");
+    check(!hidden_frame_allowed(false, true, 0, 100) && hidden_frame_deadline(false, true, 0, 100) == 0 &&
+              !hidden_frame_allowed(false, true, 1'100, 1'200),
+          "a hidden window never presents a changed frame or wakes on a frame deadline");
     test_exit(failures, "tray click");
 }

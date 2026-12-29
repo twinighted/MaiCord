@@ -58,6 +58,11 @@ inline bool application_window_shown() noexcept {
 inline bool application_window_covered() noexcept {
     return g_window_state.visible && !g_window_state.minimized && g_window_state.covered;
 }
+// The single "a frame can be seen" predicate: shown and not fully covered. Hidden, minimized and covered windows do
+// not present, trim glyphs or run visual timers; they draw the pending state when they present again.
+inline bool application_window_presenting() noexcept {
+    return application_window_shown() && !application_window_covered();
+}
 inline bool application_window_foreground() noexcept { return g_window_state.foreground; }
 inline bool application_window_keyboard_focus() noexcept { return g_window_state.keyboard_focus; }
 // Window focus as the official client sees it (its WINDOW_FOCUS state): a

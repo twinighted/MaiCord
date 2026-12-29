@@ -149,8 +149,7 @@ struct UiQuickSwitcherMedia {
 };
 bool ui_quick_switcher_scene_media(const UiQuickSwitcherScene&, u32 slot, const ChatStateStore* state,
                                    UiQuickSwitcherMedia*) noexcept;
-// Above the row avatars (drawn after their media): status dots of people and
-// direct messages at the avatar's lower right, as the DM list draws them.
+// Status dots of people and direct messages at the row's leading status slot (avatars are removed).
 UiRect ui_quick_switcher_scene_status_rectangle(const UiQuickSwitcherScene&, u32 slot) noexcept;
 bool ui_quick_switcher_scene_presence_paint(const UiQuickSwitcherScene&, const Theme&, PaintStream*) noexcept;
 // Modal backdrops dismiss on click but stay an arrow.

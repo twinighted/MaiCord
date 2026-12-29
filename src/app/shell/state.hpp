@@ -639,7 +639,7 @@ void application_auto_deep_sleep_note_input(u64 now_ms) noexcept;
 void application_auto_deep_sleep_settings_changed(u64 now_ms) noexcept;
 u64 application_auto_deep_sleep_next_wake(u64 now_ms) noexcept;
 bool application_auto_deep_sleep_tick(u64 now_ms) noexcept;
-// Hidden/minimized frame pacing: at most one changed frame per second, and none while nothing changed.
+// Hidden, minimized and covered windows never present or wake on a frame deadline; the pending state draws on show.
 u64 application_hidden_frame_next_wake(u64 now_ms) noexcept;
 bool application_hidden_frame_allowed(u64 now_ms) noexcept;
 void application_hidden_frame_presented(u64 now_ms) noexcept;

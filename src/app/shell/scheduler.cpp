@@ -213,7 +213,8 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     // A visible window defers the glyph atlas trim to a frame it already draws (maintain_renderer_caches): its
     // deadline must not wake an idle client. A hidden window keeps the trim schedule.
     limit_timeout(timeout, now_ms,
-                  renderer_media_next_trim_ms(g_app.renderer, !application_window_shown() || g_app.frame_pending));
+                  renderer_media_next_trim_ms(g_app.renderer,
+                                               application_window_presenting() && g_app.frame_pending));
     // Account deadlines are served by the pump, which needs a running instance
     // (application_nonvisual_wake_due); a stopped account waits for its reconnect.
     const bool account_running = g_app.account.instance && !g_app.account.stop_failed;

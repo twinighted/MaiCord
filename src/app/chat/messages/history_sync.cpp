@@ -984,9 +984,10 @@ MessageHistoryApplyResult message_history_catchup_apply_page(
         catchup->state = MessageHistoryCatchupState::request_required;
     } else if (tail_reached) {
         message_history_catchup_complete(catchup, pump);
-    } else if (previous_cursor != 0 && (applied.inserted == 0 || page.newest_id <= previous_cursor)) {
-        // A full page that adds no row or does not advance the cursor would be
-        // requested again forever: complete the catch-up instead of looping.
+    } else if (previous_cursor != 0 && page.newest_id <= previous_cursor) {
+        // A full page that does not advance the cursor would be requested again
+        // forever: complete the catch-up instead of looping. A page that advances
+        // the cursor continues even when its rows were already resident.
         message_history_catchup_complete(catchup, pump);
     } else {
         catchup->cursor_after = page.newest_id;

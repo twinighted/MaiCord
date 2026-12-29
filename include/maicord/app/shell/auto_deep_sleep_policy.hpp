@@ -10,9 +10,6 @@ namespace maicord {
 // Deep Sleep waits for the window to be shown once before it can arm again.
 inline constexpr u32 kAutoDeepSleepMaximumMinutes = 60;
 inline constexpr u64 kAutoDeepSleepMinuteMs = 60'000;
-// While the window is hidden, a changed frame repaints at most once per second. A hidden window with no change
-// repaints nothing.
-inline constexpr u32 kHiddenFrameIntervalMs = 1'000;
 // Deep Sleep waits with no deadline timer (Windows INFINITE): only handles, tray/RPC messages or quit wake it.
 inline constexpr u32 kDeepSleepWaitTimeoutMs = 0xFFFF'FFFFu;
 
@@ -73,20 +70,20 @@ inline bool auto_deep_sleep_due(const AutoDeepSleepPolicy& policy, bool enabled,
     return deadline != 0 && now_ms >= deadline;
 }
 
-// Hidden-window frame pacing: when hidden, one frame per second at most; shown windows keep their normal
-// on-demand flow. Returns the next monotonic ms the hidden window should present, or zero if none is needed.
+// Hidden-window frame policy: a hidden, minimized or covered window never presents and wakes on no frame deadline;
+// its pending state draws when it shows again. A shown window keeps its normal on-demand frames.
 inline u64 hidden_frame_deadline(bool shown, bool frame_pending, u64 last_present_ms, u64 now_ms) noexcept {
-    if (shown || !frame_pending) return 0;
-    if (!last_present_ms) return now_ms ? now_ms : 1;
-    const u64 due = last_present_ms + kHiddenFrameIntervalMs;
-    if (due <= now_ms) return now_ms ? now_ms : 1;
-    return due;
+    (void)shown;
+    (void)frame_pending;
+    (void)last_present_ms;
+    (void)now_ms;
+    return 0;
 }
 
 inline bool hidden_frame_allowed(bool shown, bool frame_pending, u64 last_present_ms, u64 now_ms) noexcept {
-    if (!frame_pending) return false;
-    if (shown) return true;
-    return !last_present_ms || now_ms >= last_present_ms + kHiddenFrameIntervalMs;
+    (void)last_present_ms;
+    (void)now_ms;
+    return shown && frame_pending;
 }
 
 } // namespace maicord

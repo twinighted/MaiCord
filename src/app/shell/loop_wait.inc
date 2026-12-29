@@ -31,7 +31,7 @@
     // signaling and the watchdog would tick a synthetic 16 ms clock for
     // frames nobody sees. Suspend the frame clock and visual timers; the
     // pending damage presents once the window is restored or uncovered.
-    const bool window_hidden = !application_window_shown() || application_window_covered();
+    const bool window_hidden = !application_window_presenting();
     const bool frame_clock_available = !window_hidden && g_app.renderer_ready &&
                                        !g_app.renderer.live_resize &&
                                        gpu_frame_clock_waitable(&g_app.renderer.graphics.surface);

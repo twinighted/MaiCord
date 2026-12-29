@@ -604,8 +604,8 @@ struct D3D11Renderer {
     u32 settings_choice_media_first_batch, settings_choice_media_end_batch;
     u32 settings_choice_text_first_batch, settings_choice_text_end_batch;
     u32 theme_editor_paint_first_batch, theme_editor_paint_end_batch;
-    // Quick switcher status dots: drawn over its avatar media, faded and
-    // scaled with the popup layer.
+    // Quick switcher status dots (avatars are removed): faded and scaled with
+    // the popup layer.
     u32 quick_switcher_status_first_batch, quick_switcher_status_end_batch;
     u32 theme_editor_text_first_batch, theme_editor_text_end_batch;
     // Settings avatar rows (My account card): media over the page's initials.

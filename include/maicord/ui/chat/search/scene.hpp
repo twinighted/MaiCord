@@ -221,8 +221,9 @@ struct UiSearchTouchNotice {
 };
 struct UiSearchScene;
 UiSearchTouchNotice ui_search_scene_touch_notice(const UiSearchScene&) noexcept;
-// The Members list's visible row `slot` (from the list's first shown row): the member's row and its avatar circle,
-// clipped to the body; false for a heading, a channel or a slot past the shown rows.
+// The Members list's visible row `slot` (from the list's first shown row): the member's row and its picture cell
+// (avatars are removed, so no picture is drawn), clipped to the body; false for a heading, a channel or a slot past
+// the shown rows.
 bool ui_search_scene_list_avatar(const UiSearchScene&, u32 slot, const UiSearchTouchListRow** row, UiRect* rectangle,
                                  UiRect* clip) noexcept;
 #endif
@@ -291,8 +292,8 @@ bool ui_search_scene_scroll(UiSearchScene*, float offset) noexcept;
 float ui_search_scene_scroll_maximum(const UiSearchScene&) noexcept;
 bool ui_search_scene_filter_choice_geometry(const UiSearchScene&, u32 source_index, UiRect*,
                                             UiRect*) noexcept;
-// A visible from:/mentions: people row's avatar circle; the renderer draws the
-// user's avatar over the placeholder.
+// A visible from:/mentions: people row's picture cell; avatars are removed, so
+// only the placeholder cell exists.
 bool ui_search_scene_filter_choice_avatar(const UiSearchScene&, u32 source_index, UiRect* rectangle,
                                           UiRect* clip) noexcept;
 UiSearchTarget ui_search_scene_hit_test(const UiSearchScene&, float x, float y) noexcept;
