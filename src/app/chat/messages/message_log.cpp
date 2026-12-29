@@ -1,6 +1,6 @@
 #include "maicord/app/chat/messages/message_log.hpp"
+#include "maicord/core/byte_order.hpp"
 #include "maicord/core/data_path.hpp"
-#include "maicord/core/decimal.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/core/utf.hpp"
 #include "maicord/core/win32_kernel.hpp"
@@ -10,14 +10,34 @@ namespace maicord {
 namespace {
 
 inline constexpr u32 kLogPathCapacity = 512;
-const wchar_t* const kLogPathRelative = L"message-log\\messages.jsonl";
-const wchar_t* const kLogPreviousPathRelative = L"message-log\\messages.previous.jsonl";
+const wchar_t* const kLogPathRelative = L"message-log\\messages.bin";
+const wchar_t* const kLogPreviousPathRelative = L"message-log\\messages.previous.bin";
+const wchar_t* const kLegacyLogPathRelative = L"message-log\\messages.jsonl";
+const wchar_t* const kLegacyPreviousPathRelative = L"message-log\\messages.previous.jsonl";
 constexpr FileOpen kLogOpen{FileAccess::write, FileCreate::open_always,
                             kFileShareRead | kFileShareWrite | kFileShareDelete, kFileSequential};
 constexpr FileOpen kLogCreate{FileAccess::write, FileCreate::create_always,
                               kFileShareRead | kFileShareWrite | kFileShareDelete, kFileSequential};
 constexpr FileOpen kLogRead{FileAccess::read, FileCreate::existing,
                             kFileShareRead | kFileShareWrite | kFileShareDelete, kFileSequential};
+
+// One record: a fixed little-endian header (56 bytes) and the content then author name bytes. The operation byte
+// keeps the low operation bits, kMessageLogBulkFlag and kBinaryTruncatedFlag. Payload lengths are checked against
+// the fixed buffer before any byte is trusted, so a torn tail ends a scan instead of reading past it.
+inline constexpr u32 kRecordHeaderBytes = 56;
+inline constexpr u32 kRecordMaximumPayloadBytes = kMessageLogRecordMaximumBytes - kRecordHeaderBytes;
+inline constexpr u8 kBinaryTruncatedFlag = 0x40;
+inline constexpr u32 kAuthorNameMaximumBytes = 256;
+inline constexpr u32 kHeaderLengthOffset = 0;
+inline constexpr u32 kHeaderOperationOffset = 4;
+inline constexpr u32 kHeaderIdOffset = 8;
+inline constexpr u32 kHeaderChannelOffset = 16;
+inline constexpr u32 kHeaderAuthorOffset = 24;
+inline constexpr u32 kHeaderTimestampOffset = 32;
+inline constexpr u32 kHeaderEditedOffset = 40;
+inline constexpr u32 kHeaderContentBytesOffset = 48;
+inline constexpr u32 kHeaderNameBytesOffset = 52;
+static_assert(kRecordHeaderBytes == 56);
 
 SRWLOCK g_lock = SRWLOCK_INIT;
 struct State {
@@ -32,77 +52,17 @@ State g_state;
 wchar_t g_path[kLogPathCapacity];
 wchar_t g_previous[kLogPathCapacity];
 u64 g_recent[kMessageLogRecentIds];
-char g_line[kMessageLogLineMaximumBytes];
+u8 g_record[kMessageLogRecordMaximumBytes];
+static_assert(kMessageLogRecordMaximumBytes >= kRecordHeaderBytes);
 // On-demand lookup scratch (touched only while a lookup runs).
-char g_scan_chunk[8192];
-char g_scan_line[kMessageLogLineMaximumBytes];
-char g_scan_content[kMessageLogLineMaximumBytes];
-char g_lookup_newest[kMessageLogLineMaximumBytes];
-char g_lookup_oldest[kMessageLogLineMaximumBytes];
-u32 g_scan_content_bytes;
+u8 g_scan_record[kMessageLogRecordMaximumBytes];
+char g_lookup_newest[kMessageLogRecordMaximumBytes];
+char g_lookup_oldest[kMessageLogRecordMaximumBytes];
 u32 g_lookup_newest_bytes;
 u32 g_lookup_oldest_bytes;
 u64 g_lookup_id;
 u8 g_lookup_newest_op;
 bool g_lookup_found, g_lookup_edit_seen;
-
-struct Writer {
-    u32 count;
-    bool append(char c) noexcept {
-        if (count >= kMessageLogLineMaximumBytes) return false;
-        g_line[count++] = c;
-        return true;
-    }
-    bool append(const char* text, u32 bytes) noexcept {
-        if (bytes > kMessageLogLineMaximumBytes - count) return false;
-        copy_bytes(g_line + count, text, bytes);
-        count += bytes;
-        return true;
-    }
-    template <usize N>
-    bool append_literal(const char (&text)[N]) noexcept {
-        return append(text, static_cast<u32>(N - 1));
-    }
-    bool append_u64(u64 value) noexcept {
-        char digits[20];
-        const u32 n = decimal_write(digits, value);
-        if (n > kMessageLogLineMaximumBytes - count) return false;
-        copy_bytes(g_line + count, digits, n);
-        count += n;
-        return true;
-    }
-    // JSON string body (without the quotes); room for the closing quote is kept by the caller. Stops early and
-    // reports truncation when the line is full or `limit` bytes were taken.
-    bool append_escaped(ConstSlice<char> text, u32 limit, bool* truncated) noexcept {
-        static constexpr char kHex[] = "0123456789abcdef";
-        u32 offset = 0;
-        while (offset < text.count && offset < limit) {
-            const unsigned char c = static_cast<unsigned char>(text.data[offset]);
-            const u32 need = c == '"' || c == '\\' ? 2u : c < 0x20 ? 6u : 1u;
-            // Keep room for the closing quote and the trailing ,"truncated":true.
-            if (count + need >= kMessageLogLineMaximumBytes - 32) {
-                *truncated = true;
-                break;
-            }
-            if (c == '"' || c == '\\') {
-                g_line[count++] = '\\';
-                g_line[count++] = static_cast<char>(c);
-            } else if (c < 0x20) {
-                g_line[count++] = '\\';
-                g_line[count++] = 'u';
-                g_line[count++] = '0';
-                g_line[count++] = '0';
-                g_line[count++] = kHex[c >> 4];
-                g_line[count++] = kHex[c & 15];
-            } else {
-                g_line[count++] = static_cast<char>(c);
-            }
-            ++offset;
-        }
-        if (offset < text.count) *truncated = true;
-        return true;
-    }
-};
 
 bool ensure_open() noexcept {
     if (g_state.file && g_state.file != INVALID_HANDLE_VALUE) return true;
@@ -119,12 +79,30 @@ bool ensure_open() noexcept {
     }
     g_state.bytes = 0;
     file_size(g_state.file, &g_state.bytes);
+    // A file from an older, larger cap cannot keep the total log over budget: drop it and its previous rotation.
+    if (g_state.bytes > kMessageLogFileMaximumBytes) {
+        file_close(g_state.file);
+        g_state.file = nullptr;
+        g_state.bytes = 0;
+        wchar_t old_previous[kLogPathCapacity];
+        if (data_path(old_previous, kLogPathCapacity, kLogPreviousPathRelative, false).ok()) file_remove(old_previous);
+        g_state.file = file_open(g_path, kLogCreate);
+    }
+    if (g_state.file == INVALID_HANDLE_VALUE || !g_state.file) {
+        g_state.file = nullptr;
+        g_state.failed = true;
+        return false;
+    }
     if (!file_seek(g_state.file, g_state.bytes)) {
         file_close(g_state.file);
         g_state.file = nullptr;
         g_state.failed = true;
         return false;
     }
+    // The JSONL log is obsolete; remove it with its rotation so no disk use stays outside the 4 MiB budget.
+    wchar_t legacy[kLogPathCapacity];
+    if (data_path(legacy, kLogPathCapacity, kLegacyLogPathRelative, false).ok()) file_remove(legacy);
+    if (data_path(legacy, kLogPathCapacity, kLegacyPreviousPathRelative, false).ok()) file_remove(legacy);
     return true;
 }
 
@@ -135,7 +113,7 @@ void drop_file() noexcept {
     g_state.failed = true;
 }
 
-// Closes the full file, moves it to messages.previous.jsonl (replacing the older one) and starts an empty file.
+// Closes the full file, moves it to messages.previous.bin (replacing the older one) and starts an empty file.
 bool rotate() noexcept {
     if (g_state.file && g_state.file != INVALID_HANDLE_VALUE) file_close(g_state.file);
     g_state.file = nullptr;
@@ -166,151 +144,95 @@ void remember_recent(u64 id) noexcept {
     ++g_state.recent_next;
 }
 
-
-// Decodes one JSON string at *at (the opening quote) into out[0..cap), advancing past its closing quote.
-bool scan_string(const char* s, u32 n, u32* at, char* out, u32 cap, u32* written) noexcept {
-    if (*at >= n || s[*at] != '"') return false;
-    ++*at;
-    u32 w = 0;
-    while (*at < n) {
-        const char c = s[(*at)++];
-        if (c == '"') {
-            if (written) *written = w;
-            return true;
-        }
-        char decoded = c;
-        if (c == '\\') {
-            if (*at >= n) return false;
-            const char e = s[(*at)++];
-            decoded = e;
-            if (e == 'n') decoded = '\n';
-            else if (e == 'r') decoded = '\r';
-            else if (e == 't') decoded = '\t';
-            else if (e == 'b') decoded = '\b';
-            else if (e == 'f') decoded = '\f';
-            else if (e == 'u') {
-                if (*at + 4 > n) return false;
-                u32 value = 0;
-                for (u32 i = 0; i < 4; ++i) {
-                    const char h = s[*at + i];
-                    value <<= 4;
-                    value |= h >= '0' && h <= '9' ? static_cast<u32>(h - '0')
-                             : h >= 'a' && h <= 'f' ? static_cast<u32>(h - 'a' + 10)
-                             : h >= 'A' && h <= 'F' ? static_cast<u32>(h - 'A' + 10)
-                                                    : 0u;
-                }
-                *at += 4;
-                decoded = static_cast<char>(value & 0xFF);
-            }
-        }
-        if (out && w < cap) out[w++] = decoded;
-    }
-    return false;
+u32 utf8_cut(const char* data, u32 bytes, u32 limit) noexcept {
+    if (!data) return 0;
+    if (limit > bytes) limit = bytes;
+    // Keep a whole UTF-8 character at the cut.
+    while (limit && limit < bytes && (static_cast<unsigned char>(data[limit]) & 0xC0) == 0x80) --limit;
+    return limit;
 }
 
-bool key_is(const char* key, u32 len, const char* want) noexcept {
-    u32 i = 0;
-    for (; i < len && want[i]; ++i)
-        if (key[i] != want[i]) return false;
-    return i == len && !want[i];
+u32 encode_record(const MessageLogRecord& record, u8 operation) noexcept {
+    u32 name_bytes = record.author_name.data ? record.author_name.bytes : 0;
+    if (name_bytes > kAuthorNameMaximumBytes) name_bytes = kAuthorNameMaximumBytes;
+    name_bytes = utf8_cut(record.author_name.data, name_bytes, name_bytes);
+    u32 content_bytes = record.content.data ? record.content.bytes : 0;
+    const u32 room = kRecordMaximumPayloadBytes > name_bytes ? kRecordMaximumPayloadBytes - name_bytes : 0;
+    const u32 content_limit = utf8_cut(record.content.data, content_bytes, room);
+    const bool truncated = content_limit < content_bytes || name_bytes < (record.author_name.data ? record.author_name.bytes : 0);
+    content_bytes = content_limit;
+    u32 payload_bytes = content_bytes + name_bytes;
+    u8* const out = g_record;
+    clear_bytes(out, kRecordHeaderBytes);
+    byte_store_le32(out + kHeaderLengthOffset, payload_bytes);
+    out[kHeaderOperationOffset] = static_cast<u8>(operation | (truncated ? kBinaryTruncatedFlag : 0));
+    byte_store_le64(out + kHeaderIdOffset, record.id);
+    byte_store_le64(out + kHeaderChannelOffset, record.channel_id);
+    byte_store_le64(out + kHeaderAuthorOffset, record.author_id);
+    byte_store_le64(out + kHeaderTimestampOffset, record.timestamp_ms);
+    byte_store_le64(out + kHeaderEditedOffset, record.edited_timestamp_ms);
+    byte_store_le32(out + kHeaderContentBytesOffset, content_bytes);
+    byte_store_le32(out + kHeaderNameBytesOffset, name_bytes);
+    if (content_bytes) copy_bytes(out + kRecordHeaderBytes, record.content.data, content_bytes);
+    if (name_bytes)
+        copy_bytes(out + kRecordHeaderBytes + content_bytes, record.author_name.data, name_bytes);
+    return kRecordHeaderBytes + payload_bytes;
 }
 
-// Parses one JSON Lines record written by message_log_observe. Content lands in g_scan_content.
-bool scan_log_line(const char* s, u32 n, u8* op, u64* id) noexcept {
-    u32 at = 0;
-    while (at < n && (s[at] == ' ' || s[at] == '\r')) ++at;
-    if (at >= n || s[at] != '{') return false;
-    ++at;
-    *op = 0;
-    *id = 0;
-    g_scan_content_bytes = 0;
-    while (at < n) {
-        while (at < n && (s[at] == ' ' || s[at] == ',')) ++at;
-        if (at >= n) return false;
-        if (s[at] == '}') return true;
-        char key[16];
-        u32 key_len = 0;
-        if (!scan_string(s, n, &at, key, sizeof(key), &key_len)) return false;
-        if (at >= n || s[at] != ':') return false;
-        ++at;
-        if (at >= n) return false;
-        if (s[at] == '"') {
-            u32 len = 0;
-            if (key_is(key, key_len, "op")) {
-                char value[8];
-                if (!scan_string(s, n, &at, value, sizeof(value), &len)) return false;
-                *op = key_is(value, len, "create") ? message_log_create
-                      : key_is(value, len, "edit") ? message_log_edit
-                      : key_is(value, len, "delete") ? message_log_delete
-                                                     : 0;
-            } else if (key_is(key, key_len, "content")) {
-                if (!scan_string(s, n, &at, g_scan_content, sizeof(g_scan_content), &g_scan_content_bytes))
-                    return false;
-            } else if (!scan_string(s, n, &at, nullptr, 0, nullptr)) {
-                return false;
-            }
-        } else if (s[at] == 't' || s[at] == 'f') {
-            while (at < n && s[at] != ',' && s[at] != '}') ++at;
-        } else {
-            u64 value = 0;
-            const u32 start = at;
-            while (at < n && s[at] >= '0' && s[at] <= '9') value = value * 10 + static_cast<u64>(s[at++] - '0');
-            if (at == start) return false;
-            if (key_is(key, key_len, "id")) *id = value;
-        }
+bool read_exact(FileHandle file, void* buffer, u32 bytes) noexcept {
+    auto* const out = static_cast<u8*>(buffer);
+    u32 done = 0;
+    while (done < bytes) {
+        u32 got = 0;
+        if (!file_read(file, out + done, bytes - done, &got) || !got) return false;
+        done += got;
     }
-    return false;
+    return true;
+}
+
+bool valid_operation(u8 operation) noexcept {
+    switch (operation & static_cast<u8>(~kMessageLogBulkFlag)) {
+    case message_log_create:
+    case message_log_edit:
+    case message_log_delete: return true;
+    default: return false;
+    }
 }
 
 void scan_log_file(const wchar_t* path) noexcept {
     const FileHandle file = file_open(path, kLogRead);
     if (file == INVALID_HANDLE_VALUE) return;
-    u32 line_len = 0;
-    bool overlong = false;
     for (;;) {
-        u32 got = 0;
-        if (!file_read(file, g_scan_chunk, sizeof(g_scan_chunk), &got) || !got) break;
-        for (u32 i = 0; i < got; ++i) {
-            const char c = g_scan_chunk[i];
-            if (c == '\n') {
-                u8 op = 0;
-                u64 id = 0;
-                if (!overlong && line_len && scan_log_line(g_scan_line, line_len, &op, &id) && id == g_lookup_id &&
-                    op) {
-                    // Files are scanned oldest first (previous, then current) and lines top to bottom: the last
-                    // matching record is the newest, the first content the original text.
-                    g_lookup_found = true;
-                    g_lookup_newest_op = op;
-                    if (op == message_log_edit) g_lookup_edit_seen = true;
-                    if (op != message_log_delete && g_scan_content_bytes) {
-                        const u32 bytes = minimum<u32>(g_scan_content_bytes, sizeof(g_lookup_newest) - 1);
-                        if (!g_lookup_oldest_bytes) {
-                            copy_bytes(g_lookup_oldest, g_scan_content, bytes);
-                            g_lookup_oldest_bytes = bytes;
-                        }
-                        copy_bytes(g_lookup_newest, g_scan_content, bytes);
-                        g_lookup_newest_bytes = bytes;
-                    }
-                }
-                line_len = 0;
-                overlong = false;
-            } else if (line_len < sizeof(g_scan_line) - 1) {
-                g_scan_line[line_len++] = c;
-            } else {
-                overlong = true;
+        u8* const header = g_scan_record;
+        if (!read_exact(file, header, kRecordHeaderBytes)) break;
+        const u32 payload_bytes = byte_load_le32(header + kHeaderLengthOffset);
+        const u32 content_bytes = byte_load_le32(header + kHeaderContentBytesOffset);
+        const u32 name_bytes = byte_load_le32(header + kHeaderNameBytesOffset);
+        if (payload_bytes > kRecordMaximumPayloadBytes || content_bytes > payload_bytes ||
+            name_bytes != payload_bytes - content_bytes) {
+            break;
+        }
+        if (payload_bytes && !read_exact(file, header + kRecordHeaderBytes, payload_bytes)) break;
+        const u8 operation = header[kHeaderOperationOffset] & static_cast<u8>(~kBinaryTruncatedFlag);
+        const u64 id = byte_load_le64(header + kHeaderIdOffset);
+        if (id != g_lookup_id || !valid_operation(operation)) continue;
+        // Files are scanned oldest first (previous, then current) and records top to bottom: the last matching
+        // record is the newest, the first content the original text.
+        g_lookup_found = true;
+        g_lookup_newest_op = static_cast<u8>(operation & static_cast<u8>(~kMessageLogBulkFlag));
+        if (g_lookup_newest_op == message_log_edit) g_lookup_edit_seen = true;
+        if (g_lookup_newest_op != message_log_delete && content_bytes) {
+            const char* const content = reinterpret_cast<const char*>(header + kRecordHeaderBytes);
+            const u32 bytes = minimum<u32>(content_bytes, sizeof(g_lookup_newest) - 1);
+            if (!g_lookup_oldest_bytes) {
+                copy_bytes(g_lookup_oldest, content, bytes);
+                g_lookup_oldest_bytes = bytes;
             }
+            copy_bytes(g_lookup_newest, content, bytes);
+            g_lookup_newest_bytes = bytes;
         }
     }
     file_close(file);
-}
-
-Utf8View operation_name(u8 operation) noexcept {
-    switch (operation & static_cast<u8>(~kMessageLogBulkFlag)) {
-    case message_log_create: return utf8_literal("create");
-    case message_log_edit: return utf8_literal("edit");
-    case message_log_delete: return utf8_literal("delete");
-    default: return {};
-    }
 }
 
 } // namespace
@@ -318,8 +240,7 @@ Utf8View operation_name(u8 operation) noexcept {
 void message_log_observe(void* context, const MessageLogRecord& record) noexcept {
     static_cast<void>(context);
     const u8 operation = static_cast<u8>(record.operation & static_cast<u8>(~kMessageLogBulkFlag));
-    const Utf8View name = operation_name(operation);
-    if (!name.data || !record.id || !record.channel_id) return;
+    if (!operation || !record.id || !record.channel_id) return;
     AcquireSRWLockExclusive(&g_lock);
     if (operation == message_log_create) {
         if (seen_recent(record.id)) {
@@ -338,59 +259,18 @@ void message_log_observe(void* context, const MessageLogRecord& record) noexcept
         return;
     }
 
-    Writer out{};
-    bool truncated_content = false, truncated_name = false;
-    bool ok = out.append_literal("{\"op\":\"") && out.append(name.data, name.bytes) && out.append('"');
-    if (record.operation & kMessageLogBulkFlag) ok = ok && out.append_literal(",\"bulk\":true");
-    ok = ok && out.append_literal(",\"id\":") && out.append_u64(record.id) && out.append_literal(",\"channel\":") &&
-         out.append_u64(record.channel_id);
-    if (operation != message_log_delete) {
-        ok = ok && out.append_literal(",\"author\":") && out.append_u64(record.author_id) && out.append_literal(",\"ts\":") &&
-             out.append_u64(record.timestamp_ms) && out.append_literal(",\"edited\":") &&
-             out.append_u64(record.edited_timestamp_ms);
-        if (record.author_name.bytes && record.author_name.data) {
-            ok = ok && out.append_literal(",\"author_name\":\"") &&
-                 out.append_escaped(ConstSlice<char>{record.author_name.data, record.author_name.bytes}, 256,
-                                    &truncated_name) &&
-                 out.append('"');
-        }
-        ok = ok && out.append_literal(",\"content\":\"");
-        if (ok && record.content.bytes && record.content.data) {
-            const ConstSlice<char> content{record.content.data, record.content.bytes};
-            // Keep a whole UTF-8 character at the cut: not past the last boundary inside the remaining room.
-            u32 limit = content.count;
-            if (ok) {
-                const u32 room = out.count < kMessageLogLineMaximumBytes - 2 ? kMessageLogLineMaximumBytes - 2 - out.count : 0;
-                if (limit > room) limit = room;
-                while (limit && limit < content.count && (static_cast<unsigned char>(content.data[limit]) & 0xC0) == 0x80)
-                    --limit;
-            }
-            // Keep two bytes for the closing quote so a truncated string still closes.
-            if (limit > 0 && out.count + 1 < kMessageLogLineMaximumBytes) {
-                const u32 save = out.count;
-                ok = out.append_escaped(content, limit, &truncated_content) && out.append('"');
-                if (!ok) out.count = save;
-            } else {
-                ok = ok && out.append('"');
-            }
-        } else {
-            ok = ok && out.append('"');
-        }
-        if (truncated_content || truncated_name) ok = ok && out.append_literal(",\"truncated\":true");
-    }
-    ok = ok && out.append_literal("}\n");
-    if (!ok) {
-        ++g_state.dropped;
-        ReleaseSRWLockExclusive(&g_lock);
-        return;
-    }
-    if (g_state.bytes + out.count > kMessageLogFileMaximumBytes && !rotate()) {
+    // Edits and deletes keep the operation's bulk bit for duplicate-delete tracking; the truncated bit marks
+    // content or author-name truncation at the fixed record budget.
+    const u8 flags = static_cast<u8>((operation & static_cast<u8>(~kMessageLogBulkFlag)) |
+                                     (record.operation & kMessageLogBulkFlag));
+    const u32 bytes = encode_record(record, flags);
+    if (g_state.bytes + bytes > kMessageLogFileMaximumBytes && !rotate()) {
         ++g_state.dropped;
         ReleaseSRWLockExclusive(&g_lock);
         return;
     }
     u32 written = 0;
-    if (!file_write(g_state.file, g_line, out.count, &written) || written != out.count) {
+    if (!file_write(g_state.file, g_record, bytes, &written) || written != bytes) {
         ++g_state.dropped;
         drop_file();
         ReleaseSRWLockExclusive(&g_lock);
@@ -434,6 +314,8 @@ void message_log_wipe() noexcept {
     wchar_t path[kLogPathCapacity];
     if (data_path(path, kLogPathCapacity, kLogPathRelative, false).ok()) file_remove(path);
     if (data_path(path, kLogPathCapacity, kLogPreviousPathRelative, false).ok()) file_remove(path);
+    if (data_path(path, kLogPathCapacity, kLegacyLogPathRelative, false).ok()) file_remove(path);
+    if (data_path(path, kLogPathCapacity, kLegacyPreviousPathRelative, false).ok()) file_remove(path);
     ReleaseSRWLockExclusive(&g_lock);
 }
 

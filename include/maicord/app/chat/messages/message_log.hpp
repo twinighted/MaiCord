@@ -4,21 +4,23 @@
 
 namespace maicord {
 
-// Message Logger: a bounded local record of received messages, edits and deletions as JSON Lines.
-// One file under %LOCALAPPDATA%\MaiCord\message-log\messages.jsonl rotates to messages.previous.jsonl, so the log
-// never holds more than two files of kMessageLogFileMaximumBytes each (8 MiB total) on any disk. Memory is fixed:
-// one shared line buffer, a tiny ring of recent message IDs for de-duplication, no heap allocation.
+// Message Logger: a bounded local binary record of received messages, edits and deletions.
+// One file under %LOCALAPPDATA%\MaiCord\message-log\messages.bin rotates to messages.previous.bin, so the log
+// never holds more than kMessageLogTotalMaximumBytes (4 MiB total) on any disk. Each record has a fixed
+// little-endian header and the content and author name bytes; memory is fixed: one shared record buffer, a tiny ring
+// of recent message IDs for de-duplication, no heap allocation.
 enum MessageLogOperation : u8 { message_log_create = 1, message_log_edit = 2, message_log_delete = 3 };
 // A bulk delete marks each member record with this bit.
 inline constexpr u8 kMessageLogBulkFlag = 0x80;
-inline constexpr u64 kMessageLogFileMaximumBytes = 4ull * 1024 * 1024;
-inline constexpr u32 kMessageLogLineMaximumBytes = 8192;
+inline constexpr u64 kMessageLogFileMaximumBytes = 2ull * 1024 * 1024;
+inline constexpr u64 kMessageLogTotalMaximumBytes = kMessageLogFileMaximumBytes * 2;
+inline constexpr u32 kMessageLogRecordMaximumBytes = 8192;
 inline constexpr u32 kMessageLogRecentIds = 256;
 
 struct MessageLogRecord {
     u8 operation; // MessageLogOperation, optionally with kMessageLogBulkFlag
     u64 id, channel_id, author_id, timestamp_ms, edited_timestamp_ms;
-    // Borrowed only for the call; UTF-8. Content is cut at a character boundary to fit one line.
+    // Borrowed only for the call; UTF-8. Content is cut at a character boundary to fit one record.
     Utf8View content;
     Utf8View author_name;
 };

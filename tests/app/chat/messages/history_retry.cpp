@@ -5,6 +5,8 @@
 #include "maicord/app/chat/messages/history_sync.hpp"
 #include "maicord/app/chat/messages/view_runtime.hpp"
 #include "maicord/app/net/rest_client.hpp"
+#include "maicord/core/arena.hpp"
+#include "../../../support/test_check.hpp"
 
 namespace maicord {
 void test_history_retry(void (*check)(bool, const char*) noexcept) noexcept {
@@ -133,5 +135,65 @@ void test_history_retry(void (*check)(bool, const char*) noexcept) noexcept {
                 timeline.scroll_units == scroll,
             "history server deadlines never enable retries for challenges cancellation or terminal status");
     }
+
+    // L7 visible-page-only window: 50,000 messages through the production history apply keep only the resident
+    // window in RAM. The capped on-disk message log stays the durable record for deleted and edited text; no
+    // history page is retained in RAM beyond kMessageViewItemCapacity.
+    {
+        MessageViewRuntime view{};
+        const ArenaAccount before = arena_account(ArenaTag::messages);
+        const bool ready = message_view_runtime_initialize(&view, 100, 50, false).ok();
+        u64 pages = 0, applied_messages = 0;
+        bool paged = ready;
+        constexpr u64 kMessages = 50'000;
+        constexpr u32 kPage = 25;
+        GatewayMessageEvent page[kPage]{};
+        if (ready) {
+            for (u64 base = kMessages; paged && base > 0; base -= kPage) {
+                u32 count = 0;
+                for (u32 i = 0; i < kPage && base > i; ++i) {
+                    auto& m = page[i];
+                    reset_value(&m);
+                    m.id = base - i;
+                    m.channel_id = 7;
+                    m.author_id = 11;
+                    m.timestamp_ms = 1'760'000'000'000ull + m.id;
+                    m.content = utf8_literal("visible page");
+                    m.author_name = utf8_literal("ab");
+                    m.fields = gateway_message_field_id | gateway_message_field_channel_id |
+                               gateway_message_field_author_id | gateway_message_field_content |
+                               gateway_message_field_timestamp;
+                    ++count;
+                }
+                const auto result = message_timeline_apply_history_page(
+                    &view.timeline, {page, count}, MessageHistoryDirection::older,
+                    MessageContentAvailability::available);
+                paged = result.ok();
+                applied_messages += result.inserted;
+                ++pages;
+            }
+        }
+        const ArenaAccount after = arena_account(ArenaTag::messages);
+        const u64 committed_delta = static_cast<u64>(after.committed - before.committed);
+        test_write_metric("L7 pages applied: ", pages);
+        test_write_metric("L7 messages seen: ", applied_messages);
+        test_write_metric("L7 resident messages: ", view.store.count);
+        test_write_metric("L7 committed RAM bytes: ", committed_delta);
+        test_write_metric("L7 text committed bytes: ", view.store.text_committed);
+        check(paged && pages == kMessages / kPage && applied_messages == kMessages &&
+                  view.store.count == kMessageViewItemCapacity &&
+                  view.timeline.list->count == kMessageViewItemCapacity &&
+                  view.timeline.evicted == kMessages - kMessageViewItemCapacity &&
+                  view.store.text_committed <= 2 * kMessageStoreTextCommitStep &&
+                  committed_delta < 64 * 1024,
+              "history 50k messages keep only the visible page (256 rows) and bounded committed RAM");
+        message_view_runtime_release(&view);
+    }
 }
 } // namespace maicord
+
+// L7's 50,000-message resident-window check also runs as its own Linux and Windows case (MaiCordAppWaveTests).
+MAICORD_TEST_ENTRY(maicord_history_retry_entry) {
+    maicord::test_history_retry(maicord::check);
+    maicord::test_exit(maicord::g_failures, "history_retry");
+}
