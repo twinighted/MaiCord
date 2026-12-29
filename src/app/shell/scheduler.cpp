@@ -33,7 +33,6 @@
 #include "surface_motion.hpp"
 #include "../guild/channel_overview.hpp"
 #include "../chat/channel_snapshots.hpp"
-#include "startup_history.hpp"
 #include "application_startup_shell.hpp"
 #include "background.hpp"
 #include "../chat/threads/actions.hpp"
@@ -53,6 +52,7 @@
 #include "../account/custom_status.hpp"
 #include "../chat/game_lookup.hpp"
 #include "frame_presentation.hpp"
+#include "cpu_stats.hpp"
 
 #include "../account/account_presentation.hpp"
 #include "../account/application_account_module.hpp"
@@ -95,8 +95,8 @@ constexpr WakeSource kWakeSources[]{
     application_scoped_read_next_wake,   application_voice_next_wake,         application_presence_next_wake,
     application_account_reconnect_next_wake, application_message_reaction_next_wake,
     application_thread_actions_next_wake, application_search_navigation_next_wake,
-    application_channel_prefetch_next_wake, application_startup_history_next_wake,
-    application_startup_shell_next_wake, application_author_hydration_next_wake,
+    application_channel_prefetch_next_wake, application_startup_shell_next_wake,
+    application_author_hydration_next_wake,
     application_mention_member_query_next_wake, application_navigation_next_wake,
 };
 constexpr WakeSource kDetailsWakeSources[]{
@@ -210,8 +210,8 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     }
     u32 timeout = account_host_wait_timeout(&g_app.account, now_ms);
     limit_timeout(timeout, now_ms, application_login_browser_deadline());
-    // A visible window defers the glyph atlas trim to a frame it already draws (maintain_renderer_caches): its
-    // deadline must not wake an idle client. A hidden window keeps the trim schedule.
+    // A presenting window defers the glyph atlas trim to a frame it already draws: its deadline must not wake an
+    // idle client. A hidden, minimized or covered window wakes only for the delayed media release and memory return.
     limit_timeout(timeout, now_ms,
                   renderer_media_next_trim_ms(g_app.renderer,
                                                application_window_presenting() && g_app.frame_pending));
@@ -248,6 +248,7 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     limit_timeout(timeout, now_ms, application_login_auth_deadline());
     limit_timeout(timeout, now_ms, application_login_recovery_deadline());
     limit_timeout(timeout, now_ms, application_login_phone_deadline());
+    limit_timeout(timeout, now_ms, application_cpu_stats_next_wake(now_ms));
     limit_timeout(timeout, now_ms, application_login_reset_deadline());
     limit_timeout(timeout, now_ms, application_login_captcha_deadline());
     if (const u64 backup_at_ms = application_login_backup_deadline()) {
@@ -274,10 +275,8 @@ u32 application_wait_timeout(u64 now_ms, u64 now_us, bool frame_clock_armed, boo
     // A dirty frame must also run when no DXGI waitable clock is available.
     if (g_app.frame_pending && !frame_clock_armed) timeout = 0;
     limit_timeout(timeout, now_ms, frame_retry_at);
-    // Auto Deep Sleep's deadline and the hidden-window one-frame-per-second cap share this wait; neither creates a
-    // separate OS timer, and while shown both return zero.
+    // Auto Deep Sleep's deadline shares this wait; it creates no separate OS timer and returns zero while presenting.
     limit_timeout(timeout, now_ms, application_auto_deep_sleep_next_wake(now_ms));
-    limit_timeout(timeout, now_ms, application_hidden_frame_next_wake(now_ms));
     return timeout;
 }
 

@@ -43,6 +43,7 @@ inline constexpr int kAdviseDontNeed = 4;
 // <linux/time.h>
 inline constexpr int kClockRealtime = 0;
 inline constexpr int kClockMonotonic = 1;
+inline constexpr int kClockProcessCpu = 2;
 inline constexpr int kClockBoottime = 7;
 struct TimeSpec {
     i64 seconds;

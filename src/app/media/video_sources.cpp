@@ -95,7 +95,7 @@ bool video_session_available() noexcept {
 bool video_surface_available() noexcept {
     return !content_surface_covers_video() && !application_downloads_active() &&
            !(g_app.renderer.message_forward_scene && g_app.renderer.message_forward_scene->active) &&
-           video_session_available() && !application_window_minimized() && !application_settings_active() &&
+           video_session_available() && application_window_presenting() && !application_settings_active() &&
            !application_friends_active() && !g_app.popup_scene.active && !g_app.reaction_viewer.active &&
            // An open viewer covers every player but the one it hosts.
            (!g_app.image_viewer.scene.active || (g_app.video && g_app.video->source.host == VideoHost::viewer)) &&

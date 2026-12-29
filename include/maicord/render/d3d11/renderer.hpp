@@ -955,6 +955,8 @@ u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_
 // renderer_media_maintain releases the preview pages and the animation caches (the owners request what shows again
 // when the window returns); on Android it also lets the GPU driver return their memory.
 void renderer_set_shown(D3D11Renderer* renderer, bool shown, u64 now_ms) noexcept;
+// The shaped text cache's retained struct bytes (two inline generations), for the memory summary.
+u64 renderer_shaped_text_cache_bytes(const D3D11Renderer& renderer) noexcept;
 // True once after an idle trim moved or shrank the glyph atlas: every retained
 // glyph quad is stale, so the caller rebuilds text and repaints.
 bool renderer_glyph_atlas_take_stale(D3D11Renderer* renderer) noexcept;

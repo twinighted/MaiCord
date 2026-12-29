@@ -11,6 +11,7 @@
 #include "navigation.hpp"
 #include "maicord/ui/chat/messages/text_coordinator.hpp"
 #include "maicord/model/chat/forwarded_input.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "maicord/core/deadline.hpp"
 #include "maicord/core/hash.hpp"
 #include "maicord/core/scratch_pages.hpp"
@@ -674,9 +675,8 @@ void application_search_edit_cancel_native_group(const TextInputTarget& t) noexc
 bool application_search_edit_changed() noexcept {
     auto* s = g_app.search;
     if (!s) return false;
-    s->caret_visible = s->focused;
-    s->blink_at =
-        s->focused ? deadline_after(clock_monotonic_milliseconds(), kDefaultCaretBlinkMilliseconds) : 0;
+    caret_blink_arm(s->caret_visible, s->blink_at, s->focused, clock_monotonic_milliseconds(),
+                    kDefaultCaretBlinkMilliseconds);
     if (s->focused && s->edit.text_revision != s->committed_edit_revision) {
         s->suggestions = true;
         s->sort_menu = false;
@@ -1244,16 +1244,10 @@ void application_search_tick(u64 now) noexcept {
     pages_follow();
 #endif
     auto* s = g_app.search;
-    const bool blinking = s && application_search_edit_focused() && application_window_keyboard_focus();
-    if (s && !blinking) {
-        s->blink_at = 0;
-        s->caret_visible = false;
-    }
-    if (blinking && s->blink_at && now >= s->blink_at) {
-        s->caret_visible = !s->caret_visible;
-        s->blink_at = deadline_after(now, kDefaultCaretBlinkMilliseconds);
+    if (!s) return;
+    const bool blinking = application_search_edit_focused() && application_window_keyboard_focus();
+    if (caret_blink_update(s->caret_visible, s->blink_at, blinking, now, kDefaultCaretBlinkMilliseconds))
         repaint();
-    }
 }
 
 }

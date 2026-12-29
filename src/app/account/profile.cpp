@@ -11,6 +11,7 @@
 #include "maicord/app/chat/composer/message_composer_controller.hpp"
 #include "../shell/content_input.hpp"
 #include "../shell/state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "account_access.hpp"
 #include "account_presentation.hpp"
 #include "../chat/messages/interaction.hpp"
@@ -90,7 +91,7 @@ bool sync_games(ApplicationProfile& p) noexcept {
     return false;
 }
 // Visible: the window is shown and not minimized (tests run without one).
-bool window_shown() noexcept { return !g_app.window || application_window_shown(); }
+bool window_shown() noexcept { return !g_app.window || application_window_presenting(); }
 bool submit_activity_request(ApplicationProfile& p, u64 now) noexcept {
     const bool metadata = p.metadata_pending;
     if (!metadata && !profile_application_missing(p.applications, p.scene)) return false;
@@ -517,7 +518,7 @@ bool application_profile_open(u64 user, const UiRect& anchor, ProfileAnchor kind
             message_composer_clear(&p->pending_message);
     }
     p->message.focused = false;
-    p->message_blink_at = 0;
+    caret_blink_disarm(p->scene.edit.caret_visible, p->message_blink_at);
     if (p->scene.note_editing) end_note(*p);
     p->scene.edit = {
         message_composer_text(p->message), p->message.anchor, p->message.caret, false, false, false};
@@ -613,7 +614,7 @@ void close_now() noexcept {
     application_media_picker_close_field();
     s.active = false;
     g_app.profile->message.focused = false;
-    g_app.profile->message_blink_at = 0;
+    caret_blink_disarm(g_app.profile->scene.edit.caret_visible, g_app.profile->message_blink_at);
     g_app.profile->message_dragging = false;
     g_app.profile->pending = false;
     if (g_app.profile->mutation != ProfileRoleChange::none) {
@@ -704,9 +705,8 @@ bool application_profile_refresh_message() noexcept {
         p->note_text_revision = p->note.text_revision;
         application_user_note_edit(p->note_user, message_composer_text(p->note));
     }
-    const u32 blink = application_caret_blink_ms();
-    p->message_blink_at =
-        e.focused && blink && blink != INFINITE ? clock_monotonic_milliseconds() + blink : 0;
+    caret_blink_arm(e.caret_visible, p->message_blink_at, e.focused, clock_monotonic_milliseconds(),
+                    application_caret_blink_ms());
     ++p->scene.revision;
     return repaint(true);
 }
@@ -754,15 +754,11 @@ void application_profile_tick(u64 now) noexcept {
     if (p && p->scene.active && p->scene.activity_timed && window_shown() &&
         profile_scene_tick(&p->scene, clock_unix_milliseconds()))
         repaint(true);
-    if (!p || !p->scene.active || !p->message_blink_at || now < p->message_blink_at) return;
-    if (!application_window_keyboard_focus() || !p->scene.edit.focused) {
-        p->scene.edit.caret_visible = false;
-        p->message_blink_at = 0;
-        return;
-    }
-    p->scene.edit.caret_visible = !p->scene.edit.caret_visible;
-    p->message_blink_at = now + application_caret_blink_ms();
-    repaint();
+    if (!p || !p->scene.active) return;
+    const bool active = application_window_keyboard_focus() && p->scene.edit.focused;
+    if (caret_blink_update(p->scene.edit.caret_visible, p->message_blink_at, active, now,
+                           application_caret_blink_ms()))
+        repaint();
 }
 bool application_profile_conversation_ready() noexcept {
     auto* p = g_app.profile;

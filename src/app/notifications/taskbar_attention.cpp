@@ -60,7 +60,7 @@ void application_taskbar_attention_tick(u64 now_ms) noexcept {
         taskbar_attention_initialize(&g_owner.native);
 #if defined(_WIN32)
         // The button may predate registration of TaskbarButtonCreated.
-        g_owner.native.button_ready = application_window_visible();
+        g_owner.native.button_ready = g_window_state.visible;
 #endif
         g_owner.initialized = true;
     }

@@ -100,16 +100,11 @@ struct ApplicationMediaPump {
     // True when an animated key is resident and its timeline is observed (play) or merely present (held
     // frame). Otherwise force_request says whether the request must bypass its residency check.
     bool animation_resident(const MediaAssetKey& key, bool* force_request, bool play = true) noexcept;
-    bool avatar_key_is_current(const MediaAssetKey& key) noexcept;
-    bool channel_icon_key_is_current(const MediaAssetKey& key) noexcept;
-    bool request_pinned_messages_avatars(bool* stop) noexcept;
-    bool request_forum_avatars(bool* stop) noexcept;
     bool request_forum_thumbnails(bool* stop) noexcept;
-    bool request_friends_avatars(bool* stop) noexcept;
-    // An identity tile's picture: a server icon through the rail's request, any other by its avatar request.
+    // An identity tile's picture: only server icons remain; avatars and group DM icons are removed.
     bool request_identity_media(const MediaAssetKey& key, const Utf8View& hash, bool* stop) noexcept;
     bool request_forward_identities(bool* stop) noexcept;
-    // Opaque Settings: avatar rows (My account card) share the user-avatar cache. A content page's pictures
+    // Opaque Settings: media rows request their non-avatar pictures. A content page's pictures
     // (UiSettingsAvatarMedia by preview slot) take the same requests.
     bool settings_avatar_is_current(const MediaAssetKey& key) const noexcept;
     bool request_settings_avatars() noexcept;
@@ -151,18 +146,8 @@ struct ApplicationMediaPump {
                                                          bool* stop_scan,
                                                          bool force_request = false,
                                                          bool animate = true) noexcept;
-    __declspec(noinline) bool request_visible_user_avatar_value(u64 user_id, const Utf8View& avatar_hash, bool* stop_scan,
-                                                                bool force_request = false) noexcept;
-    // A default avatar fetched by its CDN URL, under the key every avatar list shares.
-    bool request_visible_default_avatar(const MediaAssetKey& key, bool* stop_scan) noexcept;
-    // A visible avatar by its key: a default avatar by URL, a custom one by its hash.
-    __declspec(noinline) bool request_visible_avatar_media(const MediaAssetKey& key, const Utf8View& hash,
-                                                           bool* stop_scan, bool force_request = false) noexcept;
     __declspec(noinline) bool request_visible_hashed_identity(const MediaAssetKey& key, const Utf8View& hash, bool* stop_scan,
                                                               bool force_request = false) noexcept;
-    __declspec(noinline) bool request_visible_user_avatar(const UserRecord& user,
-                                                          bool* stop_scan,
-                                                          bool force_request = false) noexcept;
     // Finishes a request for one image: uploads a ready frame (the scan stops on a deferred upload or
     // the upload budget) and records the retry time of anything else. A busy lane stops the scan if
     // stop_on_busy.
@@ -205,8 +190,6 @@ struct ApplicationMediaPump {
                                          const MessageRichRecord& rich, u32 embed_index,
                                          float preview_width, float preview_height,
                                          bool* stop_scan) noexcept;
-    static bool request_controller_avatar(void* context, const UserRecord& user, bool force_request,
-                                          bool* stop_scan) noexcept;
     static bool request_controller_asset(void* context, MediaAssetKey key, bool force_request,
                                          bool* stop_scan) noexcept;
     static bool controller_media_drawn(void* context, MediaAssetKey key) noexcept;

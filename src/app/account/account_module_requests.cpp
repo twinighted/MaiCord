@@ -218,7 +218,7 @@ RestClientSubmitResult account_module_media_url_refresh(void* instance, Utf8View
 RestClientTakeResult account_module_rest_take(void* instance, RestClientResponse* response,
                                               Slice<u8> body_output) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    // The startup history page may complete before READY.
+    // The history page may complete before READY.
     return user_account_coordinator_take(&runtime->coordinator, response, body_output);
 }
 

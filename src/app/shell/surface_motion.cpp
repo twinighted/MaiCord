@@ -17,7 +17,7 @@ struct ObservedSurface {
 // nothing animates before the system preference is read, while sizing or without a shown window.
 bool host_motion_allowed() noexcept {
     return g_app.surface_motion.system_preference_cached && !application_reduced_motion() &&
-           !g_app.renderer.live_resize && g_app.renderer_ready && g_app.window && application_window_shown();
+           !g_app.renderer.live_resize && g_app.renderer_ready && g_app.window && application_window_presenting();
 }
 ObservedSurface observe(RendererLayerSurface surface, bool allowed) noexcept {
     const auto& renderer = g_app.renderer;

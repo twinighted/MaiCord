@@ -765,6 +765,25 @@ void release_hidden_media(D3D11Renderer* renderer) noexcept {
 bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms, bool allow_glyph_trim) noexcept {
     if (!renderer->graphics.device || !renderer->graphics.context1) return false;
     bool changed = false;
+    // Hidden, minimized and covered windows take the same pause path: only the delayed media release and memory
+    // return run here. Animation caches, media atlases and glyph trims wait until the window presents again.
+    if (renderer->hidden_since_ms) {
+        if (!renderer->hidden_media_released && now_ms - renderer->hidden_since_ms >= kHiddenMediaReleaseMs) {
+            release_hidden_media(renderer);
+            changed = true;
+        }
+#if defined(_WIN32)
+        if (renderer->hidden_media_released && !renderer->hidden_memory_returned &&
+            now_ms - renderer->hidden_since_ms >= kHiddenMemoryReturnMs) {
+            renderer->hidden_memory_returned = true;
+            gpu_device_trim(renderer->graphics.context);
+        }
+#endif
+#if defined(__ANDROID__)
+        gpu_surface_trim(&renderer->graphics.surface, now_ms);
+#endif
+        return changed;
+    }
 #if defined(MAICORD_TOUCH_SHELL)
     // The expression keyboard's grid is open (renderer_set_grid_scroll): the emoji it shows and the art of its custom
     // emoji are in use, also while it places nothing new (a scroll over rows it placed before, or at rest). Their idle
@@ -817,6 +836,15 @@ bool renderer_media_maintain(D3D11Renderer* renderer, u64 now_ms, bool allow_gly
 }
 
 u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_trim) noexcept {
+    // A hidden, minimized or covered window wakes only for the delayed media release and memory return.
+    if (renderer.hidden_since_ms) {
+        if (!renderer.graphics.device || !renderer.graphics.context1) return 0;
+        if (!renderer.hidden_media_released) return renderer.hidden_since_ms + kHiddenMediaReleaseMs;
+#if defined(_WIN32)
+        if (!renderer.hidden_memory_returned) return renderer.hidden_since_ms + kHiddenMemoryReturnMs;
+#endif
+        return 0;
+    }
     u64 deadline = 0;
     const auto take = [&deadline](u64 value) noexcept { deadline = earliest_deadline(deadline, value); };
     // The open keyboard grid holds the trims of its atlases (renderer_media_maintain).
@@ -835,13 +863,6 @@ u64 renderer_media_next_trim_ms(const D3D11Renderer& renderer, bool allow_glyph_
 #if defined(__ANDROID__)
     take(gpu_surface_trim_deadline(&renderer.graphics.surface));
 #endif
-    // Only what renderer_media_maintain can act on: it does nothing without a device.
-    if (renderer.hidden_since_ms && renderer.graphics.device && renderer.graphics.context1) {
-        if (!renderer.hidden_media_released) take(renderer.hidden_since_ms + kHiddenMediaReleaseMs);
-#if defined(_WIN32)
-        else if (!renderer.hidden_memory_returned) take(renderer.hidden_since_ms + kHiddenMemoryReturnMs);
-#endif
-    }
     return deadline;
 }
 

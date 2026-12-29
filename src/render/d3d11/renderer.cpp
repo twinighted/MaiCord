@@ -950,4 +950,8 @@ bool renderer_recover_device(D3D11Renderer* renderer) noexcept {
     return true;
 }
 
+u64 renderer_shaped_text_cache_bytes(const D3D11Renderer& renderer) noexcept {
+    return renderer.shaped_text_cache ? sizeof(ShapedTextCache) : 0;
+}
+
 } // namespace maicord

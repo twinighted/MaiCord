@@ -13,7 +13,6 @@
 #include "../chat/channel_topic.hpp"
 #include "../media/downloads.hpp"
 #include "../chat/channel_snapshots.hpp"
-#include "startup_history.hpp"
 #include "../chat/composer/commands.hpp"
 #include "../settings/settings.hpp"
 #include "../settings/theme_editor.hpp"
@@ -291,7 +290,6 @@ void application_release_account_ui(Application& application) noexcept {
     if (composer_had_capture) window_release_capture(application.window);
     message_event_pump_reset(&application.message_pump);
     application.startup_shell_provisional = false;
-    application_startup_history_reset();
     message_view_runtime_unbind_rich_store(&application.message_view);
     renderer_unbind_media_atlas(&application.renderer);
     application.renderer.message_measure_cache = nullptr;

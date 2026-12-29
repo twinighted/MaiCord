@@ -1,4 +1,5 @@
 #include "picker_internal.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "../chat/composer/text_edit_keys.hpp"
 #include "../shell/overlay_input.hpp"
 #include "../shell/input.hpp"
@@ -27,9 +28,8 @@ UiRect application_media_picker_edit_bounds() noexcept {
 bool application_media_picker_edit_changed(bool content) noexcept {
     auto* p = g_app.media_picker;
     if (!p) return false;
-    p->caret_visible = p->focused;
-    p->blink_at =
-        p->focused ? deadline_after(clock_monotonic_milliseconds(), kDefaultCaretBlinkMilliseconds) : 0;
+    caret_blink_arm(p->caret_visible, p->blink_at, p->focused, clock_monotonic_milliseconds(),
+                    kDefaultCaretBlinkMilliseconds);
     if (content) {
         revoke_capture(*p);
         if (p->kind == UiMediaPickerKind::gif && p->favorites_view) {
@@ -78,17 +78,9 @@ void application_media_picker_tick(u64 now) noexcept {
     if (p && p->active && p->kind == UiMediaPickerKind::emoji) application_emoji_preferences_synchronize();
     const bool blinking = p && application_media_picker_active() && application_media_picker_edit_focused() &&
                           application_window_keyboard_focus();
-    if (p && application_media_picker_active() && !blinking) {
-        if (p->blink_at || p->caret_visible) {
-            p->blink_at = 0;
-            p->caret_visible = false;
-            repaint();
-        }
-    } else if (blinking && deadline_due(now, p->blink_at)) {
-        p->caret_visible = !p->caret_visible;
-        p->blink_at = deadline_after(now, kDefaultCaretBlinkMilliseconds);
+    if (p && application_media_picker_active() &&
+        caret_blink_update(p->caret_visible, p->blink_at, blinking, now, kDefaultCaretBlinkMilliseconds))
         repaint();
-    }
     if (p && application_media_picker_active() && deadline_due(now, p->hover_at)) {
         p->hover_at = 0;
         repaint();

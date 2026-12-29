@@ -2,7 +2,6 @@
 
 #include "maicord/core/stable_storage.hpp"
 #include "maicord/media/core/animation_timeline.hpp"
-#include "maicord/model/user/store.hpp"
 #include "maicord/render/media/atlas.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
 
@@ -55,8 +54,6 @@ using MessageMediaEmbedCallback = bool (*)(void* context, const MessageRecord& m
                                            const MessageRichRecord& rich, u32 embed_index,
                                            float preview_width, float preview_height,
                                            bool* stop_scan) noexcept;
-using MessageMediaAvatarCallback = bool (*)(void* context, const UserRecord& user,
-                                            bool force_request, bool* stop_scan) noexcept;
 using MessageMediaAssetCallback = bool (*)(void* context, MediaAssetKey key, bool force_request,
                                            bool* stop_scan) noexcept;
 using MessageMediaDrawnCallback = bool (*)(void* context, MediaAssetKey key) noexcept;
@@ -65,7 +62,6 @@ struct MessageMediaControllerCallbacks {
     void* context;
     MessageMediaAttachmentCallback attachment;
     MessageMediaEmbedCallback embed;
-    MessageMediaAvatarCallback avatar;
     MessageMediaAssetCallback asset;
     // Whether the screen shows a resident animated picture of a visited row: one its clip cuts off holds its frame,
     // as a paused one does. Null for callers that visit only pictures inside their clips.
@@ -108,8 +104,6 @@ struct MessageMediaController {
     u64 scan_inputs;
     u64 retry_at_ms;
     u64 interacting_message_id; // hovered or focused message for interaction-only animation
-    u64 avatar_message_id;      // group head whose author avatar plays (on group hover)
-    u64 avatar_hover_message_id;
     u64 capacity_log_at_ms;
     bool owns_storage;
 };
@@ -131,13 +125,6 @@ bool message_media_controller_animation_plays(const MessageMediaController&, Med
                                               u64 message_id) noexcept;
 // Schedules a scan when the interacting message changed.
 void message_media_controller_set_interaction(MessageMediaController*, u64 message_id) noexcept;
-// The official client animates an author avatar only while its message group (or the
-// avatar itself) is hovered: message_id is that group's first message, zero
-// when no avatar plays. Other visible avatars hold their current frame.
-void message_media_controller_set_avatar_interaction(MessageMediaController*, u64 message_id) noexcept;
-// The message whose author avatar is under the pointer; a hovered avatar
-// plays even when GIFs do not autoplay. Schedules a scan when it changed.
-void message_media_controller_set_avatar_hover(MessageMediaController*, u64 message_id) noexcept;
 bool message_media_primary_visible(const MessageScene& scene, u64 message_id, MediaAssetKey key) noexcept;
 void message_media_controller_defer_scan(MessageMediaController* controller) noexcept;
 void message_media_controller_observe_retry(MessageMediaController* controller, u64 retry_at_ms) noexcept;
@@ -155,7 +142,7 @@ MessageMediaControllerResult message_media_controller_visit_primary(
     MessageMediaController* controller, const MessageRichStore& rich_store, const MessageScene& scene,
     const MessageMediaControllerCallbacks& callbacks, bool prefetch_only = false) noexcept;
 MessageMediaControllerResult message_media_controller_visit_decorations(
-    MessageMediaController* controller, const MessageStore& messages, const UserStore& users,
+    MessageMediaController* controller, const MessageStore& messages,
     AnimationTimeline* animations, MediaAtlas* media_atlas, u64 now_us,
     const MessageMediaControllerCallbacks& callbacks,
     const MessageRichStore* rich_store = nullptr) noexcept;

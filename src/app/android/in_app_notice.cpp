@@ -82,7 +82,7 @@ void application_in_app_notice_synchronize(u64 now_ms) noexcept {
     const UiRect before = posed();
     const UiInAppNoticeEnvironment environment{
         &application_theme(), g_app.account_ui ? &g_app.account_ui->text_measure_cache : nullptr, viewport,
-        application_touch_shell_safe_area(), application_window_shown() && !application_reduced_motion()};
+        application_touch_shell_safe_area(), application_window_presenting() && !application_reduced_motion()};
     const u32 revision = s.revision;
     const bool changed = ui_in_app_notice_update(&s, now_ms, environment);
     g_app.renderer.in_app_notice_scene = &s;

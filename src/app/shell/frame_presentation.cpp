@@ -72,6 +72,7 @@
 #include "maicord/core/android/system_trace.hpp"
 #include "maicord/core/log_event.hpp"
 #include "memory_summary.hpp"
+#include "cpu_stats.hpp"
 #include "maicord/core/time.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/text/secure_text_store.hpp"
@@ -143,7 +144,7 @@ void synchronize_loading_spinners(u64 now_ms) noexcept {
     for (const u8* at : phases) shown = shown || at;
     ui_spinner_clock_tick(&g_loading_spinner, now_ms,
                           g_app.renderer_ready && !renderer.live_resize && shown && !application_window_inactive() &&
-                              !application_window_minimized(),
+                              application_window_presenting(),
                           application_reduced_motion());
     // The phase is part of each panel's presentation stamp, so a new phase
     // repaints that panel without rebuilding its text or widgets.
@@ -155,7 +156,7 @@ UiTypingDotsClock g_typing_dots{};
 
 // As the official client: an inactive window holds the dots at full size.
 bool typing_dots_animate() noexcept {
-    return !application_reduced_motion() && !application_window_inactive() && !application_window_minimized();
+    return !application_reduced_motion() && !application_window_inactive() && application_window_presenting();
 }
 // The "is typing" dots step only while someone types in the shown chat; the
 // renderer patches the sampled phase into its retained stream.
@@ -391,7 +392,7 @@ bool application_present_frame() noexcept {
     MAICORD_PERF_MARK("frame_surfaces");
     const u64 before =
         static_cast<u64>(g_app.renderer.full_present_draws) + g_app.renderer.partial_present_draws;
-    const bool presented = renderer_present(&g_app.renderer, application_theme(), !application_window_shown());
+    const bool presented = renderer_present(&g_app.renderer, application_theme(), !application_window_presenting());
     g_app.renderer.keep_idle_permit = false;
     // An animation the frame now draws, held while its clip cut it off, plays from the next scan.
     if (g_app.renderer.drawn_media_changed) {
@@ -400,6 +401,7 @@ bool application_present_frame() noexcept {
     }
     const u64 after =
         static_cast<u64>(g_app.renderer.full_present_draws) + g_app.renderer.partial_present_draws;
+    if (after != before && presented) application_cpu_stats_frame_presented();
 #if defined(MAICORD_STARTUP_PROBE)
     if (presented && after != before) application_startup_probe_first_present();
 #endif

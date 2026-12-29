@@ -84,6 +84,7 @@
 #include "load_trace.hpp"
 #include "perf_mark.hpp"
 #include "memory_summary.hpp"
+#include "cpu_stats.hpp"
 #include "startup_record.hpp"
 #include "../voice/voice.hpp"
 #include "../voice/application_voice_message.hpp"

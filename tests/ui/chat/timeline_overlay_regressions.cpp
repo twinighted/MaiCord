@@ -1,6 +1,8 @@
 // Regressions reported in live use: a hidden loading spinner kept its frame clock armed (the client never went
 // idle), and Add Reaction on the hover toolbar opened the picker for another message.
 #include "maicord/app/chat/messages/timeline.hpp"
+#include "maicord/app/chat/messages/message_log_reveal.hpp"
+#include "../../support/test_output.hpp"
 #include "../../support/ui_scene_fixtures.hpp"
 #include "maicord/model/chat/message_store.hpp"
 #include "maicord/model/chat/reaction_preferences.hpp"
@@ -91,6 +93,32 @@ void test_message_log_reveal_presentation(Check check) noexcept {
     const UiRect viewport{312.0f, 48.0f, 1040.0f, 700.0f};
     const u32 units = ui_extent_units(kUiBootstrapMessageRowHeight);
     message_log_reveal_clear();
+    message_log_wipe();
+    // Seed the on-disk log the real click handler reads: 71 is deleted after "saved deleted",
+    // 72 was edited from "edited original" to "edited new".
+    MessageLogRecord log{};
+    log.operation = message_log_create;
+    log.id = 71;
+    log.channel_id = 7;
+    log.author_id = 9;
+    log.timestamp_ms = 1'700'000'000'000ull;
+    log.content = utf8_literal("saved deleted");
+    message_log_observe(nullptr, log);
+    log.operation = message_log_delete;
+    log.content = {};
+    message_log_observe(nullptr, log);
+    log = {};
+    log.operation = message_log_create;
+    log.id = 72;
+    log.channel_id = 7;
+    log.author_id = 10;
+    log.timestamp_ms = 1'700'000'500'000ull;
+    log.content = utf8_literal("edited original");
+    message_log_observe(nullptr, log);
+    log.operation = message_log_edit;
+    log.edited_timestamp_ms = 1'700'000'900'000ull;
+    log.content = utf8_literal("edited new");
+    message_log_observe(nullptr, log);
     bool ok = f.open_store() &&
               message_store_upsert(&f.store, MessageInput{71, 7, 9, 1'700'000'000'000ull, 0,
                                                           utf8_literal("saved deleted"), 0,
@@ -106,7 +134,10 @@ void test_message_log_reveal_presentation(Check check) noexcept {
                                              Slice<UiLayoutNode>{f.layout_nodes, 2 * kMessageSceneWidgetsPerRow + 1}) &&
               message_scene_update(&f.scene, viewport).ok() && f.scene.count == 2;
     check(ok, "message log reveal: timeline fixture builds deleted and edited rows");
-    if (!ok) return;
+    if (!ok) {
+        message_log_wipe();
+        return;
+    }
 
     static MessageTextPresentation presentation{};
     static MessageTextCommand commands[kMaximumMessageTextCommands];
@@ -137,6 +168,16 @@ void test_message_log_reveal_presentation(Check check) noexcept {
         }
         return false;
     };
+    const auto command_starts_with = [&](Utf8View text, const Color& color) noexcept {
+        for (u32 i = 0; i < presentation.command_count; ++i) {
+            const MessageTextCommand& command = presentation.commands[i];
+            if (command.text_bytes < text.bytes) continue;
+            bool same = true;
+            for (u32 j = 0; j < text.bytes; ++j) same = same && command.text_data[j] == text.data[j];
+            if (same && same_color(command.color, color)) return true;
+        }
+        return false;
+    };
     const auto build = [&]() noexcept {
         return message_text_presentation_build(&presentation, f.scene, state, nullptr, navigation,
                                                kDefaultTheme, now)
@@ -148,27 +189,48 @@ void test_message_log_reveal_presentation(Check check) noexcept {
     const Utf8View original_edited = utf8_literal("edited original");
     const Color& red = kDefaultTheme.notification;
     const Color& normal = kDefaultTheme.text_primary;
+    const Color& muted = kDefaultTheme.text_secondary;
+    char lookup_text[64];
+    MessageLogLookup lookup{};
+    const bool deleted_saved = message_log_lookup(71, lookup_text, sizeof(lookup_text), &lookup) && lookup.deleted &&
+                               !lookup.edited &&
+                               utf8_equal(Utf8View{lookup_text, lookup.bytes}, saved_deleted);
+    const bool edited_saved = message_log_lookup(72, lookup_text, sizeof(lookup_text), &lookup) && lookup.edited &&
+                              !lookup.deleted &&
+                              utf8_equal(Utf8View{lookup_text, lookup.bytes}, original_edited);
+    check(deleted_saved && edited_saved,
+          "message log reveal: the seeded disk log returns the deleted text and the edited original");
 
+    const auto toggle = [&](u64 message_id) noexcept {
+        return message_log_reveal_toggle(message_id, [&]() noexcept { return build(); });
+    };
     bool built = build();
-    check(built && command_is(placeholder, normal) && !command_is(placeholder, red) &&
-              command_is(current_edited, normal) && !command_is(current_edited, red),
+    check(built && command_is(placeholder, muted) && !command_is(placeholder, red) &&
+              command_starts_with(current_edited, normal) && !command_starts_with(current_edited, red),
           "message log reveal: the unrevealed deleted row shows its placeholder and the edited row its new text");
 
-    message_log_reveal_set(71, saved_deleted);
-    built = built && build();
-    check(built && command_is(saved_deleted, red) && !command_is(placeholder, normal),
-          "message log reveal: the revealed deleted row renders its saved text in notification red");
+    // A click on the deleted row goes through the shared UI toggle: it reads the saved text from disk,
+    // sets the reveal and rebuilds the projection in the refresh callback.
+    const bool deleted_revealed = toggle(71);
+    check(deleted_revealed && command_is(saved_deleted, red) && !command_is(placeholder, muted),
+          "message log reveal: clicking the deleted row renders its saved text in notification red after refresh");
 
-    message_log_reveal_set(72, original_edited);
-    built = built && build();
-    check(built && command_is(original_edited, red) && !command_is(current_edited, normal),
-          "message log reveal: the revealed edited row renders its original text in notification red");
+    const bool edited_revealed = toggle(72);
+    check(edited_revealed && command_starts_with(original_edited, red) &&
+              !command_starts_with(current_edited, normal),
+          "message log reveal: clicking the edited row renders its original text in notification red after refresh");
 
-    message_log_reveal_clear();
-    built = built && build();
-    check(built && command_is(placeholder, normal) && command_is(current_edited, normal) &&
-              !command_is(saved_deleted, red) && !command_is(original_edited, red),
-          "message log reveal: clearing the reveal restores the placeholder and current edited text");
+    const bool cleared = toggle(72);
+    check(cleared && command_is(placeholder, muted) && command_starts_with(current_edited, normal) &&
+              !command_is(saved_deleted, red) && !command_starts_with(original_edited, red),
+          "message log reveal: clicking again clears the reveal back to the placeholder and current edited text");
+
+    bool refreshed = false;
+    const bool missing = message_log_reveal_toggle(999, [&]() noexcept {
+        refreshed = true;
+        return true;
+    });
+    check(!missing && !refreshed, "message log reveal: a message without saved log text changes nothing");
     static PaintStream paint{};
     MessageMediaCommand media_commands[16];
     MessageMediaCommandStream media{{media_commands, 16}, 0};
@@ -176,6 +238,7 @@ void test_message_log_reveal_presentation(Check check) noexcept {
                          message_presentation_build(f.scene, kDefaultTheme, &paint, &media, &presentation);
     check(painted && !paint.rejected, "message log reveal: the message presentation paints without a rejected draw");
     message_log_reveal_clear();
+    message_log_wipe();
 }
 void test_dm_call_message_paints(Check check) noexcept {
     static TimelineFixture f{};
@@ -218,3 +281,17 @@ void test_timeline_overlay_regressions(void (*check)(bool, const char*) noexcept
     test_add_reaction_target(check);
 }
 } // namespace maicord
+
+namespace {
+maicord::u32 g_timeline_failures;
+void check_timeline_overlay(bool valid, const char* label) noexcept {
+    maicord::test_check(&g_timeline_failures, valid, label);
+}
+}
+
+MAICORD_TEST_ENTRY(maicord_timeline_overlay_regressions_entry) {
+    using namespace maicord;
+    g_timeline_failures = 0;
+    test_timeline_overlay_regressions(check_timeline_overlay);
+    test_exit(g_timeline_failures, "timeline overlay regressions");
+}

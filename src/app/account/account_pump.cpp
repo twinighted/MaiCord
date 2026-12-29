@@ -649,7 +649,7 @@ bool drain_account_events() noexcept {
 
 bool application_pump_visible_static_media(bool* repaint, bool may_reuse_scan) noexcept {
     // A minimized window takes the visible pump, which commits an empty visible set (nothing shows).
-    if (application_thread_browser_active() && !application_window_minimized()) {
+    if (application_thread_browser_active() && application_window_presenting()) {
         // The browser covers only the chat column: keep uncovered chrome
         // animations playing instead of stalling the shared timeline. A content page takes the visible pump: the
         // chat beneath it is hidden (content_media_visible) while its pictures, a profile popout or a game profile

@@ -8,6 +8,7 @@
 #include "maicord/core/hash.hpp"
 #include "friends.hpp"
 #include "../shell/state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "../shell/tabs.hpp"
 #include "../settings/settings.hpp"
 #include "account_presentation.hpp"
@@ -461,10 +462,8 @@ bool search_available() noexcept {
     return application_friends_active() && !application_friends_requests_active() && !overlay_open();
 }
 void restart_search_blink(ApplicationFriends& friends) noexcept {
-    friends.search_caret_visible = friends.search_focused;
-    friends.search_blink_at = friends.search_focused && friends.search_blink_ms != INFINITE
-                                  ? deadline_after(clock_monotonic_milliseconds(), friends.search_blink_ms)
-                                  : 0;
+    caret_blink_arm(friends.search_caret_visible, friends.search_blink_at, friends.search_focused,
+                    clock_monotonic_milliseconds(), friends.search_blink_ms);
 }
 // The document the keyboard edits: Add Friend's note while it holds the focus, else the tab's query or username.
 MessageComposer* edit_model(ApplicationFriends& friends) noexcept {
@@ -1027,17 +1026,10 @@ bool application_friends_popup_action(u32 action) noexcept {
 }
 void application_friends_tick(u64 now) noexcept {
     auto* friends = g_app.friends;if (!friends) return;
-    if (!friends->search_blink_at || !deadline_due(now, friends->search_blink_at)) return;
-    if (!application_friends_search_focused() || (g_app.window && !application_window_keyboard_focus())) {
-        const bool visible = friends->search_caret_visible;
-        friends->search_blink_at = 0;friends->search_caret_visible = false;
-        // A caret that was already hidden has nothing to repaint; only its stale deadline is cleared.
-        if (!visible) return;
-    } else {
-        friends->search_caret_visible = !friends->search_caret_visible;
-        friends->search_blink_at = deadline_after(now, friends->search_blink_ms);
-    }
-    repaint();
+    const bool active = application_friends_search_focused() && (!g_app.window || application_window_keyboard_focus());
+    if (caret_blink_update(friends->search_caret_visible, friends->search_blink_at, active, now,
+                           friends->search_blink_ms))
+        repaint();
 }
 u64 application_friends_search_next_wake() noexcept {
     const auto* friends = g_app.friends;
@@ -1506,7 +1498,7 @@ bool application_friends_window_event(const WindowEvent& event) noexcept {
     if (!application_friends_active()) return false;
     if (event.type == EventType::capture_lost || event.type == EventType::cancel_input || input_focus_lost(event)) {
         reset_value(&friends->pressed);friends->dragging = false;friends->search_dragging = false;
-        if (input_focus_lost(event)) { friends->search_caret_visible = false;friends->search_blink_at = 0;application_composer_text_input_suspend();repaint(); }
+        if (input_focus_lost(event)) { const bool was_visible = caret_blink_disarm(friends->search_caret_visible, friends->search_blink_at);application_composer_text_input_suspend();if (was_visible) repaint(); }
         return false;
     }
     if (event.type == EventType::focus_changed && friends->search_focused) { application_friends_search_changed(false);return false; }

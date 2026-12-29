@@ -1,5 +1,6 @@
 #include "memory_summary.hpp"
 #include "state.hpp"
+#include "../account/account_ui_runtime.hpp"
 #include "maicord/core/arena.hpp"
 #include "maicord/core/log_event.hpp"
 #include "maicord/core/name_list.hpp"
@@ -149,6 +150,11 @@ void application_memory_summary(const char* reason) noexcept {
         line.append(number);
     }
     if (g_app.renderer_ready) line.field("gpu_atlas_kib", gpu_atlas_bytes(g_app.renderer) >> 10);
+    // The retained text caches' real memory cost, so they can be trimmed later if RAM gets high.
+    const u64 measure_records = g_app.account_ui ? g_app.account_ui->text_measure_cache.storage.count : 0;
+    line.field("measure_cache_records", measure_records)
+        .field("measure_cache_kib", measure_records * sizeof(UiTextMeasureRecord) >> 10)
+        .field("shaped_cache_kib", renderer_shaped_text_cache_bytes(g_app.renderer) >> 10);
 #if defined(__ANDROID__)
     // The read documents of the picker's stickers (account_media_fetch.cpp): now, and the most they held.
     usize sticker_documents_peak = 0;

@@ -8,6 +8,7 @@
 #include "text_input.hpp"
 #include "../../shell/state.hpp"
 #include "../../shell/window_state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "../../settings/user_settings.hpp"
 #include "../../settings/emoji_preferences.hpp"
 #include "../../media/picker.hpp"
@@ -304,10 +305,8 @@ static u32 caret_blink_ms() noexcept {
 void reset_message_composer_caret_timing(bool edit_active) noexcept {
     if (!edit_active) message_composer_break_history_run(&g_app.message_composer);
     const bool visible = edit_active && g_app.account_ui && application_window_keyboard_focus();
-    const u32 blink_ms = caret_blink_ms();
-    g_app.message_composer_scene.caret_visible = visible;
-    g_app.message_composer_caret_blink_at_ms =
-        visible && blink_ms != INFINITE ? clock_monotonic_milliseconds() + blink_ms : 0;
+    caret_blink_arm(g_app.message_composer_scene.caret_visible, g_app.message_composer_caret_blink_at_ms,
+                    visible, clock_monotonic_milliseconds(), caret_blink_ms());
 }
 
 void application_tick_message_composer_caret(u64 now_ms) noexcept {
@@ -317,18 +316,18 @@ void application_tick_message_composer_caret(u64 now_ms) noexcept {
     const bool editable = g_app.renderer_ready && g_app.account_ui && g_app.message_composer_scene.active &&
                           g_app.message_composer.focused && application_window_keyboard_focus();
     // A caret that lost its focus, editor or window stops blinking at once: no stale deadline wakes the loop and no
-    // frame is requested for a caret that cannot show.
+    // frame is requested for a caret that was already hidden.
     if (!editable) {
-        if (g_app.message_composer_caret_blink_at_ms != 0 || g_app.message_composer_scene.caret_visible)
+        const bool was_visible = g_app.message_composer_scene.caret_visible;
+        if (g_app.message_composer_caret_blink_at_ms != 0 || was_visible) {
             reset_message_composer_caret_timing(false);
+            if (was_visible) application_request_frame();
+        }
         return;
     }
-    if (g_app.message_composer_caret_blink_at_ms == 0 || blink_ms == INFINITE ||
-        now_ms < g_app.message_composer_caret_blink_at_ms)
-        return;
-    g_app.message_composer_scene.caret_visible = !g_app.message_composer_scene.caret_visible;
-    g_app.message_composer_caret_blink_at_ms = now_ms + blink_ms;
-    application_request_frame();
+    if (caret_blink_update(g_app.message_composer_scene.caret_visible,
+                           g_app.message_composer_caret_blink_at_ms, true, now_ms, blink_ms))
+        application_request_frame();
 }
 
 void stop_local_typing(u64 channel_id) noexcept {

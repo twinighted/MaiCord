@@ -41,33 +41,6 @@
 #include "../../render/d3d11/renderer_interaction_state.hpp"
 
 namespace maicord::app_detail {
-namespace {
-// The official client's shared avatar rule: an animated avatar
-// plays while it is hovered, or, when GIFs autoplay, while its row (a message
-// group, a member or DM row, the account panel) is hovered. Elsewhere it
-// holds its current frame; nothing plays while the window is unfocused.
-bool avatar_row_animates(bool row_hovered) noexcept {
-    return row_hovered && message_rich_display().gifs == MessageMediaAnimation::always;
-}
-
-// The first message of the hovered message's group (whose avatar shows).
-u64 animated_avatar_message(const Application& application) noexcept {
-    const MessageScene& scene = application.message_scene;
-    const u64 hovered = application.message_action_bar.message_id;
-    if (!scene.active || !avatar_row_animates(hovered != 0))
-        return application.message_media.avatar_hover_message_id;
-    for (u32 i = 0; i < scene.count; ++i) {
-        const MessageRecord* record = message_store_resolve(*scene.timeline->store, scene.rows[i].message);
-        if (!record || record->id != hovered) continue;
-        u32 head = i;
-        while (head > 0 && scene.rows[head].grouped) --head;
-        const MessageRecord* first = message_store_resolve(*scene.timeline->store, scene.rows[head].message);
-        return first ? first->id : 0;
-    }
-    return 0;
-}
-}
-
 // The saved avatar's colours a card needs, read once a still picture of the avatar is resident (the official client
 // reads them from the static avatar URL): the banner's fill when the profile names no colour and shows no banner
 // picture (the avatar as drawn), and an avatar-themed card's two theme colours (the avatar at 80 DIPs; the card is
@@ -200,7 +173,6 @@ bool ApplicationMediaPump::pump_visible_static_media(bool* repaint, bool may_reu
                                              application.message_action_bar.message_id
                                                  ? application.message_action_bar.message_id
                                                  : application.message_scene.focused_message_id);
-    message_media_controller_set_avatar_interaction(&application.message_media, animated_avatar_message(application));
     // Editor preview exposes the main canvas without cancelling Settings' scope
     // or read-ack barrier. Media uses the same rendering predicate as paint:
     // a modal or dialog keeps the shell beneath it visible and animating.
@@ -209,7 +181,7 @@ bool ApplicationMediaPump::pump_visible_static_media(bool* repaint, bool may_reu
     // No step of this pump shows or hides the login: one reading serves it. A hidden window (minimized, in the
     // notification area; Android: the activity stopped) shows nothing: like the login, it commits an empty visible
     // set, so no animation advances and nothing is asked for or decoded until the window is shown again.
-    const bool login = application.login.visible, hidden = !application_window_shown(),
+    const bool login = application.login.visible, hidden = !application_window_presenting(),
                shell_shown = !shell_hidden && !login && !hidden;
     // A pump that finds the inputs of the last complete scan has no visibility to observe and no request to make:
     // the scenes, the viewport and the residency are the ones that scan saw (a completion that changes one is
@@ -538,19 +510,6 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
                                                       force_request)))
                 return outcome;
         }
-        for (u32 index = viewer.first_user; index < viewer.user_count; ++index) {
-            if (!ui_rect_has_area(reaction_viewer_user_rectangle(viewer, index))) break;
-            const ReactionViewerUser& user = viewer.users[index];
-            const Utf8View hash = reaction_viewer_user_avatar_hash(user);
-            const bool animated = asset_hash_animated(hash);
-            const MediaAssetKey key =
-                media_asset_user_avatar(user.id, user_avatar_variant(hash), animated);
-            bool force_request = false;
-            if (animated && media_asset_key_valid(key) && animation_resident(key, &force_request)) continue;
-            if (!proceed(request_visible_user_avatar_value(user.id, hash,
-                                                           &stop, force_request)))
-                return outcome;
-        }
     }
 
     // Message media is the primary content of the selected channel. Service
@@ -559,33 +518,12 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
     // The account media worker is single-flight, therefore
     // ordering here is also the request priority.
     const MessageMediaControllerCallbacks message_media_callbacks{
-        this, request_controller_attachment, request_controller_embed, request_controller_avatar,
-        request_controller_asset, controller_media_drawn};
-    if (!proceed(request_friends_avatars(&stop))) return outcome;
+        this, request_controller_attachment, request_controller_embed, request_controller_asset,
+        controller_media_drawn};
     // Foreground results take priority for the primary preview before the underlying
     // conversation can occupy the single-flight media worker with a cold miss.
     if (!proceed(request_search_previews(&stop))) return outcome;
-    // Foreground panels (pins, search) borrow tiny author avatars. Service them
-    // before the conversation underneath, whose cold media or playing animations
-    // can keep the single-flight worker busy and stop this scan every frame.
-    // Pins borrow author hashes from the accepted visible page through
-    // the shared avatar cache, including authors absent from the live timeline.
-    if (!proceed(request_pinned_messages_avatars(&stop))) return outcome;
-    if (!proceed(request_forum_avatars(&stop))) return outcome;
     if (!proceed(request_content_page_media(&stop))) return outcome;
-
-    // Search uses author hashes from its accepted page, including authors that
-    // have never appeared in the selected conversation's user cache, then the
-    // people suggestions of its filter chooser.
-    if (surfaces() & d3d11_surface_search) {
-        const auto& search = *application.renderer.search_scene;
-        for (u32 slot = 0; slot < kSearchAvatarMediaSlots; ++slot) {
-            AvatarMedia media;
-            if (!search_avatar_media_resolve(search, slot, &media)) continue;
-            const ScanStep step = request_scene_avatar(*this, media.key, media.hash, &stop);
-            if (step != ScanStep::next) return step == ScanStep::stopped;
-        }
-    }
 
     if (surfaces() & d3d11_surface_quick_switcher) {
         const auto& switcher = *application.renderer.quick_switcher_scene;
@@ -598,16 +536,6 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
     }
 
     if (!proceed(request_forward_identities(&stop))) return outcome;
-
-    if (surfaces() & d3d11_surface_poll_voters) {
-        const auto& voters = *application.renderer.poll_voters_scene;
-        for (u32 index = voters.first; index < voters.first + voters.visible; ++index) {
-            AvatarMedia media;
-            if (!poll_voters_avatar_media_resolve(voters, index, &media)) continue;
-            if (!visibility_only && uploads >= kMessageMediaUploadBudget) return true;
-            if (!proceed(request_visible_avatar_media(media.key, media.hash, &stop, false))) return outcome;
-        }
-    }
 
     if (chat_visible) {
         const MessageMediaControllerResult collected = message_media_controller_collect(
@@ -627,87 +555,9 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
         if (primary.stopped) return true;
     }
 
-    // The avatar of a user the store holds. A held avatar (play false) keeps its current frame.
-    const auto request_avatar = [&](u64 user_id, bool play) noexcept {
-        const auto* user = user_store_find(application.account_ui->user_store, user_id);
-        if (!user) return true;
-        const Utf8View hash = user_store_avatar_hash(*user);
-        const u32 variant = user_avatar_variant(hash);
-        if (hash.bytes && !variant) return true;
-        bool force_request = false;
-        if (asset_hash_animated(hash) &&
-            animation_resident(media_asset_user_avatar(user->id, variant, true), &force_request,
-                               play))
-            return true;
-        return request_visible_user_avatar(*user, &stop,
-                                           force_request);
-    };
-    // A fullscreen call covers the account panel: its avatar neither loads
-    // nor keeps an animated avatar advancing frames underneath.
-    const auto* covering_call = application.renderer.call_scene;
-    const bool footer_covered = covering_call && covering_call->active && covering_call->fullscreen;
-    // The official client's account panel requests a still (non-animated) avatar.
-    if (!proceed(footer_covered || request_avatar(application.account_ui->chat_state.self_user_id, false)))
-        return outcome;
-#if defined(MAICORD_TOUCH_SHELL)
-    // The in-app notice over the shell shows the avatar of its message's author, who may sit in no list on screen.
-    if (const auto* notice = application.renderer.in_app_notice_scene;
-        notice && ui_in_app_notice_visible(*notice) && !proceed(request_avatar(notice->current.author_id, false)))
-        return outcome;
-    if (const auto& viewer = application.image_viewer.scene;
-        viewer.active && viewer.strip && !proceed(request_avatar(viewer.message.author_id, false)))
-        return outcome;
-#endif
-    // Call view tiles show the participants' avatars.
-    if (const auto* call = application.renderer.call_scene; call && call->active)
-        for (u32 i = 0; i < call->tile_count; ++i) {
-            if (!ui_call_scene_tile_visible(*call, i)) continue;
-            UiCallTileMedia tile_media{};
-            if (!ui_call_scene_tile_media(*call, i, &tile_media) || !ui_rect_has_area(tile_media.avatar))
-                continue;
-            if (!proceed(request_avatar(tile_media.user_id, true))) return outcome;
-        }
-    if (const auto* call = application.renderer.call_scene; call && call->active) {
-        UiCallTileMedia stage_avatar{};
-        for (u32 i = 0; ui_call_scene_stage_avatar(*call, i, &stage_avatar); ++i)
-            if (!proceed(request_avatar(stage_avatar.user_id, true))) return outcome;
-    }
     if (!proceed(request_overlay_media(&stop))) return outcome;
-    // Custom group DM icons replace the generated member stack.
-    const auto request_group_icon = [&](u64 channel_id, bool* handled, bool play) noexcept {
-        const Utf8View custom = ui_private_row_custom_icon(application.account_ui->chat_state, channel_id);
-        *handled = custom.bytes != 0;
-        if (!*handled) return true;
-        const auto key = media_asset_channel_icon(channel_id, user_avatar_variant(custom), asset_hash_animated(custom));
-        bool force_request = false;
-        if ((key.flags & media_asset_flag_animated) &&
-            animation_resident(key, &force_request, play))
-            return true;
-        return request_visible_hashed_identity(key, custom, &stop,
-                                               force_request);
-    };
-    // A conversation's custom icon, else the avatars of its (up to two) members.
-    const auto request_conversation = [&](u64 channel_id, bool play) noexcept {
-        bool custom_icon = false;
-        if (!request_group_icon(channel_id, &custom_icon, play)) return false;
-        if (stop || custom_icon) return true;
-        u64 people[2]{};
-        const u32 count = ui_private_row_group_members(application.account_ui->chat_state, channel_id, people);
-        for (u32 j = 0; j < count; ++j) {
-            if (!request_avatar(people[j], play)) return false;
-            if (stop) return true;
-        }
-        return true;
-    };
-    // Conversations pinned in the server rail show still avatars.
-    for (u32 i = 0; application.guild_rail_scene.active && i < application.guild_rail_scene.count; ++i) {
-        const auto& row = application.guild_rail_scene.rows[i];
-        if (row.view.folder_role != GuildFolderRole::conversation) continue;
-        if (!proceed(request_conversation(row.view.id, false))) return outcome;
-    }
     if (application.shell_navigation_scene.active) {
         const auto& scene = application.shell_navigation_scene;
-        const auto* hovered_row = shell_navigation_scene_resolve(scene, scene.widgets.hovered);
         // One media layer of a one-to-one row: its server tag badge, or its nameplate (hovered or selected; the still
         // under its animation), as the member list requests them. False ends the scan.
         const auto request_row_layer = [&](u32 index, UiPrivateRowMedia layer) noexcept {
@@ -729,31 +579,10 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
             if (!channel_is_private(row.view.type)) continue;
             const auto* icon = ui_widget_manager_layout_node(scene.widgets, row.icon);
             if (!icon || !ui_rect_has_area(ui_rect_intersection(icon->rectangle, scene.viewport))) continue;
-            // The tag badge leads its chip: it asks as soon as its row shows, ahead of the row's avatar, which a busy
-            // avatar lane would otherwise hold back (the scan ends there).
             if (!request_row_layer(i, UiPrivateRowMedia::tag)) return outcome;
-            // As in the official client's DM list: the open (selected) or hovered conversation.
-            const bool row_plays = avatar_row_animates(hovered_row == &row || row.view.selected);
-            if (!proceed(request_conversation(row.view.id, row_plays))) return outcome;
             if (!request_row_layer(i, UiPrivateRowMedia::nameplate_still) ||
                 !request_row_layer(i, UiPrivateRowMedia::nameplate))
                 return outcome;
-        }
-        if (application.shell_scene.view == UiShellView::private_channels) {
-            if (!proceed(request_conversation(application.account_ui->chat_state.selected_channel_id, false)))
-                return outcome;
-        }
-        for (u32 i = 0; i < scene.count; ++i) {
-            const auto& row = scene.rows[i];
-            const auto* layout = row.view.voice_count ? shell_navigation_scene_layout_node(scene, row) : nullptr;
-            UiVoiceParticipantRow voice{};
-            const UiVoiceParticipants users = ui_voice_participants(row.view, application.account_ui->voice_states);
-            for (u32 j = 0; layout && ui_voice_participant_row(row.view, layout->rectangle, users, j, &voice);
-                 ++j) {
-                if (!ui_rect_has_area(ui_rect_intersection(voice.avatar, scene.viewport))) continue;
-                // Voice participant rows show still avatars in the official client.
-                if (!proceed(request_avatar(voice.state->user_id, false))) return outcome;
-            }
         }
     }
     if (chat_visible && application.message_scene.active) {
@@ -891,23 +720,8 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
         // needs no hash or URL, so only a request resolves its row again.
         const auto& members = application.member_list_scene;
         MediaAtlas* const atlas = application.renderer.media_atlas;
-        const auto* hovered_member = member_list_scene_resolve(members, members.widgets.hovered);
         // No step below changes a store the member media cache reads: one stamp serves every row.
         const u64 stamp = member_media_scene_stamp(members);
-        for (u32 visible = 0; visible < members.count; ++visible) {
-            MemberMediaPlacement placed{};
-            if (!member_plain_avatar_place(members, stamp, visible, &placed)) continue;
-            bool force = false;
-            if ((placed.key.flags & media_asset_flag_animated) &&
-                animation_resident(placed.key, &force,
-                                   avatar_row_animates(hovered_member == &members.rows[visible])))
-                continue;
-            if (!visibility_only && uploads >= kMessageMediaUploadBudget) return true;
-            if (visibility_only || (!force && media_atlas_find(atlas, placed.key).ok())) continue;
-            AvatarMedia media;
-            if (!member_plain_avatar_resolve(members, visible, &media)) continue;
-            if (!proceed(request_visible_avatar_media(media.key, media.hash, &stop, force))) return outcome;
-        }
         for (u32 visible = 0; visible < members.count; ++visible) {
             const MemberListRowWidget& row = members.rows[visible];
             if (row.kind != MemberListRowKind::member || row.user_id == 0) continue;
@@ -934,9 +748,8 @@ __declspec(noinline) bool ApplicationMediaPump::scan_visible_media(u64 us) noexc
     if (chat_visible) {
         const MessageMediaControllerResult decorations = message_media_controller_visit_decorations(
             &application.message_media, application.message_view.store,
-            application.account_ui->user_store, &application.animations.timeline,
-            application.renderer.media_atlas, now_us, message_media_callbacks,
-            application.message_scene.timeline->rich_store);
+            &application.animations.timeline, application.renderer.media_atlas, now_us,
+            message_media_callbacks, application.message_scene.timeline->rich_store);
         if (!decorations.ok()) {
             log_u64(LogLevel::error, "media", "decoration_visit_error",
                     static_cast<u64>(decorations.error));
@@ -1000,10 +813,10 @@ bool ApplicationMediaPump::pump_covered_animations(bool* repaint) noexcept {
         if (!account_module_media_take(application.account.instance, &pending)) break;
         if (pending.source_kind == AccountMediaSourceKind::local_draft_preview) continue;
         const bool consumed = consume_pending_animation_frame(pending, repaint);
-        // Forum post cards are the browser's own content: their author avatars
-        // upload here. Other completions are leased without being shown, exactly
+        // Forum post cards are the browser's own content: their starter-image
+        // thumbnails upload here. Other completions are leased without being shown,
         // like the browser-covered forum preview drain; normal reacquisition reloads them.
-        if (!consumed && (avatar_media_removed(pending.key) || pending.key.kind == MediaAssetKind::attachment) &&
+        if (!consumed && pending.key.kind == MediaAssetKind::attachment &&
             (surfaces() & d3d11_surface_thread_browser) && application.renderer.thread_browser_scene->forum &&
             message_image_frame_is_current(pending)) {
             const auto upload = upload_account_media_frame(pending);
@@ -1015,7 +828,7 @@ bool ApplicationMediaPump::pump_covered_animations(bool* repaint) noexcept {
         }
     }
     bool stop = false;
-    return request_forum_avatars(&stop) && (stop || request_forum_thumbnails(&stop));
+    return request_forum_thumbnails(&stop);
 }
 
 ApplicationMediaPumpResult application_pump_covered_media(Application* application) noexcept {

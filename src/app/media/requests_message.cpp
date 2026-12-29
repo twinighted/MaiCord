@@ -140,36 +140,13 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_guild_icon(const
                                 key, stop_scan, true);
 }
 
-__declspec(noinline) bool ApplicationMediaPump::request_visible_user_avatar_value(
-    u64 user_id, const Utf8View& avatar_hash,
-    bool* stop_scan, bool force_request) noexcept {
-    *stop_scan = false;
-    // User avatars are removed: no avatar request, fetch or decode.
-    (void)user_id;
-    (void)avatar_hash;
-    (void)force_request;
-    return true;
-}
-
-bool ApplicationMediaPump::request_visible_default_avatar(const MediaAssetKey&, bool* stop_scan) noexcept {
-    *stop_scan = false;
-    return true;
-}
-
-__declspec(noinline) bool ApplicationMediaPump::request_visible_avatar_media(const MediaAssetKey&, const Utf8View&,
-                                                                              bool* stop_scan,
-                                                                              bool) noexcept {
-    *stop_scan = false;
-    return true;
-}
-
 __declspec(noinline) bool ApplicationMediaPump::request_visible_hashed_identity(
     const MediaAssetKey& key, const Utf8View& hash,
     bool* stop_scan, bool force_request) noexcept {
     if (!application.account_ui) return false;
     *stop_scan = false;
-    // Group DM icons and user avatars are removed; server icons keep loading.
-    if (avatar_media_removed(key)) return true;
+    // User avatars and group DM icons are removed; only server icons keep loading.
+    if (avatar_media_removed(key) || key.kind != MediaAssetKind::guild_icon) return true;
     if (visibility_only || !media_asset_key_valid(key) || !hash.bytes) return true;
     const auto resident = media_atlas_find(application.renderer.media_atlas, key);
     if ((resident.ok() && (!force_request || !media_atlas_decoded_animation(
@@ -189,12 +166,6 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_hashed_identity(
     // An avatar, server icon or group icon that cannot load leaves its placeholder: the log names it.
     log_message_media_failure("identity_request_failed", requested, key);
     return settle_media_request(requested, key, stop_scan, true);
-}
-
-__declspec(noinline) bool ApplicationMediaPump::request_visible_user_avatar(const UserRecord& user,
-                                                                            bool* stop_scan,
-                                                                            bool force_request) noexcept {
-    return request_visible_user_avatar_value(user.id, user_store_avatar_hash(user), stop_scan, force_request);
 }
 
 __declspec(noinline) void ApplicationMediaPump::log_message_media_failure(
@@ -768,8 +739,7 @@ bool ApplicationMediaPump::request_chip_guild_icons(bool search, bool* stop_scan
         const auto& semantic = text->content_semantics[region.semantic_index];
         const UiRect cell{region.left, region.top, region.right, region.bottom};
         const bool game = semantic.kind == MessageMarkdownSemanticKind::game_icon;
-        const bool author = semantic.kind == MessageMarkdownSemanticKind::author_avatar;
-        if ((!game && !author && semantic.kind != MessageMarkdownSemanticKind::guild_icon) || (semantic.reserved & 2u) ||
+        if ((!game && semantic.kind != MessageMarkdownSemanticKind::guild_icon) || (semantic.reserved & 2u) ||
             ((semantic.reserved & kRendererSearchSemanticFlag) != 0) != search ||
             !ui_rect_has_area(search ? ui_search_scene_content_clip(*application.renderer.search_scene, cell)
                                      : ui_rect_intersection(application.message_scene.viewport, cell)))
@@ -780,9 +750,6 @@ bool ApplicationMediaPump::request_chip_guild_icons(bool search, bool* stop_scan
             GameImageMedia icon;
             if (!game_chip_icon_media(application_games(), semantic.target, &icon)) continue;
             if (!request_url_picture(icon.key, icon.url_view(), stop_scan)) return false;
-        } else if (author) {
-            const UserRecord* user = user_store_find(application.account_ui->user_store, semantic.target);
-            if (user && !request_visible_user_avatar(*user, stop_scan, false)) return false;
         } else {
             const GuildRecord* guild = chat_state_store_find_guild(*state, semantic.target);
             if (!guild || !request_visible_guild_icon(*guild, stop_scan, false, false)) continue;
@@ -814,11 +781,6 @@ bool ApplicationMediaPump::request_controller_embed(void* context, const Message
     const UiSize thumbnail = message_rich_embed_thumbnail_extent(store, rich.embeds[embed_index], 80);
     return !(thumbnail.width > 0.0f) || pump->request_visible_embed_media(message, rich, embed_index, thumbnail.width,
                                                                          thumbnail.height, stop_scan, true);
-}
-
-bool ApplicationMediaPump::request_controller_avatar(void* context, const UserRecord& user,
-                                                     bool force_request, bool* stop_scan) noexcept {
-    return static_cast<ApplicationMediaPump*>(context)->request_visible_user_avatar(user, stop_scan, force_request);
 }
 
 bool ApplicationMediaPump::request_controller_asset(void* context, MediaAssetKey key, bool force_request,

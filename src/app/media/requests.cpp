@@ -11,17 +11,13 @@
 #include "maicord/ui/chat/private_channel_rows.hpp"
 #include "maicord/ui/shell/popup_presentation.hpp"
 #include "maicord/ui/media/avatar_media.hpp"
-#include "maicord/ui/chat/search/avatar_media.hpp"
-#include "maicord/ui/chat/pinned_messages_avatar_media.hpp"
 #include "maicord/ui/chat/threads/forum_channel_media.hpp"
 #include "maicord/ui/voice/channel_rows.hpp"
 #include "../../render/d3d11/renderer_interaction_state.hpp"
 #include "../account/account_ui_runtime.hpp"
-#include "maicord/ui/account/friends_media.hpp"
 #if defined(MAICORD_TOUCH_SHELL)
 #include "../account/friends.hpp"
 #endif
-#include "maicord/ui/chat/polls/voters_avatar_media.hpp"
 #include "../shell/content_page.hpp"
 
 namespace maicord::app_detail {
@@ -152,19 +148,6 @@ bool message_media_resident(ApplicationMediaPump& pump, const MessageRecord& mes
         return observe_message_animation(application, key, message.id) && resident;
     }
     return resident;
-}
-
-__declspec(noinline) ScanStep request_scene_avatar(ApplicationMediaPump& pump, const MediaAssetKey& key,
-                                                   const Utf8View& hash, bool* stop) noexcept {
-    bool force = false;
-    if ((key.flags & media_asset_flag_animated) && pump.animation_resident(key, &force))
-        return ScanStep::next;
-    if (!pump.visibility_only && pump.uploads >= kMessageMediaUploadBudget) {
-        *stop = true;
-        return ScanStep::stopped;
-    }
-    if (!pump.request_visible_avatar_media(key, hash, stop, force)) return ScanStep::failed;
-    return *stop ? ScanStep::stopped : ScanStep::next;
 }
 
 }
@@ -474,9 +457,9 @@ bool ApplicationMediaPump::media_key_is_current(const MediaAssetKey& key) noexce
             if (flag.flag == key.id && renderer_inline_flag_current(renderer, flag)) return true;
         }
     }
-    if ((key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::guild_icon ||
-         key.kind == MediaAssetKind::profile_image || key.kind == MediaAssetKind::custom_emoji ||
-         key.kind == MediaAssetKind::sticker || (surfaces() & d3d11_surface_content_page)) &&
+    if ((key.kind == MediaAssetKind::guild_icon || key.kind == MediaAssetKind::profile_image ||
+         key.kind == MediaAssetKind::custom_emoji || key.kind == MediaAssetKind::sticker ||
+         (surfaces() & d3d11_surface_content_page)) &&
         settings_avatar_is_current(key))
         return true;
     if (key.kind == MediaAssetKind::profile_image &&
@@ -564,9 +547,8 @@ bool ApplicationMediaPump::request_settings_media(const UiSettingsAvatarMedia& m
         }
         return request_url_picture(media.key, url, stop, false);
     }
-    return media.key.kind == MediaAssetKind::guild_icon
-               ? request_visible_hashed_identity(media.key, hash, stop, false)
-               : request_visible_user_avatar_value(media.key.id, hash, stop, false);
+    return media.key.kind == MediaAssetKind::guild_icon &&
+           request_visible_hashed_identity(media.key, hash, stop, false);
 }
 bool ApplicationMediaPump::request_content_page_media(bool* stop) noexcept {
     const auto* page = application_content_page();
@@ -608,7 +590,9 @@ bool ApplicationMediaPump::request_settings_avatars() noexcept {
 // Server tiles go through the rail's guild-icon request, so the key, CDN size and residency are shared with the rail.
 // A server the store no longer holds requests nothing.
 bool ApplicationMediaPump::request_identity_media(const MediaAssetKey& key, const Utf8View& hash, bool* stop) noexcept {
-    if (key.kind != MediaAssetKind::guild_icon) return request_visible_avatar_media(key, hash, stop, false);
+    (void)hash;
+    *stop = false;
+    if (key.kind != MediaAssetKind::guild_icon || avatar_media_removed(key)) return true;
     const auto* guild = chat_state_store_find_guild(application.account_ui->chat_state, key.id);
     return !guild || request_visible_guild_icon(*guild, stop, false, false);
 }
@@ -624,205 +608,6 @@ bool ApplicationMediaPump::request_forward_identities(bool* stop) noexcept {
         }
         if (!request_identity_media(media.key, media.hash, stop)) return false;
         if (*stop) return true;
-    }
-    return true;
-}
-bool ApplicationMediaPump::avatar_key_is_current(const MediaAssetKey& key) noexcept {
-    if (!application.account_ui || !avatar_media_removed(key) || !media_asset_key_valid(key)) return false;
-    const auto& users = application.account_ui->user_store;
-    const u32 shown = surfaces();
-    if ((shown & d3d11_surface_search) &&
-        search_avatar_media_current(*application.renderer.search_scene, key))
-        return true;
-    if ((shown & d3d11_surface_pinned_messages) &&
-        pinned_messages_avatar_media_current(*application.renderer.pinned_messages_scene, key))
-        return true;
-    if ((shown & d3d11_surface_thread_browser) &&
-        forum_channel_avatar_media_current(*application.renderer.thread_browser_scene, key))
-        return true;
-    if (shown & d3d11_surface_quick_switcher) {
-        const auto& switcher = *application.renderer.quick_switcher_scene;
-        for (u32 slot = 0; slot < switcher.count; ++slot) {
-            UiQuickSwitcherMedia media{};
-            if (ui_quick_switcher_scene_media(switcher, slot, nullptr, &media) &&
-                media_asset_key_equal(media.key, key))
-                return true;
-        }
-    }
-    if (shown & d3d11_surface_message_forward) {
-        const auto& forward = *application.renderer.message_forward_scene;
-        for (u32 slot = 0; slot < forward.count; ++slot) {
-            UiMessageForwardMedia media{};
-            if (ui_message_forward_scene_media(forward, slot, nullptr, &media) &&
-                media_asset_key_equal(media.key, key))
-                return true;
-        }
-    }
-    if ((shown & d3d11_surface_poll_voters) &&
-        poll_voters_avatar_media_current(*application.renderer.poll_voters_scene, key))
-        return true;
-    // A user the store does not hold shows the default avatar its id picks (queue_user_avatar).
-    const auto matches = [&](u64 id) noexcept {
-        const auto* user = id ? user_store_find(users, id) : nullptr;
-        return id && media_asset_key_equal(key, user ? user_avatar_key(id, user_store_avatar_hash(*user))
-                                                     : default_avatar_key(default_avatar_index(id)));
-    };
-    const auto& composer = application.message_composer_scene;
-    const bool content_visible = content_media_visible();
-    if (content_visible && ui_rect_has_area(message_composer_scene_command_avatar(composer)) &&
-        media_asset_key_equal(key, composer.command.avatar))
-        return true;
-    // Member rows count only while chat content (and so the sidebar) is shown.
-    if (content_visible && application.member_list_scene.active &&
-        member_plain_avatar_current(application.member_list_scene, key))
-        return true;
-    const auto* requests = application.renderer.friends_requests_scene;
-    const bool requests_active = requests && requests->active;
-    if (requests_active && friends_avatar_media_current(*requests, users, key)) return true;
-    if (!requests_active && application.renderer.friends_scene &&
-        friends_avatar_media_current(*application.renderer.friends_scene, users, key))
-        return true;
-    // Friends keeps the sidebar/footer visible. Opaque Settings is rejected by
-    // media_key_is_current before any borrowed surface is scanned.
-    if (application.renderer.ui_scene) {
-        const auto* footer =
-            ui_scene_node(*application.renderer.ui_scene, UiSemantic::channel_footer);
-        if (footer && ui_rect_has_area(footer->rectangle) &&
-            matches(application.account_ui->chat_state.self_user_id))
-            return true;
-    }
-#if defined(MAICORD_TOUCH_SHELL)
-    if (application.image_viewer.scene.active && application.image_viewer.scene.strip &&
-        matches(application.image_viewer.scene.message.author_id))
-        return true;
-#endif
-    if (const auto* call = application.renderer.call_scene; call && call->active) {
-        for (u32 i = 0; i < call->tile_count; ++i)
-            if (ui_call_scene_tile_visible(*call, i) && matches(call->tiles[i].user_id)) return true;
-        UiCallTileMedia stage_avatar{};
-        for (u32 i = 0; ui_call_scene_stage_avatar(*call, i, &stage_avatar); ++i)
-            if (matches(stage_avatar.user_id)) return true;
-    }
-    const auto private_matches = [&](u64 channel_id) noexcept {
-        u64 people[2]{};
-        const u32 count = ui_private_row_group_members(application.account_ui->chat_state, channel_id, people);
-        return (count > 0 && matches(people[0])) || (count > 1 && matches(people[1]));
-    };
-    if (application.shell_scene.view == UiShellView::private_channels &&
-        private_matches(application.account_ui->chat_state.selected_channel_id))
-        return true;
-    const auto& navigation = application.shell_navigation_scene;
-    if (navigation.active)
-        for (u32 i = 0; i < navigation.count; ++i) {
-            const auto& row = navigation.rows[i];
-            const auto* icon = ui_widget_manager_layout_node(navigation.widgets, row.icon);
-            if (channel_is_private(row.view.type) && icon &&
-                ui_rect_has_area(ui_rect_intersection(icon->rectangle, navigation.viewport)) &&
-                private_matches(row.view.id))
-                return true;
-            const auto* layout =
-                row.view.voice_count ? shell_navigation_scene_layout_node(navigation, row) : nullptr;
-            UiVoiceParticipantRow voice{};
-            const UiVoiceParticipants users = ui_voice_participants(row.view, application.account_ui->voice_states);
-            for (u32 j = 0; layout && ui_voice_participant_row(row.view, layout->rectangle, users, j, &voice);
-                 ++j)
-                if (ui_rect_has_area(ui_rect_intersection(voice.avatar, navigation.viewport)) &&
-                    matches(voice.state->user_id))
-                    return true;
-        }
-    if (application.popup_scene.active)
-        for (u32 i = 0; i < application.popup_scene.item_count; ++i) {
-            PopupMediaCommand command{};
-            if (popup_media_presentation_resolve(application.popup_scene, i, &command) ==
-                    PopupMediaPresentationStatus::ready &&
-                command.picture && media_asset_key_equal(key, popup_media_asset_key(command)))
-                return true;
-        }
-#if defined(MAICORD_TOUCH_SHELL)
-    // The in-app notice's author, while the card shows (the scan asks for the picture).
-    if (const auto* notice = application.renderer.in_app_notice_scene;
-        notice && notice->current.author_id && ui_in_app_notice_visible(*notice) && matches(notice->current.author_id))
-        return true;
-#endif
-    if (application.reaction_viewer.active) {
-        const auto& viewer = application.reaction_viewer;
-        for (u32 i = viewer.first_user; i < viewer.user_count; ++i) {
-            if (!ui_rect_has_area(reaction_viewer_user_rectangle(viewer, i))) break;
-            const auto& user = viewer.users[i];
-            if (media_asset_key_equal(key, user_avatar_key(user.id, reaction_viewer_user_avatar_hash(user))))
-                return true;
-        }
-    }
-    if (!content_visible) return false;
-    const auto& scene = application.message_scene;
-    if (scene.active)
-        for (u32 i = 0; i < scene.count; ++i) {
-            const auto& row = scene.rows[i];
-            const auto* avatar = message_scene_layout_node(scene, row.avatar);
-            const auto* message = message_store_resolve(application.message_view.store, row.message);
-            if (!message) continue;
-            if (avatar && message_scene_avatar_visible(scene, row) &&
-                ui_rect_has_area(ui_rect_intersection(avatar->rectangle, scene.viewport)) &&
-                matches(message->author_id))
-                return true;
-            const auto* reply = message_scene_layout_node(scene, row.reply);
-            const auto* rich =
-                message_rich_store_find(application.account_ui->message_rich_store, message->id);
-            if (reply && rich && rich->message_revision == message->revision &&
-                ui_rect_has_area(ui_rect_intersection(reply->rectangle, scene.viewport)) &&
-                matches(message_rich_header_user(*rich)))
-                return true;
-        }
-    return false;
-}
-bool ApplicationMediaPump::channel_icon_key_is_current(const MediaAssetKey& key) noexcept {
-    if (!application.account_ui || key.kind != MediaAssetKind::channel_icon || !media_asset_key_valid(key))
-        return false;
-    const auto& state = application.account_ui->chat_state;
-    const auto matches = [&](u64 channel_id) noexcept {
-        const Utf8View custom = channel_id == key.id ? ui_private_row_custom_icon(state, channel_id) : Utf8View{};
-        return custom.bytes &&
-               media_asset_key_equal(key, media_asset_channel_icon(channel_id, user_avatar_variant(custom),
-                                                                   asset_hash_animated(custom)));
-    };
-    if (application.shell_scene.view == UiShellView::private_channels && matches(state.selected_channel_id))
-        return true;
-    const auto& navigation = application.shell_navigation_scene;
-    if (navigation.active)
-        for (u32 i = 0; i < navigation.count; ++i) {
-            const auto& row = navigation.rows[i];
-            const auto* icon = ui_widget_manager_layout_node(navigation.widgets, row.icon);
-            if (row.view.id == key.id && channel_is_private(row.view.type) && icon &&
-                ui_rect_has_area(ui_rect_intersection(icon->rectangle, navigation.viewport)) && matches(row.view.id))
-                return true;
-        }
-    return false;
-}
-bool ApplicationMediaPump::request_pinned_messages_avatars(bool* stop) noexcept {
-    *stop = false;
-    if (!(surfaces() & d3d11_surface_pinned_messages)) return true;
-    const auto& scene = *application.renderer.pinned_messages_scene;
-    for (u32 slot = 0; slot < scene.count && slot < kUiPinnedMessagesVisibleRows; ++slot) {
-        AvatarMedia media;
-        if (!pinned_messages_avatar_media_resolve(scene, slot, &media)) continue;
-        const ScanStep step = request_scene_avatar(*this, media.key, media.hash, stop);
-        if (step != ScanStep::next) return step == ScanStep::stopped;
-    }
-    return true;
-}
-// Forum post cards borrow author hashes from the visible page (starter author
-// or user cache), like pins, including authors absent from the timeline.
-bool ApplicationMediaPump::request_forum_avatars(bool* stop) noexcept {
-    *stop = false;
-    if (!(surfaces() & d3d11_surface_thread_browser) ||
-        !application.renderer.thread_browser_scene->forum)
-        return true;
-    const auto& scene = *application.renderer.thread_browser_scene;
-    for (u32 slot = 0; slot < scene.count && slot < kUiThreadBrowserPageCapacity; ++slot) {
-        AvatarMedia media;
-        if (!forum_channel_avatar_media_resolve(scene, slot, &media)) continue;
-        const ScanStep step = request_scene_avatar(*this, media.key, media.hash, stop);
-        if (step != ScanStep::next) return step == ScanStep::stopped;
     }
     return true;
 }
@@ -871,39 +656,6 @@ bool ApplicationMediaPump::request_forum_thumbnails(bool* stop) noexcept {
     }
     return true;
 }
-bool ApplicationMediaPump::request_friends_avatars(bool* stop) noexcept {
-    *stop = false;
-    if (!application.account_ui) return true;
-    const auto* requests = application.renderer.friends_requests_scene;
-    const auto* scene = requests && requests->active ? requests : application.renderer.friends_scene;
-    if (!scene) return true;
-    const FriendsAvatarMediaCallbacks callbacks{
-        this,
-        +[](void* opaque, MediaAssetKey key) noexcept {
-            return media_atlas_find(static_cast<ApplicationMediaPump*>(opaque)->application.renderer.media_atlas,
-                                    key)
-                .ok();
-        },
-        +[](void* opaque, MediaAssetKey key) noexcept {
-            auto& pump = *static_cast<ApplicationMediaPump*>(opaque);
-            return animation_timeline_observe_visible(&pump.application.animations.timeline, key, pump.now_us);
-        },
-        +[](void* opaque, const AvatarMedia& media, bool force, bool* stopped) noexcept {
-            auto& pump = *static_cast<ApplicationMediaPump*>(opaque);
-            if (message_media_controller_upload_budget_reached(&pump.application.message_media, pump.uploads)) {
-                *stopped = true;
-                return true;
-            }
-            return pump.request_visible_avatar_media(media.key, media.hash, stopped, force);
-        }};
-    // The dimmed main list uses resident cache entries while this modal owns
-    // avatar requests and animation visibility. No hidden rows are fetched.
-    const auto visited =
-        friends_avatar_media_visit(*scene, application.account_ui->user_store, callbacks);
-    *stop = visited.stopped;
-    return visited.ok;
-}
-
 bool ApplicationMediaPump::request_overlay_media(bool* stop) noexcept {
     *stop = false;
     GuildCardMedia cards[kGuildCardMediaCapacity];

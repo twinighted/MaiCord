@@ -1,4 +1,5 @@
 #include "picker_internal.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "maicord/core/heap.hpp"
 #include "maicord/core/memory.hpp"
 #include "maicord/core/ascii_search.hpp"
@@ -457,8 +458,8 @@ void focus(ApplicationMediaPicker& p, bool value) noexcept {
     if (p.focused != value) application_composer_text_input_suspend();
     if (value && !p.focused) p.edit_identity = ++g_app.media_picker_scope_serial;
     p.focused = p.edit.focused = value;
-    p.caret_visible = value;
-    p.blink_at = value ? deadline_after(clock_monotonic_milliseconds(), kDefaultCaretBlinkMilliseconds) : 0;
+    caret_blink_arm(p.caret_visible, p.blink_at, value, clock_monotonic_milliseconds(),
+                    kDefaultCaretBlinkMilliseconds);
     if (value) {
         g_app.message_composer.focused = false;
         g_app.context_focus = &p.scene.widgets;

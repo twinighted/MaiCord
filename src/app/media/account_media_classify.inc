@@ -7,8 +7,6 @@ bool supported_key(const MediaAssetKey& key) noexcept {
     }
     case MediaAssetKind::catalog_preview:
     case MediaAssetKind::guild_icon:
-    case MediaAssetKind::user_avatar:
-    case MediaAssetKind::channel_icon:
     case MediaAssetKind::attachment:
     case MediaAssetKind::embed:
     case MediaAssetKind::profile_image: return !gif_asset(key);
@@ -21,7 +19,6 @@ bool supported_key(const MediaAssetKey& key) noexcept {
 
 bool webp_asset(const MediaAssetKey& key) noexcept {
     return key.kind == MediaAssetKind::custom_emoji || key.kind == MediaAssetKind::guild_icon ||
-           key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
            (key.kind == MediaAssetKind::catalog_preview &&
             media_asset_catalog_format(key) == MediaAttachmentFormat::webp) ||
            (key.kind == MediaAssetKind::attachment &&

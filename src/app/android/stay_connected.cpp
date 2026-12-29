@@ -377,7 +377,7 @@ void application_android_stay_gateway(const GatewayClientEvent& event) noexcept 
     default: return;
     }
     if ((g.state & kOff) || g.running) return;
-    const bool visible = !application_window_minimized();
+    const bool visible = application_window_presenting();
     if (visible && event.kind == GatewayClientEventKind::ready) ask_exemption();
     JniScope jni;
     if (visible || exempt(jni)) start_service();
@@ -387,7 +387,7 @@ void application_android_stay_turn() noexcept {
     // Away, the gateway drops the guild subscriptions the background shows nothing of and parks the shown member list
     // past its end (gateway_client_set_background), with Stay connected or not. Told again each turn while away: a
     // gateway the account restarted begins in front.
-    if (const bool hidden = !application_window_shown(); g_app.account.instance && (hidden || g.background)) {
+    if (const bool hidden = !application_window_presenting(); g_app.account.instance && (hidden || g.background)) {
         if (hidden && !g.background) application_member_list_park(&g.parked);
         account_module_gateway_background(g_app.account.instance, hidden, g.parked);
         g.background = hidden;
@@ -395,11 +395,11 @@ void application_android_stay_turn() noexcept {
     // The alarm is armed while the activity is not shown (application_android_stay_hidden at its stop; here for a
     // start without one) and cancelled when it is shown again: in front it only woke a processor that was awake (an
     // alarm and a wake lock each heartbeat).
-    const bool away = g.running && !application_window_shown();
+    const bool away = g.running && !application_window_presenting();
     if (away != g.armed) arm(away);
     if (!__atomic_load_n(&g.radio_up, __ATOMIC_RELAXED) || !__atomic_exchange_n(&g.radio_up, false, __ATOMIC_ACQUIRE))
         return;
-    if (g.running && application_window_minimized() && g_app.account.instance)
+    if (g.running && !application_window_presenting() && g_app.account.instance)
         account_module_gateway_wake(g_app.account.instance);
 }
 

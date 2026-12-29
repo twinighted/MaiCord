@@ -291,6 +291,7 @@
     }
 #endif
     application_memory_summary_tick(restart_now_ms);
+    application_cpu_stats_tick(restart_now_ms);
     // Relative timestamps are visual: a minimized window refreshes them on restore.
     if (!window_hidden && !application_refresh_relative_timestamps_if_due()) {
         log_write(LogLevel::error, "ui", "relative_timestamp_refresh_failed");
@@ -303,12 +304,12 @@
     application_window_refresh_idle_inhibit();
     // Another window may have moved over this one without sending it a message. Check the live state when a frame is
     // about to present (work-driven, not a timer poll) and keep the pending damage for the moment it is uncovered.
-    if (g_app.window && application_window_shown()) {
+    if (g_app.window && g_window_state.visible && !g_window_state.minimized) {
         const u32 live = window_state(g_app.window);
         const bool live_covered = (live & kApplicationWindowStateCovered) != 0;
-        if (live_covered != application_window_covered()) {
+        if (live_covered != g_window_state.covered) {
             application_window_observe_position(g_app.window, live & ~static_cast<u32>(state_geometry));
-            if (!application_window_covered()) application_repaint();
+            if (application_window_presenting()) application_repaint();
         }
     }
     if (application_window_presenting()) application_present_pending_frame();

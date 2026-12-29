@@ -186,19 +186,6 @@ bool request_asset(const MessageMediaControllerCallbacks& callbacks, MediaAssetK
            callbacks.asset(callbacks.context, key, force_request, stopped);
 }
 
-// A held avatar (play false) keeps its current frame like a paused animation.
-bool request_avatar(const MessageMediaControllerCallbacks& callbacks, const UserRecord& user,
-                    MessageMediaController* controller, AnimationTimeline* animations, MediaAtlas* atlas,
-                    u64 now_us, bool* stopped, bool play) noexcept {
-    const Utf8View avatar_hash = user_store_avatar_hash(user);
-    const MediaAssetKey key = user_avatar_key(user.id, avatar_hash);
-    bool force_request = false;
-    return key.kind == MediaAssetKind::none ||
-           !needs_request(callbacks, controller, key, asset_hash_animated(avatar_hash), animations, atlas, now_us,
-                          play, &force_request) ||
-           callbacks.avatar(callbacks.context, user, force_request, stopped);
-}
-
 constexpr u64 kEmojiMemoFlag = 1ull << 62;
 
 // The memo slot for this text: its items when *hit, else a slot to fill.
@@ -313,8 +300,6 @@ void message_media_controller_clear_channel(MessageMediaController* controller) 
     controller->scan_pending = false;
     controller->retry_at_ms = 0;
     controller->interacting_message_id = 0;
-    controller->avatar_message_id = 0;
-    controller->avatar_hover_message_id = 0;
     if (controller->emoji_memo)
         reset_value<MessageMediaEmojiMemoBank>(controller->emoji_memo);
 }
@@ -340,12 +325,6 @@ void follow_message(MessageMediaController* controller, u64* followed, u64 messa
 }
 void message_media_controller_set_interaction(MessageMediaController* controller, u64 message_id) noexcept {
     follow_message(controller, &controller->interacting_message_id, message_id);
-}
-void message_media_controller_set_avatar_interaction(MessageMediaController* controller, u64 message_id) noexcept {
-    follow_message(controller, &controller->avatar_message_id, message_id);
-}
-void message_media_controller_set_avatar_hover(MessageMediaController* controller, u64 message_id) noexcept {
-    follow_message(controller, &controller->avatar_hover_message_id, message_id);
 }
 
 void message_media_controller_begin_asset_scan(MessageMediaController* controller) noexcept {
@@ -508,26 +487,16 @@ MessageMediaControllerResult message_media_controller_visit_primary(
 }
 
 MessageMediaControllerResult message_media_controller_visit_decorations(
-    MessageMediaController* controller, const MessageStore& messages, const UserStore& users,
+    MessageMediaController* controller, const MessageStore& messages,
     AnimationTimeline* animations, MediaAtlas* media_atlas, u64 now_us,
     const MessageMediaControllerCallbacks& callbacks, const MessageRichStore* rich_store) noexcept {
-    if (!controller_valid(controller) || !messages.records || !messages.text || !users.records ||
-        !media_atlas || !callbacks.avatar || !callbacks.asset)
+    if (!controller_valid(controller) || !messages.records || !messages.text || !media_atlas || !callbacks.asset)
         return failure(MessageMediaControllerError::invalid_input);
     constexpr MessageMediaControllerResult stopped_scan{MessageMediaControllerError::none, true};
     for (u32 visible = 0; visible < controller->row_count; ++visible) {
         const MessageMediaVisibleRow& row = controller->rows[visible];
         if (!row.message) continue;
-        // An author the store does not hold asks for the default avatar its id picks (an unoccupied record has no hash).
-        UserRecord unheld{};
-        unheld.id = row.message->author_id;
-        const UserRecord* author = user_store_find(users, row.message->author_id);
-        if (!author && unheld.id) author = &unheld;
         bool stopped = false;
-        if (author && !request_avatar(callbacks, *author, controller, animations, media_atlas, now_us, &stopped,
-                                      row.message->id == controller->avatar_message_id))
-            return failure(MessageMediaControllerError::callback);
-        if (stopped) return stopped_scan;
         const bool emoji_plays =
             message_media_controller_animation_plays(*controller, MediaAssetKind::custom_emoji, row.message->id);
         const bool stickers_play =
@@ -547,14 +516,6 @@ MessageMediaControllerResult message_media_controller_visit_decorations(
             return failure(MessageMediaControllerError::callback);
         if (stopped) return stopped_scan;
         if (!content_rich) continue;
-        if (!content_scope && message_rich_has_header(*content_rich) && message_rich_header_user(*content_rich) != 0) {
-            const UserRecord* reference_author =
-                user_store_find(users, message_rich_header_user(*content_rich));
-            if (reference_author && !request_avatar(callbacks, *reference_author, controller, animations,
-                                                    media_atlas, now_us, &stopped, false))
-                return failure(MessageMediaControllerError::callback);
-            if (stopped) return stopped_scan;
-        }
         for (u32 sticker = 0; sticker < content_rich->sticker_count; ++sticker) {
             const MessageRichSticker& value = content_rich->stickers[sticker];
             const MediaAssetKey key = media_asset_sticker(value.id, value.format_type);

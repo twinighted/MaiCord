@@ -26,7 +26,7 @@ __forceinline bool exit_allowed(const SettingsModal& modal) noexcept {
         if (application_touch_shell_settings_hidden()) return false;
 #endif
     return g_app.window && !application_reduced_motion() && !g_app.renderer.live_resize &&
-           application_window_shown() && g_app.renderer.settings_scene == &modal.scene && modal.scene.active &&
+           application_window_presenting() && g_app.renderer.settings_scene == &modal.scene && modal.scene.active &&
            modal.scene.presentation != UiSettingsPresentation::layer;
 }
 }

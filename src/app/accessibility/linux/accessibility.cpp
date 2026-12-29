@@ -27,7 +27,7 @@ float host_content_top(void*) noexcept {
 }
 
 bool host_window_active(void*) noexcept {
-    return application_window_foreground() && application_window_shown();
+    return application_window_foreground() && application_window_presenting();
 }
 
 void publish_events() noexcept {

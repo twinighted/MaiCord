@@ -160,7 +160,7 @@ void application_animation_activity_synchronize() noexcept {
     // and sticker animations while its window is inactive. The Settings
     // modal keeps the shell beneath it live, animations included.
     if (application_reduced_motion() || g_app.renderer.live_resize || g_window_inactive ||
-        application_window_minimized())
+        !application_window_presenting())
         animation_visual_runtime_suspend(&g_app.animations, now);
     else animation_visual_runtime_resume(&g_app.animations, now);
 }

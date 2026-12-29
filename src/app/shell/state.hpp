@@ -171,7 +171,6 @@ enum class MessageHistoryRequestOwner : u8 {
     soundboard,
     reaction_tooltip,
     dm_profile,
-    startup_history,
     expression_card,
     interaction_data,
     game_lookup,
@@ -508,7 +507,6 @@ struct Application {
     bool deep_sleep_resume_state_pending;
     AutoDeepSleepPolicy auto_deep_sleep;
     // Monotonic ms of the last hidden-window frame attempt (gates hidden repaints to one per second).
-    u64 hidden_frame_last_present_ms;
     bool frame_pending;
     bool pane_layout_pending;
     bool keyboard_focus_visible;
@@ -640,9 +638,6 @@ void application_auto_deep_sleep_settings_changed(u64 now_ms) noexcept;
 u64 application_auto_deep_sleep_next_wake(u64 now_ms) noexcept;
 bool application_auto_deep_sleep_tick(u64 now_ms) noexcept;
 // Hidden, minimized and covered windows never present or wake on a frame deadline; the pending state draws on show.
-u64 application_hidden_frame_next_wake(u64 now_ms) noexcept;
-bool application_hidden_frame_allowed(u64 now_ms) noexcept;
-void application_hidden_frame_presented(u64 now_ms) noexcept;
 // True while the selected server channel is not checked (System > Performance > "Don't check server messages").
 bool application_channel_messages_paused() noexcept;
 

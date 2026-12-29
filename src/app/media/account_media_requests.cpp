@@ -94,10 +94,6 @@ AccountMediaRequestResult account_media_request_static_asset(AccountMedia* media
         key.kind == MediaAssetKind::guild_icon
             ? write_guild_icon_cdn_target(key.id, guild_icon_hash, size, output,
                                           key.flags == media_asset_flag_animated)
-        : key.kind == MediaAssetKind::user_avatar
-            ? write_user_avatar_cdn_target(key.id, guild_icon_hash, size, output)
-        : key.kind == MediaAssetKind::channel_icon
-            ? write_channel_icon_cdn_target(key.id, guild_icon_hash, size, output)
         : key.kind == MediaAssetKind::custom_emoji
             ? write_custom_emoji_cdn_target(key.id, key.flags == media_asset_flag_animated, 64, output)
             : write_sticker_cdn_target(key.id, key.variant, output);

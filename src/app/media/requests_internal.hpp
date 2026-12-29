@@ -29,8 +29,6 @@ bool message_media_resident(ApplicationMediaPump& pump, const MessageRecord& mes
                             bool animated_hint, bool static_resident) noexcept;
 
 enum class ScanStep : u8 { next, stopped, failed };
-__declspec(noinline) ScanStep request_scene_avatar(ApplicationMediaPump& pump, const MediaAssetKey& key,
-                                                   const Utf8View& hash, bool* stop) noexcept;
 
 }
 }

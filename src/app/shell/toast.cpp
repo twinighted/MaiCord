@@ -21,7 +21,7 @@ struct ToastHost {
 ToastHost g_host{};
 
 bool animate() noexcept {
-    return !g_app.renderer.live_resize && g_app.window && application_window_shown();
+    return !g_app.renderer.live_resize && g_app.window && application_window_presenting();
 }
 bool bind(UiRect viewport) noexcept {
     if (!g_host.ready) {

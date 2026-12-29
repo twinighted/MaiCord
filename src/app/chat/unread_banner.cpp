@@ -37,7 +37,7 @@ bool g_connection_notice{};
 
 bool motion_allowed() noexcept {
     return !application_reduced_motion() && !g_app.renderer.live_resize &&
-           g_app.window && application_window_shown();
+           g_app.window && application_window_presenting();
 }
 bool timeline_presented() noexcept {
     return g_app.renderer_ready && g_app.account_ui && !g_app.login.visible && g_app.message_scene.active &&

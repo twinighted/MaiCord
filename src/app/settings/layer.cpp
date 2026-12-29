@@ -1,4 +1,5 @@
 #include "layer.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "maicord/core/memory.hpp"
 #include "../shell/cursor.hpp"
 #include "maicord/ui/settings/scene.hpp"
@@ -229,10 +230,8 @@ void settings_layer_focus(SettingsLayer* layer, UiSettingsTarget target) noexcep
     application_composer_text_input_suspend();
     layer->pending_surrogate = 0;
     ui_settings_scene_focus(layer->scene, target);
-    layer->caret_visible = true;
-    layer->blink_at = settings_layer_editor(layer).model
-                          ? deadline_after(clock_monotonic_milliseconds(), kBlinkMs)
-                          : 0;
+    caret_blink_arm(layer->caret_visible, layer->blink_at, settings_layer_editor(layer).model != nullptr,
+                    clock_monotonic_milliseconds(), kBlinkMs);
     g_app.context_focus = &layer->scene->widgets;
     repaint(layer);
 }
@@ -296,19 +295,8 @@ void settings_layer_shake(SettingsLayer* layer) noexcept {
 void settings_layer_tick(SettingsLayer* layer, u64 now_ms) noexcept {
     if (!layer->scene->active) return;
     const bool reduced_motion = application_reduced_motion();
-    if (settings_layer_editor(layer).model && application_window_keyboard_focus()) {
-        if (!layer->blink_at) {
-            layer->caret_visible = true;
-            layer->blink_at = deadline_after(now_ms, kBlinkMs);
-        } else if (deadline_due(now_ms, layer->blink_at)) {
-            layer->caret_visible = !layer->caret_visible;
-            layer->blink_at = deadline_after(now_ms, kBlinkMs);
-            repaint(layer);
-        }
-    } else {
-        layer->blink_at = 0;
-        layer->caret_visible = false;
-    }
+    const bool active = settings_layer_editor(layer).model && application_window_keyboard_focus();
+    if (caret_blink_update(layer->caret_visible, layer->blink_at, active, now_ms, kBlinkMs)) repaint(layer);
     const u64 motion_ms = application_motion_now_ms();
     if (ui_settings_scene_tick(layer->scene, motion_ms, reduced_motion)) application_request_frame();
     if (layer->entrance_started) {
@@ -366,8 +354,7 @@ bool settings_layer_edit_changed(SettingsLayer* layer, bool content) noexcept {
     u64 control = 0;
     if (!settings_layer_editor(layer, &control).model) return false;
     if (content && !layer->hooks->edited(layer, control)) return false;
-    layer->caret_visible = true;
-    layer->blink_at = deadline_after(clock_monotonic_milliseconds(), kBlinkMs);
+    caret_blink_arm(layer->caret_visible, layer->blink_at, true, clock_monotonic_milliseconds(), kBlinkMs);
     return repaint(layer);
 }
 

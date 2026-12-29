@@ -888,7 +888,7 @@ namespace {
 __declspec(noinline) bool position_page(ApplicationVideo* video, InlineMediaSource& positioned) noexcept {
     positioned = video->source;
     UiRect stage{};
-    const bool shown = video_session_available() && !application_window_minimized() &&
+    const bool shown = video_session_available() && application_window_presenting() &&
                        application_media_page_player(video->source.page_id, &stage, &positioned.owner);
     positioned.clip = stage;
     positioned.preview =

@@ -37,6 +37,7 @@
 #include "../chat/messages/history.hpp"
 #include "../chat/messages/interaction.hpp"
 #include "maicord/app/chat/messages/message_log.hpp"
+#include "maicord/app/chat/messages/message_log_reveal.hpp"
 #include "maicord/ui/chat/messages/text_presentation.hpp"
 #if defined(__ANDROID__)
 #include "../voice/call.hpp"
@@ -699,22 +700,13 @@ bool application_received_attachment_open(u64 message_id, u64 attachment_id,
 // Shows or hides the on-disk saved text of one deleted or edited message (click on a deleted row or its
 // "(edited)" label). The text stays on disk; only this one message is copied into a small fixed buffer while shown.
 bool toggle_message_log_reveal(u64 message_id) noexcept {
-    if (!message_id) return false;
-    char buffer[kMessageLogRevealBytes];
-    MessageLogLookup lookup{};
-    if (!message_log_lookup(message_id, buffer, sizeof(buffer), &lookup) || !(lookup.deleted || lookup.edited) ||
-        !lookup.bytes)
-        return false;
-    const MessageLogReveal& current = message_log_reveal();
-    if (current.active && current.message_id == message_id)
-        message_log_reveal_clear();
-    else
-        message_log_reveal_set(message_id, {buffer, lookup.bytes});
-    message_scene_invalidate_geometry(&g_app.message_scene);
-    application_focus_window();
-    // The reveal is part of the text projection: rebuild it now, otherwise the
-    // next frame redraws the unchanged row ("Message deleted" or the new text).
-    return refresh_account_text(true) && application_request_frame();
+    return message_log_reveal_toggle(message_id, []() noexcept {
+        message_scene_invalidate_geometry(&g_app.message_scene);
+        application_focus_window();
+        // The reveal is part of the text projection: rebuild it now, otherwise the
+        // next frame redraws the unchanged row ("Message deleted" or the new text).
+        return refresh_account_text(true) && application_request_frame();
+    });
 }
 
 bool handle_message_click(const WindowEvent& event) noexcept {

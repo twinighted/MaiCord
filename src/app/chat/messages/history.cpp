@@ -50,7 +50,6 @@
 #include "../../guild/channel_overview.hpp"
 #include "../../voice/stage.hpp"
 #include "../../voice/soundboard.hpp"
-#include "../../shell/startup_history.hpp"
 
 #include "maicord/core/trace_record.hpp"
 #include "maicord/core/log.hpp"
@@ -743,12 +742,8 @@ static bool pump_message_history_main(bool admit) noexcept {
     AccountHost& host = g_app.account;
     MessageHistoryCatchup& catchup = g_app.message_catchup;
     MessageHistoryOlder& older = g_app.message_older;
-    // Before READY only a startup shell takes its prefetched page.
     const bool early = !host.status.running;
-    if (!g_app.account_ui || !host.instance ||
-        (early && (!g_app.startup_shell_provisional ||
-                   g_app.message_history_request_owner != MessageHistoryRequestOwner::startup_history)))
-        return true;
+    if (!g_app.account_ui || !host.instance || early) return true;
     const u64 now_ms = clock_monotonic_milliseconds();
     if (!early) {
         if (!application_commands_tick(now_ms)) return false;
@@ -770,23 +765,14 @@ static bool pump_message_history_main(bool admit) noexcept {
             message_history_reply_queue(&g_app.reply_refresh, g_app.message_view.timeline, reply_channel->id,
                                         now_ms);
     }
-    // A startup page held until the restoration settled is presented as a
-    // PRIMARY response once it has.
-    const bool startup_replay = g_app.message_history_request_owner == MessageHistoryRequestOwner::none &&
-                                application_startup_history_replay_due();
     if (g_app.message_history_request_owner != MessageHistoryRequestOwner::none ||
-        g_app.details_request_owner != MessageHistoryRequestOwner::none || startup_replay) {
+        g_app.details_request_owner != MessageHistoryRequestOwner::none) {
         Slice<u8> body_output{g_app.account_ui->response_shape_scratch.response, kAccountHistoryResponseBytes};
         if (!body_output.data || !body_output.count) return false;
         RestClientResponse response{};
         LargeResponseBank large{};
         const LargeDecodeRelease decode_release{};
-        // A held startup page can be as long as the history cap. It is replayed once a session.
-        if (startup_replay && large.allocate(kRestClientMaximumResponseBytes))
-            body_output = {large.data, large.bytes};
-        RestClientTakeResult taken = startup_replay
-                                         ? application_startup_history_replay(&response, body_output)
-                                         : account_module_rest_take(host.instance, &response, body_output);
+        RestClientTakeResult taken = account_module_rest_take(host.instance, &response, body_output);
         if (taken.error == RestClientTakeError::output_too_small && large.allocate(taken.body_bytes)) {
             body_output = {large.data, large.bytes};
             taken = account_module_rest_take(host.instance, &response, body_output);
@@ -810,17 +796,6 @@ static bool pump_message_history_main(bool admit) noexcept {
             } else {
                 g_app.message_history_request_owner = MessageHistoryRequestOwner::none;
                 g_app.primary_request_id = 0;
-            }
-            if (owner == MessageHistoryRequestOwner::startup_history) {
-                // READY drops the catch-up its channel began: begin it again, so the page can answer it.
-                if (!early && !begin_required_catchup()) return false;
-                const bool usable = taken.ok() && response.request_id == expected_id &&
-                                    response.body_bytes == taken.body_bytes;
-                const Utf8View startup_body =
-                    usable ? Utf8View{reinterpret_cast<const char*>(body_output.data), taken.body_bytes}
-                           : Utf8View{};
-                if (!application_startup_history_take(response, startup_body)) return true;
-                owner = MessageHistoryRequestOwner::catchup;
             }
             // A pressed channel that was selected meanwhile takes its prefetch as
             // the latest-page catch-up instead of issuing a second request.

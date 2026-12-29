@@ -327,7 +327,7 @@ u64 application_voice_invite_next_wake() noexcept { return ui_voice_invite_next_
 
 void application_voice_invite_tick(u64 now_ms) noexcept {
     if (!ui_voice_invite_channel(vc.invite)) return;
-    const bool shown = g_app.window && application_window_shown() &&
+    const bool shown = g_app.window && application_window_presenting() &&
                        !renderer_settings_hides_shell(g_app.renderer);
     const auto& scene = g_app.shell_navigation_scene;
     bool invite = false;

@@ -785,7 +785,7 @@ void picture_in_picture_follow() noexcept {
 // The microphone's permission, asked for at a call's start while the activity is visible (permissions.hpp): the voice
 // capture opens once it is granted (it checks each second), and the service then takes the microphone type.
 void ask_microphone() noexcept {
-    if (!application_window_minimized())
+    if (application_window_presenting())
         application_android_permission(AndroidPermissionUse::call_microphone);
 }
 
@@ -872,7 +872,7 @@ void application_android_call_pump() noexcept {
         now.video = now.connected && camera_on();
     }
     now.ringing = application_private_call_ringing();
-    const bool visible = !application_window_minimized();
+    const bool visible = application_window_presenting();
     const CallFacts was = g.session.shown;
     const u32 steps = call_session_step(&g.session, now);
     const bool shown = visible && !g.visible;

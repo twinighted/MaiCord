@@ -70,20 +70,4 @@ inline bool auto_deep_sleep_due(const AutoDeepSleepPolicy& policy, bool enabled,
     return deadline != 0 && now_ms >= deadline;
 }
 
-// Hidden-window frame policy: a hidden, minimized or covered window never presents and wakes on no frame deadline;
-// its pending state draws when it shows again. A shown window keeps its normal on-demand frames.
-inline u64 hidden_frame_deadline(bool shown, bool frame_pending, u64 last_present_ms, u64 now_ms) noexcept {
-    (void)shown;
-    (void)frame_pending;
-    (void)last_present_ms;
-    (void)now_ms;
-    return 0;
-}
-
-inline bool hidden_frame_allowed(bool shown, bool frame_pending, u64 last_present_ms, u64 now_ms) noexcept {
-    (void)last_present_ms;
-    (void)now_ms;
-    return shown && frame_pending;
-}
-
 } // namespace maicord

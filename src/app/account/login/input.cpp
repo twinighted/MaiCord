@@ -1,6 +1,7 @@
 
 #include "ui.hpp"
 #include "../../shell/state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "../../shell/overlay_input.hpp"
 #include "geometry.hpp"
 
@@ -125,19 +126,16 @@ void application_login_tick_caret(u64 now_ms) noexcept {
                         application_window_keyboard_focus();
     // Clear an inactive caret before its deadline: losing focus or the login editor disarms the blink immediately.
     if (!active) {
-        if (login.caret_blink_at_ms != 0 || login.caret_visible) {
-            login.caret_blink_at_ms = 0;
-            login.caret_visible = false;
+        const bool was_visible = login.caret_visible;
+        if (login.caret_blink_at_ms != 0 || was_visible) {
+            caret_blink_disarm(login.caret_visible, login.caret_blink_at_ms);
             renderer_set_login_caret_visible(&g_app.renderer, false);
+            if (was_visible) application_request_frame();
         }
         return;
     }
-    // A system blink interval of INFINITE keeps a solid caret with no timer.
-    if (login.caret_blink_ms == INFINITE || login.caret_blink_at_ms == 0 || now_ms < login.caret_blink_at_ms)
-        return;
-    login.caret_visible = !login.caret_visible;
+    if (!caret_blink_update(login.caret_visible, login.caret_blink_at_ms, true, now_ms, login.caret_blink_ms)) return;
     renderer_set_login_caret_visible(&g_app.renderer, login.caret_visible);
-    login.caret_blink_at_ms = now_ms + login.caret_blink_ms;
     application_request_frame();
 }
 

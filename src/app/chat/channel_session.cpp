@@ -121,7 +121,6 @@ void application_deep_sleep_enter() noexcept {
     reset_value(&g_app.message_scene);
     heap_trim();
     auto_deep_sleep_wait_shown(g_app.auto_deep_sleep);
-    g_app.hidden_frame_last_present_ms = 0;
     if (g_app.window) window_show(g_app.window, ShowMode::hide);
     log_write(LogLevel::info, "platform", "deep_sleep_enter");
 }
@@ -199,7 +198,6 @@ bool application_deep_sleep_leave() noexcept {
     g_app.deep_sleep_active = false;
     // Do not re-arm until the revealed window has been shown once.
     auto_deep_sleep_wait_shown(g_app.auto_deep_sleep);
-    g_app.hidden_frame_last_present_ms = 0;
     if (g_app.preferences.deep_sleep) {
         g_app.preferences.deep_sleep = false;
         application_preferences_apply();

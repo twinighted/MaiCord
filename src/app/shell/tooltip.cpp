@@ -76,14 +76,14 @@ bool content_available() noexcept {
            !g_app.text_form && !g_app.popup_scene.active && !g_app.reaction_viewer.active &&
            !g_app.image_viewer.scene.active &&
            !(g_app.renderer.profile_scene && g_app.renderer.profile_scene->active) &&
-           !application_friends_requests_active() && !application_window_minimized();
+           !application_friends_requests_active() && application_window_presenting();
 }
 // The media viewer owns the window while open; only its toolbar and chevrons
 // offer tooltips, and not while idle playback hides them.
 bool viewer_available() noexcept {
     const auto& viewer = g_app.image_viewer;
     return g_app.renderer_ready && viewer.scene.active && !viewer.closing && viewer.scene.chrome >= 1 &&
-           !application_window_minimized();
+           application_window_presenting();
 }
 bool widget_target(const UiWidgetManager& manager, UiWidgetHandle handle, u64 scope, u64 identity,
                    u64 revision, u32 action, const Utf8View& label, UiTooltipTarget* target) noexcept {
@@ -601,7 +601,7 @@ bool viewer_target(const UiImageViewer& scene, u64 identity, UiPoint point, bool
 bool profile_available() noexcept {
     const auto* scene = g_app.renderer.profile_scene;
     return g_app.renderer_ready && scene && scene->active && !g_app.popup_scene.active && !g_app.text_form &&
-           !application_window_minimized();
+           application_window_presenting();
 }
 // Profile badges show after Discord's 300 ms, and at once when moving
 // from one badge to the next.
@@ -679,11 +679,11 @@ bool resolve_target(UiPoint point, bool keyboard, UiTooltipTarget* target, UiToo
                (!keyboard || g_app.keyboard_focus_visible) &&
                profile_hint_target(*g_app.renderer.profile_scene, point, keyboard, scope, 0x5800u, target);
     if (g_app.popup_scene.active && g_app.popup_owner_kind == PopupOwnerKind::commands)
-        return g_app.renderer_ready && scope && !window_pointer_captured(g_app.window) && !application_window_minimized() &&
+        return g_app.renderer_ready && scope && !window_pointer_captured(g_app.window) && application_window_presenting() &&
                command_rail_target(point, keyboard, scope, target);
     if (application_settings_scene() && !renderer_theme_editor_visible(g_app.renderer))
         return g_app.renderer_ready && g_app.account_ui && !g_app.login.visible && scope && !window_pointer_captured(g_app.window) &&
-               !application_window_minimized() && (!keyboard || g_app.keyboard_focus_visible) &&
+               application_window_presenting() && (!keyboard || g_app.keyboard_focus_visible) &&
                settings_target(point, keyboard, scope, target);
     // Check current host ownership before touching any old scene descriptor.
     if (!content_available() || window_pointer_captured(g_app.window) || !scope) return false;

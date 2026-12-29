@@ -6,6 +6,7 @@
 #include "shell/window_state.hpp"
 #include "shell/deep_sleep_wait.hpp"
 #include "maicord/app/shell/auto_deep_sleep_policy.hpp"
+#include "maicord/platform/window/coverage.hpp"
 
 MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     using namespace maicord;
@@ -94,13 +95,58 @@ MAICORD_TEST_ENTRY(maicord_tray_click_entry) {
     check(desktop_tray_click(true, false, false, true, 0) == DesktopTrayClick::reveal,
           "a tray click reveals a hidden window from Deep Sleep");
 
-    // Hidden/minimized/covered windows never present or ask for a frame deadline; changed state waits for showing.
-    check(hidden_frame_allowed(true, true, 0, 100) && hidden_frame_deadline(true, true, 0, 100) == 0,
-          "a shown window keeps normal on-demand frames");
-    check(!hidden_frame_allowed(false, false, 0, 100) && hidden_frame_deadline(false, false, 0, 100) == 0,
-          "a hidden window with nothing changed skips the redraw");
-    check(!hidden_frame_allowed(false, true, 0, 100) && hidden_frame_deadline(false, true, 0, 100) == 0 &&
-              !hidden_frame_allowed(false, true, 1'100, 1'200),
-          "a hidden window never presents a changed frame or wakes on a frame deadline");
+    // Coverage decision seam: the Win32 probe logic (foreground handle and grid point owners) is testable without a
+    // desktop, so popup and grid false positives/negatives fail here.
+    const auto base_probe = []() noexcept {
+        CoverageProbe probe{};
+        probe.window_visible = true;
+        probe.window_minimized = false;
+        probe.window_rect_valid = true;
+        probe.window_rect = {100, 100, 500, 400};
+        for (auto& owner : probe.points) owner = CoveragePointOwner::other;
+        return probe;
+    };
+    CoverageProbe probe = base_probe();
+    check(window_coverage_decision(probe), "coverage: a grid of other windows covers the window");
+    probe.foreground_present = true;
+    probe.foreground_is_window = true;
+    check(!window_coverage_decision(probe), "coverage: the window as foreground is never covered");
+    probe = base_probe();
+    probe.foreground_present = true;
+    probe.foreground_root_valid = true;
+    probe.foreground_root_visible = true;
+    probe.foreground_root_rect_valid = true;
+    probe.foreground_root_rect = {0, 0, 1'000, 1'000};
+    check(window_coverage_decision(probe), "coverage: an unowned foreground root covering the rect covers it");
+    probe.foreground_root_owned_by_window = true;
+    for (auto& owner : probe.points) owner = CoveragePointOwner::self;
+    check(!window_coverage_decision(probe),
+          "coverage: an owned foreground popup covering the rect is not another window covering it");
+    probe = base_probe();
+    probe.foreground_present = true;
+    probe.foreground_root_valid = true;
+    probe.foreground_root_visible = true;
+    probe.foreground_root_rect_valid = true;
+    probe.foreground_root_rect = {100, 100, 300, 400};
+    check(window_coverage_decision(probe), "coverage: a partial foreground rect still falls back to the grid");
+    probe.points[0] = CoveragePointOwner::self;
+    check(!window_coverage_decision(probe), "coverage: a grid point owned by this window means not covered");
+    probe.points[0] = CoveragePointOwner::none;
+    check(!window_coverage_decision(probe), "coverage: a grid point no window owns means not covered");
+    probe = base_probe();
+    probe.window_visible = false;
+    check(!window_coverage_decision(probe), "coverage: a hidden window is not covered");
+    probe = base_probe();
+    probe.window_minimized = true;
+    check(!window_coverage_decision(probe), "coverage: a minimized window is not covered");
+    probe = base_probe();
+    probe.window_rect = {10, 10, 10, 50};
+    check(!window_coverage_decision(probe), "coverage: an empty window rectangle is not covered");
+    const CoveragePoint top_left = coverage_grid_point({100, 200, 500, 400}, 0);
+    const CoveragePoint center = coverage_grid_point({100, 200, 500, 400}, 12);
+    const CoveragePoint bottom_right = coverage_grid_point({100, 200, 500, 400}, 24);
+    check(top_left.x == 120 && top_left.y == 210 && center.x == 300 && center.y == 300 &&
+              bottom_right.x == 480 && bottom_right.y == 390,
+          "coverage: the 5x5 grid samples the inset fractions of the window rectangle");
     test_exit(failures, "tray click");
 }

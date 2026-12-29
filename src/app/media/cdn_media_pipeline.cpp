@@ -61,8 +61,6 @@ bool static_image_key_valid(const MediaAssetKey& key, MediaAttachmentFormat form
         matches = format == MediaAttachmentFormat::png && key.variant == 1;
         break;
     case MediaAssetKind::guild_icon:
-    case MediaAssetKind::user_avatar:
-    case MediaAssetKind::channel_icon:
         matches = format == MediaAttachmentFormat::webp && key.variant != 0;
         break;
     case MediaAssetKind::custom_emoji:
@@ -98,8 +96,6 @@ bool animated_webp_key_valid(const MediaAssetKey& key) noexcept {
             (key.kind == MediaAssetKind::catalog_preview &&
              media_asset_catalog_format(key) == MediaAttachmentFormat::webp) ||
             (key.kind == MediaAssetKind::guild_icon && key.variant != 0) ||
-            (key.kind == MediaAssetKind::user_avatar && key.variant != 0) ||
-            (key.kind == MediaAssetKind::channel_icon && key.variant != 0) ||
             (key.kind == MediaAssetKind::attachment &&
              media_asset_attachment_format(key) == MediaAttachmentFormat::webp) ||
             ((key.kind == MediaAssetKind::embed || key.kind == MediaAssetKind::profile_image) &&

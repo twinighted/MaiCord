@@ -7,7 +7,6 @@
 #include "../chat/private_preview.hpp"
 #include "../voice/stage.hpp"
 #include "../chat/application_channel_memory.hpp"
-#include "../shell/startup_history.hpp"
 #include "../shell/application_startup_shell.hpp"
 #include "../chat/channel_session.hpp"
 #include "../voice/channels.hpp"
@@ -728,7 +727,6 @@ struct AccountEarlyStart {
 AccountEarlyStart g_early_start{};
 
 AccountModuleStartResult start_account_worker(const AccountPaths& paths) noexcept {
-    application_startup_history_reset();
     const i64 start_counter = clock_now();
     application_trace_load_stage("account_start");
     const AccountModuleStartResult started =
@@ -758,7 +756,6 @@ void publish_started_account(const AccountPaths& paths, const AccountModuleStart
                                          started.status.profile_id, clock_monotonic_milliseconds()))
         log_write(LogLevel::warning, "draft", "persistence_configuration_failed");
     application_channel_memory_start(started.status.profile_id);
-    application_startup_history_attach();
     if (application_startup_shell_apply()) {
         // The saved channel shows at once: no restoring/startup page is shown
         // before or behind it.
@@ -836,7 +833,6 @@ void application_account_prestart() noexcept {
         application_account_module_release();
         return;
     }
-    application_startup_history_begin(early.started.status.profile_id);
     application_startup_shell_begin(early.paths, early.started.status.profile_id);
     early.instance = g_app.account.instance;
     g_app.account.instance = nullptr;
@@ -851,7 +847,6 @@ void application_account_prestart_cancel() noexcept {
         application_account_stop_observed(stopped, true);
         application_account_module_release();
     }
-    application_startup_history_reset();
     application_startup_shell_stop();
     reset_value(&early);
 }
@@ -922,7 +917,6 @@ void application_account_attach_if_present() noexcept {
         application_account_module_release();
         return;
     }
-    application_startup_history_begin(started.status.profile_id);
     application_startup_shell_begin(paths, started.status.profile_id);
     publish_started_account(paths, started);
 }

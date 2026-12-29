@@ -47,28 +47,18 @@ inline void application_window_observe_activation(bool gained, u64 now_ms) noexc
     if (!gained) g_window_state.deactivated_ms = now_ms;
 }
 
-inline bool application_window_minimized() noexcept { return g_window_state.minimized; }
-inline bool application_window_visible() noexcept { return g_window_state.visible; }
-// Visible and not minimized: the window can show a frame.
-inline bool application_window_shown() noexcept {
-    return g_window_state.visible && !g_window_state.minimized;
-}
-// Shown but fully covered by another top-level window: no frame is visible, so the frame clock and visual timers
-// pause like a minimized window while the account, gateway and app state keep running.
-inline bool application_window_covered() noexcept {
-    return g_window_state.visible && !g_window_state.minimized && g_window_state.covered;
-}
-// The single "a frame can be seen" predicate: shown and not fully covered. Hidden, minimized and covered windows do
-// not present, trim glyphs or run visual timers; they draw the pending state when they present again.
+// The single "a frame can be seen" predicate: visible, not minimized, and not fully covered. Hidden, minimized and
+// covered windows take the same pause path: they do not present, trim glyphs, wake visual timers or release media
+// early; they draw the pending state when they present again. The account, gateway and app state keep running.
 inline bool application_window_presenting() noexcept {
-    return application_window_shown() && !application_window_covered();
+    return g_window_state.visible && !g_window_state.minimized && !g_window_state.covered;
 }
 inline bool application_window_foreground() noexcept { return g_window_state.foreground; }
 inline bool application_window_keyboard_focus() noexcept { return g_window_state.keyboard_focus; }
 // Window focus as the official client sees it (its WINDOW_FOCUS state): a
 // background, minimized or tray-hidden window is unfocused.
 inline bool application_window_focused() noexcept {
-    return g_window_state.foreground && application_window_shown();
+    return g_window_state.foreground && application_window_presenting();
 }
 // What a click on the notification-area icon at `now_ms` does to this window (desktop_tray_click).
 inline DesktopTrayClick application_window_tray_click(bool tray_visible, u64 now_ms) noexcept {

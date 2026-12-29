@@ -1,6 +1,7 @@
 // The window service on Windows (include/maicord/platform/window/window.hpp): the main window's pointer capture,
 // focus, cursor, state and presentation calls over the HWND a Window stands for.
 #include "maicord/platform/window/window.hpp"
+#include "maicord/platform/window/coverage.hpp"
 #include "maicord/platform/window/win32.hpp"
 #include "internal.hpp"
 
@@ -252,42 +253,44 @@ u32 window_display_count() noexcept {
 namespace win32_detail {
 
 bool win32_window_covered(HWND window) noexcept {
-    if (!window || !IsWindowVisible(window)) return false;
+    if (!window) return false;
+    CoverageProbe probe{};
+    probe.window_visible = IsWindowVisible(window);
     const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
-    if ((style & WS_MINIMIZE) != 0) return false;
+    probe.window_minimized = (style & WS_MINIMIZE) != 0;
     RECT rect{};
-    if (!GetWindowRect(window, &rect)) return false;
-    const LONG width = rect.right - rect.left, height = rect.bottom - rect.top;
-    if (width <= 0 || height <= 0) return false;
-    // The foreground window is this window: nothing covers it. This also keeps per-frame state checks cheap while
-    // the user works in the client.
+    probe.window_rect_valid = GetWindowRect(window, &rect) != 0;
+    probe.window_rect = {rect.left, rect.top, rect.right, rect.bottom};
+    if (!probe.window_visible || probe.window_minimized || !probe.window_rect_valid) return false;
     const HWND foreground_window = GetForegroundWindow();
-    if (foreground_window == window) return false;
-    // The foreground window may cover this window before the z-order has caught up with the activation message.
-    if (const HWND foreground = foreground_window; foreground && foreground != window) {
-        HWND root = GetAncestor(foreground, 2); // GA_ROOT
-        if (!root) root = foreground;
+    probe.foreground_present = foreground_window != nullptr;
+    probe.foreground_is_window = foreground_window == window;
+    if (foreground_window && foreground_window != window) {
+        HWND root = GetAncestor(foreground_window, 2); // GA_ROOT
+        if (!root) root = foreground_window;
+        probe.foreground_root_valid = true;
+        probe.foreground_root_is_window = root == window;
+        probe.foreground_root_owned_by_window = GetWindow(root, GW_OWNER) == window;
+        probe.foreground_root_visible = IsWindowVisible(root) != 0;
+        const LONG_PTR root_style = GetWindowLongPtrW(root, GWL_STYLE);
+        probe.foreground_root_minimized = (root_style & WS_MINIMIZE) != 0;
         RECT other{};
-        const LONG_PTR other_style = GetWindowLongPtrW(root, GWL_STYLE);
-        if (root != window && GetWindow(root, GW_OWNER) != window && IsWindowVisible(root) &&
-            (other_style & WS_MINIMIZE) == 0 && GetWindowRect(root, &other) && other.left <= rect.left &&
-            other.top <= rect.top && other.right >= rect.right && other.bottom >= rect.bottom)
-            return true;
+        probe.foreground_root_rect_valid = GetWindowRect(root, &other) != 0;
+        probe.foreground_root_rect = {other.left, other.top, other.right, other.bottom};
     }
-    // Sample a 5x5 grid inset from the frame: every point must belong to another top-level window (not this window and
-    // not an owned window of it). A point no window owns (off screen, desktop gap) means the window is not fully covered.
-    constexpr LONG kFractions[]{5, 27, 50, 73, 95};
-    for (const LONG fy : kFractions) {
-        for (const LONG fx : kFractions) {
-            POINT point{rect.left + width * fx / 100, rect.top + height * fy / 100};
-            const HWND hit = WindowFromPoint(point);
-            if (!hit) return false;
-            HWND root = GetAncestor(hit, 2); // GA_ROOT
-            if (!root) root = hit;
-            if (root == window || GetWindow(root, GW_OWNER) == window) return false;
+    for (u32 index = 0; index < kCoverageGridSamples; ++index) {
+        const CoveragePoint point = coverage_grid_point(probe.window_rect, index);
+        const HWND hit = WindowFromPoint(POINT{point.x, point.y});
+        if (!hit) {
+            probe.points[index] = CoveragePointOwner::none;
+            continue;
         }
+        HWND root = GetAncestor(hit, 2); // GA_ROOT
+        if (!root) root = hit;
+        probe.points[index] =
+            root == window || GetWindow(root, GW_OWNER) == window ? CoveragePointOwner::self : CoveragePointOwner::other;
     }
-    return true;
+    return window_coverage_decision(probe);
 }
 
 u32 win32_window_state_bits(HWND hwnd) noexcept {

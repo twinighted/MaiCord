@@ -36,7 +36,7 @@ ApplicationGuildFolders* g_folders;
 
 bool motion_allowed() noexcept {
     return !application_reduced_motion() && g_app.window &&
-           application_window_shown();
+           application_window_presenting();
 }
 // Folder layout and expansion belong to one account UI lifetime.
 ApplicationGuildFolders* owner() noexcept {

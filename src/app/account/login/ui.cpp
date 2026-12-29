@@ -7,6 +7,7 @@
 
 #include "../../shell/state.hpp"
 #include "../../shell/window_state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 
 #include "maicord/app/account/login/mfa_policy.hpp"
 #include "maicord/core/log_event.hpp"
@@ -89,7 +90,7 @@ bool text_store_range(void*, u32 first, u32 last, SecureTextRect* output, bool* 
     POINT origin{};
     application_content_to_client(&origin);
     if (!edit || !g_app.renderer_ready) return false;
-    if (application_window_minimized()) {
+    if (!application_window_presenting()) {
         reset_value(output); *clipped = true; return true;
     }
     const LoginElement element = edit == &g_app.login.login ?
@@ -411,11 +412,9 @@ void application_reset_login_caret_timing(bool edit_active) noexcept {
     Application& application = g_app;
     LoginRuntime& login = application.login;
     const bool visible = edit_active && application_window_keyboard_focus();
-    login.caret_visible = visible;
-    renderer_set_login_caret_visible(&application.renderer, visible);
-    login.caret_blink_at_ms = visible && login.caret_blink_ms != INFINITE
-                                  ? clock_monotonic_milliseconds() + login.caret_blink_ms
-                                  : 0;
+    caret_blink_arm(login.caret_visible, login.caret_blink_at_ms, visible, clock_monotonic_milliseconds(),
+                    login.caret_blink_ms);
+    renderer_set_login_caret_visible(&application.renderer, login.caret_visible);
 }
 
 bool application_refresh_login_view() noexcept {

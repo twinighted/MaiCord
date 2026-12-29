@@ -6,6 +6,7 @@
 #include "forum_form_state.hpp"
 #include "../../shell/cursor.hpp"
 #include "../../shell/state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "forum_attachments.hpp"
 #include "forum_preview.hpp"
 #include "../composer/text_form.hpp"
@@ -48,9 +49,8 @@ void end_capture(ApplicationForumForm* f) noexcept {
     application_release_capture();
 }
 void reset_caret(ApplicationForumForm* f) noexcept {
-    f->caret_visible = f->editable && focused_field(f) >= 0 && application_window_keyboard_focus();
-    f->blink_at_ms =
-        f->caret_visible && f->blink_ms != INFINITE ? clock_monotonic_milliseconds() + f->blink_ms : 0;
+    const bool active = f->editable && focused_field(f) >= 0 && application_window_keyboard_focus();
+    caret_blink_arm(f->caret_visible, f->blink_at_ms, active, clock_monotonic_milliseconds(), f->blink_ms);
 }
 inline Utf8View file_kind(Utf8View name) noexcept {
     switch (filename_extension_code(name)) {
@@ -563,8 +563,7 @@ bool application_forum_form_suspend_child(const ApplicationForumPostTicket& tick
         secure_edit_cancel_composition(&field.edit);
         reset_value(&field.composition);
     }
-    f->caret_visible = false;
-    f->blink_at_ms = 0;
+    caret_blink_disarm(f->caret_visible, f->blink_at_ms);
     for (auto& field : f->scene.content.fields) {
         field.caret_visible = false;
         reset_value(&field.composition);
@@ -852,22 +851,15 @@ void application_forum_form_tick(u64 now_ms) noexcept {
         dispose(false, true, false);
         return;
     }
-    if (!application_window_keyboard_focus() || focused_field(f) < 0) {
-        f->caret_visible = false;
-        f->blink_at_ms = 0;
-        return;
-    }
-    if (f->blink_at_ms && now_ms >= f->blink_at_ms) {
-        f->caret_visible = !f->caret_visible;
-        f->blink_at_ms = now_ms + f->blink_ms;
-        // Updating a blink must keep its existing deadline and visibility.
-        const bool visible = f->caret_visible;
-        const u64 next = f->blink_at_ms;
-        refresh(f);
-        if (owner == f) {
-            f->caret_visible = visible;
-            f->blink_at_ms = next;
-        }
+    const bool active = application_window_keyboard_focus() && focused_field(f) >= 0;
+    if (!caret_blink_update(f->caret_visible, f->blink_at_ms, active, now_ms, f->blink_ms)) return;
+    // Updating a blink must keep its existing deadline and visibility.
+    const bool visible = f->caret_visible;
+    const u64 next = f->blink_at_ms;
+    refresh(f);
+    if (owner == f) {
+        f->caret_visible = visible;
+        f->blink_at_ms = next;
     }
 }
 u64 application_forum_form_next_wake() noexcept {

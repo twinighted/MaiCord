@@ -1,4 +1,5 @@
 #include "search_internal.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "../../shell/overlay_input.hpp"
 #include "../composer/text_input.hpp"
 #include "../../settings/settings.hpp"
@@ -422,8 +423,8 @@ void focus(ApplicationSearch& s, bool value) noexcept {
     if (s.focused != value) application_composer_text_input_suspend();
     s.focused = value;
     s.edit.focused = value;
-    s.caret_visible = value;
-    s.blink_at = value ? deadline_after(clock_monotonic_milliseconds(), kDefaultCaretBlinkMilliseconds) : 0;
+    caret_blink_arm(s.caret_visible, s.blink_at, value, clock_monotonic_milliseconds(),
+                    kDefaultCaretBlinkMilliseconds);
     if (value) {
         g_app.message_composer.focused = false;
         g_app.context_focus = &s.scene.widgets;

@@ -6,6 +6,7 @@
 #include "text_input.hpp"
 #include "text_geometry.hpp"
 #include "../../shell/state.hpp"
+#include "maicord/app/shell/caret_blink.hpp"
 #include "../../account/account_presentation.hpp"
 #include "composer.hpp"
 #include "input.hpp"
@@ -66,16 +67,10 @@ void end_capture(ApplicationTextForm* form) noexcept {
     application_release_capture();
 }
 void reset_caret(ApplicationTextForm* form) noexcept {
-    if (form->request.confirmation_only || !form->editable) {
-        form->caret_visible = false;
-        form->blink_at_ms = 0;
-        return;
-    }
-    form->caret_visible =
-        application_window_keyboard_focus() && text_form_focused(form->scene) == TextFormElement::edit;
-    form->blink_at_ms = form->caret_visible && form->blink_ms != INFINITE
-                            ? clock_monotonic_milliseconds() + form->blink_ms
-                            : 0;
+    const bool active = !form->request.confirmation_only && form->editable &&
+                        application_window_keyboard_focus() &&
+                        text_form_focused(form->scene) == TextFormElement::edit;
+    caret_blink_arm(form->caret_visible, form->blink_at_ms, active, clock_monotonic_milliseconds(), form->blink_ms);
 }
 bool progress(ApplicationTextForm* form, bool* changed, bool* complete) noexcept {
     *changed = *complete = false;
@@ -1133,8 +1128,7 @@ bool application_text_form_window_event(const WindowEvent& event) noexcept {
             reset_value(&form->composition);
             secure_edit_cancel_composition(&form->edit);
         }
-        form->caret_visible = false;
-        form->blink_at_ms = 0;
+        caret_blink_disarm(form->caret_visible, form->blink_at_ms);
         refresh(form);
         return true;
     }
@@ -1302,19 +1296,8 @@ void application_text_form_tick(u64 now_ms) noexcept {
     if (!form) return;
     const bool blinking = form->editable && text_form_focused(form->scene) == TextFormElement::edit &&
                           application_window_keyboard_focus();
-    if (!blinking) {
-        if (form->blink_at_ms != 0 || form->caret_visible) {
-            form->caret_visible = false;
-            form->blink_at_ms = 0;
-            refresh(form);
-        }
-        return;
-    }
-    if (form->blink_at_ms && now_ms >= form->blink_at_ms) {
-        form->caret_visible = !form->caret_visible;
-        form->blink_at_ms = now_ms + form->blink_ms;
+    if (caret_blink_update(form->caret_visible, form->blink_at_ms, blinking, now_ms, form->blink_ms))
         refresh(form);
-    }
 }
 u64 application_text_form_next_wake() noexcept {
     return g_app.text_form && application_window_keyboard_focus() ? g_app.text_form->blink_at_ms : 0;

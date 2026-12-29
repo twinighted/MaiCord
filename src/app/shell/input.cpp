@@ -369,23 +369,6 @@ bool handle_member_hover(const WindowEvent& event) noexcept {
 
 namespace {
 MessageHoverScrollGate g_message_hover_gate{};
-// The media pump re-evaluates which avatars play when this changes.
-void set_message_avatar_hover(u64 message_id) noexcept {
-    message_media_controller_set_avatar_hover(&g_app.message_media, message_id);
-}
-
-u64 message_avatar_at(float x, float y) noexcept {
-    const MessageScene& scene = g_app.message_scene;
-    if (!scene.timeline || !scene.timeline->store || !ui_rect_contains(scene.viewport, x, y)) return 0;
-    for (u32 i = 0; i < scene.count; ++i) {
-        const MessageSceneRowWidget& row = scene.rows[i];
-        const UiLayoutNode* avatar = row.grouped ? nullptr : message_scene_layout_node(scene, row.avatar);
-        if (!avatar || !ui_rect_contains(avatar->rectangle, x, y)) continue;
-        const MessageRecord* record = message_store_resolve(*scene.timeline->store, row.message);
-        return record ? record->id : 0;
-    }
-    return 0;
-}
 
 // The interaction header's name, tag chip or command chip, or a quoted line,
 // under the pointer light up; zero ids clear them. True when the target changed.
@@ -414,7 +397,6 @@ bool set_header_hover(float x, float y) noexcept {
 }
 
 bool clear_message_hover() noexcept {
-    set_message_avatar_hover(0);
     bool changed = message_action_bar_close(&g_app.message_action_bar);
     if (g_app.message_scene.widgets.hovered.generation) {
         if (!ui_widget_manager_hover(&g_app.message_scene.widgets, ui_widget_invalid_handle()))
@@ -454,7 +436,6 @@ bool handle_message_hover(const WindowEvent& event) noexcept {
     // After a scroll the content moved under a still pointer; the official client keeps
     // the toolbar hidden until the pointer itself moves.
     if (!message_hover_scroll_gate_pointer(&g_message_hover_gate, x, y)) return false;
-    set_message_avatar_hover(message_avatar_at(x, y));
     const bool header_changed = set_header_hover(x, y);
     const MessageActionBarPointerResult tracked = message_action_bar_track_pointer(
         &g_app.message_action_bar, &g_app.message_scene, x, y,

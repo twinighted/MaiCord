@@ -71,12 +71,13 @@ set client_sources
     account/game_detection account/game_detection_system account/detectable_list chat/game_lookup
     chat/game_profile chat/composer/game_search chat/messages/interaction chat/messages/interaction_popups
     account/user_actions chat/report shell/scheduler shell/shutdown_metrics shell/scrolling shell/scroll_host
-    shell/input shell/content_page shell/pane_resize shell/main shell/auto_deep_sleep windows/entry accessibility/accessibility
+    shell/input shell/content_page shell/pane_resize shell/main shell/auto_deep_sleep shell/cpu_stats
+    windows/entry accessibility/accessibility
     accessibility/accessibility_describe accessibility/accessibility_actions accessibility/accessibility_status
     # Voice calls: soundboard, voice messages, preferences, voice card, mute/deafen, the voice user menu, the call view,
     # stage channels.
     voice/soundboard voice/voice voice/settings voice/settings_binding voice/call
-    voice/stage voice/channels chat/messages/components chat/application_channel_memory shell/startup_history
+    voice/stage voice/channels chat/messages/components chat/application_channel_memory
     shell/application_startup_shell account/profile_card
     chat/channel_topic
 set client_libs maicord_core maicord_text maicord_ui maicord_model maicord_client_preferences maicord_packages
