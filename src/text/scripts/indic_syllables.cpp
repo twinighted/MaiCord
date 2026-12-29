@@ -136,7 +136,7 @@ bool constrained(SfntIndicProfile profile,u32 before,u32 previous,u32 u) noexcep
 }
 SfntStatus IndicReader::mapped(u32 scalar,bool* present) const noexcept {
     if(!cmap_){*present=true;return SfntStatus::ok;}
-    u16 glyph=0;const auto status=sfnt_cmap_glyph(*cmap_,scalar,0,&glyph);*present=glyph!=0;return status;
+    u16 glyph=0;const auto status=sfnt_cmap_glyph_or_missing(*cmap_,scalar,0,&glyph);*present=glyph!=0;return status;
 }
 // Appends the pieces of one scalar: its decomposition where the font maps every part (HarfBuzz's
 // decompose(): the second part must be mapped, the first decomposes further or is mapped), else itself.

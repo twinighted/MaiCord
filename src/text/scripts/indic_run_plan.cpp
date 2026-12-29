@@ -12,12 +12,12 @@ namespace maicord {namespace {
 SfntStatus forms(const SfntLayout& layout,const SfntFeatureSubstitutions& variations,const SfntGsubProgram& program,
     NativeIndicPlan& plan,Slice<u8> bits,Arena* scratch,Slice<u16> mask,const SfntShapeLimits& limits) noexcept {
     const u32 first=sfnt_indic_script(plan.profile)->block_first; // native_indic_plan_prepare checked the profile
-    u16 halant=0,joiner=0;auto status=sfnt_cmap_glyph(*plan.cmap,first+0x4d,0,&halant);if(status!=SfntStatus::ok)return status;
+    u16 halant=0,joiner=0;auto status=sfnt_cmap_glyph_or_missing(*plan.cmap,first+0x4d,0,&halant);if(status!=SfntStatus::ok)return status;
     if(!halant)return SfntStatus::unsupported_sequence;
-    status=sfnt_cmap_glyph(*plan.cmap,0x200d,0,&joiner);if(status!=SfntStatus::ok)return status;
+    status=sfnt_cmap_glyph_or_missing(*plan.cmap,0x200d,0,&joiner);if(status!=SfntStatus::ok)return status;
     u16 glyphs[128]{};if(limits.stage_work<128)return SfntStatus::resource_limit;
     for(u32 i=0;i<128;++i)if(unicode_properties(first+i)->indic_syllabic_category()==UnicodeIndicSyllabicCategory::consonant){
-        status=sfnt_cmap_glyph(*plan.cmap,first+i,0,glyphs+i);if(status!=SfntStatus::ok)return status;}
+        status=sfnt_cmap_glyph_or_missing(*plan.cmap,first+i,0,glyphs+i);if(status!=SfntStatus::ok)return status;}
     const SfntDevanagariForm kinds[]{sfnt_deva_reph,sfnt_deva_pre,sfnt_deva_below,sfnt_deva_post,sfnt_deva_vatu};
     const bool zero_context=plan.profile!=SfntIndicProfile::malayalam;u64 work=limits.lookup_operations;
     for(auto kind:kinds){ArenaScope temporary{scratch,arena_mark(scratch)};SfntLookupPlanResult result{};

@@ -83,7 +83,7 @@ bool sinhala_constrained(u32 previous,u32 u) noexcept {
 // starter where the font maps the composite (not onto a mark for Khmer and USE).
 struct Text {
     const Shaper& shaper;bool sinhala;const SfntCmap& cmap;Slice<Piece> pieces;u32 count=0,units=0;bool simple=true;
-    SfntStatus glyph(u32 u,u16* g) const noexcept {return sfnt_cmap_glyph(cmap,u,0,g);}
+    SfntStatus glyph(u32 u,u16* g) const noexcept {return sfnt_cmap_glyph_or_missing(cmap,u,0,g);}
     // Until the categories are assigned, a piece's category byte holds its modified combining class and bit 1 of
     // continuation marks a Unicode mark (which always continues its grapheme).
     SfntStatus push(u32 u,u32 source,u16 g,u8 continuation,u8 ccc=255) noexcept {
@@ -132,7 +132,7 @@ struct Text {
             else previous=u;
             const bool selector=unicode_layout_variation_selector(u);
             if(selectors){
-                if(selector&&joinable){u16 g=0;const auto status=sfnt_cmap_glyph(cmap,pieces[count-1].scalar,u,&g);
+                if(selector&&joinable){u16 g=0;const auto status=sfnt_cmap_glyph_or_missing(cmap,pieces[count-1].scalar,u,&g);
                     if(status!=SfntStatus::ok&&status!=SfntStatus::unsupported_sequence)return status;
                     if(status==SfntStatus::ok&&g){pieces[count-1].glyph=g;joinable=false;units+=u>0xffff?2u:1u;at+=decoded.width;continue;}}
                 u16 g=0;auto status=glyph(u,&g);if(status!=SfntStatus::ok)return status;
@@ -411,7 +411,7 @@ SfntStatus sfnt_syllabic_run(SfntSyllabicScript script,const SfntShapePlan& plan
         // Broken clusters get a dotted circle after any leading repha (hb_syllabic_insert_dotted_circles).
         bool dotted=false;u32 at=p;
         if(type==shaper.broken){
-            if(!circle_known){status=sfnt_cmap_glyph(cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;circle_known=true;}
+            if(!circle_known){status=sfnt_cmap_glyph_or_missing(cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;circle_known=true;}
             dotted=circle!=0;if(shaper.repha!=255)while(at<q&&pieces[at].category==shaper.repha)++at;}
         const u32 length=q-p+dotted;if(count+length>capacity||count+length>position_capacity)return SfntStatus::output_too_small;
         // The syllable's cluster starts at its lowest source (HarfBuzz clusters; sorting and composition merged the
@@ -467,7 +467,7 @@ SfntStatus sfnt_syllabic_run(SfntSyllabicScript script,const SfntShapePlan& plan
     // Hidden default ignorables become the space glyph with nothing to place (hb_ot_hide_default_ignorables).
     u16 space=0;bool space_known=false;
     for(u32 i=0;i<result->glyph_count;++i)if(storage.glyphs[i].glyph.reserved&1){
-        if(!space_known){status=sfnt_cmap_glyph(cmap,0x20,0,&space);if(status!=SfntStatus::ok){reset_value(result);return status;}space_known=true;}
+        if(!space_known){status=sfnt_cmap_glyph_or_missing(cmap,0x20,0,&space);if(status!=SfntStatus::ok){reset_value(result);return status;}space_known=true;}
         // HarfBuzz zeroes the advance and the horizontal offset (hb_ot_zero_width_default_ignorables).
         storage.glyphs[i].glyph.glyph=space;storage.placements[i].advance=0;storage.placements[i].advance_offset=0;}
     return SfntStatus::ok;

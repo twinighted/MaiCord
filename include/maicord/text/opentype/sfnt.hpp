@@ -77,6 +77,15 @@ SfntStatus sfnt_cmap_open(const SfntFace& face, SfntCmap* cmap) noexcept;
 // successful .notdef; unsupported_sequence is distinct from that result.
 SfntStatus sfnt_cmap_glyph(const SfntCmap& cmap, u32 scalar, u32 selector,
                             u16* glyph) noexcept;
+// Shaping treats a cmap entry whose glyph ID is past the font's glyph count as a missing glyph (or as an unsupported
+// variation sequence), not as a fatal font error, so one bad entry does not fail the whole text layout.
+inline SfntStatus sfnt_cmap_glyph_or_missing(const SfntCmap& cmap, u32 scalar, u32 selector,
+                                              u16* glyph) noexcept {
+    const auto status = sfnt_cmap_glyph(cmap, scalar, selector, glyph);
+    if (status != SfntStatus::glyph_out_of_range) return status;
+    *glyph = 0;
+    return selector ? SfntStatus::unsupported_sequence : SfntStatus::ok;
+}
 // A compact copy of the nominal map's coverage: which scalars map to a glyph other than .notdef, by pages of 256
 // scalars. sfnt_cmap_coverage builds it in `output` (8-byte aligned, sfnt_cmap_coverage_bound bytes) and returns its
 // size, the start of output.

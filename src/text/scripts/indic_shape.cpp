@@ -261,7 +261,7 @@ SfntStatus finish(void* opaque,Slice<SfntComponentGlyph> glyphs,Slice<u8> zero,u
         // (HarfBuzz hide default ignorables); marks keep the font's advance. As in HarfBuzz, they keep their own
         // glyph through positioning, where GPOS can pass over joiners; indic_utf8_run replaces them afterwards.
         const bool hide=(c==Class::zwj||c==Class::zwnj||c==Class::hidden)&&!s.ligated(i);
-        if(hide&&!p.space_known){const auto status=sfnt_cmap_glyph(*p.cmap,0x20,0,&p.space);if(status!=SfntStatus::ok)return status;p.space_known=true;}
+        if(hide&&!p.space_known){const auto status=sfnt_cmap_glyph_or_missing(*p.cmap,0x20,0,&p.space);if(status!=SfntStatus::ok)return status;p.space_known=true;}
         g.glyph.glyph_class=sfnt_gdef_glyph_class(*p.gdef,g.glyph.glyph);
         // Eligibility is dead after GSUB; the byte now marks hidden glyphs for run tracking.
         g.glyph.reserved=static_cast<u8>(hide);zero[i]=static_cast<u8>(hide);}
@@ -289,7 +289,7 @@ SfntStatus indic_utf8_run(SfntIndicProfile profile,const SfntShapePlan& plan,con
 #pragma clang loop vectorize(disable) interleave(disable) unroll(disable)
     for(;offset<text.bytes;++offset){const u8 byte=static_cast<u8>(text.data[offset]);total+=(byte>=0xf0)-((byte&0xc0)==0x80);}
     Font font{profile,forms,0,info->block_first,false};
-    auto status=sfnt_cmap_glyph(cmap,info->block_first+0x4d,0,&font.virama);if(status!=SfntStatus::ok)return status;
+    auto status=sfnt_cmap_glyph_or_missing(cmap,info->block_first+0x4d,0,&font.virama);if(status!=SfntStatus::ok)return status;
     u8 circle=2; // whether the font maps U+25CC, looked up at the first broken cluster
     {u64 any=0;for(u32 i=0;i<128;i+=8)any|=byte_load_le64(forms.data+i);font.pref=(any&0x0101010101010101ull*sfnt_deva_pre)!=0;}
     // Until substitution starts: each syllable's pieces borrow the advances, its glyph order the position
@@ -309,7 +309,7 @@ SfntStatus indic_utf8_run(SfntIndicProfile profile,const SfntShapePlan& plan,con
         status=indic_read_syllable(reader,staging,&length,&outcome);if(status!=SfntStatus::ok)return status;
         if(!length)break;
         // Broken clusters get a dotted circle after any leading repha (hb_syllabic_insert_dotted_circles).
-        if(outcome==IndicSyllable::broken&&circle==2){u16 glyph=0;status=sfnt_cmap_glyph(cmap,0x25cc,0,&glyph);if(status!=SfntStatus::ok)return status;circle=glyph!=0;}
+        if(outcome==IndicSyllable::broken&&circle==2){u16 glyph=0;status=sfnt_cmap_glyph_or_missing(cmap,0x25cc,0,&glyph);if(status!=SfntStatus::ok)return status;circle=glyph!=0;}
         if(outcome==IndicSyllable::broken&&circle){if(length==staging.count)return SfntStatus::output_too_small;
             u32 at=0;while(at<length&&staging[at].category()==C::repha)++at;
 #pragma clang loop vectorize(disable) interleave(disable) unroll(disable)
@@ -331,7 +331,7 @@ SfntStatus indic_utf8_run(SfntIndicProfile profile,const SfntShapePlan& plan,con
 #pragma clang loop vectorize(disable) interleave(disable) unroll(disable)
             for(u32 i=0;i<length;++i){order[i]=i;masks[i]=plain_mask;}}
         for(u32 i=0;i<length;++i){const auto& piece=staging[order[i]];const u32 scalar=piece.scalar();u16 glyph=0;
-            status=sfnt_cmap_glyph(cmap,rtl?unicode_bidi_mirror(scalar):scalar,0,&glyph);if(status!=SfntStatus::ok)return status;
+            status=sfnt_cmap_glyph_or_missing(cmap,rtl?unicode_bidi_mirror(scalar):scalar,0,&glyph);if(status!=SfntStatus::ok)return status;
             mapped[count+i]={{glyph,classes?sfnt_gdef_glyph_class(plan.gdef,glyph):SfntGlyphClass{},masks[order[i]]},minimum(maximum(piece.source,first),last-1)};
             storage.flags[count+i]=piece_metadata(piece,piece.position());}
         count+=length;units=last;

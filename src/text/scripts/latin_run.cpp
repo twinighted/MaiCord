@@ -93,7 +93,7 @@ template<class Present> SfntStatus normalize(u32* scalars,SfntClusterGlyph* entr
 }
 // A selector joins its base only when the font maps the sequence (cmap format 14, default or not); otherwise it stays
 // a separate default-ignorable glyph, hidden like any other (hb-ot-shape-normalize.cc, handle_variation_selector_cluster).
-bool selects(const SfntCmap& cmap,u32 scalar,u32 selector) noexcept {u16 glyph=0;return sfnt_cmap_glyph(cmap,scalar,selector,&glyph)==SfntStatus::ok&&glyph;}
+bool selects(const SfntCmap& cmap,u32 scalar,u32 selector) noexcept {u16 glyph=0;return sfnt_cmap_glyph_or_missing(cmap,scalar,selector,&glyph)==SfntStatus::ok&&glyph;}
 // The Unicode flags the mapping of alphabetic_run reads.
 constexpr u32 mapping_flags=static_cast<u32>(UnicodeFlag::variation_selector)|static_cast<u32>(UnicodeFlag::default_ignorable_code_point);
 // Per source unit: kind << 16 | nominal glyph; kind 1 is a default ignorable. The table shares the shaping
@@ -270,12 +270,12 @@ SfntStatus alphabetic_run(const NativeRunPlanStore& store,NativeRunPlanHandle ha
         // hb_insert_dotted_circle). A default-ignorable mark (a selector, CGJ) gets none: the client stays invisible
         // there like the browser it matches.
         if(!count&&paragraph_start&&mark&&!properties->has(UnicodeFlag::default_ignorable_code_point)){
-            u16 circle=0;const auto status=sfnt_cmap_glyph(font->cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;
+            u16 circle=0;const auto status=sfnt_cmap_glyph_or_missing(font->cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;
             if(circle){if(count+1>=room)return SfntStatus::output_too_small;
                 scalars[count]=0x25cc;s.mapped[count].source=units;s.mapped[count].glyph.reserved=1;s.mapped[count++].glyph.glyph=0;synthetic_bases=true;}}
         const bool am=thai&&(cp.codepoint==0x0e33||cp.codepoint==0x0eb3);
         if(am){if(count+1>=room)return SfntStatus::output_too_small;
-            if(require_source_coverage){u16 original=0;const auto status=sfnt_cmap_glyph(font->cmap,cp.codepoint,0,&original);if(status!=SfntStatus::ok)return status;if(!original)return SfntStatus::unsupported_sequence;}
+            if(require_source_coverage){u16 original=0;const auto status=sfnt_cmap_glyph_or_missing(font->cmap,cp.codepoint,0,&original);if(status!=SfntStatus::ok)return status;if(!original)return SfntStatus::unsupported_sequence;}
             scalars[count]=cp.codepoint==0x0e33?0x0e4d:0x0ecd;s.mapped[count++]={{0,SfntGlyphClass{},2},units};sara_am=true;}
         scalars[count]=am?cp.codepoint-1:cp.codepoint;s.mapped[count].source=units;if(korean||thai)s.mapped[count].glyph.reserved=0;
         if(thai){const u32 cpmark=cp.codepoint&~0x80u;if(cpmark==0xe31||(cpmark>=0xe34&&cpmark<=0xe37)||(cpmark>=0xe47&&cpmark<=0xe4e)||cp.codepoint==0xebb)s.mapped[count].glyph.reserved=4;}
@@ -305,11 +305,11 @@ SfntStatus alphabetic_run(const NativeRunPlanStore& store,NativeRunPlanHandle ha
         const u32 offset=scalar-32u;if(!selector&&offset<nominal.ascii_count){*glyph=static_cast<u16>(nominal.ascii_first+offset);return SfntStatus::ok;}
         if(!selector){const u32 slot=scalar&63;
             if(((cached>>slot)&1)&&cache_scalars[slot]==scalar){*glyph=cache_glyphs[slot];return SfntStatus::ok;}
-            const auto status=sfnt_cmap_glyph(font->cmap,scalar,0,glyph);
+            const auto status=sfnt_cmap_glyph_or_missing(font->cmap,scalar,0,glyph);
             if(status==SfntStatus::ok){cache_scalars[slot]=scalar;cache_glyphs[slot]=*glyph;cached|=1ull<<slot;}
             return status;}
-        const auto status=sfnt_cmap_glyph(font->cmap,scalar,selector,glyph);
-        return status==SfntStatus::unsupported_sequence?sfnt_cmap_glyph(font->cmap,scalar,0,glyph):status;
+        const auto status=sfnt_cmap_glyph_or_missing(font->cmap,scalar,selector,glyph);
+        return status==SfntStatus::unsupported_sequence?sfnt_cmap_glyph_or_missing(font->cmap,scalar,0,glyph):status;
     };
     // Whether the font maps a scalar: the Hangul preprocessing and the normalization ask this from a dozen places, so
     // the check stays out of line.
@@ -319,7 +319,7 @@ SfntStatus alphabetic_run(const NativeRunPlanStore& store,NativeRunPlanHandle ha
     if(hangul){simple=false;
         const auto zero_width=[&](u32 scalar,bool* zero) noexcept {u16 glyph=0;auto status=map(scalar,&glyph);*zero=false;if(status!=SfntStatus::ok||!glyph)return status;
             double advance=0;status=plan->advance(plan->metric_context,glyph,&advance);*zero=advance==0;return status;};
-        u16 circle=0;auto status=sfnt_cmap_glyph(font->cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;
+        u16 circle=0;auto status=sfnt_cmap_glyph_or_missing(font->cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;
         // The mapped input may borrow the positions; the shaping glyphs stay free until substitution starts.
         if(s.shaping.glyphs.count&&!s.shaping.glyphs.data)return SfntStatus::invalid_input;
         const Slice<HangulEntry> entries{reinterpret_cast<HangulEntry*>(s.shaping.glyphs.data),
@@ -397,10 +397,10 @@ SfntStatus alphabetic_run(const NativeRunPlanStore& store,NativeRunPlanHandle ha
         for(u32 i=0;i<written;++i)if(s.mapped[i].glyph.reserved&2){u32 position=i;
             while(position&&(s.mapped[order[position-1]].glyph.reserved&4)){if(!work)return SfntStatus::resource_limit;--work;order[position]=order[position-1];--position;}order[position]=i;}
         input_order={order,written};}
-    Controls policy{&plan->gdef,controls?control_sources:nullptr,units,0,extended};if(controls||egyptian){const auto status=sfnt_cmap_glyph(font->cmap,32,0,&policy.space);if(status!=SfntStatus::ok)return status;}
+    Controls policy{&plan->gdef,controls?control_sources:nullptr,units,0,extended};if(controls||egyptian){const auto status=sfnt_cmap_glyph_or_missing(font->cmap,32,0,&policy.space);if(status!=SfntStatus::ok)return status;}
     policy.keep_marks=korean;
     EgyptianControls hieroglyphs;
-    if(egyptian){hieroglyphs.common=policy;for(u32 i=0;i<4;++i){const auto status=sfnt_cmap_glyph(font->cmap,0x200c+i,0,hieroglyphs.glyphs+i);if(status!=SfntStatus::ok)return status;}}
+    if(egyptian){hieroglyphs.common=policy;for(u32 i=0;i<4;++i){const auto status=sfnt_cmap_glyph_or_missing(font->cmap,0x200c+i,0,hieroglyphs.glyphs+i);if(status!=SfntStatus::ok)return status;}}
     auto latin=*plan;latin.refresh_substitution_classes=true;latin.position_instance.round_variable_anchors=true;
     if(profile){if(profile->positioning_program)latin.positioning=profile->positioning_program;latin.substitution_roots=profile->substitution_roots;latin.positioning_roots=profile->positioning_roots;}
     latin.retain_zero_positioning=false;
@@ -448,7 +448,7 @@ SfntStatus native_alphabetic_run(const NativeRunPlanStore& store,const NativeAlp
         const auto* instance=native_font_instance_get(*store.instances,store.slots[profile.run.slot-1].instance);
         const auto* font=instance?native_font_get(*store.instances->fonts,instance->face):nullptr;if(!font)return SfntStatus::invalid_input;
         NativeEmojiPlan common{profile.run,&font->cmap,profile.substitution_roots,profile.positioning_roots,0,profile.positioning_program};
-        const auto status=sfnt_cmap_glyph(font->cmap,32,0,&common.space_glyph);if(status!=SfntStatus::ok)return status;
+        const auto status=sfnt_cmap_glyph_or_missing(font->cmap,32,0,&common.space_glyph);if(status!=SfntStatus::ok)return status;
         const auto result=native_emoji_run(store,common,text,em,s,out,limits,coverage,rtl,false,paragraph_start);
         // Proved-inert glyphs can bypass lookup execution while source/script
         // policy still requires shaped (sequential) paragraph accumulation.

@@ -31,9 +31,9 @@ SfntStatus native_arabic_run(const NativeArabicPlanStore& store,NativeArabicPlan
         const bool boundary=!count||!continues(decoded.codepoint,previous);
         if(!reversed&&boundary){if(starts==storage.targets.count)return SfntStatus::output_too_small;storage.targets[starts++]=units;}
         const u32 mirror=reversed?decoded.codepoint:unicode_bidi_mirror(decoded.codepoint);u16 glyph=0;
-        if(mirror!=decoded.codepoint){const auto status=sfnt_cmap_glyph(*plan.cmap,mirror,0,&glyph);if(status!=SfntStatus::ok)return status;}
+        if(mirror!=decoded.codepoint){const auto status=sfnt_cmap_glyph_or_missing(*plan.cmap,mirror,0,&glyph);if(status!=SfntStatus::ok)return status;}
         storage.flags[count]=static_cast<u8>(!reversed&&!glyph);
-        if(!glyph){const auto status=sfnt_cmap_glyph(*plan.cmap,decoded.codepoint,0,&glyph);if(status!=SfntStatus::ok)return status;}
+        if(!glyph){const auto status=sfnt_cmap_glyph_or_missing(*plan.cmap,decoded.codepoint,0,&glyph);if(status!=SfntStatus::ok)return status;}
         scalars[count]=decoded.codepoint;mapped[count]={{glyph,sfnt_gdef_glyph_class(plan.shape->gdef,glyph),static_cast<u8>(reversed&&boundary)},units};
         ++count;units+=decoded.codepoint>0xffff?2u:1u;byte+=decoded.width;previous=decoded.codepoint;
     }

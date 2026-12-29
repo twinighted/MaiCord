@@ -53,7 +53,7 @@ SfntStatus native_ascii_run(const NativeRunPlanStore& store,NativeRunPlanHandle 
     for(u32 i=0;i<text.bytes;++i){u16 glyph=0;const u32 offset=static_cast<u8>(text.data[i])-32u;
         if(offset>94)return SfntStatus::unsupported_sequence;
         if(offset<nominal.ascii_count)glyph=static_cast<u16>(nominal.ascii_first+offset);
-        else{const auto status=sfnt_cmap_glyph(font->cmap,static_cast<u8>(text.data[i]),0,&glyph);if(status!=SfntStatus::ok)return status;}
+        else{const auto status=sfnt_cmap_glyph_or_missing(font->cmap,static_cast<u8>(text.data[i]),0,&glyph);if(status!=SfntStatus::ok)return status;}
         if(!glyph)return SfntStatus::unsupported_sequence;
         mapped[i]={{glyph,SfntGlyphClass::unassigned,0},i};
         nominal_run=nominal_run&&(!nominal.participation.count||!(nominal.participation[glyph/64]&(1ull<<(glyph%64))));}

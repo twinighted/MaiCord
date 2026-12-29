@@ -44,7 +44,7 @@ SfntStatus sfnt_arabic_shape_run(const SfntShapePlan& plan,const SfntCmap& cmap,
         if(static_cast<u64>(storage.advances.count)*sizeof(double)<static_cast<u64>(units)*sizeof(u16))return SfntStatus::output_too_small;
         if(units&&!sources)return SfntStatus::invalid_input;clear_bytes(sources,static_cast<usize>(units)*sizeof(u16));
         for(u32 i=0;i<input.count;++i)if(hidden(scalars[i]))sources[input[i].source]=static_cast<u16>(input[i].glyph.glyph+1u);
-        policy={&plan.gdef,sources,units,0};status=sfnt_cmap_glyph(cmap,32,0,&policy.space);if(status!=SfntStatus::ok)return status;
+        policy={&plan.gdef,sources,units,0};status=sfnt_cmap_glyph_or_missing(cmap,32,0,&policy.space);if(status!=SfntStatus::ok)return status;
         glyph_policy={&policy,finish_controls};
     }
     ConstSlice<u32> order{storage.character_glyphs.data,scalars.count};
@@ -53,7 +53,7 @@ SfntStatus sfnt_arabic_shape_run(const SfntShapePlan& plan,const SfntCmap& cmap,
     u16 circle=0;
     if(paragraph_start && input.count){const auto* p=unicode_properties(scalars[0]);const auto category=p->general_category();
         if((category==UnicodeGeneralCategory::mn||category==UnicodeGeneralCategory::mc||category==UnicodeGeneralCategory::me)&&!p->has(UnicodeFlag::default_ignorable_code_point)){
-            status=sfnt_cmap_glyph(cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;}}
+            status=sfnt_cmap_glyph_or_missing(cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;}}
     if(circle) {
         const u64 count=static_cast<u64>(input.count)+1;
         if(count>limits.stage_work)return SfntStatus::resource_limit;

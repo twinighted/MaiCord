@@ -111,7 +111,7 @@ SfntStatus prepare(const NativeFontInstance& instance,const NativeFontFace& nati
     const bool emoji=p.kind==NativeRunPlanKind::emoji;
     const u32 nominal_words=emoji?0:(p.metrics.glyph_count+63u)/64;p.nominal.glyph_limit=emoji?0:p.metrics.glyph_count;
     for(u32 i=0;!emoji&&i<minimum<u32>(95,work);++i){u16 glyph=0;
-        if(sfnt_cmap_glyph(cmap,32+i,0,&glyph)!=SfntStatus::ok||!glyph||glyph>=p.metrics.glyph_count)break;
+        if(sfnt_cmap_glyph_or_missing(cmap,32+i,0,&glyph)!=SfntStatus::ok||!glyph||glyph>=p.metrics.glyph_count)break;
         if(!i)p.nominal.ascii_first=glyph;
         else if(glyph!=static_cast<u32>(p.nominal.ascii_first)+i)break;
         ++p.nominal.ascii_count;
@@ -155,8 +155,8 @@ SfntStatus prepare(const NativeFontInstance& instance,const NativeFontFace& nati
         for(u32 i=0;i<table.count;++i){double value=0;status=p.plans[0].advance(p.plans[0].metric_context,static_cast<u16>(p.nominal.ascii_first+i),&value);if(status!=SfntStatus::ok)return status;table[i]=static_cast<u16>(value);}
         p.nominal.ascii_advances=table.data;}
     bool gpos_kern=false,reverse=false;u16 zwj=0,zwnj=0;u64 substituted[2]{};
-    status=sfnt_cmap_glyph(cmap,0x200d,0,&zwj);if(status!=SfntStatus::ok)return status;
-    status=sfnt_cmap_glyph(cmap,0x200c,0,&zwnj);if(status!=SfntStatus::ok)return status;
+    status=sfnt_cmap_glyph_or_missing(cmap,0x200d,0,&zwj);if(status!=SfntStatus::ok)return status;
+    status=sfnt_cmap_glyph_or_missing(cmap,0x200c,0,&zwnj);if(status!=SfntStatus::ok)return status;
     for(auto& plan:p.plans){plan.zwj=zwj;plan.zwnj=zwnj;}
     for(u32 table=0;table<2;++table){
         status=sfnt_table(face,table?sfnt_tag('G','P','O','S'):sfnt_tag('G','S','U','B'),&bytes);

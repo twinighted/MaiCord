@@ -7,6 +7,7 @@
 #include "maicord/ui/chat/messages/action_bar.hpp"
 #include "maicord/ui/chat/messages/presentation.hpp"
 #include "maicord/ui/chat/messages/scene.hpp"
+#include "maicord/ui/chat/messages/system_text.hpp"
 #include "maicord/ui/core/paint.hpp"
 #include "maicord/ui/theme/theme.hpp"
 #include "maicord/ui/widgets/spinner.hpp"
@@ -92,7 +93,7 @@ void test_dm_call_message_paints(Check check) noexcept {
     call.author_id = 10;
     call.timestamp_ms = 1'700'000'500'000ull;
     call.content = utf8_literal("");
-    call.type = 3; // message_type_call
+    call.type = message_type_call;
     bool ok = f.open_store() &&
               message_store_upsert(&f.store, MessageInput{71, 7, 9, 1'700'000'000'000ull, 0, utf8_literal("first"), 0}).ok() &&
               message_store_upsert(&f.store, call).ok() &&

@@ -58,7 +58,7 @@ SfntStatus native_emoji_plan_prepare(const NativeRunPlanStore& store,NativeRunPl
     NativePlanSource source{};auto status=native_plan_source(store,run,false,state,scratch,source);if(status!=SfntStatus::ok)return status;
     const auto* parent=source.parent;const auto* instance=source.instance;const auto* font=source.font;
     ArenaScope saved_state{state,arena_mark(state)},saved_scratch{scratch,arena_mark(scratch)};NativeEmojiPlan plan{};plan.run=run;plan.cmap=&font->cmap;
-    status=sfnt_cmap_glyph(font->cmap,32,0,&plan.space_glyph);if(status!=SfntStatus::ok)return status;
+    status=sfnt_cmap_glyph_or_missing(font->cmap,32,0,&plan.space_glyph);if(status!=SfntStatus::ok)return status;
     status=native_profile_roots_prepare(*instance,*font,0,false,*state,*scratch,plan.substitution_roots,plan.positioning_roots,work);if(status!=SfntStatus::ok)return status;
     status=native_positioning_prepare(*font,*parent,plan.positioning_roots,*state,*scratch,&plan.positioning_program,work);if(status!=SfntStatus::ok)return status;
     saved_state.keep=true;*output=plan;return SfntStatus::ok;
@@ -92,9 +92,9 @@ SfntStatus native_emoji_run(const NativeRunPlanStore& store,const NativeEmojiPla
         const auto next=at+scalar.width<text.bytes?utf8_decode_one(text.data+at+scalar.width,text.bytes-at-scalar.width):Utf8DecodeResult{};
         const u32 mapped_cp=rtl&&properties->has(UnicodeFlag::bidi_mirrored)?unicode_bidi_mirror(cp):cp;
         u16 glyph=0;bool variation=false;
-        if(!selector&&next.valid&&unicode_layout_variation_selector(next.codepoint)){const auto status=sfnt_cmap_glyph(*prepared.cmap,mapped_cp,next.codepoint,&glyph);
+        if(!selector&&next.valid&&unicode_layout_variation_selector(next.codepoint)){const auto status=sfnt_cmap_glyph_or_missing(*prepared.cmap,mapped_cp,next.codepoint,&glyph);
             if(status!=SfntStatus::ok&&status!=SfntStatus::unsupported_sequence)return status;variation=status==SfntStatus::ok&&glyph;}
-        if(!variation){const auto status=sfnt_cmap_glyph(*prepared.cmap,mapped_cp,0,&glyph);if(status!=SfntStatus::ok)return status;}
+        if(!variation){const auto status=sfnt_cmap_glyph_or_missing(*prepared.cmap,mapped_cp,0,&glyph);if(status!=SfntStatus::ok)return status;}
         if(coverage&&!glyph&&!control)return SfntStatus::unsupported_sequence;
         if(mapped==s.mapped.count||units>=provenance_units)return SfntStatus::output_too_small;
         // HarfBuzz continues the cluster of a ZWJ into the Extended_Pictographic after it (hb_set_unicode_props).
@@ -105,7 +105,7 @@ SfntStatus native_emoji_run(const NativeRunPlanStore& store,const NativeEmojiPla
         // except a default-ignorable one (as in latin_run.cpp).
         if(!units&&paragraph_start&&(category==UnicodeGeneralCategory::mn||category==UnicodeGeneralCategory::mc||category==UnicodeGeneralCategory::me)&&
            !properties->has(UnicodeFlag::default_ignorable_code_point)){
-            u16 circle=0;const auto status=sfnt_cmap_glyph(*prepared.cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;
+            u16 circle=0;const auto status=sfnt_cmap_glyph_or_missing(*prepared.cmap,0x25cc,0,&circle);if(status!=SfntStatus::ok)return status;
             if(circle){if(mapped+1>=s.mapped.count)return SfntStatus::output_too_small;s.mapped[mapped++]={{circle,sfnt_gdef_glyph_class(plan.gdef,circle),0},0};simple=false;}}
         const auto glyph_class=sfnt_gdef_glyph_class(plan.gdef,glyph);provenance[units]=control?static_cast<u32>(control)<<16|glyph:0u;controls=controls||control!=0;s.mapped[mapped++]={{glyph,glyph_class,0},units};
         simple=simple&&glyph&&!control&&!attached&&glyph_class!=SfntGlyphClass::mark;
