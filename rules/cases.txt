@@ -13,6 +13,7 @@ test MaiCordAppWaveTests ENTRY maicord_navigation_gaps_entry TIMEOUT 10 CASE mai
 test MaiCordAppWaveTests ENTRY maicord_member_list_text_entry TIMEOUT 10 CASE maicord_member_list_text
 test MaiCordAppWaveTests ENTRY maicord_navigation_wave_entry TIMEOUT 10 CASE maicord_navigation_wave
 test MaiCordAppWaveTests ENTRY maicord_presence_wave_entry TIMEOUT 10 CASE maicord_presence_wave
+test MaiCordAppWaveTests ENTRY maicord_spotify_tests_entry TIMEOUT 10 CASE maicord_spotify
 test MaiCordAppWaveTests ENTRY maicord_message_log_tests_entry TIMEOUT 20 CASE maicord_message_log
 test MaiCordAppWaveTests ENTRY maicord_history_retry_entry TIMEOUT 20 CASE maicord_history_retry
 test MaiCordAppWaveTests ENTRY maicord_history_page_cache_entry TIMEOUT 20 CASE maicord_history_page_cache

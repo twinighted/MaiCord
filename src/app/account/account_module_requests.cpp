@@ -88,7 +88,9 @@ RestClientSubmitResult account_module_account_settings(void* instance, const Acc
 }
 bool account_module_credential_replace(void* instance, const u8* token, u32 bytes) noexcept {
     auto* runtime = static_cast<AccountModuleRuntime*>(instance);
-    return user_account_coordinator_replace_credential(&runtime->coordinator, {token, bytes});
+    if (!user_account_coordinator_replace_credential(&runtime->coordinator, {token, bytes})) return false;
+    spotify_activity_set_credential(&runtime->spotify, {token, bytes});
+    return true;
 }
 namespace account_module_detail {
 // Thread, forum and poll requests act as the signed-in user of this profile; forum posts and polls also
@@ -288,6 +290,8 @@ AccountModuleStatus account_module_stop(void** instance, u32 timeout_ms) noexcep
     if (!https_file_upload_release(&runtime->upload, timeout_ms))
         return stop_failure(runtime, AccountModuleError::upload);
     runtime->upload_id = 0;
+    if (!spotify_activity_stop(&runtime->spotify, timeout_ms))
+        return stop_failure(runtime, AccountModuleError::spotify);
     if (!account_soundboard_stop(&runtime->soundboard, user_account_coordinator_gateway(&runtime->coordinator),
                                  timeout_ms))
         return stop_failure(runtime, AccountModuleError::media);

@@ -893,7 +893,7 @@ bool self_settings_apply_locked(GatewayClientRuntime* runtime, ConstSlice<u8> gr
     self_status_settings_read_show_game({runtime->self_status_group, runtime->self_status_group_bytes},
                                         &shared_after);
     if ((!self_custom_status_equal(before, after) ||
-         (shared_before != shared_after && runtime->local_presence.game)) &&
+         (shared_before != shared_after && (runtime->local_presence.game || runtime->local_spotify.active))) &&
         ++owner.revision == 0)
         owner.revision = 1;
     owner.settings_known = true;

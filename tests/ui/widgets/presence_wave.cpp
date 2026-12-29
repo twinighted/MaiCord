@@ -136,6 +136,51 @@ void opcode3() noexcept {
               !gateway_write_presence_update({0, GatewayUserStatus::online, false, false}, nullptr, &bare, {out, 40})
                    .ok(),
           "op 3: empty game names and small buffers are rejected");
+    // The linked Spotify playback: its own activity after the custom status and the shared game.
+    const GatewaySpotifyActivity spotify{utf8_literal("Never Gonna Give \"You\" Up"), utf8_literal("Rick Astley"),
+                                        utf8_literal("Whenever You Need Somebody"),
+                                        utf8_literal("spotify:ab67616d0000b273e0b6f4d1a2b3c4d5e6f70819"),
+                                        utf8_literal("4uLU6hMCjMI75M1A2tKUQC"), 42, 1700000000000ull, 1700000200000ull};
+    w = gateway_write_presence_update({0, GatewayUserStatus::online, false, false}, &custom, nullptr, &spotify,
+                                      {out, 1024});
+    check(w.ok() && same_bytes(out, w.bytes,
+                               utf8_literal(R"({"op":3,"d":{"status":"online","since":0,"activities":[{"name":"Custom Status","type":4,"state":"Away"},{"name":"Spotify","type":2,"details":"Never Gonna Give \"You\" Up","state":"Rick Astley","sync_id":"4uLU6hMCjMI75M1A2tKUQC","timestamps":{"start":1700000000000,"end":1700000200000},"assets":{"large_image":"spotify:ab67616d0000b273e0b6f4d1a2b3c4d5e6f70819","large_text":"Whenever You Need Somebody"},"party":{"id":"spotify:42"},"flags":48}],"afk":false}})")),
+          "op 3: Spotify activity after the custom status with sync id, art, album, party and flags");
+    const GatewaySpotifyActivity bare_song{utf8_literal("Song"), {}, {}, {}, utf8_literal("4uLU6hMCjMI75M1A2tKUQC"),
+                                           42, 1, 2};
+    w = gateway_write_presence_update({0, GatewayUserStatus::online, false, false}, nullptr, &bare, &bare_song,
+                                      {out, 1024});
+    check(w.ok() && same_bytes(out, w.bytes,
+                               utf8_literal(R"({"op":3,"d":{"status":"online","since":0,"activities":[{"name":"Terraria","type":0},{"name":"Spotify","type":2,"details":"Song","sync_id":"4uLU6hMCjMI75M1A2tKUQC","timestamps":{"start":1,"end":2},"party":{"id":"spotify:42"},"flags":48}],"afk":false}})")),
+          "op 3: a bare Spotify activity omits state and assets and follows the shared game");
+    const GatewaySpotifyActivity bad_image{utf8_literal("Song"), {}, {}, utf8_literal("spotify:short"),
+                                           utf8_literal("4uLU6hMCjMI75M1A2tKUQC"), 42, 1, 2};
+    const GatewaySpotifyActivity bad_id{utf8_literal("Song"), {}, {}, {}, utf8_literal("short"), 42, 1, 2};
+    const GatewaySpotifyActivity bad_times{utf8_literal("Song"), {}, {}, {},
+                                           utf8_literal("4uLU6hMCjMI75M1A2tKUQC"), 42, 2, 2};
+    const GatewaySpotifyActivity no_details{{}, {}, {}, {}, utf8_literal("4uLU6hMCjMI75M1A2tKUQC"), 42, 1, 2};
+    const GatewayPresenceUpdate plain{0, GatewayUserStatus::online, false, false};
+    check(!gateway_write_presence_update(plain, nullptr, nullptr, &bad_image, {out, 1024}).ok() &&
+              !gateway_write_presence_update(plain, nullptr, nullptr, &bad_id, {out, 1024}).ok() &&
+              !gateway_write_presence_update(plain, nullptr, nullptr, &bad_times, {out, 1024}).ok() &&
+              !gateway_write_presence_update(plain, nullptr, nullptr, &no_details, {out, 1024}).ok(),
+          "op 3: malformed Spotify activities are refused");
+    GatewayLocalSpotify song_a{}, song_b{};
+    check(gateway_local_spotify_valid(song_b) && gateway_local_spotify_equal(song_a, song_b) && !song_a.active,
+          "op 3: an inactive local Spotify presence is valid and equal");
+    song_a.active = true;
+    song_a.started_ms = 10;
+    song_a.ends_ms = 20;
+    copy_bytes(song_a.details, "Song", 4);
+    song_a.details_bytes = 4;
+    copy_bytes(song_a.track_id, "4uLU6hMCjMI75M1A2tKUQC", 22);
+    song_a.track_id_bytes = 22;
+    song_b = song_a;
+    check(gateway_local_spotify_valid(song_a) && gateway_local_spotify_equal(song_a, song_b) &&
+              (song_b.ends_ms = 21, !gateway_local_spotify_equal(song_a, song_b)) &&
+              (song_b = song_a, song_b.track_id[0] = '!', !gateway_local_spotify_valid(song_b)) &&
+              (song_b = song_a, song_b.image_bytes = 10, !gateway_local_spotify_valid(song_b)),
+          "op 3: local Spotify presence validation and change detection");
     GatewayLocalPresence a{}, b{};
     a.game = b.game = true;
     copy_bytes(a.game_name, "Mossrun", 7);
