@@ -108,10 +108,8 @@ inline constexpr float kTouchMediaTitleRow = 44, kTouchMediaViewAll = 88;
 // Discord's media tiles round with radius xs and show their author's 24-DIP avatar 8 in from their top right corner
 // (PhoenixRE: MediaGridItem, 4).
 inline constexpr float kTouchMediaRadius = 4, kTouchMediaAvatar = 24, kTouchMediaAvatarInset = 8;
-constexpr UiRect touch_tile_avatar(const UiRect& tile) noexcept {
-    return {tile.right - kTouchMediaAvatarInset - kTouchMediaAvatar, tile.top + kTouchMediaAvatarInset,
-            tile.right - kTouchMediaAvatarInset, tile.top + kTouchMediaAvatarInset + kTouchMediaAvatar};
-}
+// Author avatars are removed: a media tile has no author badge.
+constexpr UiRect touch_tile_avatar(const UiRect&) noexcept { return {}; }
 // Discord's Files and Links (PhoenixRE: SearchListCard, FILES_OR_LINKS_NUM_COLUMNS): cards two across, each a
 // thumbnail under rounded top corners with a hairline under it, then the title and its second line (the file's size,
 // or the link in the link colour), the author and the channel.
@@ -128,14 +126,13 @@ constexpr UiSearchCardGeometry touch_card_geometry(const UiRect& card) noexcept 
     const float thumb = card.top + (card.right - card.left) * kTouchCardThumb;
     const float title = thumb + kTouchCardPad, line = title + kTouchCardTitle, author = line + kTouchCardLine + 8,
                 channel = author + kTouchCardRow + 4;
-    const float avatar = author + (kTouchCardRow - kTouchCardAvatar) * .5f;
     const float glyph = channel + (kTouchCardRow - kTouchCardGlyph) * .5f,
                 glyph_left = left + (kTouchCardRow - kTouchCardGlyph) * .5f;
     return {{card.left, card.top, card.right, thumb},
             {left, title, right, line},
             {left, line, right, line + kTouchCardLine},
-            {left, avatar, left + kTouchCardAvatar, avatar + kTouchCardAvatar},
-            {left + kTouchCardAvatar + 4, author, right, author + kTouchCardRow},
+            {},
+            {left, author, right, author + kTouchCardRow},
             {glyph_left, glyph, glyph_left + kTouchCardGlyph, glyph + kTouchCardGlyph},
             {left + kTouchCardRow + 4, channel, right, channel + kTouchCardRow}};
 }
@@ -147,11 +144,8 @@ constexpr bool touch_details(const UiSearchScene& s) noexcept {
 constexpr bool touch_cards(const UiSearchScene& s) noexcept {
     return touch(s) && (s.layout == UiSearchLayout::files || s.layout == UiSearchLayout::links);
 }
-// The touch page's items that show their author's avatar (ui_search_scene_avatar): cards under their thumbnail, media
-// tiles in their corner (touch_tile_avatar).
-constexpr bool touch_item_avatars(const UiSearchScene& s) noexcept {
-    return touch_cards(s) || (touch(s) && s.layout == UiSearchLayout::grid);
-}
+// Author avatars are removed: no touch item asks for its author's picture.
+constexpr bool touch_item_avatars(const UiSearchScene&) noexcept { return false; }
 // A failed next page's row under the touch results (which end kTouchMoreRow higher for it): a touch row of text whose
 // tap asks for the page again.
 inline constexpr float kTouchMoreRow = kUiTouchTarget;

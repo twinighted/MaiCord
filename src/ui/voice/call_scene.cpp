@@ -98,11 +98,6 @@ UiRect effect_pill(const UiCallTile& tile, const UiCallParticipant& p) noexcept 
     const float middle = (r.left + r.right) * .5f;
     return {middle - width * .5f, r.top + kPillInset, middle + width * .5f, r.top + kPillInset + kPillHeight};
 }
-UiRect avatar_rect(const UiCallTile& tile) noexcept {
-    const auto r = tile.display;
-    const float extent = clamp_value(minimum(ui_rect_width(r), ui_rect_height(r)) * .4f, 24.f, tile.focused ? 128.f : 96.f);
-    return ui_rect_centered(r, extent);
-}
 inline UiRect visible_part(const UiCallTile& tile) noexcept {
     return ui_rect_intersection(tile.display, tile.clip);
 }
@@ -484,8 +479,9 @@ bool ui_call_scene_update(UiCallScene* s, const UiCallContent& content, const Ui
     for (u32 i = 0; i < s->participant_count; ++i) {
         const auto& p = s->participants[i];
         hash = hash64_mix(hash, p.user_id);
+        // has_avatar is ignored: avatars are removed, so it does not change the presentation.
         hash = hash64_mix(hash, (u64{p.speaking} << 0) | (u64{p.muted} << 1) | (u64{p.deafened} << 2) |
-                                    (u64{p.self} << 3) | (u64{p.has_avatar} << 4));
+                                    (u64{p.self} << 3));
         hash = hash64_words(hash, s->names[i], p.name.bytes);
         hash = hash64_words(hash, s->effects[i], p.effect.bytes);
 #if defined(MAICORD_TOUCH_SHELL)
@@ -766,12 +762,15 @@ bool ui_call_scene_tile_media(const UiCallScene& s, u32 index, UiCallTileMedia* 
     const UiRect clip = visible_part(tile);
     if (!ui_rect_has_area(clip)) return false;
     (void)p;
-    *output = {tile.user_id, clip, avatar_rect(tile), tile.display, kTileRadius};
+    *output = {tile.user_id, clip, {}, tile.display, kTileRadius};
     return true;
 }
 
 bool ui_call_scene_stage_avatar(const UiCallScene& s, u32 index, UiCallTileMedia* output) noexcept {
-    return call_stage::avatar(s, index, output);
+    (void)s;
+    (void)index;
+    if (output) *output = {};
+    return false;
 }
 
 bool ui_call_scene_paint(const UiCallScene& s, const Theme& theme, PaintStream* paint) noexcept {
@@ -793,14 +792,10 @@ bool ui_call_scene_paint(const UiCallScene& s, const Theme& theme, PaintStream* 
         if (!ui_rect_has_area(visible_part(tile))) continue;
         const auto r = tile.display;
         p.clip(tile.clip);
-        // Avatar tiles: the card plate tinted with the participant's identity
-        // colour. The host draws a custom avatar over the placeholder.
-        const Color fill = theme.surface;
-        const auto a = avatar_rect(tile);
+        // Name tiles: the participant's identity colour fills the tile; the initials are centred on it and the
+        // name pill sits along its bottom edge. Avatars are removed.
         const Color identity = ui_call_identity_color(theme, who->user_id);
-        p.use<ui_surface_paint>(r, theme, UiElevation::card, kTileRadius, &fill, &theme.tokens.border.subtle)
-            .rounded(r, ui_call_tile_tint(theme, identity), kTileRadius)
-            .rounded(a, who->has_avatar ? theme.avatar_placeholder : identity, ui_rect_width(a) * .5f);
+        p.use<ui_surface_paint>(r, theme, UiElevation::card, kTileRadius, &identity, &theme.tokens.border.subtle);
         p.unclip();
     }
     return p.use<call_stage::paint>(s, theme).end();
@@ -977,21 +972,22 @@ bool ui_call_scene_text_output(const UiCallScene& s, const Theme& theme, UiTextO
                                                       {pill.left + 10, pill.top, pill.right - 6 - icons, pill.bottom},
                                                       light, text_style_subtext);
         }
-        if (!who->has_avatar) {
-            char storage[16];
-            const auto initials =
-                ui_admin_initials(who->name.bytes ? who->name : utf8_literal("?"), {storage, sizeof(storage)});
-            const auto a = avatar_rect(tile);
-            const u32 size = ui_rect_width(a) >= 80   ? text_style_heading_1
-                             : ui_rect_width(a) >= 48 ? text_style_heading_2
-                                                      : text_style_none;
-            if (initials.bytes && ui_rect_intersects(a, clip) && text.ok() &&
-                !ui_text_output_push_owned(out, {initials, s.owner, a, ui_rect_intersection(clip, a),
-                                                 theme.tokens.text.on_accent, size | text_style_bold,
-                                                 UiTextAlignment::center, UiTextAlignment::center,
-                                                 TextWrapping::no_wrap, TextOverflow::clip}))
-                text.fail();
-        }
+        // Initials fill the tile as its main label; there is no avatar or avatar-sized hole.
+        char storage[16];
+        const auto initials =
+            ui_admin_initials(who->name.bytes ? who->name : utf8_literal("?"), {storage, sizeof(storage)});
+        const UiRect area = tile.display;
+        const float extent = minimum(ui_rect_width(area), ui_rect_height(area));
+        const u32 size = extent >= 140 ? text_style_heading_1
+                         : extent >= 72 ? text_style_heading_2
+                                        : text_style_none;
+        const UiRect shown = ui_rect_intersection(clip, area);
+        if (initials.bytes && ui_rect_has_area(shown) && text.ok() &&
+            !ui_text_output_push_owned(out, {initials, s.owner, area, shown,
+                                             theme.tokens.text.on_accent, size | text_style_bold,
+                                             UiTextAlignment::center, UiTextAlignment::center,
+                                             TextWrapping::no_wrap, TextOverflow::clip}))
+            text.fail();
         const auto effect = effect_pill(tile, *who);
         if (ui_rect_has_area(effect))
             text.in(ui_rect_intersection(clip, effect))(owner, who->effect,

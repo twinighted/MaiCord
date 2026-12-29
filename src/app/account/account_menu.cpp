@@ -114,9 +114,6 @@ inline UiAccountMenuIdentity identity(u64 self_user, u32* revision, u64* status_
     if (user) {
         result.display_name = user_store_name(users, *user);
         result.username = user_store_username(users, *user);
-        const auto avatar = user_store_avatar_hash(*user);
-        result.avatar_variant = user_avatar_variant(avatar);
-        result.avatar_animated = asset_hash_animated(avatar);
     }
     const auto status = application_self_status_snapshot();
     *status_revision = status.revision;
@@ -142,7 +139,10 @@ bool publish(ApplicationAccountMenu& owner, UiRect anchor, u32 selected_index = 
     if (self.sheet && !owner.panel && !owner.status_only && self.switch_available &&
         application_account_switch_panel(&owner.switcher, owner.self_user, UiAccountSwitcherPanel::switch_accounts)) {
         u32 accounts = 0;
-        while (accounts < owner.switcher.count && (owner.switcher.items[accounts].flags & popup_item_avatar))
+        while (accounts < owner.switcher.count &&
+               owner.switcher.items[accounts].action >= static_cast<u32>(UiAccountSwitcherAction::account_first) &&
+               owner.switcher.items[accounts].action <
+                   static_cast<u32>(UiAccountSwitcherAction::account_first) + kUiAccountSwitcherAccounts)
             ++accounts;
         self.accounts = {owner.switcher.items, accounts};
     }

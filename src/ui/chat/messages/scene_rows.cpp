@@ -15,8 +15,8 @@ using namespace message_scene_detail;
 namespace message_scene_detail {
 namespace {
 float author_height(const MessageScene& scene) noexcept { return message_em(scene) * 1.3125f; }
-float avatar_height(const MessageScene& scene, bool grouped) noexcept {
-    return compact(scene) ? content_height(scene) : grouped ? 0.0f : metrics(scene).message_avatar;
+float avatar_height(const MessageScene& scene, bool) noexcept {
+    return compact(scene) ? content_height(scene) : 0.0f;
 }
 float group_top(const MessageScene& scene) noexcept {
     static constexpr float spacing[]{0.0f, 0.0f, 4.0f, 8.0f, 16.0f, 24.0f};
@@ -29,9 +29,7 @@ float snapshot_padding(const MessageScene& scene) noexcept { return metrics(scen
 float grouped_minimum(const MessageScene& scene) noexcept { return message_em(scene) * 1.375f; }
 float ungrouped_minimum(const MessageScene& scene) noexcept {
     if (compact(scene)) return group_top(scene) + content_height(scene) + metrics(scene).message_bottom;
-    return group_top(scene) +
-           maximum(author_height(scene) + content_height(scene), metrics(scene).message_avatar) +
-           metrics(scene).message_bottom;
+    return group_top(scene) + author_height(scene) + content_height(scene) + metrics(scene).message_bottom;
 }
 float row_top_padding(const MessageScene& scene, bool grouped) noexcept {
     return grouped ? metrics(scene).message_grouped_top : group_top(scene);
@@ -61,10 +59,10 @@ UiLayoutStyle avatar_style(const MessageScene& scene, bool grouped, float reply_
     UiLayoutStyle style = ui_layout_style();
     style.width = ui_layout_fixed(avatar_width(scene));
     style.height = ui_layout_fixed(avatar_height(scene, grouped));
-    // The large avatar belongs to the current author, so it starts below the
-    // reply preview that precedes the header.
-    style.margin.top = grouped && !compact(scene) ? 0.0f : reply_height;
-    if (grouped && !compact(scene))
+    // Cozy rows keep a zero-size compatibility node (no avatar gutter). The
+    // compact gutter is the timestamp column and starts below the reply.
+    style.margin.top = compact(scene) ? reply_height : 0.0f;
+    if (!compact(scene))
         style.flags = static_cast<u16>(ui_layout_node_visible | ui_layout_node_allow_zero_size);
     return style;
 }

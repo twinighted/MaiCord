@@ -400,7 +400,7 @@ UiRect reaction_viewer_user_rectangle(const ReactionViewer& viewer, u32 user_ind
     if (visible_index > reaction_viewer_visible_user_count(viewer) + 1) return UiRect{};
 #if defined(MAICORD_TOUCH_SHELL)
     if (viewer.touch) {
-        // A 48 row 16 in from the sheet's sides, its 32 avatar at its start.
+        // A 48 row 16 in from the sheet's sides.
         const float top =
             viewer.body.top + static_cast<float>(user_index) * kReactionViewerTouchRowHeight - viewer.user_scroll;
         return top >= viewer.body.bottom ? UiRect{}
@@ -513,8 +513,7 @@ Utf8View reaction_viewer_user_username(const ReactionViewer& viewer,
                : Utf8View{};
 }
 
-Utf8View reaction_viewer_user_avatar_hash(const ReactionViewerUser& user) noexcept {
-    return Utf8View{user.avatar_hash, user.avatar_hash_bytes};
-}
+// Avatars are removed: a reaction user never resolves avatar media.
+Utf8View reaction_viewer_user_avatar_hash(const ReactionViewerUser&) noexcept { return {}; }
 
 } // namespace maicord

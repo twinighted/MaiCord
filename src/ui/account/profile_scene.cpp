@@ -21,7 +21,7 @@ namespace maicord {
 using namespace profile_scene_detail;
 Color profile_scene_banner_color(const ProfileScene& s, const Theme& theme) noexcept {
     if (s.has_banner_color) return color_from_rgb24(s.banner_color);
-    return s.has_avatar_color ? color_from_rgb24(s.avatar_color) : theme.tokens.profile.banner;
+    return theme.tokens.profile.banner;
 }
 namespace {
 // Resolved colours of one card: the profile's own theme colours when it has
@@ -596,21 +596,9 @@ bool profile_scene_paint(const ProfileScene& s, const Theme& theme, PaintStream*
     const bool large = modal(s);
     if (!(large ? modal_background(s, theme, c, paint) : card_background(s, theme, c, paint))) return false;
     if (!paint_stream_push_clip(paint, s.rectangle)) return false;
-    // Banner colour (the first theme colour, else the accent, else the avatar's) under
-    // its image, and the avatar's cut-out disc in the card colour.
+    // Banner colour under its image. Avatars and their cut-out discs are removed.
     bool ok = paint_stream_push_clip(paint, s.card) &&
               banner_fill(paint, s.banner, profile_scene_card_mask(s, theme).radius, c.banner);
-    const float ring = s.avatar_stroke, half = ui_rect_width(s.avatar) * .5f + ring;
-#if defined(MAICORD_TOUCH_SHELL)
-    if (touch_ground(s, theme))
-        ok = ok && ui_touch_ground_paint(paint,
-                                         {s.avatar.left - ring, s.avatar.top - ring, s.avatar.right + ring,
-                                          s.avatar.bottom + ring},
-                                         theme, half);
-    else
-#endif
-    ok = ok && paint_stream_push_rounded(paint, s.avatar.left - ring, s.avatar.top - ring, s.avatar.right + ring,
-                                         s.avatar.bottom + ring, c.surface, half);
     ok = paint_stream_pop_clip(paint) && ok;
     const float card_radius = large ? theme.scale.radius_lg : theme.scale.radius_md;
     // Activity cards round so their artwork and buttons stay concentric:
@@ -784,22 +772,11 @@ bool profile_scene_foreground(const ProfileScene& s, const Theme& theme, PaintSt
     const auto c = palette(s, theme);
     if (!paint_stream_push_clip(paint, s.rectangle)) return false;
     bool ok = true;
-    bool covered = false;
-    for (u32 i = 0; i < s.part_count; ++i) covered |= s.parts[i].media == ProfileMediaKind::decoration;
-#if defined(MAICORD_TOUCH_SHELL)
-    // On the touch ground the paint pass's disc rings the avatar over a banner without a picture; a ring in the card's
-    // colour would show flat over the ground's gradient.
-    covered |= touch_ground(s, theme) && !(s.profile && profile_display(*s.profile).banner.bytes);
-#endif
-    // Over the banner image: the avatar's cut-out ring (a decoration covers
-    // it) and the status bubble where it overlaps the banner.
+    // Over the banner image: the status bubble where it overlaps the banner. The avatar and its cut-out ring are
+    // removed.
     const auto banner = ui_rect_intersection(s.banner, s.card);
     if (ui_rect_has_area(banner)) {
         ok = paint_stream_push_clip(paint, banner);
-        const float ring = s.avatar_stroke, half = ui_rect_width(s.avatar) * .5f + ring;
-        if (ok && !covered)
-            ok = paint_stream_push_rounded_border(paint, s.avatar.left - ring, s.avatar.top - ring, s.avatar.right + ring,
-                                                  s.avatar.bottom + ring, Color{}, c.surface, half, ring);
         for (u32 i = 0; ok && i < s.part_count; ++i)
             if (s.parts[i].look == ProfileLook::bubble)
                 if (const auto* n = ui_widget_manager_layout_node(s.widgets, s.parts[i].widget))
@@ -815,14 +792,7 @@ bool profile_scene_foreground(const ProfileScene& s, const Theme& theme, PaintSt
                                        ui_touch_table_colors(theme).handle, kUiTouchHandleHeight * .5f);
     }
 #endif
-    // The avatar's hover veil (it opens the full profile).
-    for (u32 i = 0; ok && i < s.part_count; ++i) {
-        const auto& p = s.parts[i];
-        if (p.media == ProfileMediaKind::avatar && hovered(s, p))
-            ok = paint_stream_push_rounded(paint, s.avatar,
-                                           theme.tokens.overlay.shadow, ui_rect_width(s.avatar) * .5f);
-    }
-    // The Game Collection's "+N" veil, over its dimmed icon.
+    // The avatar's hover veil is removed with the avatar. The Game Collection's "+N" veil, over its dimmed icon.
     for (u32 i = 0; ok && i < s.part_count; ++i) {
         const auto* n = s.parts[i].look == ProfileLook::count_veil
                             ? ui_widget_manager_layout_node(s.widgets, s.parts[i].widget)

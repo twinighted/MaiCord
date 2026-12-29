@@ -640,17 +640,18 @@ bool list_sheet_header(const ChannelRecord& channel, PopupItem* header) noexcept
     const u64 peer = channel.type == 1 ? private_channel_peer(state, channel.id) : 0;
     const UserRecord* user = peer ? user_store_find(users, peer) : nullptr;
     const GuildRecord* guild = channel.guild_id ? chat_state_store_find_guild(state, channel.guild_id) : nullptr;
-    u16 flags = static_cast<u16>(popup_item_group_title | popup_item_guild_icon);
+    // A conversation's avatar is removed: its header shows the name alone. A server channel keeps its server icon.
+    u16 flags = static_cast<u16>(popup_item_group_title);
     Utf8View label{};
     if (user) {
         name.add("@");
         name.add(user_store_username(users, *user));
         label = {g_list_sheet_name, name.finish()};
-        flags = static_cast<u16>(popup_item_group_title | popup_item_avatar);
     } else if (guild) {
         name.add("#");
         name.add(chat_state_store_channel_name(state, channel));
         label = {g_list_sheet_name, name.finish()};
+        flags = static_cast<u16>(popup_item_group_title | popup_item_guild_icon);
     } else {
         label = private_channel_title(state, &users, channel, {g_list_sheet_name, sizeof(g_list_sheet_name)});
     }
@@ -661,8 +662,8 @@ bool list_sheet_header(const ChannelRecord& channel, PopupItem* header) noexcept
         header->detail = ui_guild_acronym(chat_state_store_guild_name(state, *guild),
                                           {g_list_sheet_acronym, sizeof(g_list_sheet_acronym)}, &characters);
     }
-    header->media_id = user ? user->id : guild ? guild->id : channel.id;
-    header->media_variant = user ? user_avatar_variant(user_store_avatar_hash(*user)) : guild ? guild->icon_variant : 0;
+    header->media_id = guild && !user ? guild->id : 0;
+    header->media_variant = guild && !user ? guild->icon_variant : 0;
     return true;
 }
 // The glyph that leads a row of a list sheet (every row of Discord's cards has one), by action; a row that opens another

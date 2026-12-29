@@ -146,7 +146,6 @@ static Utf8View g_theme_tiles[kInstalledThemeTiles];
 // selected_choice carries a digest so a change repaints the page.
 static UiSettingsPreview g_accessibility_preview;
 static char g_preview_author[kUserDisplayNameMaximumBytes], g_preview_time[48];
-static UiSettingsAvatarMedia g_preview_avatars[4];
 u32 project_accessibility_preview() noexcept {
     auto& s = g_accessibility_preview;
     const auto& p = g_app.preferences;
@@ -173,17 +172,9 @@ u32 project_accessibility_preview() noexcept {
     // The official preview shows the bare time ("11:55 AM"), not the chat's "Today at".
     const u64 now = clock_unix_milliseconds() / 1'000u;
     s.time = {g_preview_time, format_timestamp_local(now, 't', now, {g_preview_time, sizeof(g_preview_time)}).bytes};
-    // Your avatar (the default one without a picture of your own), then the default avatars of the official
-    // examples: discriminators 2, 3 and 4 for idle, do not disturb and mobile online.
-    auto& avatars = g_preview_avatars;
-    avatars[0] = application_user_avatar_media(g_app.account_ui ? g_app.account_ui->chat_state.self_user_id : 0);
-    if (!avatars[0].hash_bytes)
-        avatars[0] = application_listed_user_avatar_media(
-            g_app.account_ui ? g_app.account_ui->chat_state.self_user_id : 0, {}, 0);
-    for (u16 i = 1; i < 4; ++i) avatars[i] = application_listed_user_avatar_media(1, {}, i + 1);
-    s.avatars = avatars;
-    u64 digest = hash64_bytes(kHash64Seed, s.author.data, s.author.bytes) ^ hash64_bytes(kHash64Seed, s.time.data, s.time.bytes) ^
-                 hash64_bytes(kHash64Seed, avatars[0].hash, avatars[0].hash_bytes);
+    // Avatars are removed from the example messages: no avatar media is staged for the preview.
+    s.avatars = nullptr;
+    u64 digest = hash64_bytes(kHash64Seed, s.author.data, s.author.bytes) ^ hash64_bytes(kHash64Seed, s.time.data, s.time.bytes);
     digest ^= (static_cast<u64>(s.role_rgb) << 8) ^ (static_cast<u64>(s.role_style) << 40) ^
               (static_cast<u64>(s.compact) << 44) ^ (static_cast<u64>(s.reactions) << 45) ^
               (static_cast<u64>(s.underline) << 46) ^ (static_cast<u64>(s.group_gap) << 48) ^
@@ -578,17 +569,9 @@ void project(ApplicationSettings& settings) noexcept {
 }
 
 UiSettingsAvatarMedia application_user_avatar_media(u64 user_id) noexcept {
-    UiSettingsAvatarMedia media{};
-    if (!g_app.account_ui || !user_id) return media;
-    const auto* user = user_store_find(g_app.account_ui->user_store, user_id);
-    if (!user) return media;
-    const Utf8View hash = user_store_avatar_hash(*user);
-    const u32 variant = user_avatar_variant(hash);
-    if (!variant || !hash.bytes || hash.bytes > kUiSettingsAvatarHashBytes) return media;
-    media.key = media_asset_user_avatar(user->id, variant, asset_hash_animated(hash));
-    media.hash_bytes = static_cast<u8>(hash.bytes);
-    copy_bytes(media.hash, hash.data, hash.bytes);
-    return media;
+    // Avatars are removed: settings rows never resolve or fetch a user avatar.
+    (void)user_id;
+    return {};
 }
 
 UiSettingsAvatarMedia application_guild_icon_media(u64 guild_id) noexcept {
@@ -607,23 +590,11 @@ UiSettingsAvatarMedia application_guild_icon_media(u64 guild_id) noexcept {
 
 UiSettingsAvatarMedia application_listed_user_avatar_media(u64 user_id, const Utf8View& avatar_hash,
                                                            u16 discriminator) noexcept {
-    UiSettingsAvatarMedia media{};
-    if (!user_id) return media;
-    if (const u32 variant = user_avatar_variant(avatar_hash);
-        variant && avatar_hash.bytes <= kUiSettingsAvatarHashBytes) {
-        media.key = media_asset_user_avatar(user_id, variant, asset_hash_animated(avatar_hash));
-        media.hash_bytes = static_cast<u8>(avatar_hash.bytes);
-        copy_bytes(media.hash, avatar_hash.data, avatar_hash.bytes);
-        return media;
-    }
-    // "embed/avatars/{n}.png", as the profile card requests it, under the key every list shares.
-    const u32 index = discriminator ? discriminator % 5u : default_avatar_index(user_id);
-    char path[kDefaultAvatarPathBytes];
-    default_avatar_path(index, path);
-    copy_bytes(media.hash, path, kDefaultAvatarPathBytes);
-    media.hash_bytes = static_cast<u8>(kDefaultAvatarPathBytes);
-    media.key = default_avatar_key(index);
-    return media;
+    // Avatars are removed: listed users (audit log, members, bans, integrations) never resolve or fetch an avatar.
+    (void)user_id;
+    (void)avatar_hash;
+    (void)discriminator;
+    return {};
 }
 
 namespace settings_detail {

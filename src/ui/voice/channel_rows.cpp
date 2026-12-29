@@ -17,14 +17,14 @@ bool ui_voice_participant_row(const ChannelViewRow& row, const UiRect& row_recta
     const VoiceState* state = users.first + index;
     const float top = row_rectangle.top + shell_navigation_voice_top(row) +
                       static_cast<float>(index) * kShellNavigationVoiceUserHeight;
-    // 32-DIP rows with a 24-DIP avatar under the channel name, 16-DIP state
-    // icons 4 DIPs apart at the highlight's end.
+    // 32-DIP rows with no avatar: the name starts at the channel label's left edge and the
+    // 16-DIP state icons sit 4 DIPs apart at the highlight's end.
     const float left = row_rectangle.left + kShellChannelLabelLeft + shell_navigation_indent(row);
     const float right = row_rectangle.right - kShellChannelHighlightRight - kShellChannelHighlightLeft;
     UiVoiceParticipantRow result{state};
-    result.speaking = (state->flags & voice_speaking) != 0;
+    result.speaking = false; // Avatars and their speaking rings are removed.
     result.row = {row_rectangle.left, top, row_rectangle.right, top + kShellNavigationVoiceUserHeight};
-    result.avatar = {left, top + 4.0f, left + 24.0f, top + 28.0f};
+    result.avatar = {left, top, left, top};
     float indicator = right;
     const auto icon = [&](UiRect* box) noexcept {
         *box = {indicator - 16.0f, top + 8.0f, indicator, top + 24.0f};
@@ -32,8 +32,7 @@ bool ui_voice_participant_row(const ChannelViewRow& row, const UiRect& row_recta
     };
     if (state->flags & (voice_deaf | voice_self_deaf)) icon(&result.deafened);
     if (state->flags & (voice_mute | voice_self_mute)) icon(&result.muted);
-    result.label = {result.avatar.right + 8.0f, top, maximum(result.avatar.right + 8.0f, indicator - 4.0f),
-                    top + kShellNavigationVoiceUserHeight};
+    result.label = {left, top, maximum(left, indicator - 4.0f), top + kShellNavigationVoiceUserHeight};
     *output = result;
     return true;
 }

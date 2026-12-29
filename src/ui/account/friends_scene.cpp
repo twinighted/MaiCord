@@ -279,9 +279,9 @@ bool activity_line(const UiFriendsScene& s, const UiFriendsRow& row, const Slice
     return ui_user_activity_status(users, row.user_id, user_appearance_find_activity(users.appearance, row.user_id),
                                    storage, out);
 }
-// The row's second line, after the 44-DIP avatar column.
+// The row's second line, starting at the row's text edge (avatars are removed).
 UiRect status_line(const UiRect& content, float actions_width) noexcept {
-    return {content.left + 44, content.top + 23, maximum(content.left + 44, content.right - actions_width - 8),
+    return {content.left, content.top + 23, maximum(content.left, content.right - actions_width - 8),
             content.bottom};
 }
 bool resolve(const UiFriendsScene& s, u32 index, UiFriendsRow* out) noexcept {
@@ -891,38 +891,19 @@ bool ui_friends_scene_visible_row(const UiFriendsScene& s, u32 slot, UiFriendsVi
     const auto* node = ui_widget_manager_layout_node(s.widgets, h);
     if (!node) return false;
     const auto& e = entries(s)[h.slot];
-    const auto r = node->content_rectangle;
-    const float top = (r.top + r.bottom - 32) * .5f;
-    const UiRect avatar{r.left, top, r.left + 32, top + 32};
-    *out = {e.row,
-            node->rectangle,
-            avatar,
-            {avatar.right - 8, avatar.bottom - 8, avatar.right + 2, avatar.bottom + 2},
-            ui_rect_intersection(node->rectangle, node->clip_rectangle)};
+    // Avatars and their presence dots are removed: the row keeps its full text column.
+    *out = {e.row, node->rectangle, {}, {}, ui_rect_intersection(node->rectangle, node->clip_rectangle)};
     return true;
 }
 bool ui_friends_scene_presence_paint(const UiFriendsScene& s, const Theme& theme,
                                      PaintStream* paint) noexcept {
     if (!s.active) return true;
     if (!current(s)) return false;
-    const auto* body = ui_widget_manager_layout_node(s.widgets, s.body);
-    if (!body) return false;
-    UiPaint p{paint, theme};
-    p.clip(ui_rect_intersection(body->content_rectangle, body->clip_rectangle));
-    for (u32 i = 0; p && i < s.count; ++i) {
-        UiFriendsVisibleRow row{};
-        if (!ui_friends_scene_visible_row(s, i, &row)) {
-            p.fail();
-            break;
-        }
-        // Message requests show the person's avatar alone.
-        if (!ui_rect_intersects(row.presence, row.clip) || row.row.kind == UiFriendsKind::message_request)
-            continue;
-        // The cut-out takes the colour under the row: the content canvas, or the requests dialog's card.
-        p.use<ui_presence_paint>(row.presence, row.row.presence, hidden(s) ? theme.base_lowest : theme.base_low, theme,
-                                 row.row.mobile);
-    }
-    return p.end();
+    // Avatars are removed, and the presence dot went with the avatar: nothing is painted here.
+    (void)s;
+    (void)theme;
+    (void)paint;
+    return true;
 }
 bool ui_friends_scene_paint(const UiFriendsScene& s, const Theme& theme, PaintStream* paint,
                             const UiEditGeometry* edit, u32 dpi) noexcept {
@@ -1059,10 +1040,7 @@ bool ui_friends_scene_paint(const UiFriendsScene& s, const Theme& theme, PaintSt
                              fill, border, theme.scale.radius_sm, focused ? 2.f : 1.f);
         }
         if (e.row_label) {
-            constexpr float avatar = 32;
             const auto r = node->content_rectangle;
-            const float top = (r.top + r.bottom - avatar) * .5f;
-            p.rounded({r.left, top, r.left + avatar, top + avatar}, theme.interactive, avatar * .5f);
             UiActivityStatus activity{};
             if (!e.row.ignored && activity_line(s, e.row, {}, &activity) && activity.glyph != UiActivityGlyph::none) {
                 p.icon(ui_activity_glyph_icon(activity.glyph),
@@ -1179,7 +1157,6 @@ bool ui_friends_scene_text_output(const UiFriendsScene& s, const Theme& theme, U
         if (in_field(s, e.target)) continue;
         if (e.row_label) {
             auto r = node->content_rectangle;
-            r.left += 44;
             r.right = maximum(r.left, r.right - actions_extent(e.row, hidden(s)) - 8);
             r.bottom = r.top + 22;
             const Utf8View name = e.row.display_name.bytes ? e.row.display_name : e.row.username;

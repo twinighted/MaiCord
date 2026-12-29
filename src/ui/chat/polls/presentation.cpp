@@ -320,11 +320,6 @@ bool ui_poll_voters_scene_paint(const UiPollVotersScene& scene, const Theme& the
             const bool hovered = scene.hover.control == UiPollVotersControl::user &&
                                  scene.hover.id == scene.state.voters[i].id;
             rows_ok = !hovered || rounded(paint, row, theme.surface_high, scene.style.radius);
-            const float top = row.top + (scene.style.row_height - scene.style.avatar_extent) * .5f;
-            const UiRect avatar{row.left, top, row.left + scene.style.avatar_extent,
-                                top + scene.style.avatar_extent};
-            rows_ok = rows_ok &&
-                      rounded(paint, avatar, theme.avatar_placeholder, scene.style.avatar_extent * .5f);
             if (scene.keyboard_focus && scene.focus.control == UiPollVotersControl::user &&
                 scene.focus.id == scene.state.voters[i].id)
                 rows_ok = rows_ok && border(paint, row, {}, scene.accent, scene.style.radius, 2);
@@ -411,8 +406,8 @@ bool ui_poll_voters_scene_text_output(const UiPollVotersScene& scene, UiTextOutp
         return false;
     for (u32 i = scene.first; i < scene.first + scene.visible; ++i) {
         const auto row = ui_poll_voters_row_rectangle(scene, i);
-        const auto text_bounds = UiRect{row.left + scene.style.avatar_extent + scene.style.gap, row.top + 4,
-                                        row.right, row.bottom - 4};
+        // Avatars are removed: voter names start at the row's left padding.
+        const auto text_bounds = UiRect{row.left + 12, row.top + 4, row.right, row.bottom - 4};
         const auto name =
             scene.state.voters[i].name.bytes ? scene.state.voters[i].name : utf8_literal("User");
         if (!label(output, name, text_bounds, geometry.body, scene.owner,

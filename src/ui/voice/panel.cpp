@@ -61,10 +61,12 @@ Color ui_voice_panel_status_color(const UiVoicePanelView& view, const Theme& the
 }
 bool ui_account_speaking_ring_paint(PaintStream* stream, const UiVoicePanelView* view, const UiRect& avatar,
                                     const Theme& theme) noexcept {
-    if (!view || !view->speaking || view->state != UiVoicePanelState::connected) return true;
-    return paint_stream_push_rounded(stream, avatar.left - 2, avatar.top - 2, avatar.right + 2, avatar.bottom + 2,
-                                     ui_icon_role_color(theme, UiIconRole::success),
-                                     ui_rect_width(avatar) * .5f + 2);
+    // The account panel has no avatar, so there is no ring to paint.
+    (void)stream;
+    (void)view;
+    (void)avatar;
+    (void)theme;
+    return true;
 }
 bool ui_voice_panel_paint(PaintStream* stream, const UiVoicePanelView& view, const UiRect& footer,
                           const Theme& theme) noexcept {

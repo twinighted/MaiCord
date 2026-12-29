@@ -268,15 +268,11 @@ UiRect ui_poll_voters_row_rectangle(const UiPollVotersScene& scene, u32 index) n
         scene.geometry.body.top + static_cast<float>(index) * scene.style.row_height - scene.scroll;
     return {scene.geometry.body.left, top, scene.geometry.body.right, top + scene.style.row_height};
 }
-bool ui_poll_voters_avatar(const UiPollVotersScene& scene, u32 index, UiRect* rectangle, UiRect* clip) noexcept {
-    if (!scene.active || index < scene.first || index >= scene.first + scene.visible ||
-        index >= scene.state.voters.count)
-        return false;
-    const auto row = ui_poll_voters_row_rectangle(scene, index);
-    const float top = row.top + (scene.style.row_height - scene.style.avatar_extent) * .5f;
-    *rectangle = {row.left, top, row.left + scene.style.avatar_extent, top + scene.style.avatar_extent};
-    *clip = scene.geometry.body;
-    return ui_rect_intersects(*rectangle, *clip);
+// Avatars are removed: a voter row has no avatar media.
+bool ui_poll_voters_avatar(const UiPollVotersScene&, u32, UiRect* rectangle, UiRect* clip) noexcept {
+    if (rectangle) *rectangle = {};
+    if (clip) *clip = {};
+    return false;
 }
 UiRect ui_poll_voters_target_rectangle(const UiPollVotersScene& scene, UiPollVotersTarget target) noexcept {
     switch (target.control) {

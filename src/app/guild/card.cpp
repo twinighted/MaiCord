@@ -248,7 +248,7 @@ bool project_sheet(UiGuildCardContent* content) noexcept {
     guild_icon_media_key(state, c.guild_id, &content->icon, nullptr);
     return true;
 }
-// The adopt sheet's part: the account's name and avatar (fetched by URL), the tag and its badge.
+// The adopt sheet's part: the account's name, the tag and its badge. Avatars are removed: no avatar URL is built.
 void project_adopt(UiGuildCardContent* content) noexcept {
     auto& c = *g_card;
     const auto& ui = *g_app.account_ui;
@@ -256,19 +256,9 @@ void project_adopt(UiGuildCardContent* content) noexcept {
     content->adopt = true;
     if (const auto* user = user_store_find(ui.user_store, self))
         content->self_name = user_store_name(ui.user_store, *user);
-    const UiSettingsAvatarMedia avatar = application_user_avatar_media(self);
-    c.avatar_key = avatar.key;
+    c.avatar_key = {};
     c.avatar_url_bytes = 0;
-    if (avatar.hash_bytes) {
-        TextBank url{c.avatar_url, sizeof(c.avatar_url), 0};
-        url.add("https://cdn.discordapp.com/avatars/");
-        url.number(self);
-        url.add("/");
-        url.add({avatar.hash, avatar.hash_bytes});
-        url.add(".png?size=128");
-        c.avatar_url_bytes = url.used;
-    }
-    content->icon = c.avatar_key;
+    content->icon = {};
 }
 #endif
 bool project() noexcept {
@@ -757,13 +747,10 @@ UiGuildCardScene* application_guild_card_spinner_scene() noexcept {
 u32 application_guild_card_media(GuildCardMedia (&output)[kGuildCardMediaCapacity]) noexcept {
     if (!open_now() || g_card->phase != Phase::ready) return 0;
 #if defined(MAICORD_TOUCH_SHELL)
-    // The sheet shows the rail's icon and no pictures of the profile; the adopt sheet the account's avatar and the
-    // tag's badge.
+    // The sheet shows the rail's icon and no pictures of the profile; the adopt sheet only the tag's badge.
     if (g_card->sheet) return 0;
     if (g_card->adopt) {
         u32 count = 0;
-        if (g_card->avatar_url_bytes)
-            output[count++] = {{g_card->avatar_url, g_card->avatar_url_bytes}, g_card->avatar_key};
         if (g_card->badge_url_bytes)
             output[count++] = {{g_card->badge_url, g_card->badge_url_bytes}, g_card->badge_key};
         return count;

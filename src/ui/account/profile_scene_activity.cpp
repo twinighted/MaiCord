@@ -156,19 +156,6 @@ u32 activity_cards(ProfileScene* s, u8* order) noexcept {
     return profile_activity_order(l.activity_set, {order, kUserActivityMaximum});
 }
 namespace {
-// The voice card's member collage: per member count, each avatar's top, left
-// and size in the 60 DIP (popout) and 100 DIP (full profile) square.
-struct Slot {
-    u8 top, left, size;
-};
-constexpr Slot kPopoutCollage[4][4]{{{15, 15, 28}},
-                                    {{7, 7, 20}, {25, 25, 26}},
-                                    {{5, 10, 18}, {15, 31, 22}, {29, 5, 24}},
-                                    {{5, 5, 22}, {7, 33, 18}, {33, 7, 18}, {31, 31, 22}}};
-constexpr Slot kFullCollage[4][4]{{{23, 23, 52}},
-                                  {{13, 13, 32}, {41, 41, 44}},
-                                  {{9, 14, 31}, {27, 53, 34}, {52, 11, 36}},
-                                  {{10, 10, 36}, {10, 57, 31}, {57, 10, 31}, {52, 52, 36}}};
 // The voice card's parts share this source (activity_set indices are below it).
 constexpr u16 kVoiceSource = 0xFFFE;
 constexpr u8 kStageChannel = 13;
@@ -240,42 +227,17 @@ float voice_card(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
             call ? utf8_literal("In a call") : stage ? utf8_literal("In a stage") : utf8_literal("In voice"),
             kXs | text_style_bold, ProfileTone::strong);
     y += 16 + 8;
-    // The members' collage; past four, the second slot (the fourth from ten
-    // on) shows how many more there are.
-    const ConstSlice<VoiceState> states = voice_state_store_channel(*s->voice_states, v->channel_id);
-    const u32 members = states.count;
-    const u32 shown = minimum<u32>(members, 4);
-    const u32 more = members > 4 ? members - 4 + 1 : 0, more_slot = more >= 10 ? 3 : 1;
-    const auto& collage = (large ? kFullCollage : kPopoutCollage)[shown ? shown - 1 : 0];
+    // Member avatars are removed: the card shows the channel and server lines alone, with no collage
+    // and no reserved avatar column.
     const float x0 = left + m.pad;
-    for (u32 i = 0; i < shown; ++i) {
-        const auto& slot = collage[i];
-        const UiRect r{x0 + slot.left, y + slot.top, x0 + slot.left + slot.size, y + slot.top + slot.size};
-        blank(s, owner, r, ProfileAction::none, ProfileLook::avatar_plate)->source = kVoiceSource;
-        if (more && i == more_slot) {
-            const Utf8View label = more > 99 ? utf8_literal(">99") : plus_count(&l.voice_more, more);
-            caption(s, owner, r, label, kXs | text_style_bold, ProfileTone::strong)->centered = true;
-            continue;
-        }
-        const auto& state = states[i];
-        const auto* member = user_store_find(*s->users, state.user_id);
-        auto* face = blank(s, owner, r, member ? hint_action(*s) : ProfileAction::none);
-        face->media = ProfileMediaKind::voice_avatar;
-        face->source = kVoiceSource;
-        face->target = state.user_id;
-        face->hint = member ? keep(&l.voice_names[i], {}, user_store_name(*s->users, *member)) : Utf8View{};
-        unfocusable(s, face);
-    }
-    // The channel (a link that joins it) and its server, centred on the
-    // collage; the full profile's button follows them in the column.
-    const float text_left = x0 + m.image + m.gap, column = maximum(1.f, right - m.pad - text_left);
+    const float text_left = x0, column = maximum(1.f, right - m.pad - text_left);
     const Utf8View label = large  ? (open ? utf8_literal("Open") : utf8_literal("Join"))
                            : call ? (open ? utf8_literal("Open Call") : utf8_literal("Join Call"))
                            : stage ? (open ? utf8_literal("Open Stage") : utf8_literal("Join Stage"))
                                    : (open ? utf8_literal("Open Voice") : utf8_literal("Join Voice"));
     const float lines = (channel_name.bytes ? 18.f : 0.f) + (guild_line.bytes ? 16.f : 0.f);
     const float details = lines + (large && connect ? (lines > 0 ? 8.f : 0.f) + 32 : 0.f);
-    float cy = y + maximum(0.f, (m.image - details) * .5f);
+    float cy = y;
     if (channel_name.bytes) {
         icon(s, owner, {text_left, cy + 3, text_left + 12, cy + 15},
              call ? UiIcon::phone : stage ? UiIcon::podcast : UiIcon::speaker, ProfileAction::none, ProfileTone::normal);
@@ -296,7 +258,7 @@ float voice_card(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
         link->target = v->guild_id;
         cy += 16;
     }
-    float bottom = y + maximum(m.image, details);
+    float bottom = y + details;
     if (connect) {
         const float label_width = text_width(s, label, 400, kSm | text_style_bold);
         // Full width under the body in the popout; its natural width in the column.

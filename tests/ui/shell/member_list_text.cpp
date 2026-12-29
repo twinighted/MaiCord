@@ -133,8 +133,8 @@ void member_list_projection() noexcept {
     }
     check(visible, "member_text: every member command has a visible rectangle and clip");
     AvatarMedia avatar{};
-    check(member_plain_avatar_resolve(g_scene, 1, &avatar) && avatar.rectangle.right > avatar.rectangle.left,
-          "member_text: resident member rows resolve an avatar");
+    check(!member_plain_avatar_resolve(g_scene, 1, &avatar),
+          "member_text: resident member rows have no avatar; names alone identify members");
 }
 
 } // namespace

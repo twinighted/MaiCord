@@ -177,14 +177,7 @@ bool synchronize_autocomplete() noexcept {
         items[index] = PopupItem{autocomplete.suggestions[index].label,
                                  popup_action_autocomplete_first + index, popup_item_enabled, 0};
         const auto& suggestion = autocomplete.suggestions[index];
-        if (suggestion.user_id) {
-            items[index].flags |= popup_item_avatar;
-            items[index].detail = suggestion.username;
-            items[index].media_id = suggestion.user_id;
-            items[index].media_variant = suggestion.avatar_variant;
-            items[index].media_flags = suggestion.animated_avatar ? 1 : 0;
-            items[index].status = static_cast<u8>(suggestion.status);
-        }
+        if (suggestion.user_id) items[index].detail = suggestion.username; // No avatar: detail is the username alone.
         if (suggestion.item_kind == ComposerAutocompleteKind::role ||
             suggestion.item_kind == ComposerAutocompleteKind::global_mention ||
             suggestion.item_kind == ComposerAutocompleteKind::game_input) {

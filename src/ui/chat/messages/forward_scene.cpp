@@ -439,9 +439,8 @@ bool ui_message_forward_scene_media(const UiMessageForwardScene& s, u32 slot, co
     Utf8View hash{};
     bool circle = false;
     if (row.kind == UiQuickSwitcherKind::private_channel && row.user_id) {
-        if (!avatar_media_key(row.user_id, row.avatar_hash, &key)) return false;
-        hash = row.avatar_hash;
-        circle = true;
+        // Avatars are removed: a conversation destination keeps its glyph tile and no picture.
+        return false;
     } else if (row.kind == UiQuickSwitcherKind::text_channel && row.guild_id && state) { // row_valid admits no voice
         if (!guild_icon_media_key(*state, row.guild_id, &key, &hash)) return false;
     } else return false;

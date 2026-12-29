@@ -390,10 +390,9 @@ bool layout_preview(const UiRect& anchor, const UiRect& visible) noexcept {
     compose_preview();
     auto& s = p.preview;
     s.presentation = ProfilePresentation::preview;
+    // Avatars are removed: the preview never stages an avatar image.
     reset_value(&s.pending_avatar);
     reset_value(&s.pending_banner);
-    if (p.draft.avatar == ProfileImageEdit::replace && p.avatar.ready)
-        s.pending_avatar = {p.avatar.request.key, p.avatar.crop, true};
     if (p.draft.banner == ProfileImageEdit::replace && p.banner.ready)
         s.pending_banner = {p.banner.request.key, p.banner.crop, true};
     s.measure = &g_app.account_ui->text_measure_cache;
@@ -752,17 +751,7 @@ void project_controls(TextBank& bank) noexcept {
                                     guild && account_pronouns.bytes ? account_pronouns : utf8_literal("Add your pronouns"),
                                     edit);
     push_error(control_pronouns_error, ProfileEditErrorField::pronouns);
-    const bool avatar_allowed = (g.enabled & profile_editor_avatar) != 0;
-    const bool has_avatar = p.draft.avatar == ProfileImageEdit::replace ||
-                            (p.draft.avatar == ProfileImageEdit::keep && p.base.avatar);
-    p.avatar_buttons[0] = utf8_literal("Change Avatar");
-    p.avatar_buttons[1] = guild ? utf8_literal("Reset Avatar") : utf8_literal("Remove Avatar");
-    auto& avatar = buttons(control_avatar, edit && (avatar_allowed || has_avatar) && !p.picker.runtime,
-                           p.avatar_buttons, has_avatar);
-    avatar.label = utf8_literal("Avatar");
-    avatar.description = profile_editor_gate_reason(p.tab, g, profile_editor_avatar);
-    push_error(control_avatar_error, ProfileEditErrorField::avatar);
-    // Avatar decorations, profile effects and nameplates are removed: no rows or Nitro notes are shown.
+    // Avatars, avatar decorations, profile effects and nameplates are removed: no rows or Nitro notes are shown.
     if (!guild && !nitro()) {
         p.accent_choices[0] = utf8_literal("Banner Color");
         auto& accent = row(control_accent, UiSettingsControlKind::colors, edit);
@@ -995,13 +984,7 @@ bool dialog_update() noexcept {
                                             : utf8_literal("You don't own any profile effects yet."))
                              : Utf8View{};
         content.failed = p.collectibles_failed;
-        const auto* self = user_store_find(g_app.account_ui->user_store, p.self_user_id);
-        if (self) {
-            const Utf8View hash = user_store_avatar_hash(*self);
-            const u32 variant = user_avatar_variant(hash);
-            if (variant)
-                content.avatar.key = media_asset_user_avatar(p.self_user_id, variant, asset_hash_animated(hash));
-        }
+        // Avatar decorations are removed, so the picker never stages an avatar image.
     }
     if (!ui_profile_dialog_update(&p.dialog, content, viewport)) return false;
     g_app.renderer.settings_profile_dialog = &p.dialog;

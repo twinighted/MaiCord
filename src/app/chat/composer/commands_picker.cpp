@@ -91,16 +91,8 @@ MediaAssetKey url_picture(const Utf8View& url, MediaAttachmentFormat format) noe
     return popup_media_url_key(hash, format);
 }
 
-bool avatar(PopupItem& item, const CommandApplication* app) noexcept {
-    const MediaAssetKey key = app_picture(app);
-    if (key.kind == MediaAssetKind::none) return false;
-    item.flags |= popup_item_avatar;
-    item.media_id = key.id;
-    const bool url = key.kind == MediaAssetKind::profile_image;
-    item.media_variant = url ? static_cast<u32>(media_asset_embed_format(key)) : key.variant;
-    item.media_flags = url ? kPopupItemMediaUrl : (key.flags & media_asset_flag_animated) ? 1 : 0;
-    return true;
-}
+// App and bot avatars are removed: command rows and sections keep their generic command/bot glyph.
+bool avatar(PopupItem&, const CommandApplication*) noexcept { return false; }
 
 // A title's label in labels[n]: one plain line, upper case.
 Utf8View upper_label(u32 n, const Utf8View& a, const Utf8View& b, const Utf8View& d = {}) noexcept {

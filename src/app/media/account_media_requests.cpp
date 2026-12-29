@@ -8,6 +8,7 @@
 #include "maicord/core/virtual_memory.hpp"
 #include "maicord/core/win32_kernel.hpp"
 #include "maicord/ui/text/regional_flag.hpp"
+#include "maicord/ui/media/avatar_media.hpp"
 
 namespace maicord {
 
@@ -17,6 +18,10 @@ AccountMediaRequestResult account_media_request_static_asset(AccountMedia* media
     if (!media->started || monotonic_now_ms == 0 || unix_now_seconds == 0 ||
         !media_asset_key_valid(key) || key.kind == MediaAssetKind::catalog_preview)
         return result(AccountMediaRequestState::invalid, AccountMediaError::invalid_input);
+    // User avatars and group DM icons are removed: never fetch or decode one.
+    if (key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
+        is_default_avatar_key(key))
+        return result(AccountMediaRequestState::unsupported);
     if (!supported_key(key)) return result(AccountMediaRequestState::unsupported);
     const bool hashed_identity = key.kind == MediaAssetKind::guild_icon ||
                                  key.kind == MediaAssetKind::user_avatar ||
@@ -365,6 +370,10 @@ AccountMediaRequestResult request_url_media(AccountMedia* media,
     }
     // GIFs are removed: no GIF source is fetched or decoded.
     if (request.image_type == CdnImageType::gif || gif_asset(request.key))
+        return result(AccountMediaRequestState::unsupported);
+    // User avatars and group DM icons are removed: never fetch or decode one.
+    if (request.key.kind == MediaAssetKind::user_avatar || request.key.kind == MediaAssetKind::channel_icon ||
+        is_default_avatar_key(request.key))
         return result(AccountMediaRequestState::unsupported);
     media->video_device = request.video_device;
     const MediaAttachmentFormat expected_format =

@@ -35,11 +35,13 @@ UiLayoutStyle row_style(float row_height) noexcept {
     return style;
 }
 
+// Avatars are removed: the row keeps no image node (a zero-size hidden placeholder keeps the
+// stable per-row widget handles that the shell paint and hit tests resolve).
 UiLayoutStyle avatar_style() noexcept {
     UiLayoutStyle style = ui_layout_style();
-    style.width = ui_layout_fixed(32.0f);
-    style.height = ui_layout_fixed(32.0f);
-    style.margin = UiInsets{8.0f, 6.0f, 0.0f, 0.0f};
+    style.width = ui_layout_fixed(0.0f);
+    style.height = ui_layout_fixed(0.0f);
+    style.flags = static_cast<u16>(ui_layout_node_visible | ui_layout_node_allow_zero_size);
     return style;
 }
 
@@ -47,47 +49,39 @@ UiLayoutStyle label_style() noexcept {
     UiLayoutStyle style = ui_layout_style();
     style.width = ui_layout_fill();
     style.height = ui_layout_fill();
-    style.margin = UiInsets{50.0f, 8.0f, 18.0f, 8.0f};
+    // The leading 14-DIP presence device icon sits at 12, then 6 to the name.
+    style.margin = UiInsets{32.0f, 8.0f, 18.0f, 8.0f};
     style.flags = static_cast<u16>(ui_layout_node_visible | ui_layout_node_text_content);
     return style;
 }
 
 UiLayoutStyle group_label_style() noexcept {
     UiLayoutStyle style = label_style();
-    style.margin = UiInsets{8.0f, 9.0f, 8.0f, 9.0f};
+    style.margin = UiInsets{12.0f, 9.0f, 12.0f, 9.0f};
     return style;
 }
 
-// The status badge at the avatar's lower right: one 14-DIP device icon in the place of the old dot.
-UiLayoutStyle status_style() noexcept {
+// The presence device icon that used to sit on the avatar's lower right now leads the row: one
+// 14-DIP icon, vertically centred.
+UiLayoutStyle status_style(float row_height) noexcept {
     UiLayoutStyle style = ui_layout_style();
     style.width = ui_layout_fixed(14.0f);
     style.height = ui_layout_fixed(14.0f);
-    style.margin = UiInsets{27.0f, 24.0f, 0.0f, 0.0f};
+    style.margin = UiInsets{12.0f, (row_height - 14.0f) * .5f, 0.0f, 0.0f};
     return style;
 }
 
 #if defined(MAICORD_TOUCH_SHELL)
 // The details page's table rows (DiscordMobileRef.md §2.3, capture 14): a card kUiTouchCardMargin inside the page's
-// sides, the avatar in the row's icon box with the status dot on its lower right as on the desktop row, the name and
-// status lines from the label inset, and the row's trailing tag as far from the card's edge as the rule for a row's
-// ends puts a line of text (ui_touch_row_inset); a heading is a group title kUiTouchGroupGap above its card, which
-// leaves the card above it a gap.
-constexpr float kTouchAvatarLeft = kUiTouchCardMargin + ui_touch_row_inset(kUiTouchRowHeight, kUiTouchRowIconBox);
-constexpr float kTouchAvatarTop = ui_touch_row_inset(kUiTouchRowHeight, kUiTouchRowIconBox);
+// sides, the 14-DIP presence icon leading the row (no avatar), the name and status lines, and the row's trailing tag
+// as far from the card's edge as the rule for a row's ends puts a line of text (ui_touch_row_inset); a heading is a
+// group title kUiTouchGroupGap above its card, which leaves the card above it a gap.
 constexpr float kTouchLabelInset = (kUiTouchRowHeight - 28.f) * .5f;
 constexpr float kTouchLabelEnd = kUiTouchCardMargin + ui_touch_row_inset(kUiTouchRowHeight, kUiTouchLabelLine);
 
-UiLayoutStyle touch_avatar_style() noexcept {
-    UiLayoutStyle style = avatar_style();
-    style.width = style.height = ui_layout_fixed(kUiTouchRowIconBox);
-    style.margin = UiInsets{kTouchAvatarLeft, kTouchAvatarTop, 0.0f, 0.0f};
-    return style;
-}
-
 UiLayoutStyle touch_label_style() noexcept {
     UiLayoutStyle style = label_style();
-    style.margin = UiInsets{kUiTouchCardMargin + kUiTouchRowLabelInset, kTouchLabelInset, kTouchLabelEnd,
+    style.margin = UiInsets{kUiTouchCardMargin + 16.0f + 14.0f + 6.0f, kTouchLabelInset, kTouchLabelEnd,
                             kTouchLabelInset};
     return style;
 }
@@ -99,9 +93,9 @@ UiLayoutStyle touch_group_label_style() noexcept {
     return style;
 }
 
-UiLayoutStyle touch_status_style() noexcept {
-    UiLayoutStyle style = status_style();
-    style.margin = UiInsets{kTouchAvatarLeft + 19.0f, kTouchAvatarTop + 18.0f, 0.0f, 0.0f};
+UiLayoutStyle touch_status_style(float row_height) noexcept {
+    UiLayoutStyle style = status_style(row_height);
+    style.margin = UiInsets{kUiTouchCardMargin + 16.0f, (row_height - 14.0f) * .5f, 0.0f, 0.0f};
     return style;
 }
 #endif
@@ -311,15 +305,14 @@ MemberListSceneResult member_list_scene_update(MemberListScene* scene,
         clear_materialization(scene);
         return failure(scene, MemberListSceneError::widget);
     }
-    const UiLayoutStyle row_layout = row_style(row_height),
-                        avatar_layout = touch ? touch_avatar_style() : avatar_style(),
+    const UiLayoutStyle row_layout = row_style(row_height), avatar_layout = avatar_style(),
                         label_layout = touch ? touch_label_style() : label_style(),
                         group_layout = touch ? touch_group_label_style() : group_label_style(),
-                        status_layout = touch ? touch_status_style() : status_style();
+                        status_layout = touch ? touch_status_style(row_height) : status_style(row_height);
 #else
     const UiLayoutStyle row_layout = row_style(row_height), avatar_layout = avatar_style(),
                         label_layout = label_style(), group_layout = group_label_style(),
-                        status_layout = status_style();
+                        status_layout = status_style(row_height);
 #endif
     for (u32 local = 0; local < range.count; ++local) {
         const u32 source_index = range.first + local;
@@ -753,7 +746,8 @@ u32 member_media_place(const MemberListScene& s, u64 stamp, u32 index,
     const UiLayoutNode* node = nullptr;
     const auto* entry = member_media_entry(s, stamp, index, &node);
     if (!entry || !ui_rect_intersects(node->rectangle, s.viewport)) return 0;
-    const u32 placed = entry->layer_mask & ~(entry->plain_avatar << static_cast<u32>(MemberMedia::avatar));
+    // Avatars are removed: no layer ever places the avatar slot (the plain-avatar bit is that same slot).
+    const u32 placed = entry->layer_mask & ~(1u << static_cast<u32>(MemberMedia::avatar));
     const float x = node->rectangle.left, y = node->rectangle.top;
     for (u32 bits = placed; bits; bits &= bits - 1) {
         const u32 layer = static_cast<u32>(__builtin_ctz(bits));
@@ -764,15 +758,12 @@ u32 member_media_place(const MemberListScene& s, u64 stamp, u32 index,
 }
 
 bool member_plain_avatar_place(const MemberListScene& s, u64 stamp, u32 index, MemberMediaPlacement* out) noexcept {
-    const UiLayoutNode* node = nullptr;
-    const auto* entry = member_media_entry(s, stamp, index, &node);
-    if (!entry || !entry->plain_avatar) return false;
-    constexpr u32 avatar = static_cast<u32>(MemberMedia::avatar);
-    const UiRect rectangle =
-        member_media_offset(entry->rectangles[avatar], node->rectangle.left, node->rectangle.top);
-    if (!ui_rect_intersects(rectangle, s.viewport)) return false;
-    *out = {entry->keys[avatar], rectangle, s.viewport, true};
-    return true;
+    // Avatars are removed: never place or request a plain user avatar.
+    static_cast<void>(s);
+    static_cast<void>(stamp);
+    static_cast<void>(index);
+    static_cast<void>(out);
+    return false;
 }
 
 UiBadgeWidget member_list_badge(const MemberListScene& s, u64 stamp, u32 index) noexcept {

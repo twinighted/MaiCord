@@ -134,9 +134,7 @@ u64 echo_author(u64 application_id, const CommandApplication* app) noexcept {
     const u64 author = app && app->bot_id ? app->bot_id : application_id;
     auto& users = g_app.account_ui->user_store;
     const Utf8View name = app ? section_name(*app) : Utf8View{};
-    if (!user_store_find(users, author) && name.bytes && user_store_upsert(&users, author, name).ok() &&
-        app->avatar.bytes)
-        user_store_set_avatar(&users, author, app->avatar);
+    if (!user_store_find(users, author) && name.bytes) user_store_upsert(&users, author, name);
     return author;
 }
 // Queues the command data already in c.payload on the command lane with a
@@ -565,6 +563,6 @@ void application_commands_composer(MessageComposerProjectionContext* projection)
         projection->command_bar_detail = c.error;
         projection->command_bar_error = true;
     }
-    if (c.selected.app) projection->command.avatar = app_picture(c.selected.app);
+    // App avatars are removed: the command bar keeps its generic command icon.
 }
 }

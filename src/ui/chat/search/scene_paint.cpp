@@ -91,19 +91,16 @@ bool ui_search_scene_paint(const UiSearchScene& s, const Theme& theme, PaintStre
             .clip(s.body);
         if (tiled(s)) p.use<paint_items>(s, theme, rich_media);
 #if defined(MAICORD_TOUCH_SHELL)
-        // The Members and Channels lists: a member's avatar placeholder (the renderer draws the avatar over it), a
-        // channel's glyph.
+        // The Members and Channels lists: a person's glyph or a channel's glyph in the leading icon box.
         for (u32 k = 0; p && touch_list(s) && k < s.list_count; ++k) {
             const auto& row = s.content->touch_list[s.list_first + k];
             if (row.heading) continue;
             const UiRect box = touch_list_avatar(touch_list_row(s, k));
             const float cx = (box.left + box.right) * .5f, cy = (box.top + box.bottom) * .5f;
-            if (row.channel)
-                p.icon(UiIcon::channel,
-                       {cx - kTouchListGlyph * .5f, cy - kTouchListGlyph * .5f, cx + kTouchListGlyph * .5f,
-                        cy + kTouchListGlyph * .5f},
-                       theme.text_secondary);
-            else p.rounded(box, theme.avatar_placeholder, kTouchListAvatar * .5f);
+            p.icon(row.channel ? UiIcon::channel : UiIcon::user,
+                   {cx - kTouchListGlyph * .5f, cy - kTouchListGlyph * .5f, cx + kTouchListGlyph * .5f,
+                    cy + kTouchListGlyph * .5f},
+                   theme.text_secondary);
         }
 #endif
         for (u32 i = 0; p && i < s.count; ++i)
@@ -225,26 +222,19 @@ bool ui_search_scene_paint(const UiSearchScene& s, const Theme& theme, PaintStre
             p.clip(choice_geometry.clip);
             const auto& choice = s.choice_source->rows[s.targets[i].source_index];
 #if defined(MAICORD_TOUCH_SHELL)
-            // A touch row: the person's avatar fills the 48-DIP box (the renderer draws it over the placeholder);
-            // another value's icon is a glyph in its middle.
+            // A touch row: the value's glyph (a person shows the user glyph) centred in the icon box.
             if (touch(s)) {
                 const UiRect box = choice_geometry.icon;
                 const float cx = (box.left + box.right) * .5f, cy = (box.top + box.bottom) * .5f;
-                if (choice_person(*s.choice_source, choice))
-                    p.rounded(box, theme.avatar_placeholder, ui_rect_height(box) * .5f);
-                else
-                    p.icon(choice_icon(*s.choice_source, choice),
-                           {cx - kUiTouchRowIconGlyph * .5f, cy - kUiTouchRowIconGlyph * .5f,
-                            cx + kUiTouchRowIconGlyph * .5f, cy + kUiTouchRowIconGlyph * .5f},
-                           theme.text_secondary);
+                p.icon(choice_icon(*s.choice_source, choice),
+                       {cx - kUiTouchRowIconGlyph * .5f, cy - kUiTouchRowIconGlyph * .5f,
+                        cx + kUiTouchRowIconGlyph * .5f, cy + kUiTouchRowIconGlyph * .5f},
+                       theme.text_secondary);
                 p.unclip();
                 continue;
             }
 #endif
-            const UiRect avatar = choice_avatar_rectangle(choice_geometry, r);
-            if (choice_person(*s.choice_source, choice))
-                p.rounded(avatar, theme.avatar_placeholder, ui_rect_height(avatar) * .5f);
-            else p.icon(choice_icon(*s.choice_source, choice), choice_geometry.icon, theme.text_secondary);
+            p.icon(choice_icon(*s.choice_source, choice), choice_geometry.icon, theme.text_secondary);
             p.unclip();
             continue;
         }

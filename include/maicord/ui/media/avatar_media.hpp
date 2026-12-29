@@ -51,27 +51,16 @@ inline void default_avatar_path(u32 index, char (&path)[kDefaultAvatarPathBytes]
         if (byte) path[at++] = byte;
 }
 
-// The key a user's avatar draws under: a valid hash's own, the default avatar's when there is none, and an
-// empty key (the native placeholder) for a malformed hash. user_id must be non-zero.
-__forceinline MediaAssetKey user_avatar_key(u64 user_id, const Utf8View& hash) noexcept {
-    if (!hash.bytes) return default_avatar_key(default_avatar_index(user_id));
-    const u32 variant = user_avatar_variant(hash);
-    return variant ? media_asset_user_avatar(user_id, variant, asset_hash_animated(hash)) : MediaAssetKey{};
-}
+// User avatars are removed: no avatar key or placement resolves, so no avatar image is drawn, fetched or
+// decoded. Callers keep their fields for compatibility.
+__forceinline MediaAssetKey user_avatar_key(u64, const Utf8View&) noexcept { return MediaAssetKey{}; }
 
-// The key for an avatar hash (empty: the default avatar); false for a malformed hash, which keeps the native
-// placeholder. user_id must be non-zero.
-__forceinline bool avatar_media_key(u64 user_id, const Utf8View& hash, MediaAssetKey* key) noexcept {
-    *key = user_avatar_key(user_id, hash);
-    return key->kind != MediaAssetKind::none;
+__forceinline bool avatar_media_key(u64, const Utf8View&, MediaAssetKey* key) noexcept {
+    if (key) *key = MediaAssetKey{};
+    return false;
 }
-// A scene row's avatar at rectangle within clip; false without a user (id 0) or for a malformed hash.
-__forceinline bool avatar_media_place(u64 user_id, const Utf8View& hash, const UiRect& rectangle, const UiRect& clip,
-                                      AvatarMedia* out) noexcept {
-    MediaAssetKey key;
-    if (!user_id || !avatar_media_key(user_id, hash, &key)) return false;
-    *out = {key, hash, rectangle, clip};
-    return true;
+__forceinline bool avatar_media_place(u64, const Utf8View&, const UiRect&, const UiRect&, AvatarMedia*) noexcept {
+    return false;
 }
 
 // Whether resolve(slot, &media) admits `key` for a slot in [first, end).

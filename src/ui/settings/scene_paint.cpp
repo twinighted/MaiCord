@@ -94,14 +94,16 @@ bool avatar_backed(const UiSettingsPageContent& content, u32 index) noexcept {
     // Emoji and sticker previews are named by their ID alone.
     if (media.key.kind == MediaAssetKind::custom_emoji || media.key.kind == MediaAssetKind::sticker)
         return media.key.id != 0;
-    // A profile image may name its picture by URL (a game's cover).
+    // A profile image may name its picture by URL (a game's cover, a banner tile).
     if (media.key.kind == MediaAssetKind::profile_image && media.url.bytes) return media.key.id != 0;
     return avatar_media_ready(media);
 }
 bool avatar_media_ready(const UiSettingsAvatarMedia& media) noexcept {
-    return (media.key.kind == MediaAssetKind::user_avatar || media.key.kind == MediaAssetKind::guild_icon ||
-            media.key.kind == MediaAssetKind::profile_image) &&
-           media.key.id && media.hash_bytes && media.hash_bytes <= kUiSettingsAvatarHashBytes;
+    // User and default avatars are removed. Only server icons and URL-named pictures (game covers,
+    // banner tiles) remain; a default avatar is a profile_image with no URL and never qualifies.
+    const bool picture = media.key.kind == MediaAssetKind::guild_icon ||
+                         (media.key.kind == MediaAssetKind::profile_image && media.url.bytes);
+    return picture && media.key.id && media.hash_bytes && media.hash_bytes <= kUiSettingsAvatarHashBytes;
 }
 namespace {
 // Host colour for a swatch, chip or accent; false when none.
@@ -412,11 +414,12 @@ bool paint_row(const UiSettingsScene& scene, const Theme& theme, const UiSetting
         Color fill = tc.brand;
         if (accented) resolve_color(scene, c.id, kUiSettingsAccentChoice, &fill);
         if (look.flags & ui_settings_presentation_avatar) {
-            const UiRect avatar = avatar_rect(t.metric, scene.content, index, r.lead);
-            // The renderer hides this placeholder under the loaded image.
-            if (avatar_backed(scene.content, index))
+            // Avatars are removed: only rows that still show a non-avatar picture (server icon, game
+            // cover, glyph tile) paint a loading plate. No circle or initials are drawn for user rows.
+            if (avatar_backed(scene.content, index)) {
+                const UiRect avatar = avatar_rect(t.metric, scene.content, index, r.lead);
                 p.rounded(avatar, theme.avatar_placeholder, ui_rect_width(avatar) * .5f);
-            else p.use<ui_admin_avatar_paint>(t, avatar, fill, alpha);
+            }
         } else if (accented) {
             // The reserved lead always shows its dot: host colour, else brand.
             // Keep the dot on the label line when a description follows.
@@ -849,11 +852,7 @@ bool paint_row(const UiSettingsScene& scene, const Theme& theme, const UiSetting
         if (const auto* s = kUiTouchShell ? nullptr : scene.content.preview) {
             // The card: a card's plate and edge with the official preview's small corners.
             p.rounded_border(r.body, tc.card_fill, tc.card_border, theme.scale.radius_sm, 1);
-            const bool ready = s->avatars && avatar_media_ready(s->avatars[0]);
             for (u32 i = 0; i < 2; ++i) {
-                // Your avatar over the brand plate (the initial is its fallback), under the image the host draws.
-                if (!s->compact)
-                    p.rounded(preview_avatar(r, i), ready ? theme.avatar_placeholder : tc.brand, kPreviewAvatar * .5f);
                 // Role Colors "Next to names": an 8-DIP dot before the name.
                 if (const UiRect line = preview_name_line(r, i, s->compact); s->role_style == 1 && s->role_rgb) {
                     const float middle = (line.top + line.bottom) * .5f;
@@ -866,9 +865,6 @@ bool paint_row(const UiSettingsScene& scene, const Theme& theme, const UiSetting
                 p.rounded_border(pill, i ? tc.mod_subtle : tc.emphasis_selected, i ? tc.card_border : tc.emphasis_outline,
                                  theme.scale.radius_md, 1);
             }
-            // The status avatars' plates under their pictures (their badges: ui_settings_scene_paint_cell_marks).
-            for (u32 i = 0; i < 3; ++i)
-                p.rounded(preview_status_avatar(r, i), theme.avatar_placeholder, kPreviewStatusAvatar * .5f);
             if (ui_rect_has_area(r.control))
                 p.button(t, r.control, UiSettingsButtonVariant::primary, UiControlState{});
         }
@@ -1172,21 +1168,6 @@ bool ui_settings_scene_paint_cell_marks(const UiSettingsScene& scene, const Them
                       ui_surface_foreground(theme, tc.scrim));
             continue;
         }
-        if (!kUiTouchShell && c.kind == UiSettingsControlKind::preview) {
-            // The example avatars' status badges (idle, do not disturb, mobile online) over their pictures, cut from the
-            // card's colour: its fill over the modal's, as the plate under the picture is.
-            if (!scene.content.preview || !row_layout_for(scene, t, handle, index, &r, &clip)) continue;
-            Color card = tc.card_fill;
-            card.alpha = 1;
-            const Color ground = ui_settings_color_mix(tc.modal_background, card, tc.card_fill.alpha);
-            constexpr UiPresence statuses[]{UiPresence::idle, UiPresence::busy, UiPresence::online};
-            for (u32 part = 0; p && part < 3; ++part) {
-                const UiRect avatar = preview_status_avatar(r, part);
-                p.use<ui_presence_paint>(UiRect{avatar.right - 10, avatar.bottom - 10, avatar.right, avatar.bottom},
-                                         statuses[part], ground, theme, part == 2);
-            }
-            continue;
-        }
         if (c.kind != UiSettingsControlKind::action || !more(scene.content, index, ui_settings_more_cell))
             continue;
         if (!row_layout_for(scene, t, handle, index, &r, &clip) || !ui_rect_has_area(ui_rect_overlap(r.row, clip)))
@@ -1445,8 +1426,6 @@ __declspec(noinline) void row_text(UiTextPen<>& pen, UiTextOutput* output, const
         };
         if (c.choices.count >= 3) {
             const Utf8View first[]{c.choices[0]}, second[]{c.choices[1], c.choices[2]};
-            char storage[16];
-            const bool picture = s.avatars && avatar_media_ready(s.avatars[0]);
             for (u32 i = 0; i < 2; ++i) {
                 const auto& body = i ? r.value : r.description;
                 const auto* parts = i ? second : first;
@@ -1458,9 +1437,6 @@ __declspec(noinline) void row_text(UiTextPen<>& pen, UiTextOutput* output, const
                     continue;
                 }
                 const UiRect header = preview_header(r, i, false);
-                if (!picture)
-                    text.owned(ui_admin_initials(s.author, {storage, sizeof(storage)}), preview_avatar(r, i), tc.on_brand,
-                               kUiKitTextBodyBold);
                 runs(header, true, nullptr, 0, false);
                 text(s.time, {header.left + dot + name_width + 8, header.top, header.right, header.bottom},
                      tc.text_subtle, kUiKitTextSmall, ui_text_chat);
@@ -1557,12 +1533,6 @@ __declspec(noinline) void row_text(UiTextPen<>& pen, UiTextOutput* output, const
 #endif
         text.dimmed(c.description, r.description, tc.text_subtle, dim, text_description,
                     ui_text_wrap);
-    }
-    if (c.kind == UiSettingsControlKind::action && (look.flags & ui_settings_presentation_avatar) &&
-        !avatar_backed(scene.content, index)) {
-        char storage[16];
-        text.owned(ui_admin_initials(c.label, {storage, sizeof(storage)}),
-                   avatar_rect(t.metric, scene.content, index, r.lead), tc.on_brand, text_heading);
     }
     if (ui_rect_has_area(r.chips)) {
         const bool dots = (look.flags & ui_settings_presentation_accent) != 0;

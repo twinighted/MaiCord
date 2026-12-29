@@ -47,15 +47,14 @@ void push_ban_row(Bank& bank, u64 user_id, const Utf8View& name, const Utf8View&
     const Utf8View detail = can_unban      ? Utf8View{}
                             : reason.bytes ? bank.add(reason)
                                            : utf8_literal("No reason provided");
+    static_cast<void>(avatar);
+    static_cast<void>(discriminator);
     const u32 index =
         push_action(kRowBase + p.row_count, label, detail, {}, can_unban,
                     {UiSettingsVariant::standard,
-                     static_cast<u8>(ui_settings_presentation_avatar | ui_settings_presentation_compact |
-                                     ui_settings_presentation_accent),
+                     static_cast<u8>(ui_settings_presentation_compact | ui_settings_presentation_accent),
                      kUiSettingsNoDefault});
-    p.avatar_media[index] = avatar.bytes || discriminator
-                                ? application_listed_user_avatar_media(user_id, avatar, discriminator)
-                                : application_user_avatar_media(user_id);
+    static_cast<void>(index);
     p.row_accent[p.row_count] = guild_person_color(user_id);
     ++p.row_count;
 }

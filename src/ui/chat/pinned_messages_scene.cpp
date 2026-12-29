@@ -29,7 +29,6 @@ bool row_valid(const UiPinnedMessagesRow& row, u64 channel) noexcept {
     return row.channel_id == channel && row.message_id &&
            utf8_validate(row.author).valid && utf8_validate(row.timestamp).valid &&
            utf8_validate(row.body).valid && utf8_validate(row.detail).valid &&
-           utf8_validate(row.avatar_hash).valid &&
            (row.edited_offset == 0 || row.edited_offset < row.body.bytes);
 }
 
@@ -297,11 +296,11 @@ bool ui_pinned_messages_scene_move_focus(UiPinnedMessagesScene* s, UiPinnedMessa
                ui_pinned_messages_target_equal, ui_pinned_messages_scene_focused_target(*s), ui_ring(move), &pick) &&
            ui_pinned_messages_scene_focus(s, pick);
 }
-bool ui_pinned_messages_scene_avatar(const UiPinnedMessagesScene& s, u32 slot, UiRect* rectangle, UiRect* clip) noexcept {
-    if (!current(s) || slot >= s.count) return false;
-    *rectangle = ui_rect_edges(s.cards[slot], ui_start(12), ui_start(12), ui_start(40), ui_start(40));
-    *clip = ui_rect_intersection(*rectangle, s.body);
-    return ui_rect_has_area(*clip);
+// Avatars are removed: a pinned row has no avatar media.
+bool ui_pinned_messages_scene_avatar(const UiPinnedMessagesScene&, u32, UiRect* rectangle, UiRect* clip) noexcept {
+    if (rectangle) *rectangle = {};
+    if (clip) *clip = {};
+    return false;
 }
 
 bool ui_pinned_messages_scene_spinner_visible(const UiPinnedMessagesScene& s) noexcept {
@@ -315,8 +314,8 @@ bool ui_pinned_messages_scene_spinner_visible(const UiPinnedMessagesScene& s) no
 #if defined(MAICORD_TOUCH_SHELL)
 namespace {
 // The touch page (kTouchHeader): the page colour (the touch ground on a gradient theme), back and refresh, the
-// header's hairline, the cards in the card colour (radius 16) with their avatar, action rule, jump glyph and unpin, the
-// empty state, and the page buttons in the tile colour.
+// header's hairline, the cards in the card colour (radius 16), action rule, jump glyph and unpin, the empty state,
+// and the page buttons in the tile colour.
 bool touch_paint(const UiPinnedMessagesScene& s, const Theme& theme, PaintStream* out) noexcept {
     const UiTouchTableColors c = ui_touch_table_colors(theme);
     const auto& content = *s.content;
@@ -333,12 +332,6 @@ bool touch_paint(const UiPinnedMessagesScene& s, const Theme& theme, PaintStream
         const UiRect r = s.cards[i];
         const auto& row = s.visible[i];
         p.rounded(r, c.card, 16);
-        UiRect avatar{}, clip{};
-        if (ui_pinned_messages_scene_avatar(s, i, &avatar, &clip))
-            p.rounded(avatar, theme.avatar_placeholder, theme.scale.radius_full)
-                .rounded(ui_rect_edges(avatar, ui_start(10), ui_start(6), ui_end(-10), ui_start(14)), c.muted,
-                         theme.scale.radius_sm)
-                .rounded(ui_rect_edges(avatar, ui_start(6), ui_start(16), ui_end(-6), ui_end(-4)), c.muted, 6);
         const float action_top = r.bottom - 38;
         p.fill({r.left + 12, action_top - 3, r.right - 12, action_top - 3 + kUiTouchRowDivider}, c.divider)
             .icon(UiIcon::reply, {r.left + 12, action_top + 5, r.left + 30, action_top + 23},
@@ -383,12 +376,6 @@ bool ui_pinned_messages_scene_paint(const UiPinnedMessagesScene& s, const Theme&
         const bool selected = ui_focused(s, s.rows[i]) || ui_focused(s, s.unpin[i]);
         p.look<kCard>(r, static_cast<u8>((ui_hovered(s, s.rows[i]) ? ui_state_hovered : 0) |
                                          (selected ? ui_state_focused : 0)));
-        UiRect avatar{}, clip{};
-        if (ui_pinned_messages_scene_avatar(s, i, &avatar, &clip))
-            p.rounded(avatar, theme.avatar_placeholder, theme.scale.radius_full)
-                .rounded(ui_rect_edges(avatar, ui_start(10), ui_start(6), ui_end(-10), ui_start(14)), theme.text_secondary,
-                         theme.scale.radius_sm)
-                .rounded(ui_rect_edges(avatar, ui_start(6), ui_start(16), ui_end(-6), ui_end(-4)), theme.text_secondary, 6);
         const float action_top = r.bottom - 38;
         p.separator({r.left + 12, action_top - 3, r.right - 12, action_top - 2})
             .icon(UiIcon::reply, {r.left + 12, action_top + 5, r.left + 30, action_top + 23},
@@ -440,9 +427,9 @@ bool ui_pinned_messages_scene_text_output(const UiPinnedMessagesScene& s, const 
         const auto card = s.rows[i];
         const float body_bottom = r.top + 56 + excerpt_height(row);
         text(card, row.author.bytes ? row.author : utf8_literal("Unknown author"),
-             {r.left + 50, r.top + 8, r.right - (row.can_unpin ? 44 : 12), r.top + 30}, theme.text_primary,
+             {r.left + 12, r.top + 8, r.right - (row.can_unpin ? 44 : 12), r.top + 30}, theme.text_primary,
              text_style_bold, ui_text_in_body);
-        text(card, row.timestamp, ui_rect_edges(r, ui_start(50), ui_start(30), ui_end(-12), ui_start(48)),
+        text(card, row.timestamp, ui_rect_edges(r, ui_start(12), ui_start(30), ui_end(-12), ui_start(48)),
              theme.text_secondary, text_style_subtext, ui_text_in_body);
         const Utf8View body = row.body.bytes ? row.body : utf8_literal("Message has no text");
         const UiRect body_rectangle{r.left + 12, r.top + 56, r.right - 12, body_bottom};

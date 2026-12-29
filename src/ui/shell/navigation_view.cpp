@@ -285,19 +285,9 @@ void add_conversation_pin(ConversationPins* pins, const ChatStateStore& state, c
     pins->channels[at] = &channel;
     pins->count = minimum(pins->count + 1, pins->limit);
 }
-u32 publish_conversation_pins(NavigationView* view, const ChatStateStore& state, const ConversationPins& pins,
-                              bool* changed) noexcept {
-    for (u32 i = 0; i < pins.count; ++i) {
-        const ChannelRecord& channel = *pins.channels[i];
-        GuildViewRow row{channel.id, channel.revision, channel.mention_count, channel.generation,
-                         channel.id == state.selected_channel_id, false, true};
-        row.folder_color = kGuildFolderNoColor;
-        row.folder_index = kGuildDisplayNoFolder;
-        row.folder_role = GuildFolderRole::conversation;
-        row.avatar_shape = ui_private_avatar_shape(&state, channel.id, channel.type);
-        publish_row(view, i, row, changed);
-    }
-    return pins.count;
+u32 publish_conversation_pins(NavigationView*, const ChatStateStore&, const ConversationPins&, bool*) noexcept {
+    // Pinned conversations drew as conversation avatars in the server rail; no picture means no pin row.
+    return 0;
 }
 // Display order with folder headers after `first` leading rows. When headers
 // would not fit, the flat join order is used; it always fits because pins

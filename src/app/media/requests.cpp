@@ -550,6 +550,10 @@ bool ApplicationMediaPump::request_settings_media(const UiSettingsAvatarMedia& m
     const Utf8View hash{media.hash, media.hash_bytes};
     if (media.key.kind == MediaAssetKind::custom_emoji || media.key.kind == MediaAssetKind::sticker)
         return request_visible_static_media(media.key, stop, false, true);
+    // User avatars and default avatars are removed: no avatar media request.
+    if (media.key.kind == MediaAssetKind::user_avatar || media.key.kind == MediaAssetKind::channel_icon ||
+        is_default_avatar_key(media.key))
+        return true;
     if (media.key.kind == MediaAssetKind::profile_image) {
         // Default avatars: the hash carries the CDN path, fetched by URL
         // under the profile card's key; a game cover carries its full URL.

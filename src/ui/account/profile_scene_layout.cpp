@@ -87,12 +87,13 @@ bool layout_popout(ProfileScene* s, const UiRect& viewport) noexcept {
 #endif
     const float inner = W - 2 * pad, content = inner - 32, x0 = pad + 16;
     s->panel = blank(s, s->root, {0, 0, W, 1})->widget;
-    header_geometry(s, {pad, pad, W - pad, pad + banner}, 16, banner - 44, 80);
+    header_geometry(s, {pad, pad, W - pad, pad + banner}, 0, 0, 0);
     u8 order[kUserActivityMaximum];
     const u32 cards = activity_cards(s, order);
-    const float bubble_max = W - pad - 12 - (pad + banner);
-    const float bubble = status_bubble(s, s->panel, pad + banner, pad + banner - 7, minimum(181.f, bubble_max));
-    const float header_bottom = maximum(banner + 35, bubble ? pad + banner - 10 + bubble : 0.f);
+    // No avatar: the status bubble sits below the banner and the name follows with no avatar gap.
+    const float bubble_left = x0, bubble_top = pad + banner + 8;
+    const float bubble = status_bubble(s, s->panel, bubble_left, bubble_top, content);
+    const float header_bottom = maximum(banner, bubble ? bubble_top + bubble : 0.f);
     // Body (scroller): padding 4 16 8, sections 12 apart.
     const float body_top = header_bottom + 8;
     s->body = clipped(s, s->panel, {0, body_top, W, body_top + 1})->widget;
@@ -189,9 +190,6 @@ bool layout_popout(ProfileScene* s, const UiRect& viewport) noexcept {
         // corner by 8. The parts are in card coordinates; the avatar is on screen by now.
         icon(s, s->panel, {W - pad - 12 - 32, pad + 12, W - pad - 12, pad + 12 + 32}, UiIcon::edit,
              ProfileAction::edit_banner, ProfileTone::normal, ProfileLook::header_button);
-        const float right = s->avatar.right - x + 8, over = s->avatar.top - top - 8;
-        icon(s, s->panel, {right - 32, over, right, over + 32}, UiIcon::edit, ProfileAction::edit_avatar,
-             ProfileTone::normal, ProfileLook::header_button);
     }
 #endif
     place(s, s->panel, {x - viewport.left, top - viewport.top, x - viewport.left + W, top - viewport.top + H});
@@ -424,6 +422,7 @@ void tab_panel(ProfileScene* s, const UiRect& panel, float bottom_pad, const u8*
             const auto name = peer_name(*s, friends, peer);
             const float y = i * 50.f + 1;
             peer_row(s, container->widget, friends, i, {0, y, width, y + 48}, {4, y + 4, 44, y + 44});
+            const float text_left = friends ? 4.f : 54.f;
             // A friend's activity line; a server's line is their nickname there.
             const auto* status =
                 friends && s->users ? user_appearance_find_activity(s->users->appearance, peer.id) : nullptr;
@@ -431,9 +430,9 @@ void tab_panel(ProfileScene* s, const UiRect& panel, float bottom_pad, const u8*
                 status ? status->activity.view() : friends ? Utf8View{} : p.mutual_guild_nicks[i].view();
             const float name_top = second.bytes ? y + 6 : y + 14;
             if (name.bytes)
-                caption(s, container->widget, {54, name_top, width - 4, name_top + 20}, name, kMd);
+                caption(s, container->widget, {text_left, name_top, width - 4, name_top + 20}, name, kMd);
             if (second.bytes)
-                caption(s, container->widget, {54, y + 26, width - 4, y + 42}, second, kXs, ProfileTone::subtle);
+                caption(s, container->widget, {text_left, y + 26, width - 4, y + 42}, second, kXs, ProfileTone::subtle);
         }
         // Empty once the profile has loaded (it carries the lists).
         if (!n && s->phase != ProfilePhase::loading)
@@ -462,20 +461,19 @@ bool layout_modal(ProfileScene* s, const UiRect& viewport) noexcept {
     const float pad = vw >= 1025 ? 48.f : 32.f;
     const float card_w = minimum(maximum(300.f, .455f * vw - (wide ? .91f * 48 : 0.f)), 400.f);
     const float cp = card_w <= 380 ? 24.f : 32.f;
-    const float size = card_w <= 350 ? 96.f : 120.f;
     s->panel = clipped(s, s->root, {x - viewport.left, top - viewport.top, x - viewport.left + mw, top - viewport.top + mh})
                    ->widget;
     const UiRect card{pad, pad, pad + card_w, mh};
     s->card = {x + card.left, top + card.top, x + card.right, top + card.bottom};
     s->effect_area = s->card;
-    header_geometry(s, {card.left, card.top, card.right, card.top + kModalBanner}, card.left + cp,
-                    card.top + kModalBanner - size * .5f, size);
+    header_geometry(s, {card.left, card.top, card.right, card.top + kModalBanner}, 0, 0, 0);
     header_parts(s, ProfileAction::none);
-    const float bubble_left = card.left + cp + size + 20, bubble_top = card.top + kModalBanner - 8;
+    // No avatar: the status bubble sits below the banner at the card's left padding.
+    const float bubble_left = card.left + cp, bubble_top = card.top + kModalBanner + 8;
     u8 order[kUserActivityMaximum];
     const u32 cards = activity_cards(s, order);
-    const float bubble = status_bubble(s, s->panel, bubble_left, bubble_top, card.right - 16 - bubble_left);
-    const float header_bottom = maximum(s->avatar.bottom + 12, bubble ? bubble_top + bubble + 8 : 0.f);
+    const float bubble = status_bubble(s, s->panel, bubble_left, bubble_top, maximum(1.f, card_w - 2 * cp));
+    const float header_bottom = bubble ? bubble_top + bubble + 8 : card.top + kModalBanner + 12;
     // Card body: gap 24, padding 4 cp cp (end cp - 8), scrolled with fade.
     s->body = clipped(s, s->panel, {card.left, header_bottom, card.right, mh})->widget;
     const float content = card_w - cp - (cp - 8);
@@ -557,14 +555,14 @@ bool layout_panel(ProfileScene* s, const UiRect& viewport) noexcept {
     s->panel = blank(s, s->root, {slot.left - viewport.left, slot.top - viewport.top, slot.right - viewport.left,
                                   slot.bottom - viewport.top})
                    ->widget;
-    header_geometry(s, {0, 0, W, kPanelBanner}, 16 - kPanelBorder, kPanelAvatarTop, 80);
+    header_geometry(s, {0, 0, W, kPanelBanner}, 0, 0, 0);
     header_parts(s, ProfileAction::hint);
     u8 order[kUserActivityMaximum];
     const u32 cards = activity_cards(s, order);
-    const float bubble_left = x0 + 80 + 12;
-    const float bubble = status_bubble(s, s->panel, bubble_left, kPanelBanner - 7, minimum(181.f, W - 12 - bubble_left));
-    // Header: banner plus 39 (the avatar's lower half), 8 below.
-    const float header_bottom = maximum(kPanelBanner + 39, bubble ? kPanelBanner - 7 + bubble : 0.f) + 8;
+    // No avatar: the status bubble sits below the banner at the panel's side padding.
+    const float bubble_left = x0, bubble_top = kPanelBanner + 8;
+    const float bubble = status_bubble(s, s->panel, bubble_left, bubble_top, content);
+    const float header_bottom = maximum(kPanelBanner + 8, bubble ? bubble_top + bubble : 0.f) + 8;
     const float footer_top = H;
     s->body = clipped(s, s->panel, {0, header_bottom, W, maximum(header_bottom + 1, footer_top)})->widget;
     float y = 0;
@@ -640,26 +638,13 @@ float note_card(ProfileScene* s, UiWidgetHandle owner, float left, float top, fl
          ProfileAction::none, ProfileTone::strong);
     return height;
 }
-// The Main tab: the Friends card (their faces and a chevron) and the Note card.
+// The Main tab: the Friends card (its name and a chevron; friend avatars are removed) and the Note card.
 float main_tab(ProfileScene* s, UiWidgetHandle owner, float left, float top, float width) noexcept {
     float y = top;
-    // Friends: the faces 2 apart, then the chevron's 24 box centred in the square at the row's end.
     const float glyph = kUiTouchRowIconGlyph, card_right = left + width;
     const float chevron = card_right - ui_touch_row_inset(kUiTouchRowHeight, glyph) - glyph;
-    const u32 faces = minimum<u32>(s->friends.count, kProfilePageFriends);
-    const float faces_left = chevron - kUiTouchRowChevronGap - faces * (kPageFace + 2) + 2;
     row_card(s, owner, left, y, width, utf8_literal("Friends"), {}, ProfileAction::friends,
-             card_right - faces_left + kUiTouchRowChevronGap);
-    // Each face over a plate that shows until its picture loads.
-    for (u32 i = 0; i < faces; ++i) {
-        const float x = faces_left + i * (kPageFace + 2), face_top = y + (kUiTouchRowHeight - kPageFace) * .5f;
-        const UiRect r{x, face_top, x + kPageFace, face_top + kPageFace};
-        blank(s, owner, r, ProfileAction::none, ProfileLook::avatar_plate);
-        auto* face = blank(s, owner, r, ProfileAction::friends);
-        face->media = ProfileMediaKind::voice_avatar;
-        face->target = s->friends[i];
-        unfocusable(s, face);
-    }
+             ui_touch_row_inset(kUiTouchRowHeight, glyph) + glyph + kUiTouchRowPadding);
     const float glyph_top = y + ui_touch_row_inset(kUiTouchRowHeight, glyph);
     icon(s, owner, {chevron, glyph_top, chevron + glyph, glyph_top + glyph}, UiIcon::chevron_right,
          ProfileAction::none);
@@ -705,11 +690,12 @@ float sheet_mutuals(ProfileScene* s, UiWidgetHandle owner, float left, float top
     for (u32 i = 0; i < n && s->part_count + 4 < capacity; ++i) {
         const auto& peer = friends ? p.mutual_friends[i] : p.mutual_guilds[i];
         if (i)
-            blank(s, owner, {left + kUiTouchRowPadding + face + kUiTouchRowPadding, y, left + width, y + 1},
+            blank(s, owner, {left + kUiTouchRowPadding + (friends ? 0.f : face + kUiTouchRowPadding), y,
+                             left + width, y + 1},
                   ProfileAction::none, ProfileLook::rule);
         peer_row(s, owner, friends, i, {left, y, left + width, y + kUiTouchRowHeight},
                  {left + inset, y + inset, left + inset + face, y + inset + face});
-        const float text_left = left + inset + face + kUiTouchRowPadding;
+        const float text_left = friends ? left + kUiTouchRowPadding : left + inset + face + kUiTouchRowPadding;
         caption(s, owner, {text_left, y + line, left + width - kUiTouchRowPadding, y + line + kUiTouchLabelLine},
                 peer_name(*s, friends, peer), kMd, ProfileTone::strong);
         y += kUiTouchRowHeight;
@@ -720,12 +706,12 @@ float sheet_mutuals(ProfileScene* s, UiWidgetHandle owner, float left, float top
 } // namespace
 // The touch profile, one layout for the You page and the profile sheet (another user's profile on a phone).
 // The You page fills its anchor (the page, system bars included): the banner with the close button over it, the
-// avatar (Set Status) with the custom status bubble beside it (its editor), then a scrolled body: the name with its
+// custom status bubble below it (its editor), then a scrolled body: the name with its
 // chevron (the Account sheet), the username and badges, Edit Profile, the Main and Activity tabs and the selected
 // tab's content; the floating dock (Settings) stays above the navigation bar. The app theme colours it.
 // The sheet is the profile, ui_touch_sheet_cap of the viewport high at its top left (the host moves it into its
-// sheet): the banner from the sheet's top under its handle with the friend and More buttons on it, the avatar and
-// the status bubble, then a scrolled body: the name, the username, pronouns, tag and badges, the mutual friends and
+// sheet): the banner from the sheet's top under its handle with the friend and More buttons on it, the status bubble,
+// then a scrolled body: the name, the username, pronouns, tag and badges, the mutual friends and
 // servers, Message (Edit Profile for oneself), the Main, Board (with game widgets) and Activity tabs and the selected
 // tab's content. The profile's theme colours it.
 bool layout_page(ProfileScene* s, const UiRect& viewport) noexcept {
@@ -740,18 +726,19 @@ bool layout_page(ProfileScene* s, const UiRect& viewport) noexcept {
     s->panel = blank(s, s->root, {r.left - viewport.left, r.top - viewport.top, r.right - viewport.left,
                                   r.bottom - viewport.top})
                    ->widget;
-    header_geometry(s, {0, 0, W, kPageBanner}, x0 + 6, kPageBanner - kPageAvatar * .5f, kPageAvatar);
-    header_parts(s, you ? ProfileAction::set_status : ProfileAction::none);
+    header_geometry(s, {0, 0, W, kPageBanner}, 0, 0, 0);
+    header_parts(s, ProfileAction::none);
     if (you)
         icon(s, s->panel, {x0, s->inset_top + 4, x0 + kPageClose, s->inset_top + 4 + kPageClose}, UiIcon::close,
              ProfileAction::close, ProfileTone::normal, ProfileLook::header_button);
     else if (interactive(*s) && !self(*s)) header_buttons(s, W - x0 - kPageClose, x0);
     u8 order[kUserActivityMaximum];
     const u32 cards = activity_cards(s, order);
-    // The status bubble; on the You page one that offers to set a status without one.
-    const float bubble_left = s->avatar.right + s->avatar_stroke + 8, bubble_top = kPageBanner - 8;
+    // The status bubble; on the You page one that offers to set a status without one. Avatars are removed,
+    // so it sits below the banner at the page's side padding.
+    const float bubble_left = x0, bubble_top = kPageBanner + 8;
     const u32 bubble_part = s->part_count;
-    float bubble = status_bubble(s, s->panel, bubble_left, bubble_top, W - x0 - bubble_left);
+    float bubble = status_bubble(s, s->panel, bubble_left, bubble_top, content);
     if (bubble && you) make_control(s, bubble_part, ProfileAction::custom_status);
     else if (you) {
         constexpr auto offer = utf8_literal("Set a custom status");
@@ -764,7 +751,7 @@ bool layout_page(ProfileScene* s, const UiRect& viewport) noexcept {
         caption(s, s->panel, {bubble_left + 33, bubble_top + 9, bubble_left + 33 + text, bubble_top + 27}, offer, kSm,
                 ProfileTone::muted);
     }
-    const float header_bottom = maximum(s->avatar.bottom + s->avatar_stroke, bubble_top + bubble) + kUiTouchGroupGap;
+    const float header_bottom = maximum(kPageBanner, bubble ? bubble_top + bubble : 0.f) + kUiTouchGroupGap;
     const float dock_top = H - s->inset_bottom - kUiTouchCardMargin - kPageDockHeight;
     // The body scrolls down to the dock, or the sheet's bottom padding.
     const float body_bottom = maximum(header_bottom + 1, you ? dock_top - kUiTouchGroupGap : H - kUiTouchSheetPadding);

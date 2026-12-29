@@ -565,9 +565,7 @@ void project_conversation(const Application& a,const ChannelRecord& channel,Desk
         if(!payload->conversation_icon_uri.bytes)
             payload->conversation_initials=ui_guild_acronym(chat_state_store_guild_name(state,*guild),
                                                             {text.initials,sizeof(text.initials)},&characters);
-    } else if(const Utf8View hash=ui_private_row_custom_icon(state,channel.id); hash.bytes && !asset_hash_animated(hash))
-        payload->conversation_icon_uri=application_notification_picture_uri(
-            media_asset_channel_icon(channel.id,user_avatar_variant(hash),false),{text.icon,sizeof(text.icon)});
+    }
 }
 // The account-wide silences a reaction or a friend request follows as a message does: this client's own Do Not
 // Disturb first, the account's Do Not Disturb and quiet mode, Streamer Mode, a required action, and the notifications'
@@ -641,12 +639,9 @@ void reaction_added(Application& a,ApplicationNotifications& n,const GatewayClie
     }
     writer.add(utf8_literal("to your message"));
     if(!writer.ok) return;
-    char avatar_uri[512];
-    const auto* user=user_store_find(a.account_ui->user_store,reaction.user_id);
-    const Utf8View avatar=user?application_notification_avatar_uri(reaction.user_id,user_store_avatar_hash(*user),
-                                                                   {avatar_uri,sizeof(avatar_uri)}):Utf8View{};
+    // Avatars are removed: notifications carry no avatar URI.
     queue_personal(a,n,channel->id,reaction.message_id,reaction.user_id,person_name(a,reaction.user_id,{}),
-                   {body,writer.used},avatar,DesktopNotificationKind::reaction);
+                   {body,writer.used},Utf8View{},DesktopNotificationKind::reaction);
 }
 // RELATIONSHIP_ADD that Discord asks the client to tell (should_notify): a friend request to the user, or the accept
 // of the user's own request; never a spam or ignored request.
@@ -661,12 +656,9 @@ void relationship_added(Application& a,ApplicationNotifications& n,ConstSlice<u8
         return;
     const auto& user=mutation.user;
     const Utf8View shown{user.display_name,user.display_name_bytes};
-    char avatar_uri[512];
-    const Utf8View avatar=user.id?application_notification_avatar_uri(user.id,{user.avatar,user.avatar_bytes},
-                                                                       {avatar_uri,sizeof(avatar_uri)}):Utf8View{};
     queue_personal(a,n,record.user_id,record.user_id,record.user_id,person_name(a,record.user_id,shown),
-                   request?utf8_literal("Sent a friend request."):utf8_literal("Accepted your friend request."),avatar,
-                   DesktopNotificationKind::friend_request);
+                   request?utf8_literal("Sent a friend request."):utf8_literal("Accepted your friend request."),
+                   Utf8View{},DesktopNotificationKind::friend_request);
 }
 #endif
 }
@@ -1628,18 +1620,9 @@ void application_notifications_message(void* context,const GatewayClientEvent& e
     if(!has_popup_sink || !outputs.popup) return;
     auto* display=ensure_display(n);
     if(!display) { log_write(LogLevel::warning,"notifications","display_storage_unavailable"); return; }
-    // The author's cached avatar bitmap, when resident; the queue copies the URI.
-    char avatar_uri[512];
-    Utf8View avatar{};
-    if(message.author_id) {
-        Utf8View hash{};
-        if(!gateway_client_event_message_author_avatar_hash(event,payload,&hash)) reset_value(&hash);
-        if(const auto* user=user_store_find(a->account_ui->user_store,message.author_id))
-            if(user->avatar_hash_bytes) hash=user_store_avatar_hash(*user);
-        avatar=application_notification_avatar_uri(message.author_id,hash,{avatar_uri,sizeof(avatar_uri)});
-    }
+    // Avatars are removed: notifications carry no avatar URI.
     const auto admitted=desktop_notification_queue_enqueue(&display->queue,
-        {n.profile,n.generation,channel->id,message.id,author,text,avatar,kNotificationMessageAlerts,policy_channel->id,
+        {n.profile,n.generation,channel->id,message.id,author,text,Utf8View{},kNotificationMessageAlerts,policy_channel->id,
             outputs.sound==NotificationMessageSoundRoute::popup?n.audio_epoch:0,
             outputs.sound==NotificationMessageSoundRoute::popup?1u:0u});
     if(!admitted.ok()) log_u64(LogLevel::warning,"notifications","display_admission_error",static_cast<u64>(admitted.error));

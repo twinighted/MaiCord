@@ -125,10 +125,10 @@ inline bool menu_avatar_column(const ConstSlice<PopupItem>& items) noexcept {
     for (u32 index = 0; index < items.count; ++index)
 #if defined(MAICORD_TOUCH_SHELL)
         // A sheet's header (a group title) is not a row of the list.
-        if (popup_item_menu_row(items[index]) && (items[index].flags & popup_item_avatar) &&
+        if (popup_item_menu_row(items[index]) && popup_item_picture(items[index]) &&
             !(items[index].flags & popup_item_group_title))
 #else
-        if (popup_item_menu_row(items[index]) && (items[index].flags & popup_item_avatar))
+        if (popup_item_menu_row(items[index]) && popup_item_picture(items[index]))
 #endif
             return true;
     return false;
@@ -220,7 +220,7 @@ inline float sheet_row_height(const ConstSlice<PopupItem>& items, u32 index,
     const PopupItem& item = items[index];
     if (popup_item_sheet_nudge(item)) return kUiTouchNudgeHeight;
     const float height = popup_item_menu_row_height(item, true, styles);
-    return (item.flags & popup_item_avatar) || (menu_avatar_column(items) && leading_icon_row(item))
+    return popup_item_picture(item) || (menu_avatar_column(items) && leading_icon_row(item))
                ? maximum(kPopupAvatarRowHeight, height)
                : height;
 }
@@ -373,7 +373,7 @@ UiLayoutStyle row_style(const PopupScene& scene, const PopupItem& item, u32 inde
     }
     style.width = ui_layout_fill();
     const bool compact = !scene.icon_column;
-    const bool avatar_height = (item.flags & popup_item_avatar) || (leading_icon_row(item) && scene.avatar_column);
+    const bool avatar_height = popup_item_picture(item) || (leading_icon_row(item) && scene.avatar_column);
     style.height =
         ui_layout_fixed(avatar_height
                             ? maximum(kPopupAvatarRowHeight, popup_item_menu_row_height(item, compact, styles))
@@ -458,7 +458,7 @@ float popup_height(const ConstSlice<PopupItem>& items, const UiResolvedThemeStyl
             height += (items[index].flags & popup_item_separator_before) != 0 ? menu_metrics(styles).menu_gap
                                                                                 : 0.0f;
         height +=
-            ((items[index].flags & popup_item_avatar) || (avatars && leading_icon_row(items[index]))
+            (popup_item_picture(items[index]) || (avatars && leading_icon_row(items[index]))
                  ? maximum(kPopupAvatarRowHeight, popup_item_menu_row_height(items[index], compact, styles))
                  : popup_item_menu_row_height(items[index], compact, styles));
     }
@@ -1439,7 +1439,7 @@ bool popup_scene_menu_row_geometry(const PopupScene& scene, u32 index,
 #endif
         return layout.row->rectangle.left + 48;
     };
-    if (item.flags & (popup_item_avatar | popup_item_emoji_preview))
+    if (popup_item_picture(item) || (item.flags & popup_item_emoji_preview))
         content.left = minimum(content.right, picture_label());
     else if ((!popup_item_menu_presentation(item).icon_plus_one || popup_item_menu_presentation(item).trailing_icon) &&
              !(item.flags & (popup_item_guild_icon | kSheetTitleFlag)) && scene.icon_column) {
@@ -1525,7 +1525,7 @@ UiMenuRowPresentation popup_item_menu_presentation(const PopupItem& item) noexce
     UiMenuRowPresentation presentation = item.presentation;
     if (item.flags & popup_item_command_row) {
         presentation.secondary_line = true;
-        if (!presentation.icon_plus_one && !(item.flags & (popup_item_avatar | popup_item_emoji_preview)))
+        if (!presentation.icon_plus_one && !(popup_item_picture(item) || (item.flags & popup_item_emoji_preview)))
             presentation = ui_menu_row_presentation(UiIcon::command, true);
     }
     return presentation;

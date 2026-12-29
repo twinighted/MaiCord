@@ -135,11 +135,17 @@ inline constexpr u8 kPopupItemPlaceholder = 1u << 2;
 constexpr bool popup_item_placeholder(const PopupItem& item) noexcept {
     return (item.media_flags & kPopupItemPlaceholder) != 0 && !(item.flags & popup_item_enabled);
 }
-// media_flags bit with popup_item_avatar: a picture fetched by URL (an app's
-// icon, a bot's server or default avatar) under a profile-image key; media_id
-// is the URL's hash, media_variant its MediaAttachmentFormat, and the popup's
-// owner resolves the URL.
+// media_flags bit with popup_item_avatar: a picture fetched by URL (a game's
+// icon, a generic picture) under a profile-image key; media_id is the URL's
+// hash, media_variant its MediaAttachmentFormat, and the popup's owner resolves
+// the URL.
 inline constexpr u8 kPopupItemMediaUrl = 1u << 3;
+// A generic picture row (a game's icon) fetched by URL: unlike a user avatar
+// row (popup_item_avatar without kPopupItemMediaUrl), it keeps its picture slot.
+constexpr bool popup_item_picture(const PopupItem& item) noexcept {
+    return (item.flags & popup_item_avatar) && (item.media_flags & kPopupItemMediaUrl) &&
+           !(item.flags & popup_item_guild_icon);
+}
 #if defined(MAICORD_TOUCH_SHELL)
 // media_flags bit for a touch sheet's row that opens another sheet: a trailing chevron in the place of a check, after
 // its leading icon (Discord's "Apps ›").
@@ -414,7 +420,9 @@ inline float popup_suggestion_label(const UiRect& row) noexcept {
 // A list sheet's header: its picture (a user's avatar, or a server's icon when it has one) and its name in bold beside
 // it, kUiTouchHeaderPicture high (touch_table.hpp); never actionable.
 constexpr bool popup_item_sheet_header(const PopupItem& item) noexcept {
-    return (item.flags & popup_item_group_title) && (item.flags & (popup_item_avatar | popup_item_guild_icon));
+    // A user avatar is no header picture: only a server's icon still heads a sheet.
+    return (item.flags & popup_item_group_title) && (item.flags & popup_item_guild_icon) &&
+           !(item.flags & popup_item_avatar);
 }
 // A sheet's reaction tiles: its kUiTouchReactionTiles leading popup_item_quick_reaction rows, side by side; a tile
 // with a presentation icon (Add reaction) shows its glyph. The nudge under them: a group title with popup_item_emoji,

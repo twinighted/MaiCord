@@ -7,13 +7,6 @@
 namespace maicord {
 
 namespace {
-// The quoted author's avatar left of a reply line; none in the compact display (a reply badge instead).
-UiRect reply_avatar(const MessageScene& scene, const UiRect& line) noexcept {
-    if (scene.display.compact) return {};
-    const float left = line.left - kMessageReplyTextInset, cy = (line.top + line.bottom) * .5f;
-    return {left, cy - kMessageInteractionAvatar * .5f, left + kMessageInteractionAvatar,
-            cy + kMessageInteractionAvatar * .5f};
-}
 } // namespace
 
 // Application interaction headers are removed: no layout, paint, hit or anchor.
@@ -76,15 +69,13 @@ MessageInteractionHit message_reply_author_hit_test(const MessageScene& scene,
                           ui_text_face_chat(UiTextFace::normal)},
                          &value)
                          .ok();
-        const UiRect avatar = reply_avatar(scene, command.rectangle);
         const UiRect name_rectangle{command.rectangle.left, command.rectangle.top,
                                     minimum(command.rectangle.right,
                                             command.rectangle.left + (measured ? value.size.width + 2.0f : name.bytes * 8.0f)),
                                     command.rectangle.bottom};
-        const UiRect hit_rectangle = ui_rect_contains(avatar, x, y) ? avatar : name_rectangle;
-        if (ui_rect_contains(ui_rect_intersection(hit_rectangle, command.clip), x, y))
-            return {ui_rect_contains(avatar, x, y) ? MessageInteractionTarget::avatar : MessageInteractionTarget::name,
-                    rich->reference.author_id, 0, record->id, record->channel_id, hit_rectangle};
+        if (ui_rect_contains(ui_rect_intersection(name_rectangle, command.clip), x, y))
+            return {MessageInteractionTarget::name, rich->reference.author_id, 0, record->id, record->channel_id,
+                    name_rectangle};
     }
     return {};
 }

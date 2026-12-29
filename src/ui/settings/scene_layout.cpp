@@ -340,12 +340,17 @@ ListParts list_parts(const UiSettingsLayoutTokens& t, const UiSettingsPageConten
     return parts;
 }
 namespace {
-float lead_width(const UiSettingsLayoutTokens& t, const UiSettingsControl& c, u8 flags) noexcept {
+float lead_width(const UiSettingsLayoutTokens& t, const UiSettingsPageContent& content, u32 index,
+                 const UiSettingsControl& c, u8 flags) noexcept {
     if (c.kind != UiSettingsControlKind::action) return 0;
     const auto& m = t.metric;
     float width = flags & ui_settings_presentation_grip ? m.grip_width + 4 : 0;
-    if (flags & ui_settings_presentation_avatar) width += m.avatar_size + m.lead_gap + 4;
-    else if (flags & ui_settings_presentation_accent) width += m.accent_dot + m.lead_gap;
+    // Only rows that still show a picture (a server icon, a game cover, a glyph) reserve the avatar
+    // lead; user avatars are removed, so their names start at the row's left edge.
+    if ((flags & ui_settings_presentation_avatar) && avatar_backed(content, index))
+        width += m.avatar_size + m.lead_gap + 4;
+    else if (!(flags & ui_settings_presentation_avatar) && (flags & ui_settings_presentation_accent))
+        width += m.accent_dot + m.lead_gap;
     return width;
 }
 float text_block(const UiSettingsMetrics& m, const Utf8View& label, const Utf8View& description, float width,
@@ -877,18 +882,12 @@ RowLayout row_layout(const UiSettingsLayoutTokens& t, const UiSettingsStyle& sty
         r.label = {left, top, left + width, top + kUiSettingsLabelLine};
         const float card_top = r.label.bottom + 8, inner = left + 1 + kPreviewPadding;
         const float edge = left + width - 1 - kPreviewPadding - 8, y0 = card_top + 1 + kPreviewPadding;
-        const float text_left = cozy ? inner + 56 : inner + 60 * scale;
-#if defined(MAICORD_TOUCH_SHELL)
-        // On a touch page the example button goes under the messages, so their lines keep the width up to the
-        // status column.
-        const float text_right = maximum(text_left + 1, edge - (context.touch ? kPreviewStatusAvatar
-                                                                              : maximum(kPreviewStatusAvatar, button)) -
-                                                            8);
-#else
-        const float text_right = maximum(text_left + 1, edge - maximum(kPreviewStatusAvatar, button) - 8);
-#endif
-        r.icon = {edge - kPreviewStatusAvatar, y0, edge, y0 + 2 * kPreviewStatusPitch + kPreviewStatusAvatar};
-        r.control = {edge - button, r.icon.bottom + 20, edge, r.icon.bottom + 20 + m.button_small};
+        // Avatars are removed from the sample: cozy messages start at the card's left padding (compact keeps
+        // the timestamp column), and the right column is only the example button.
+        const float text_left = cozy ? inner : inner + 60 * scale;
+        const float text_right = kUiTouchShell ? maximum(text_left + 1, edge)
+                                               : maximum(text_left + 1, edge - button - 8);
+        r.control = {edge - button, y0, edge, y0 + m.button_small};
         float y = y0;
         // A message: 2 DIP of padding, its header line (cozy), its text line.
         const auto message = [&](UiRect* text) noexcept {
@@ -899,7 +898,6 @@ RowLayout row_layout(const UiSettingsLayoutTokens& t, const UiSettingsStyle& sty
         message(&r.description);
         if (cozy) {
             r.tag = {text_left, r.description.top - line, text_right, r.description.top};
-            r.lead = {inner, r.tag.top + 2, inner + kPreviewAvatar, r.tag.top + 2 + kPreviewAvatar};
         } else {
             r.tag = {inner, r.description.top, text_left - 8, r.description.bottom};
         }
@@ -1022,12 +1020,13 @@ RowLayout row_layout(const UiSettingsLayoutTokens& t, const UiSettingsStyle& sty
 #endif
         ;
 #if defined(MAICORD_TOUCH_SHELL)
-    const float lead = lead_width(t, c, look.flags) +
-                       (c.kind == UiSettingsControlKind::action && (look.flags & ui_settings_presentation_avatar)
+    const float lead = lead_width(t, content, index, c, look.flags) +
+                       (c.kind == UiSettingsControlKind::action && (look.flags & ui_settings_presentation_avatar) &&
+                                avatar_backed(content, index)
                             ? row_avatar_size(m, content, index) - m.avatar_size
                             : 0.f);
 #else
-    const float lead = lead_width(t, c, look.flags);
+    const float lead = lead_width(t, content, index, c, look.flags);
 #endif
     const float text_left = left + lead;
     const float text_width = side ? maximum(1.f, width - lead - control_width - m.control_gap) : width;
@@ -1066,7 +1065,7 @@ RowLayout row_layout(const UiSettingsLayoutTokens& t, const UiSettingsStyle& sty
         text_height += m.field_gap + m.slider_bar;
     }
     const bool avatar = c.kind == UiSettingsControlKind::action &&
-                        (look.flags & ui_settings_presentation_avatar);
+                        (look.flags & ui_settings_presentation_avatar) && avatar_backed(content, index);
     const bool decorated = avatar || ui_rect_has_area(r.chips);
     float inner = text_height;
     if (side) {

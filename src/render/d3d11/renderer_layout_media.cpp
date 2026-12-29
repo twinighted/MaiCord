@@ -5,48 +5,17 @@
 #include "maicord/ui/shell/channel_topic.hpp"
 #include "renderer_layout.hpp"
 #include "maicord/core/win32_kernel.hpp"
+#include "maicord/ui/media/avatar_media.hpp"
 
 namespace maicord {
 namespace renderer_layout_detail {
 
-// Call tiles: the participant's avatar over its placeholder circle.
-bool queue_call_media(D3D11Renderer* renderer, const Theme& theme) noexcept {
-    const auto& scene = *renderer->call_scene;
-    bool first = true; MAICORD_TOUCH_LAYOUT(renderer->call_media_first_batch = renderer->media_batch_count;)
-    for (u32 i = 0; i < scene.tile_count && renderer->media_quad_count < kRendererMediaQuadCapacity &&
-                    renderer->media_batch_count < kRendererMediaBatchCapacity;
-         ++i) {
-        UiCallTileMedia media{};
-        if (!ui_call_scene_tile_media(scene, i, &media)) continue;
-        const u32 before = renderer->media_quad_count;
-        if (ui_rect_has_area(media.avatar) && renderer->user_store &&
-            renderer->media_atlas && renderer->media_gpu.texture_view) {
-            const auto* user = user_store_find(*renderer->user_store, media.user_id);
-            MediaAtlasResult allocation{};
-            const auto a = media.avatar;
-            if (user && find_user_avatar(*renderer, *user, &allocation)) {
-                if (!queue_media_quad(renderer, allocation, a, media.clip, true, first)) return false;
-                reveal_media_underlay(*renderer, before, a, theme.avatar_placeholder);
-            }
-        }
-        first = first && renderer->media_quad_count == before;
-    }
-    UiCallTileMedia media{};
-    for (u32 i = 0; renderer->user_store && renderer->media_atlas && renderer->media_gpu.texture_view &&
-                    renderer->media_quad_count < kRendererMediaQuadCapacity &&
-                    renderer->media_batch_count < kRendererMediaBatchCapacity &&
-                    ui_call_scene_stage_avatar(scene, i, &media);
-         ++i) {
-        const auto* user = user_store_find(*renderer->user_store, media.user_id);
-        MediaAtlasResult allocation{};
-        const u32 before = renderer->media_quad_count;
-        const auto a = media.avatar;
-        if (!user || !find_user_avatar(*renderer, *user, &allocation)) continue;
-        if (!queue_media_quad(renderer, allocation, a, media.clip, true, first)) return false;
-        reveal_media_underlay(*renderer, before, a, theme.avatar_placeholder);
-        first = first && renderer->media_quad_count == before;
-    }
-    MAICORD_TOUCH_LAYOUT(renderer->call_media_end_batch = renderer->media_batch_count;) return true;
+// Call tiles show identity colours and initials: participant avatars are removed.
+bool queue_call_media(D3D11Renderer* renderer, const Theme&) noexcept {
+    (void)renderer;
+    MAICORD_TOUCH_LAYOUT(renderer->call_media_first_batch = renderer->media_batch_count;
+                         renderer->call_media_end_batch = renderer->media_batch_count;)
+    return true;
 }
 
 // The toast's own batches close every paint stream; d3d11_renderer_draw_stream
@@ -522,14 +491,7 @@ bool build_timeline_media(D3D11Renderer* renderer, LayoutScratch* scratch, u32 s
     if (!content_hidden && renderer->message_composer_scene && renderer->media_atlas &&
         renderer->media_gpu.texture_view) {
         const auto& composer = *renderer->message_composer_scene;
-        const auto avatar = message_composer_scene_command_avatar(composer);
-        if (ui_rect_has_area(avatar)) {
-            const auto allocation = media_atlas_peek(renderer->media_atlas, composer.command.avatar);
-            if (allocation.ok() &&
-                !queue_media_quad(renderer, allocation, avatar,
-                                  composer.viewport, true))
-                return layout_step_failed(__LINE__);
-        }
+        // Command app/bot avatars are removed; the generic command glyph shows instead.
         for (u32 i = 0; i < composer.projection_span_count; ++i) {
             UiRect rectangle{}, clip{};
             if (!text_composer_emoji_rectangle(renderer->composer_layout, composer, i, &rectangle, &clip))
@@ -793,13 +755,16 @@ bool build_settings_page(D3D11Renderer* renderer, u32 shown, const Theme& theme)
             const u32 before = renderer->media_quad_count;
             // Emoji and sticker previews keep their own shape; grid tiles (game covers) round their corners.
             const auto kind = avatar.media->key.kind;
+            // User avatars and group DM icons are removed; emoji, sticker, guild icon, banner and game tiles stay.
+            if (kind == MediaAssetKind::user_avatar || kind == MediaAssetKind::channel_icon ||
+                is_default_avatar_key(avatar.media->key))
+                continue;
             const bool round = !avatar.tile && kind != MediaAssetKind::custom_emoji && kind != MediaAssetKind::sticker;
             if (!queue_media_quad(renderer, allocation, r, avatar.clip, round, first,
                                   avatar.cover  ? MediaQuadStyle{avatar.avatar, 1.f, 0.f, avatar.radius, 0.f, 0}
                                   : avatar.tile ? MediaQuadStyle{{}, avatar.opacity, avatar.radius, 0.f, 0.f, 0}
                                                 : kPlainMediaQuad))
                 return layout_step_failed(__LINE__);
-            reveal_media_underlay(*renderer, before, avatar.avatar, theme.avatar_placeholder);
             first = first && renderer->media_quad_count == before;
         }
     }

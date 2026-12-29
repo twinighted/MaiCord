@@ -550,21 +550,11 @@ bool ui_search_scene_filter_choice_geometry(const UiSearchScene& scene, u32 sour
     }
     return false;
 }
-bool ui_search_scene_filter_choice_avatar(const UiSearchScene& scene, u32 source_index, UiRect* rectangle,
-                                          UiRect* clip) noexcept {
-    UiRect row{}, row_clip{};
-    UiMenuRowGeometry geometry{};
-    // The row geometry succeeds only for a row with a current widget.
-    if (!ui_search_scene_filter_choice_geometry(scene, source_index, &row, &row_clip) ||
-        !choice_person(*scene.choice_source, scene.choice_source->rows[source_index]) ||
-        !choice_menu_geometry(scene, row, &geometry))
-        return false;
-    *rectangle = choice_avatar_rectangle(geometry, row);
-#if defined(MAICORD_TOUCH_SHELL)
-    if (touch(scene)) *rectangle = geometry.icon;
-#endif
-    *clip = ui_rect_intersection(*rectangle, row_clip);
-    return ui_rect_has_area(*clip);
+// Avatars are removed: no filter choice has avatar media.
+bool ui_search_scene_filter_choice_avatar(const UiSearchScene&, u32, UiRect* rectangle, UiRect* clip) noexcept {
+    if (rectangle) *rectangle = {};
+    if (clip) *clip = {};
+    return false;
 }
 namespace {
 void hit_test(const UiSearchScene& s, float x, float y, UiSearchTarget* out) noexcept {
@@ -697,37 +687,19 @@ bool ui_search_scene_contains(const UiSearchScene& s, float x, float y) noexcept
             (chooser_open(s) && ui_rect_contains(s.chooser, x, y)));
 }
 #if defined(MAICORD_TOUCH_SHELL)
-bool ui_search_scene_list_avatar(const UiSearchScene& s, u32 slot, const UiSearchTouchListRow** row, UiRect* rectangle,
+// Avatars are removed: a touch list row has no avatar media.
+bool ui_search_scene_list_avatar(const UiSearchScene&, u32, const UiSearchTouchListRow**, UiRect* rectangle,
                                  UiRect* clip) noexcept {
-    if (!current(s) || !touch_list(s) || slot >= s.list_count) return false;
-    const auto& source = s.content->touch_list[s.list_first + slot];
-    if (source.heading || source.channel) return false;
-    *row = &source;
-    *rectangle = touch_list_avatar(touch_list_row(s, slot));
-    *clip = ui_rect_intersection(*rectangle, s.body);
-    return ui_rect_has_area(*clip);
+    if (rectangle) *rectangle = {};
+    if (clip) *clip = {};
+    return false;
 }
 #endif
-bool ui_search_scene_avatar(const UiSearchScene& s, u32 slot, UiRect* rectangle, UiRect* clip) noexcept {
-#if defined(MAICORD_TOUCH_SHELL)
-    // A card's or a media tile's author (its row in visible[slot]: rebuild fills it for each visible item).
-    if (current(s) && tiled(s) && touch_item_avatars(s)) {
-        if (slot >= s.rich_projection->visible_count || slot >= kUiSearchVisibleRows) return false;
-        const UiRect item = s.rich_projection->screens[slot];
-        *rectangle = touch_cards(s) ? touch_card_geometry(item).avatar : touch_tile_avatar(item);
-        *clip = overlay_clip(s, *rectangle);
-        return ui_rect_has_area(*clip);
-    }
-#endif
-    // rebuild keeps count within kUiSearchVisibleRows; only a current scene has a message scene.
-    const auto* scene = slot < s.count ? ui_search_scene_message_scene(s) : nullptr;
-    if (!scene || !s.content->panel || !ui_widget_manager_resolve(s.widgets, s.rows[slot])) return false;
-    const auto* row = message_scene_find_row(*scene, s.first + slot);
-    const auto* avatar = row ? message_scene_layout_node(*scene, row->avatar) : nullptr;
-    if (!avatar) return false;
-    *rectangle = avatar->rectangle;
-    *clip = overlay_clip(s, *rectangle);
-    return ui_rect_has_area(*clip);
+// Avatars are removed: search results carry no avatar media.
+bool ui_search_scene_avatar(const UiSearchScene&, u32, UiRect* rectangle, UiRect* clip) noexcept {
+    if (rectangle) *rectangle = {};
+    if (clip) *clip = {};
+    return false;
 }
 #if defined(MAICORD_TOUCH_SHELL)
 // The touch page's first tab is Discord's Recent: its suggestions and recent media with an empty field, the message

@@ -314,9 +314,6 @@ void append_user(ComposerAutocomplete* autocomplete, const UserStore& users, con
     suggestion->username = {suggestion->username_storage, username_bytes};
     suggestion->user_id = candidate.user_id;
     suggestion->status = listed_status(members, candidate.user_id, candidate.status);
-    const auto hash = user_store_avatar_hash(*user);
-    suggestion->avatar_variant = user_avatar_variant(hash);
-    suggestion->animated_avatar = hash.bytes == 34;
     set_snowflake_insertion(suggestion, utf8_literal("@"), candidate.user_id);
 }
 

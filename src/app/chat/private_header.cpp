@@ -54,7 +54,7 @@ bool current_identity(UiPrivateHeaderIdentity* identity) noexcept {
     return rows && channel && ui_private_header_identity(g_app.shell_scene, *rows, channel, identity);
 }
 bool identity_at(float x, float y, UiPrivateHeaderIdentity* identity) noexcept {
-    return current_identity(identity) && (ui_rect_contains(identity->avatar, x, y) || ui_rect_contains(identity->name, x, y));
+    return current_identity(identity) && ui_rect_contains(identity->name, x, y);
 }
 // The other nicknames of header.user in the servers both of you are in, one row per nickname (the server
 // icons it is used in); the popout's rows, skipping the display name itself.
@@ -109,7 +109,7 @@ bool focused_identity() noexcept {
 void open_card(const UiPrivateHeaderIdentity& identity, u64 now) noexcept {
     header.user = identity.user;
     header.channel_id = g_app.account_ui->chat_state.selected_channel_id;
-    header.anchor = identity.avatar;
+    header.anchor = identity.name;
     header.leave_ms = 0;
     project(now);
 }
@@ -204,7 +204,7 @@ bool application_private_header_window_event(const WindowEvent& event) noexcept 
     }
     if (press && over) {
         const u64 user = identity.user;
-        const UiRect anchor = identity.avatar;
+        const UiRect anchor = identity.name;
         close_card();
         return application_profile_view_full(user, anchor);
     }
@@ -216,7 +216,7 @@ bool application_private_header_activate() noexcept {
     UiPrivateHeaderIdentity identity{};
     if (!g_app.account_ui || !current_identity(&identity)) return false;
     close_card();
-    return application_profile_view_full(identity.user, identity.avatar);
+    return application_profile_view_full(identity.user, identity.name);
 }
 
 void application_private_header_popout(bool show) noexcept {

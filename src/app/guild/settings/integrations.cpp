@@ -297,8 +297,8 @@ void push_app(Bank& bank, u64 id, const GuildIntegration& in, Text action) noexc
         added = bank.since(start);
     }
     const u32 row = push_action(id, named(in.name, in.name_bytes), added, action, true,
-                                {UiSettingsVariant::standard, ui_settings_presentation_avatar, kUiSettingsNoDefault});
-    if (in.bot_id) owner->avatar_media[row] = application_user_avatar_media(in.bot_id);
+                                {UiSettingsVariant::standard, 0, kUiSettingsNoDefault});
+    static_cast<void>(row);
 }
 
 void project_overview(Bank& bank) noexcept {
@@ -340,22 +340,7 @@ void project_overview(Bank& bank) noexcept {
 inline void project_webhook_editor(Bank& bank, const GuildWebhook& hook) noexcept {
     auto& a = *apps();
     const bool edit = editable() && can_manage_webhooks();
-    if (!followed(hook)) {
-        // The avatar the webhook posts with (its own, else the default one from the CDN).
-        const bool custom = hook.avatar_bytes && !a.avatar_clear;
-        const char* current = a.avatar_clear ? "Default avatar once you save."
-                              : custom       ? "Custom avatar"
-                                             : "Default avatar";
-        const u32 row = push_action(control_avatar, "Avatar",
-                                    avatar_picked() ? picked_text(bank, owner->upload, current) : text_view(current),
-                                    "Change Avatar", edit,
-                                    {UiSettingsVariant::standard, ui_settings_presentation_avatar, kUiSettingsNoDefault});
-        owner->avatar_media[row] = application_listed_user_avatar_media(
-            hook.id, custom ? Utf8View{hook.avatar, hook.avatar_bytes} : Utf8View{}, 0);
-        if (hook.avatar_bytes || avatar_picked())
-            push_action(control_avatar_remove, "Remove avatar", "The webhook posts with a default avatar.", "Remove",
-                        edit);
-    }
+    // Avatars are removed: the webhook editor shows no avatar row or picture.
     push_editor(control_name, followed(hook) ? "Announcement Name" : "Name", {}, UiSettingsControlKind::edit, edit,
                 editor_name, "Captain Hook");
     push_choice(control_webhook_channel, followed(hook) ? "Post to" : "Channel", {}, edit,
@@ -418,11 +403,11 @@ void project_webhooks(Bank& bank, bool follower) noexcept {
             meta = bank.since(start);
         } else meta = created_text(bank, hook);
         const bool expanded = a.editing == hook.id;
-        // The avatar the webhook posts with: its own, else the default one.
+        // Avatars are removed: webhook rows show the name only.
         const u32 row = push_action(kRowBase + order[k], named(hook.name, hook.name_bytes), meta,
                                     expanded ? "Close" : "Edit", true,
-                                    {UiSettingsVariant::standard, ui_settings_presentation_avatar, kUiSettingsNoDefault});
-        owner->avatar_media[row] = application_listed_user_avatar_media(hook.id, {hook.avatar, hook.avatar_bytes}, 0);
+                                    {UiSettingsVariant::standard, 0, kUiSettingsNoDefault});
+        static_cast<void>(row);
         if (expanded) project_webhook_editor(bank, hook);
     }
 }

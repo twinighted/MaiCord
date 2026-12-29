@@ -712,8 +712,9 @@ bool toggle_message_log_reveal(u64 message_id) noexcept {
         message_log_reveal_set(message_id, {buffer, lookup.bytes});
     message_scene_invalidate_geometry(&g_app.message_scene);
     application_focus_window();
-    application_request_frame();
-    return true;
+    // The reveal is part of the text projection: rebuild it now, otherwise the
+    // next frame redraws the unchanged row ("Message deleted" or the new text).
+    return refresh_account_text(true) && application_request_frame();
 }
 
 bool handle_message_click(const WindowEvent& event) noexcept {

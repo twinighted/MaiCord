@@ -171,8 +171,7 @@ u32 push_glyphs(u64 id, Text label, Text description, bool enabled, ConstSlice<U
 u32 push_name(u64 id, Text name, Text message, Text tag, u32 tile, Text action = {},
               bool action_enabled = true) noexcept {
     const u32 row = push_row(id, name, message, UiSettingsControlKind::action, action_enabled, false, action,
-                             {UiSettingsVariant::standard,
-                              static_cast<u8>(ui_settings_presentation_avatar | ui_settings_presentation_accent),
+                             {UiSettingsVariant::standard, static_cast<u8>(ui_settings_presentation_accent),
                               static_cast<u16>(tile == ~0u ? 0 : tile), 0, 0, ui_settings_more_name_tag});
     if (tile != ~0u) owner->controls[row].detail = text_view(tag);
     return row;

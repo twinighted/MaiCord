@@ -62,14 +62,13 @@ bool account_identity_contains(float x, float y) noexcept {
     const auto& users = g_app.account_ui->user_store;
     const auto* self = user_store_find(users, g_app.account_ui->chat_state.self_user_id);
     if (!self) return false;
-    if (ui_rect_contains(ui_account_avatar_rectangle(footer->rectangle), x, y)) return true;
     const Utf8View labels[]{user_store_name(users, *self), user_store_username(users, *self)};
     for (u32 i = 0; i < 2; ++i) {
         const auto label = labels[i];
         if (!label.bytes) continue;
         const TextStyleSpan style{0, label.bytes, i ? text_style_subtext : text_style_bold};
         auto r = footer->rectangle;
-        r.left += 52;
+        r.left += 16;
         r.right -= 44;
         r.top += i ? 28 : 6;
         r.bottom = i ? footer->rectangle.bottom - 4 : r.top + 22;

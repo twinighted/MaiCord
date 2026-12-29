@@ -222,24 +222,10 @@ bool color_save(TextFormOwnerKey key, u32 rgb) noexcept {
     g_color_preview.applied = true;
     return true;
 }
-// The avatar's palette, once the preview card has its picture resident (0 colours before): a picked, unsaved avatar as
-// it is cropped, as the preview's theme reads it, else the saved one.
+// Avatars are removed: the colour picker suggests no colours from an avatar image.
 u32 avatar_palette(u32* colors) noexcept {
-    ProfileMedia still;
-    const auto& card = owner->preview;
-    if (!owner->preview_open) return 0;
-    if (card.pending_avatar.active) {
-        const auto out = image_crop_output(card.pending_avatar.crop);
-        const u32 dpi = card.media_dpi ? card.media_dpi : 96u;
-        return renderer_media_crop_palette(&g_app.renderer, card.pending_avatar.key,
-                                           {out.x, out.y, out.width, out.height, card.pending_avatar.crop.image_width,
-                                            (static_cast<u32>(kProfileAvatarThemeDips) * dpi + 95) / 96, out.rotation},
-                                           colors);
-    }
-    return profile_avatar_still_media(card, kProfileAvatarThemeDips, &still) ||
-                   profile_avatar_still_media(card, ui_rect_width(card.avatar), &still)
-               ? renderer_media_palette(&g_app.renderer, still.key, colors)
-               : 0;
+    (void)colors;
+    return 0;
 }
 void color_closed(TextFormOwnerKey key) noexcept {
     const auto preview = g_color_preview;

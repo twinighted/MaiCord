@@ -19,6 +19,8 @@ bool ApplicationMediaPump::request_url_picture(const MediaAssetKey& key, const U
                                                AccountMediaRequestResult* failure, const UiRect* drawn,
                                                u64 playback_epoch) noexcept {
     *stop = false;
+    // User avatars and their default pictures are removed: never fetch or decode one.
+    if (is_default_avatar_key(key)) return true;
     if (url.bytes > sizeof(ProfileMedia{}.url.data)) return true;
     const bool resident = media_atlas_find(application.renderer.media_atlas, key).ok();
     if (playback_epoch && resident)
@@ -84,6 +86,10 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_static_media(
     const MediaAssetKey& key, bool* stop_scan,
     bool force_request, bool continue_on_busy) noexcept {
     *stop_scan = false;
+    // User avatars and group DM icons are removed: never request, fetch or decode them.
+    if (key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
+        is_default_avatar_key(key))
+        return true;
     if (visibility_only) return true;
     if ((!force_request && media_atlas_find(application.renderer.media_atlas, key).ok()) || asset_backed_off(key))
         return true;
@@ -140,36 +146,23 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_user_avatar_valu
     u64 user_id, const Utf8View& avatar_hash,
     bool* stop_scan, bool force_request) noexcept {
     *stop_scan = false;
-    // No hash: the CDN's default avatar, the one the user's id picks.
-    if (user_id != 0 && avatar_hash.bytes == 0)
-        return request_visible_default_avatar(default_avatar_key(default_avatar_index(user_id)), stop_scan);
-    const u32 variant = user_avatar_variant(avatar_hash);
-    if (user_id == 0 || avatar_hash.bytes == 0 || variant == 0) return application.account_ui != nullptr;
-    return request_visible_hashed_identity(
-        media_asset_user_avatar(user_id, variant, asset_hash_animated(avatar_hash)), avatar_hash, stop_scan, force_request);
+    // User avatars are removed: no avatar request, fetch or decode.
+    (void)user_id;
+    (void)avatar_hash;
+    (void)force_request;
+    return true;
 }
 
-bool ApplicationMediaPump::request_visible_default_avatar(const MediaAssetKey& key, bool* stop_scan) noexcept {
+bool ApplicationMediaPump::request_visible_default_avatar(const MediaAssetKey&, bool* stop_scan) noexcept {
     *stop_scan = false;
-    if (!application.account_ui) return false;
-    // A default avatar is one of six shared pictures: skip it when resident or when no visible surface shows it.
-    if (visibility_only || media_atlas_find(application.renderer.media_atlas, key).ok() ||
-        !media_key_is_current(key))
-        return true;
-    constexpr auto host = utf8_literal("https://cdn.discordapp.com/");
-    char path[kDefaultAvatarPathBytes], url[host.bytes + kDefaultAvatarPathBytes];
-    default_avatar_path(static_cast<u32>(key.id - kDefaultAvatarKeyBase), path);
-    copy_bytes(url, host.data, host.bytes);
-    copy_bytes(url + host.bytes, path, kDefaultAvatarPathBytes);
-    return request_url_picture(key, {url, sizeof(url)}, stop_scan, false);
+    return true;
 }
 
-__declspec(noinline) bool ApplicationMediaPump::request_visible_avatar_media(const MediaAssetKey& key,
-                                                                              const Utf8View& hash,
+__declspec(noinline) bool ApplicationMediaPump::request_visible_avatar_media(const MediaAssetKey&, const Utf8View&,
                                                                               bool* stop_scan,
-                                                                              bool force_request) noexcept {
-    return is_default_avatar_key(key) ? request_visible_default_avatar(key, stop_scan)
-                                      : request_visible_user_avatar_value(key.id, hash, stop_scan, force_request);
+                                                                              bool) noexcept {
+    *stop_scan = false;
+    return true;
 }
 
 __declspec(noinline) bool ApplicationMediaPump::request_visible_hashed_identity(
@@ -177,6 +170,10 @@ __declspec(noinline) bool ApplicationMediaPump::request_visible_hashed_identity(
     bool* stop_scan, bool force_request) noexcept {
     if (!application.account_ui) return false;
     *stop_scan = false;
+    // Group DM icons and user avatars are removed; server icons keep loading.
+    if (key.kind == MediaAssetKind::user_avatar || key.kind == MediaAssetKind::channel_icon ||
+        is_default_avatar_key(key))
+        return true;
     if (visibility_only || !media_asset_key_valid(key) || !hash.bytes) return true;
     const auto resident = media_atlas_find(application.renderer.media_atlas, key);
     if ((resident.ok() && (!force_request || !media_atlas_decoded_animation(
@@ -838,11 +835,9 @@ bool ApplicationMediaPump::controller_media_drawn(void* context, MediaAssetKey k
 }
 
 #if defined(MAICORD_TOUCH_SHELL)
-Utf8View application_notification_avatar_uri(u64 user_id, Utf8View avatar_hash, Slice<char> storage) noexcept {
-    const u32 variant = user_avatar_variant(avatar_hash);
-    return variant ? application_notification_picture_uri(
-                         media_asset_user_avatar(user_id, variant, asset_hash_animated(avatar_hash)), storage)
-                   : Utf8View{};
+Utf8View application_notification_avatar_uri(u64, Utf8View, Slice<char>) noexcept {
+    // User avatars are removed: notifications carry no avatar picture.
+    return {};
 }
 
 // Android's notifications also show a server's or group's icon (its owner the server or channel).
@@ -851,12 +846,12 @@ Utf8View application_notification_picture_uri(MediaAssetKey key, Slice<char> sto
     const u32 variant = key.variant;
     if (!variant || !g_app.renderer.media_atlas) return {};
 #else
-Utf8View application_notification_avatar_uri(u64 user_id, Utf8View avatar_hash, Slice<char> storage) noexcept {
-    const u64 owner = user_id;
-    const u32 variant = user_avatar_variant(avatar_hash);
-    if (!variant || !g_app.renderer.media_atlas) return {};
-    const MediaAssetKey key = media_asset_user_avatar(user_id, variant, asset_hash_animated(avatar_hash));
+Utf8View application_notification_avatar_uri(u64, Utf8View, Slice<char>) noexcept {
+    // User avatars are removed: notifications carry no avatar picture.
+    return {};
+}
 #endif
+#if defined(MAICORD_TOUCH_SHELL)
     const MediaAtlasResult resident = media_atlas_peek(g_app.renderer.media_atlas, key);
     // Identity requests are capped at 128px, so a resident avatar or icon fits 256px.
     constexpr u32 kMaximumExtent = 256;
@@ -925,5 +920,6 @@ Utf8View application_notification_avatar_uri(u64 user_id, Utf8View avatar_hash, 
     return {storage.data, bytes};
 #endif
 }
+#endif
 
 }

@@ -992,8 +992,7 @@ bool paint_items(PaintStream* out, const UiSearchScene& s, const Theme& theme,
                         cy + kTouchCardIcon * .5f},
                        colors.muted);
             }
-            p.rounded(card.avatar, theme.avatar_placeholder, kTouchCardAvatar * .5f)
-                .icon(UiIcon::channel, card.glyph, colors.muted);
+            p.icon(UiIcon::channel, card.glyph, colors.muted);
             if (hover || focus)
                 p.rounded_border({screen.left - 2, screen.top - 2, screen.right + 2, screen.bottom + 2}, Color{},
                                  focus ? theme.tokens.border.focus : theme.interactive, kTouchCardRadius + 2, 2);

@@ -387,11 +387,8 @@ bool ui_quick_switcher_scene_media(const UiQuickSwitcherScene& s, u32 slot, cons
     const auto& row = s.visible[slot];
     MediaAssetKey key{};
     Utf8View hash{};
-    if ((row.kind == UiQuickSwitcherKind::user || row.kind == UiQuickSwitcherKind::private_channel) &&
-        row.user_id) {
-        if (!avatar_media_key(row.user_id, row.avatar_hash, &key)) return false;
-        hash = row.avatar_hash;
-    } else if (row.kind == UiQuickSwitcherKind::guild && row.guild_id && state) {
+    // User and DM avatars are removed: those rows keep their kind glyph. Server icons stay.
+    if (row.kind == UiQuickSwitcherKind::guild && row.guild_id && state) {
         if (!guild_icon_media_key(*state, row.guild_id, &key, &hash)) return false;
     } else return false;
     // A 24-DIP circle centred on the 20-DIP kind glyph.
@@ -408,40 +405,12 @@ bool ui_quick_switcher_scene_media(const UiQuickSwitcherScene& s, u32 slot, cons
     return true;
 }
 
-UiRect ui_quick_switcher_scene_status_rectangle(const UiQuickSwitcherScene& s, u32 slot) noexcept {
-    if (!current(s) || slot >= s.count) return {};
-    const auto& row = s.visible[slot];
-    if ((row.kind != UiQuickSwitcherKind::user && row.kind != UiQuickSwitcherKind::private_channel) ||
-        row.presence == UiPresence::unknown)
-        return {};
-    // The 24-DIP avatar of ui_quick_switcher_scene_media, with the DM header's dot.
-    const auto r = s.row_rectangles[slot];
-#if defined(MAICORD_TOUCH_SHELL)
-    if (page(s)) return ui_private_row_status_rectangle(page_avatar(r));
-#endif
-    return ui_private_row_status_rectangle(ui_rect_edges(r, ui_start(10), ui_start(16), ui_start(34), ui_start(40)));
+UiRect ui_quick_switcher_scene_status_rectangle(const UiQuickSwitcherScene&, u32) noexcept {
+    // Presence dots sat on the removed avatars.
+    return {};
 }
-bool ui_quick_switcher_scene_presence_paint(const UiQuickSwitcherScene& s, const Theme& theme,
-                                            PaintStream* out) noexcept {
-    if (!current(s)) return true;
-    if (!paint_stream_push_clip(out, s.body)) return false;
-    bool ok = true;
-    for (u32 i = 0; ok && i < s.count; ++i) {
-        const auto dot = ui_quick_switcher_scene_status_rectangle(s, i);
-        if (!ui_rect_has_area(dot)) continue;
-        // The cutout repeats the row's card behind the avatar.
-        const bool card = s.first + i == s.selected || ui_widget_handle_matches(s.widgets.hovered, s.rows[i]);
-#if defined(MAICORD_TOUCH_SHELL)
-        if (page(s)) {
-            ok = ui_presence_paint(out, dot, s.visible[i].presence, ui_touch_table_colors(theme).card, theme,
-                                   s.visible[i].mobile);
-            continue;
-        }
-#endif
-        ok = ui_presence_paint(out, dot, s.visible[i].presence, card ? theme.surface_high : theme.base_lower, theme,
-                               s.visible[i].mobile);
-    }
-    return paint_stream_pop_clip(out) && ok;
+bool ui_quick_switcher_scene_presence_paint(const UiQuickSwitcherScene&, const Theme&, PaintStream*) noexcept {
+    return true;
 }
 #if defined(MAICORD_TOUCH_SHELL)
 namespace {
@@ -502,7 +471,8 @@ bool page_paint(const UiQuickSwitcherScene& s, const Theme& t, PaintStream* out,
                      radius)
             .unclip();
         if (!first) p.fill({r.left + kUiTouchRowLabelInset, r.top, r.right, r.top + divider}, c.divider);
-        p.rounded(page_avatar(r), c.tile, kPageAvatar * .5f);
+        // No avatar: the row keeps its kind glyph in the icon box (a server icon overlays it when one loads).
+        p.icon(icon(s.visible[i].kind), ui_rect_shrink(page_avatar(r), 4), c.label);
         if (s.content->picker) {
             const float mid = (r.top + r.bottom) * .5f;
             const UiRect box{r.right - 16 - kUiTouchCheck, mid - kUiTouchCheck * .5f, r.right - 16,

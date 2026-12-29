@@ -256,13 +256,17 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
     const MessageLogReveal& log_reveal = message_log_reveal();
     const bool revealed = log_reveal.active && log_reveal.message_id == record->id && log_reveal.bytes;
     if (record->delivery == MessageDeliveryState::retained) {
-        // A kept deleted row: a clear mark, with the saved text read from disk only after a click.
+        // A kept deleted row: a clear mark, with the saved text read from disk only after a click. The
+        // revealed saved text is shown in the error red so it stands apart from live messages.
         content = revealed ? Utf8View{log_reveal.text, log_reveal.bytes} : utf8_literal("Message deleted");
-        content_color = ui_background_muted_text_color(theme);
+        content_color = revealed ? theme.notification : ui_background_muted_text_color(theme);
     } else if (record->content_availability == MessageContentAvailability::available) {
-        content = revealed && record->edited_timestamp_ms
-                      ? Utf8View{log_reveal.text, log_reveal.bytes}
-                      : message_store_content(*store, row.message);
+        if (revealed && record->edited_timestamp_ms) {
+            content = Utf8View{log_reveal.text, log_reveal.bytes};
+            content_color = theme.notification;
+        } else {
+            content = message_store_content(*store, row.message);
+        }
     } else if (record->content_availability == MessageContentAvailability::restricted) {
         content = utf8_literal("Message content is unavailable");
         content_color = ui_background_muted_text_color(theme);
@@ -424,8 +428,8 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
         saturating_accumulate(presentation->rich.replies);
     }
 
-    // Compact rows: timestamp in the hanging-indent gutter, then the author's avatar (Show user avatars), the role
-    // dot ("Next to names") and the name inline.
+    // Compact rows: timestamp in the hanging-indent gutter, then the role dot ("Next to names") and the name
+    // inline. Author avatars are removed.
     Utf8View compact_name{};
     Color compact_color{};
     u64 compact_avatar = 0;
@@ -456,7 +460,7 @@ bool append_row(MessageTextPresentation* presentation, const MessageScene& scene
         if (scene.display.compact) {
             compact_name = name;
             compact_color = author_color;
-            compact_avatar = scene.display.compact_avatars ? record->author_id : 0;
+            compact_avatar = 0;
             compact_dot = dot_rgb;
             if (!append_compact_timestamp(presentation, scene, row, row_clip, theme, *record, now_unix_seconds))
                 return false;

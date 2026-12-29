@@ -473,13 +473,10 @@ bool queue_media_quad(D3D11Renderer* renderer, const MediaAtlasResult& allocatio
     return true;
 }
 
-bool find_user_avatar(const D3D11Renderer& renderer, const UserRecord& user,
-                      MediaAtlasResult* allocation) noexcept {
-    MediaAssetKey key;
-    if (!renderer.media_atlas || !avatar_media_key(user.id, user_store_avatar_hash(user), &key))
-        return false;
-    *allocation = media_atlas_peek(renderer.media_atlas, key);
-    return allocation->ok();
+// User avatars are removed: no avatar picture is ever looked up or drawn.
+bool find_user_avatar(const D3D11Renderer&, const UserRecord&, MediaAtlasResult* allocation) noexcept {
+    if (allocation) *allocation = {};
+    return false;
 }
 
 void reveal_media_underlay(D3D11Renderer& renderer, u32 media_before, const UiRect& rectangle,
@@ -517,33 +514,17 @@ void clear_placeholder_quads(PaintStream* paint, u32 first, u32 end, const UiRec
     }
 }
 
-bool queue_avatar(D3D11Renderer* renderer, const MediaAtlasResult& allocation, const UiRect& r, const UiRect& clip,
-                  const Color& placeholder, bool first) noexcept {
-    const u32 before = renderer->media_quad_count;
-    if (!queue_media_quad(renderer, allocation, r, clip, true, first)) return false;
-    reveal_media_underlay(*renderer, before, r, placeholder);
+// User avatars are removed: avatar media is never queued or drawn.
+bool queue_avatar(D3D11Renderer*, const MediaAtlasResult&, const UiRect&, const UiRect&, const Color&, bool) noexcept {
     return true;
 }
 
-// A user's avatar over its placeholder once resident (renderer->user_store set); false only when queuing failed. A user
-// the store does not hold (an author only the message names) shows the default avatar its id picks, as Discord's.
-bool queue_user_avatar(D3D11Renderer* renderer, u64 user_id, const UiRect& r, const UiRect& clip,
-                       const Color& placeholder) noexcept {
-    const UserRecord* user = user_store_find(*renderer->user_store, user_id);
-    MediaAtlasResult allocation{};
-    if (!user) {
-        if (!user_id || !renderer->media_atlas) return true;
-        allocation = media_atlas_peek(renderer->media_atlas, default_avatar_key(default_avatar_index(user_id)));
-        return !allocation.ok() || queue_avatar(renderer, allocation, r, clip, placeholder);
-    }
-    return !find_user_avatar(*renderer, *user, &allocation) || queue_avatar(renderer, allocation, r, clip, placeholder);
+bool queue_user_avatar(D3D11Renderer*, u64, const UiRect&, const UiRect&, const Color&) noexcept {
+    return true;
 }
 
-// A scene's resolved avatar over its placeholder once resident; false only when queuing failed.
-bool queue_avatar_media(D3D11Renderer* renderer, const AvatarMedia& media, const Color& placeholder,
-                        bool first = false) noexcept {
-    const auto allocation = media_atlas_peek(renderer->media_atlas, media.key);
-    return !allocation.ok() || queue_avatar(renderer, allocation, media.rectangle, media.clip, placeholder, first);
+bool queue_avatar_media(D3D11Renderer*, const AvatarMedia&, const Color&, bool = false) noexcept {
+    return true;
 }
 
 // A header line's server tag icon over its chip. A text command's clip is only its row
@@ -575,8 +556,9 @@ bool queue_chip_guild_icons(D3D11Renderer* renderer, const Theme& theme, bool se
         if (region.semantic_index >= text.content_semantic_count) continue;
         const MessageTextSemantic& semantic = text.content_semantics[region.semantic_index];
         const bool game = chip_semantic_visible(semantic, MessageMarkdownSemanticKind::game_icon, search);
-        const bool author = !search && chip_semantic_visible(semantic, MessageMarkdownSemanticKind::author_avatar, false);
-        if (!game && !author && !chip_semantic_visible(semantic, MessageMarkdownSemanticKind::guild_icon, search))
+        // Compact author avatars are removed: only game and guild chip icons draw here.
+        const bool author = false;
+        if (!game && !chip_semantic_visible(semantic, MessageMarkdownSemanticKind::guild_icon, search))
             continue;
         MediaAtlasResult allocation{};
         if (author) {
@@ -630,40 +612,13 @@ bool paint_chip_initial_plates(D3D11Renderer* renderer, const Theme& theme, bool
     return true;
 }
 
-// A conversation's picture over `icon`: its custom group icon (`custom`), else the peer's avatar or a group's
-// first two members stacked.
-bool queue_private_avatars(D3D11Renderer* renderer, u64 channel_id, u8 type, bool custom, const UiRect& icon,
-                           const UiRect& clip, const Color& placeholder) noexcept {
-    if (custom) {
-        const Utf8View hash = ui_private_row_custom_icon(*renderer->chat_state, channel_id);
-        const MediaAtlasResult allocation = media_atlas_peek(
-            renderer->media_atlas,
-            media_asset_channel_icon(channel_id, user_avatar_variant(hash), asset_hash_animated(hash)));
-        return !allocation.ok() || queue_avatar(renderer, allocation, icon, clip, placeholder);
-    }
-    u64 people[2]{};
-    const u32 count = ui_private_row_group_members(*renderer->chat_state, channel_id, people);
-    for (u32 j = 0; j < count && renderer->media_quad_count < kRendererMediaQuadCapacity; ++j) {
-        const auto* user = user_store_find(*renderer->user_store, people[j]);
-        MediaAtlasResult allocation{};
-        if (!user || !find_user_avatar(*renderer, *user, &allocation)) continue;
-        if (!queue_avatar(renderer, allocation, type == 3 ? ui_private_row_group_avatar(icon, j) : icon, clip,
-                          placeholder))
-            return false;
-        if (type != 3) break;
-    }
+// Conversation, group DM and peer avatars are removed: no conversation picture is drawn.
+bool queue_private_avatars(D3D11Renderer*, u64, u8, bool, const UiRect&, const UiRect&, const Color&) noexcept {
     return true;
 }
 
-// A conversation pinned in the server rail draws what its conversation row
-// draws: a custom group icon, the peer's avatar or the two-member stack.
-bool queue_conversation_pin(D3D11Renderer* renderer, const GuildRailRowWidget& row, const UiRect& icon,
-                            const Theme& theme) noexcept {
-    const auto* channel = chat_state_store_find_channel(*renderer->chat_state, row.view.id);
-    return !channel || !renderer->user_store ||
-           queue_private_avatars(renderer, channel->id, channel->type,
-                                 row.view.avatar_shape == 1 && channel->type == 3, icon,
-                                 renderer->guild_rail_scene->viewport, theme.avatar_placeholder);
+bool queue_conversation_pin(D3D11Renderer*, const GuildRailRowWidget&, const UiRect&, const Theme&) noexcept {
+    return true;
 }
 
 // A turned image's orientation flags (media_draw.hlsl: 1 swaps axes, 2 and 4
@@ -701,6 +656,10 @@ bool queue_profile_media(D3D11Renderer* renderer, const ProfileScene& profile, c
     bool first = true;
     const ProfileCardMask card = profile_scene_card_mask(profile, theme);
     for (u32 i = 0; i < profile.part_count; ++i) {
+        const ProfileMediaKind part_kind = profile.parts[i].media;
+        if (part_kind == ProfileMediaKind::avatar || part_kind == ProfileMediaKind::peer_avatar ||
+            part_kind == ProfileMediaKind::voice_avatar)
+            continue;
         ProfileMedia media;
         if (!profile_media_resolve(profile, i, &media)) continue;
         const u32 media_before = renderer->media_quad_count;
@@ -1141,13 +1100,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
         renderer->chat_state && renderer->user_store && renderer->media_atlas &&
         renderer->media_gpu.texture_view) {
         const auto& scene = *renderer->shell_navigation_scene;
-        const auto private_avatars = [&, renderer](u8 type, u64 channel_id, const UiRect& icon,
-                                                   const UiRect& clip) noexcept {
-            return queue_private_avatars(
-                renderer, channel_id, type,
-                type == 3 && ui_private_row_custom_icon(*renderer->chat_state, channel_id).bytes, icon, clip,
-                theme.avatar_placeholder);
-        };
         const auto* rows_source = renderer->navigation_view ? renderer->navigation_view->private_rows : nullptr;
         const u64 selected_private = renderer->navigation_view && !renderer->navigation_view->friends_mode
                                          ? renderer->chat_state->selected_channel_id
@@ -1172,30 +1124,12 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                         return layout_step_failed(__LINE__);
                 }
             }
-            if (!private_avatars(row.view.type, row.view.id, avatar->rectangle, scene.viewport))
-                return layout_step_failed(__LINE__);
             if (rows_source && ui_private_row_media(scene, i, *rows_source, selected_private, false,
                                                     UiPrivateRowMedia::tag, &row_media)) {
                 const auto badge = media_atlas_find(renderer->media_atlas, row_media.key);
                 if (badge.ok() && !queue_media_quad(renderer, badge, row_media.rectangle, row_media.clip, false))
                     return layout_step_failed(__LINE__);
             }
-        }
-        const auto* header_channel =
-            renderer->ui_scene->view == UiShellView::private_channels
-                ? chat_state_store_find_channel(*renderer->chat_state,
-                                                   renderer->chat_state->selected_channel_id)
-                : nullptr;
-        if (header_channel && channel_is_private(header_channel->type)) {
-            const auto avatar = ui_private_header_avatar(*renderer->ui_scene);
-            const auto* title = ui_scene_node(*renderer->ui_scene, UiSemantic::title_bar);
-            if (title && ui_rect_has_area(avatar) &&
-                (!ui_private_avatar_placeholder_paint(
-                     &renderer->paint_stream,
-                     ui_private_avatar_shape(renderer->chat_state, header_channel->id, header_channel->type), avatar,
-                     theme) ||
-                 !private_avatars(header_channel->type, header_channel->id, avatar, title->rectangle)))
-                return layout_step_failed(__LINE__);
         }
         const auto* voice_states = renderer->navigation_view ? renderer->navigation_view->voice_states : nullptr;
         for (u32 i = 0; voice_states && i < scene.count; ++i) {
@@ -1211,28 +1145,6 @@ bool build_layout(D3D11Renderer* renderer, const Theme& theme,
                                        theme.avatar_placeholder))
                     return layout_step_failed(__LINE__);
             }
-        }
-    }
-    if (renderer->chat_state && renderer->user_store) {
-        const auto* footer = ui_scene_node(*renderer->ui_scene, UiSemantic::channel_footer);
-        const auto* user =
-            user_store_find(*renderer->user_store, renderer->chat_state->self_user_id);
-        MediaAtlasResult allocation{};
-        if (footer && user) {
-            // The name column always reserves this slot: keep a placeholder
-            // until the avatar is resident, as member and message rows do.
-            const UiRect avatar = ui_account_avatar_rectangle(footer->rectangle);
-            if (!ui_account_speaking_ring_paint(&renderer->paint_stream,
-                                                renderer->navigation_view ? renderer->navigation_view->voice_panel
-                                                                          : nullptr,
-                                                avatar, theme))
-                return layout_step_failed(__LINE__);
-            if (!paint_stream_push_rounded(&renderer->paint_stream, avatar.left, avatar.top, avatar.right,
-                                           avatar.bottom, theme.avatar_placeholder, ui_rect_width(avatar) * .5f))
-                return layout_step_failed(__LINE__);
-            if (find_user_avatar(*renderer, *user, &allocation) &&
-                !queue_avatar(renderer, allocation, avatar, footer->rectangle, theme.avatar_placeholder))
-                return layout_step_failed(__LINE__);
         }
     }
     if (browser_active &&

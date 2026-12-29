@@ -73,16 +73,6 @@ MessageMediaCommand* append_embed_media(MessageMediaCommandStream* stream, const
     return command;
 }
 
-const Color& tone_color(const Theme& theme, MessageSystemTone tone) noexcept {
-    switch (tone) {
-    case MessageSystemTone::positive: return theme.tokens.accent.success;
-    case MessageSystemTone::negative: return theme.tokens.accent.danger;
-    case MessageSystemTone::boost: return theme.syntax_keyword;
-    case MessageSystemTone::accent: return theme.tokens.accent.brand;
-    default: return theme.text_secondary;
-    }
-}
-
 // Blocked explicit media keeps its box as a muted notice; the text pass adds
 // the label. Obscured previews still draw (blurred by the media shader).
 bool push_blocked(PaintStream* paint, const UiRect& rectangle, const Theme& theme) noexcept {
@@ -182,31 +172,10 @@ bool append_invite_cards(const MessageScene& scene, const MessageSceneRowWidget&
 
 // The rare, stack-heavy parts of a row stay out of append_row's frame, which
 // every painted row enters.
-__declspec(noinline) bool append_system_glyph(const MessageScene& scene, const MessageRecord& record,
-                                              const UiLayoutNode& avatar, const UiLayoutNode& body,
-                                              const Theme& theme, PaintStream* paint) noexcept {
-    // System rows: a tinted glyph centred in the avatar gutter, on the first
-    // text line.
-    const MessageRichRecord* system_rich =
-        scene.timeline->rich_store ? message_rich_store_find(*scene.timeline->rich_store, record.id) : nullptr;
-    MessageSystemTextInput input{};
-    input.type = record.type;
-    input.message_id = record.id;
-    if (system_rich && system_rich->message_revision == record.revision) {
-        input.call_present = system_rich->system.call_present;
-        input.call_ended = system_rich->system.call_ended;
-        input.call_participated = system_rich->system.call_participated;
-        input.same_user = system_rich->system.target_user_id == record.author_id;
-    }
-    char storage[kMessageSystemTextMaximumBytes];
-    MessageSystemText system{};
-    if (!message_system_text_build(input, {storage, sizeof(storage)}, &system)) return true;
-    const float extent = 18.0f;
-    const float center = (avatar.rectangle.left + avatar.rectangle.right) * 0.5f;
-    const float top = body.content_rectangle.top + 2.0f;
-    const UiRect glyph{center - extent * 0.5f, top, center + extent * 0.5f, top + extent};
-    if (system.plain || system.icon >= UiIcon::count) return true;
-    return ui_icon_paint(paint, system.icon, glyph, tone_color(theme, system.tone));
+// System rows show their text alone: the avatar gutter and its glyph are removed.
+__declspec(noinline) bool append_system_glyph(const MessageScene&, const MessageRecord&, const UiLayoutNode&,
+                                              const UiLayoutNode&, const Theme&, PaintStream*) noexcept {
+    return true;
 }
 
 __declspec(noinline) bool append_poll(const MessageScene& scene, const MessageSceneRowWidget& row,
@@ -314,10 +283,6 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         }
 #endif
     }
-    if (message_scene_avatar_visible(scene, row) &&
-        !paint_stream_push_rounded(paint, avatar->rectangle, theme.avatar_placeholder,
-                                   ui_rect_width(avatar->rectangle) * 0.5f))
-        return message_fail(__LINE__);
     if (!row.forwarded_snapshot && record && message_type_is_system(record->type) &&
         !append_system_glyph(scene, *record, *avatar, *body, theme, paint))
         return message_fail(__LINE__);
@@ -359,45 +324,22 @@ bool append_row(const MessageScene& scene, const MessageSceneRowWidget& row, con
         const float reference_top = reply->rectangle.top + 1.0f;
         const UiRect reference_avatar{text_left, reference_top, text_left + reference_extent,
                                       reference_top + reference_extent};
-        const float connector_y = reference_top + reference_extent * 0.5f;
-        const float connector_x = (avatar->rectangle.left + avatar->rectangle.right) * 0.5f;
-        // The clickable spine of a hovered quote takes the interactive tone.
-        const Color line = scene.header_hover_message_id == record->id && scene.header_hover_target == kMessageHoverQuote
-                               ? theme.text_secondary
-                               : ui_background_line_color(theme);
         const auto& reference = rich->reference;
         const MessageReplyLeading leading = message_rich_reply_leading(reference);
-        // The spine bends round a 6-DIP corner: a bordered rounded rectangle
-        // larger than the spine, of which only the top-left corner shows.
-        const UiRect spine_clip{connector_x - 1.0f, connector_y - 1.0f, reference_avatar.left - 3.0f,
-                                avatar->rectangle.top + 3.0f};
-        bool painted = paint_stream_push_clip(paint, spine_clip) &&
-                       paint_stream_push_rounded_border(
-                           paint, {spine_clip.left, spine_clip.top, spine_clip.right + 24.0f, spine_clip.bottom + 24.0f},
-                           Color{}, line, 6.0f, 2.0f);
-        painted = paint_stream_pop_clip(paint) && painted;
-        if (!painted) return message_fail(__LINE__);
+        // The quoted author's avatar is removed: the leading slot keeps a small
+        // reply badge (or the poll, join or ticket glyph) so the line stays clear.
         if (leading == MessageReplyLeading::avatar) {
-            // The compact display, and a quote that is gone or not loaded, show
-            // the reply arrow on a dark badge in the avatar's place; the
-            // avatar media pass skips them.
-            const bool badge = scene.display.compact || (reference.state != GatewayMessageReferenceState::available &&
-                                                         reference.state != GatewayMessageReferenceState::none);
-            if (!paint_stream_push_rounded(paint, reference_avatar,
-                                           badge ? theme.base_lowest : theme.avatar_placeholder,
-                                           reference_extent * 0.5f))
+            if (!paint_stream_push_rounded(paint, reference_avatar, theme.base_lowest, reference_extent * 0.5f))
                 return message_fail(__LINE__);
-            if (badge) {
-                const float arrow = 10.0f;
-                const float inset = (reference_extent - arrow) * 0.5f;
-                if (!ui_icon_paint(paint, UiIcon::reply,
-                                   {reference_avatar.left + inset, reference_avatar.top + inset,
-                                    reference_avatar.left + inset + arrow, reference_avatar.top + inset + arrow},
-                                   theme.text_primary))
-                    return message_fail(__LINE__);
-            }
+            const float arrow = 10.0f;
+            const float inset = (reference_extent - arrow) * 0.5f;
+            if (!ui_icon_paint(paint, UiIcon::reply,
+                               {reference_avatar.left + inset, reference_avatar.top + inset,
+                                reference_avatar.left + inset + arrow, reference_avatar.top + inset + arrow},
+                               theme.text_primary))
+                return message_fail(__LINE__);
         } else {
-            // The poll chart fills the avatar slot; the join arrow and ticket are 12 DIPs.
+            // The poll chart uses the leading slot; the join arrow and ticket are 12 DIPs.
             const float size = message_reply_leading_small(leading) ? kMessageReplyLeadingIcon : reference_extent;
             const float inset = (reference_extent - size) * 0.5f;
             const UiRect mark{reference_avatar.left, reference_avatar.top + inset, reference_avatar.left + size,

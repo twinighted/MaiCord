@@ -33,22 +33,23 @@ UiLayoutStyle icon_style(const ChannelViewRow& row) noexcept {
     UiLayoutStyle style = ui_layout_style();
     const bool category = row.type == 4;
     const bool private_channel = channel_is_private(row.type);
+    // Avatars are removed: a conversation row carries no icon and its name
+    // starts at the left padding with no empty gutter.
+    if (private_channel) {
+        style.width = ui_layout_fixed(0);
+        style.height = ui_layout_fixed(0);
+        style.flags = static_cast<u16>(ui_layout_node_visible | ui_layout_node_allow_zero_size);
+        return style;
+    }
     // Original icon-pack glyphs: 20-DIP channel icons centred in the 30-DIP
     // head. A category's chevron follows its name (painted after measuring
     // it); its slot sits at the name's start.
-    const float extent = private_channel ? kUiPrivateRowAvatar : category ? kShellCategoryChevron : kShellChannelIcon;
+    const float extent = category ? kShellCategoryChevron : kShellChannelIcon;
     style.width = ui_layout_fixed(extent);
     style.height = ui_layout_fixed(extent);
-    style.margin.left = (private_channel ? 16.0f : category ? kShellCategoryNameLeft : kShellChannelIconLeft) +
-                        shell_navigation_indent(row);
+    style.margin.left = (category ? kShellCategoryNameLeft : kShellChannelIconLeft) + shell_navigation_indent(row);
     style.margin.top = category ? kShellCategoryLineTop + (kShellCategoryHeight - kShellCategoryLineTop - extent) * .5f
-                                : ((private_channel ? ui_private_row_height() : shell_navigation_head_height()) - extent) *
-                                      0.5f;
-#if defined(MAICORD_TOUCH_SHELL)
-    // Touch: the avatar centres on the highlight, which starts 4 below the row's top.
-    if (private_channel && g_ui_touch_lists)
-        style.margin.top = kUiTouchPrivateRowHighlightTop + (kUiTouchPrivateRowHighlight - extent) * .5f;
-#endif
+                                : (shell_navigation_head_height() - extent) * 0.5f;
     return style;
 }
 
@@ -61,7 +62,7 @@ UiLayoutStyle label_style(const ChannelViewRow& row) noexcept {
     const bool category = row.type == 4;
     const bool private_channel = channel_is_private(row.type);
     style.margin = UiInsets{
-        (private_channel ? 60.0f : category ? kShellCategoryNameLeft : kShellChannelLabelLeft) +
+        (private_channel ? 16.0f : category ? kShellCategoryNameLeft : kShellChannelLabelLeft) +
             shell_navigation_indent(row),
         private_channel ? 0.0f : category ? kShellCategoryLineTop : (shell_navigation_head_height() - 20.0f) * .5f,
         row.mention_count != 0 ? ui_mention_badge_width(row.mention_count) + 20.0f

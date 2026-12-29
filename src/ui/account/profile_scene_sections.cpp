@@ -450,13 +450,7 @@ float name_block(ProfileScene* s, UiWidgetHandle owner, float left, float top, f
         row_height = maximum(row_height, h);
         return UiRect{x0, row_top, x0 + minimum(w, width), row_top + h};
     };
-    const auto profile_display_info = profile_display(p);
-    if (profile_display_info.guild_avatar && p.avatar.bytes) {
-        const float size = p.nickname.bytes ? 16.f : 24.f;
-        auto* main = blank(s, owner, slot(size, size));
-        main->media = ProfileMediaKind::peer_avatar;
-        main->source = 0xFFFF;
-    }
+    // Avatars are removed: the username row starts at the left edge with no avatar slot.
     // Bots keep a discriminator: "name#1234" (unique usernames show alone).
     auto username = p.username.view();
     if (p.discriminator) {
@@ -512,14 +506,17 @@ Utf8View peer_name(const ProfileScene& s, bool friends, const ProfilePeer& peer)
             return chat_state_store_guild_name(*s.state, *guild);
     return peer.name.view();
 }
-// A mutual friend's or server's row with its face; both carry the peer's index.
+// A mutual friend's or server's row; both carry the peer's index. Friends show
+// their name alone (avatars are removed); servers keep their server icon.
 void peer_row(ProfileScene* s, UiWidgetHandle owner, bool friends, u32 index, const UiRect& row_rect,
               const UiRect& face_rect) noexcept {
     auto* row = blank(s, owner, row_rect, friends ? ProfileAction::open_friend : ProfileAction::open_server,
                       ProfileLook::row);
+    row->source = static_cast<u16>(index);
+    if (friends) return;
     auto* face = blank(s, owner, face_rect);
-    row->source = face->source = static_cast<u16>(index);
-    face->media = friends ? ProfileMediaKind::peer_avatar : ProfileMediaKind::peer_guild;
+    face->source = static_cast<u16>(index);
+    face->media = ProfileMediaKind::peer_guild;
 }
 namespace {
 void mutual_chip(ProfileScene* s, UiWidgetHandle owner, float x, float top, float w, float stack, u32 faces,
@@ -546,11 +543,9 @@ float mutuals(ProfileScene* s, UiWidgetHandle owner, float left, float top, floa
     if (friends) {
         auto& text = l.mutual_text[0];
         mutual_count(&text, friends, false);
-        const u32 faces = minimum<u32>(3, p.mutual_friends_count);
-        const float stack = faces ? 16 + (faces - 1) * 12.f + 4 : 0;
-        const float w = minimum(width, stack + text_width(s, text.view(), width, flags));
-        mutual_chip(s, owner, x, top, w, stack, faces, ProfileAction::friends, ProfileMediaKind::peer_avatar, text.view(),
-                    flags);
+        // Friend avatars are removed: the count is plain text, with no stacked faces.
+        const float w = minimum(width, text_width(s, text.view(), width, flags));
+        mutual_chip(s, owner, x, top, w, 0.f, 0, ProfileAction::friends, ProfileMediaKind::none, text.view(), flags);
         x += w + 6;
     }
     if (servers) {
@@ -639,23 +634,18 @@ float button(ProfileScene* s, UiWidgetHandle owner, float left, float top, const
     return w;
 }
 
-// Header geometry shared by popout and modal: banner, avatar with its cut-out
-// stroke, decoration at 1.2x and the status dot.
-void header_geometry(ProfileScene* s, const UiRect& banner, float avatar_left, float avatar_top, float size) noexcept {
+// Header geometry shared by popout and modal: the banner alone. Avatars and
+// their status ring are removed, so every avatar slot stays empty and takes no space.
+void header_geometry(ProfileScene* s, const UiRect& banner, float, float, float) noexcept {
     s->banner = banner;
-    s->avatar = {avatar_left, avatar_top, avatar_left + size, avatar_top + size};
-    const float grow = size * .1f;
-    s->decoration = ui_rect_inset(s->avatar, {-grow, -grow, -grow, -grow});
-    const float status = size >= 120 ? 24.f : size >= 96 ? 20.f : 16.f;
-    const float offset = size >= 120 ? 8.f : size >= 96 ? 6.f : 4.f;
-    s->avatar_stroke = size >= 96 ? 8.f : 6.f;
-    const float at = size - status - offset;
-    s->status = {avatar_left + at, avatar_top + at, avatar_left + at + status, avatar_top + at + status};
+    s->avatar = {};
+    s->decoration = {};
+    s->status = {};
+    s->avatar_stroke = 0;
 }
-// Banner and avatar parts (relative to the card's panel). Avatar decorations are removed.
-void header_parts(ProfileScene* s, ProfileAction avatar_action) noexcept {
+// Banner part only (relative to the card's panel). Avatars and decorations are removed.
+void header_parts(ProfileScene* s, ProfileAction) noexcept {
     blank(s, s->panel, s->banner)->media = ProfileMediaKind::banner;
-    blank(s, s->panel, s->avatar, avatar_action)->media = ProfileMediaKind::avatar;
 }
 void resolve_theme(ProfileScene* s) noexcept {
     const auto d = profile_display(*s->profile, s->presentation == ProfilePresentation::preview);

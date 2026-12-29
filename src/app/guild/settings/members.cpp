@@ -350,13 +350,11 @@ void project_members(Bank& bank) noexcept {
             chip_colors[row][chip_count++] = 0;
         }
         p.row_ids[row] = m.user_id;
-        u8 flags = ui_settings_presentation_avatar | ui_settings_presentation_compact | ui_settings_presentation_accent;
+        u8 flags = ui_settings_presentation_compact | ui_settings_presentation_accent;
         if (bulk && selected(m.user_id)) flags |= ui_settings_presentation_selected;
-        const u32 index = push_choices(kRowBase + row, name, description, UiSettingsControlKind::action, true,
-                                       {chips[row], chip_count}, 0, "More Options",
-                                       {UiSettingsVariant::standard, flags, kUiSettingsNoDefault});
-        p.avatar_media[index] =
-            application_listed_user_avatar_media(m.user_id, {m.avatar, m.avatar_bytes}, m.discriminator);
+        push_choices(kRowBase + row, name, description, UiSettingsControlKind::action, true,
+                     {chips[row], chip_count}, 0, "More Options",
+                     {UiSettingsVariant::standard, flags, kUiSettingsNoDefault});
         p.row_accent[row] = top && top->color ? guild_role_color_rgba(top->color) : guild_person_color(m.user_id);
         ++p.row_count;
     }

@@ -318,14 +318,12 @@ bool message_scene_set_source_order(MessageScene* scene, const ConstSlice<Messag
 }
 
 namespace {
-// Channel icon 68 px (margin-top 16), thread icon 64 px (margin-top 16),
-// DM and group DM avatar 80 px (no margin).
+// Channel icon 68 px (margin-top 16), thread icon 64 px (margin-top 16).
+// DM and group DM avatars are removed: their intro starts with the title.
 inline float intro_icon_extent(MessageSceneIntroKind kind) noexcept {
     switch (kind) {
     case MessageSceneIntroKind::channel: return 68.0f;
     case MessageSceneIntroKind::thread: return 64.0f;
-    case MessageSceneIntroKind::direct_message:
-    case MessageSceneIntroKind::group_direct_message: return 80.0f;
     default: return 0.0f;
     }
 }

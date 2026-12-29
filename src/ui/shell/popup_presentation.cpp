@@ -80,7 +80,7 @@ bool paint_menu_row_check(const PopupScene& scene, u32 index, const Theme& theme
     PopupItemLayout layout{};
     if (!popup_scene_resolve_item_layout(scene, index, &layout)) return false;
     auto content = layout.label->content_rectangle;
-    if (item.flags & (popup_item_avatar | popup_item_emoji_preview))
+    if (popup_item_picture(item) || (item.flags & popup_item_emoji_preview))
 #if defined(MAICORD_TOUCH_SHELL)
         content.left = minimum(content.right, popup_scene_suggestions(scene)
                                                   ? popup_suggestion_label(layout.row->rectangle)
@@ -213,11 +213,14 @@ float picker_media_radius(const PopupScene& scene, u32 index, const UiRect& medi
     return extent * (morph ? .3f : .5f);
 }
 float picker_text_left(const PopupItem& item, const UiLayoutNode& row) noexcept {
+    // A generic URL picture or a leading glyph takes the icon slot; user avatars do not.
+    const auto presentation = popup_item_menu_presentation(item);
+    const bool picture = popup_item_picture(item);
     if (item.flags & popup_item_command_section)
-        return item.presentation.icon_plus_one || (item.flags & popup_item_avatar)
+        return presentation.icon_plus_one || picture
                    ? row.rectangle.left + kPickerRowPadding + kPickerHeaderIcon + kPickerHeaderGap
                    : row.rectangle.left + kPickerRowPadding;
-    const bool icon = (item.flags & popup_item_avatar) || item.presentation.icon_plus_one;
+    const bool icon = picture || presentation.icon_plus_one;
     if (!(item.flags & popup_item_command_row))
         return row.rectangle.left + kPickerRowPadding + (icon ? kPickerHeaderIcon + kPickerImageGap * .5f : 0.f);
     return row.rectangle.left + kPickerRowPadding + (icon ? kPickerImage + kPickerImageGap : 0.f);
@@ -356,6 +359,7 @@ bool paint_picker_item(const PopupScene& scene, u32 index, const PopupItemLayout
     UiPaint p{paint, theme};
     if (!p.clip(layout.clip_rectangle)) return false;
     const bool pointed = scene.selected_index == index && (item.flags & popup_item_enabled);
+    const auto presentation = popup_item_menu_presentation(item);
     if (item.flags & popup_item_command_category) {
         // Built-in's extra 8 DIPs hold the divider unless only Frequently Used
         // (itself a built-in section) leads.
@@ -374,16 +378,16 @@ bool paint_picker_item(const PopupScene& scene, u32 index, const PopupItemLayout
         else if (pointed) p.rounded(r, theme.tokens.state.hover, theme.scale.radius_md);
         if (picker_keyboard_focus(scene, index))
             p.rounded_border(ui_rect_shrink(r, -2), Color{}, theme.tokens.border.focus, theme.scale.radius_md + 2, 2);
-        if (item.flags & popup_item_avatar)
+        if (popup_item_picture(item))
             p.rounded(r, theme.interactive, picker_media_radius(scene, index, r));
-        else if (item.presentation.icon_plus_one)
-            p.icon(ui_menu_row_icon(item.presentation), ui_rect_shrink(r, (kCommandRailIcon - kPickerRailGlyph) * .5f),
+        else if (presentation.icon_plus_one)
+            p.icon(ui_menu_row_icon(presentation), ui_rect_shrink(r, (kCommandRailIcon - kPickerRailGlyph) * .5f),
                    active || pointed ? theme.text_primary : theme.text_secondary);
     } else if (item.flags & popup_item_command_section) {
         const UiRect icon = picker_media_rectangle(item, *layout.row);
-        if (item.flags & popup_item_avatar) p.rounded(icon, theme.interactive, kPickerHeaderIcon * .5f);
-        else if (item.presentation.icon_plus_one)
-            p.icon(ui_menu_row_icon(item.presentation), icon, theme.text_primary);
+        if (popup_item_picture(item)) p.rounded(icon, theme.interactive, kPickerHeaderIcon * .5f);
+        else if (presentation.icon_plus_one)
+            p.icon(ui_menu_row_icon(presentation), icon, theme.text_primary);
     } else if (popup_item_placeholder(item)) {
         const bool command = (item.flags & popup_item_command_row) != 0;
         // The Loading row's bar sits 8 DIPs down its text line.
@@ -399,17 +403,17 @@ bool paint_picker_item(const PopupScene& scene, u32 index, const PopupItemLayout
         // composer's game results with their icons).
         if (pointed)
             p.rounded(r, ui_background_hover_color(theme, theme.surface_high, .28f), theme.scale.radius_sm);
-        if (item.flags & popup_item_avatar)
+        if (popup_item_picture(item))
             p.rounded(picker_media_rectangle(item, *layout.row), theme.interactive, theme.scale.radius_sm);
-        else if (item.presentation.icon_plus_one)
-            p.icon(ui_menu_row_icon(item.presentation), picker_media_rectangle(item, *layout.row), theme.text_secondary);
+        else if (presentation.icon_plus_one)
+            p.icon(ui_menu_row_icon(presentation), picker_media_rectangle(item, *layout.row), theme.text_secondary);
     } else {
         if (pointed)
             p.rounded(r, ui_background_hover_color(theme, theme.surface_high, .28f), theme.scale.radius_sm);
-        if (item.flags & popup_item_avatar)
+        if (popup_item_picture(item))
             p.rounded(picker_media_rectangle(item, *layout.row), theme.interactive, kPickerImage * .5f);
-        else if (item.presentation.icon_plus_one)
-            p.icon(ui_menu_row_icon(item.presentation), picker_media_rectangle(item, *layout.row), theme.text_secondary);
+        else if (presentation.icon_plus_one)
+            p.icon(ui_menu_row_icon(presentation), picker_media_rectangle(item, *layout.row), theme.text_secondary);
         // The usage summary's chips (the composer option chip's fill) and the
         // divider before the optional count.
         const PickerRow row = p && measure ? picker_row(scene, index, layout, measure) : PickerRow{};
@@ -686,19 +690,9 @@ bool popup_presentation_build(const PopupScene& scene, const Theme& theme, Paint
             p.rounded_border(ui_menu_row_plate(layout->rectangle,
                                                item.flags & popup_item_quick_reaction ? 0.f : theme.scale.space_1),
                              highlight, highlight, row_radius, 0.0f);
-        if (item.flags & popup_item_avatar) {
-            const auto avatar = row_picture(scene, *layout);
-            p.rounded(avatar, theme.interactive, theme.scale.radius_lg);
-#if defined(MAICORD_TOUCH_SHELL)
-            // A sheet's avatar row without a status (Switch Accounts' rows) shows no dot, as Discord's.
-            if (!sheet || item.status)
-#endif
-            if (p && !(item.flags & popup_item_command_row) &&
-                !paint_popup_presence(paint, {avatar.right + 1, avatar.bottom - 7, avatar.right + 8, avatar.bottom},
-                                      static_cast<UiPresence>(item.status), lit ? highlight : theme.base_lower, lit,
-                                      theme))
-                p.fail();
-        }
+        // A generic URL picture row keeps its picture well; user avatars and their presence dots are removed.
+        if (popup_item_picture(item))
+            p.rounded(row_picture(scene, *layout), theme.interactive, theme.scale.radius_lg);
         if (p && (!paint_menu_row_icon(scene, index, theme, paint) || !paint_menu_row_check(scene, index, theme, paint)))
             p.fail();
     }
@@ -856,7 +850,7 @@ bool popup_text_presentation_build_output(const PopupScene& scene, const Theme& 
             if (!popup_scene_menu_row_geometry(scene, index, &menu_geometry)) return false;
             label_rectangle = menu_geometry.primary;
         }
-        if (!shared_row && (item.flags & (popup_item_avatar | popup_item_emoji_preview)))
+        if (!shared_row && (item.flags & popup_item_emoji_preview))
             label_rectangle.left = item_layout.row->rectangle.left + 48;
         // A Unicode emoji without an image shows its glyph (the detail) in the icon column, where images sit.
         const bool glyph_icon = (item.flags & popup_item_emoji_preview) && !item.regional_flag && !item.media_id;
@@ -964,9 +958,13 @@ PopupMediaPresentationStatus popup_media_presentation_resolve(const PopupScene& 
     if (!scene.active || index >= scene.item_count || index >= scene.items.count)
         return PopupMediaPresentationStatus::invalid;
     const PopupItem& item = scene.items[index];
+    // User avatars are removed: only generic pictures fetched by URL (a game's icon) resolve; a plain avatar
+    // picture never resolves, is fetched or drawn.
+    if ((item.flags & popup_item_avatar) && !(item.flags & popup_item_guild_icon) && !popup_item_picture(item))
+        return PopupMediaPresentationStatus::skip;
     const bool unicode_cell =
         (item.flags & popup_item_emoji) &&
-        !(item.flags & (popup_item_custom_emoji | popup_item_avatar | popup_item_guild_icon));
+        !(item.flags & (popup_item_custom_emoji | popup_item_guild_icon));
     const u16 flag = item.regional_flag ? item.regional_flag
                      : unicode_cell     ? regional_flag_sequence(item.label)
                                         : 0;

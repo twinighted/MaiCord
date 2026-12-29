@@ -22,9 +22,9 @@ constexpr float kBodyTop = kToolbarTop + kToolbarTarget + 20, kBodyBottom = 40, 
 #if defined(MAICORD_TOUCH_SHELL)
 // The touch top bar: 48-DIP targets (Android's minimum), 4 DIPs in from the screen's safe edges.
 constexpr float kTouchTarget = 48, kTouchBarInset = 4;
-// The message strip (Discord mobile's): the avatar at the start, then the header line (name, tag chip, time), the text
-// lines and the React pill (a smiley and its label) under them.
-constexpr float kStripPad = 12, kStripAvatar = 40, kStripGap = 10, kStripLine = 20, kStripTextGap = 2,
+// The message strip (Discord mobile's): the header line (name, tag chip, time), the text lines and the React pill
+// (a smiley and its label) under them.
+constexpr float kStripPad = 12, kStripLine = 20, kStripTextGap = 2,
                 kStripPillGap = 10, kStripPill = 28, kStripPillWidth = 80, kStripPillIcon = 16, kStripBottom = 8,
                 kStripChipPad = 4;
 // More's menu: a raised panel under More at the safe end edge, rows with a leading icon and full-width dividers. The
@@ -50,7 +50,7 @@ UiRect strip_rect(const UiImageViewer& v) noexcept {
                       : UiRect{};
 }
 inline float strip_text_left(const UiImageViewer& v) noexcept {
-    return v.viewport.left + v.safe.left + kStripPad + kStripAvatar + kStripGap;
+    return v.viewport.left + v.safe.left + kStripPad;
 }
 inline float strip_text_right(const UiImageViewer& v) noexcept {
     return v.viewport.right - v.safe.right - kStripPad;
@@ -570,12 +570,8 @@ float ui_image_viewer_strip_text_width(const UiImageViewer& v) noexcept {
 UiRect ui_image_viewer_strip(const UiImageViewer& v) noexcept {
     return v.active ? strip_rect(v) : UiRect{};
 }
-UiRect ui_image_viewer_strip_avatar(const UiImageViewer& v) noexcept {
-    const UiRect strip = ui_image_viewer_strip(v);
-    if (!ui_rect_has_area(strip)) return {};
-    const float left = v.viewport.left + v.safe.left + kStripPad, top = strip.top + kStripPad;
-    return {left, top, left + kStripAvatar, top + kStripAvatar};
-}
+// Avatars are removed: the image viewer's message strip has no avatar media.
+UiRect ui_image_viewer_strip_avatar(const UiImageViewer&) noexcept { return {}; }
 UiRect ui_image_viewer_menu_row(const UiImageViewer& v, u32 row) noexcept {
     const UiRect panel = v.active ? menu_panel(v) : UiRect{};
     if (!ui_rect_has_area(panel) || row >= ui_image_viewer_menu_count || !((v.menu_rows >> row) & 1u))
@@ -1014,11 +1010,9 @@ bool ui_image_viewer_paint(const UiImageViewer& v, const Theme& theme, PaintStre
         }
     }
     if (p && v.touch && v.strip) {
-        // The strip on near black: the avatar's placeholder (the renderer draws the avatar over it), the server tag's
-        // chip after the name, and the React pill.
+        // The strip on near black: the server tag's chip after the name, and the React pill.
         const UiRect strip = strip_rect(v);
-        p.fill(strip, kDefaultTheme.base_lowest)
-            .rounded(ui_image_viewer_strip_avatar(v), kDefaultTheme.avatar_placeholder, kStripAvatar * .5f);
+        p.fill(strip, kDefaultTheme.base_lowest);
         if (v.message.tag.bytes) {
             const float left = strip_text_left(v) + v.message.name_width + kStripChipPad * 1.5f;
             const float top = strip.top + kStripPad + 1;

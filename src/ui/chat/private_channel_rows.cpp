@@ -57,10 +57,6 @@ PrivateRow find_row(const ChatStateStore* state, u64 channel_id) noexcept {
         }
     return row;
 }
-// The peer is online on mobile only; the caller knows the row is online.
-inline bool mobile_peer(const UiPrivateRowSource& source, const PrivateRow& row) noexcept {
-    return client_status_mobile_online(user_store_client_status(*source.users, row.peer));
-}
 // Where a conversation row's text ends: its label's end (shell_text_presentation).
 float row_text_right(const ShellNavigationScene& scene, u32 index, const UiRect& content) noexcept {
     (void)scene;
@@ -527,63 +523,12 @@ UiRect ui_private_row_group_avatar(const UiRect& avatar, u32 index) noexcept {
                  : UiRect{avatar.left, avatar.top, avatar.left + size, avatar.top + size};
 }
 namespace {
-Utf8View custom_icon(const PrivateRow& row) noexcept {
-    const auto* metadata = row.metadata;
-    if (!metadata || row.channel->type != 3 || !metadata->icon_bytes || metadata->icon_bytes > sizeof(metadata->icon))
-        return {};
-    const Utf8View hash{metadata->icon, metadata->icon_bytes};
-    // Same hash-variant identity as avatars and guild icons.
-    return user_avatar_variant(hash) ? hash : Utf8View{};
-}
 } // namespace
-Utf8View ui_private_row_custom_icon(const ChatStateStore& state, u64 channel_id) noexcept {
-    const auto* channel = chat_state_store_find_channel(state, channel_id);
-    return custom_icon({channel, record(state, channel), 0, false});
-}
-u8 ui_private_avatar_shape(const ChatStateStore* state, u64 channel_id, u8 type) noexcept {
-    return type == 3 && state && ui_private_row_custom_icon(*state, channel_id).bytes ? 1 : type;
-}
-namespace {
-bool ring(PaintStream* stream, const UiRect& r, const Color& color) noexcept {
-    return paint_stream_push_rounded_border(stream, r.left - 2, r.top - 2, r.right + 2, r.bottom + 2, Color{0, 0, 0, 0},
-                                            color, ui_rect_width(r) * .5f + 2.f, 2);
-}
-// Cutouts repeat the row highlight so the ring matches the composited surface.
-// Only a conversation row shows a group's online dot (not the header). A group with its own icon has a round avatar.
-bool decorations(PaintStream* stream, const UiPrivateRowSource& source, const PrivateRow& private_row, u8 type,
-                 const UiRect& avatar, const Color& surface, const Color* highlight, const Theme& theme,
-                 bool row) noexcept {
-    if (type == 3 && !custom_icon(private_row).bytes) {
-        const auto front = ui_private_row_group_avatar(avatar, 1);
-        if (!ring(stream, front, surface) || (highlight && !ring(stream, front, *highlight))) return false;
-        if (!row || row_status(source, private_row) != UiPrivateRowStatus::online) return true;
-        const auto dot = ui_private_row_status_rectangle(avatar);
-        return ui_presence_paint(stream, dot, UiPresence::online, surface, theme) &&
-               (!highlight || ring(stream, dot, *highlight));
-    }
-    const auto status = row_status(source, private_row);
-    if (status == UiPrivateRowStatus::none || (!row && !private_row.peer)) return true;
-    const auto dot = ui_private_row_status_rectangle(avatar);
-    if (status == UiPrivateRowStatus::online && mobile_peer(source, private_row)) {
-        const auto phone = ui_presence_mobile_geometry(dot, 2.f);
-        return ui_presence_paint(stream, dot, UiPresence::online, surface, theme, true) &&
-               (!highlight || paint_stream_push_rounded_border(stream, phone.cutout, Color{0, 0, 0, 0}, *highlight, phone.cutout_radius, 2));
-    }
-    // `status` is not none here: it maps onto UiPresence by value.
-    return ui_presence_paint(stream, dot, static_cast<UiPresence>(status), surface, theme) &&
-           (!highlight || ring(stream, dot, *highlight));
-}
-} // namespace
-bool ui_private_avatar_placeholder_paint(PaintStream* stream, u8 type, const UiRect& avatar, const Theme& theme) noexcept {
-    if (type != 3)
-        return paint_stream_push_rounded(stream, avatar, theme.avatar_placeholder, ui_rect_width(avatar) * .5f);
-    for (u32 i = 0; i < 2; ++i) {
-        const auto r = ui_private_row_group_avatar(avatar, i);
-        if (!paint_stream_push_rounded(stream, r, theme.avatar_placeholder, ui_rect_width(r) * .5f))
-            return false;
-    }
-    return true;
-}
+// Conversation pictures (a group's custom icon and its members' avatars) are removed.
+Utf8View ui_private_row_custom_icon(const ChatStateStore&, u64) noexcept { return {}; }
+u8 ui_private_avatar_shape(const ChatStateStore*, u64, u8) noexcept { return 0; }
+// Avatars and their placeholder shapes are removed: nothing is painted for them.
+bool ui_private_avatar_placeholder_paint(PaintStream*, u8, const UiRect&, const Theme&) noexcept { return true; }
 bool ui_private_rows_overlay_paint(const ShellNavigationScene& scene, const UiRect& clip, const UiPrivateRowSource& source,
                                    u64 selected_channel_id, const Theme& theme, PaintStream* stream) noexcept {
     if (!scene.active || !ui_rect_has_area(clip)) return true;
@@ -594,31 +539,21 @@ bool ui_private_rows_overlay_paint(const ShellNavigationScene& scene, const UiRe
         const auto& row = scene.rows[i];
         if (!channel_is_private(row.view.type)) continue;
         const auto* layout = shell_navigation_scene_layout_node(scene, row);
-        const auto* icon = ui_widget_manager_layout_node(scene.widgets, row.icon);
-        if (!layout || !icon || !ui_rect_intersects(layout->rectangle, clip)) continue;
+        if (!layout || !ui_rect_intersects(layout->rectangle, clip)) continue;
         bool selected = selected_channel_id ? row.view.id == selected_channel_id : row.view.selected;
         bool over = hovered == &row;
-        Color highlight = ui_background_hover_color(theme, selected ? theme.interactive : theme.surface_high,
-                                                    selected ? .28f : .20f);
         // A touch row has no hover fill (the chrome); the close button still shows on the row last tapped.
         const bool closable = over;
 #if defined(MAICORD_TOUCH_SHELL)
         if (g_ui_touch_lists) {
             selected = row.view.selected;
-            highlight = ui_private_row_touch_selected(theme);
             over = false;
         }
+#else
+        (void)selected;
 #endif
         const PrivateRow private_row = find_row(source.state, row.view.id);
-        // A nameplate replaces the highlight, so the status dot's ring is cut from the plate instead.
-        const auto* appearance = row.view.type == 1
-                                     ? user_appearance_find(source.users->appearance, private_row.peer)
-                                     : nullptr;
-        // Nameplates are removed.
-        const bool plate = false;
-        (void)appearance;
-        ok = decorations(stream, source, private_row, row.view.type, icon->rectangle,
-                         theme.base_lower, (selected || over) && !plate ? &highlight : nullptr, theme, true);
+        // Presence dots, group cutouts and nameplates sat on the removed avatar: none are painted.
         // The activity glyph leads the subtitle line and the chip ends the name (shell_text_presentation).
         UiActivityGlyph glyph = UiActivityGlyph::none;
         char subtitle[192];
@@ -661,27 +596,13 @@ bool ui_private_rows_overlay_paint(const ShellNavigationScene& scene, const UiRe
     }
     return paint_stream_pop_clip(stream) && ok;
 }
-UiRect ui_private_header_avatar(const UiScene& scene) noexcept {
-#if defined(MAICORD_TOUCH_SHELL)
-    // A page in the chat's place on Home (the Servers page) holds the header: no DM's avatar over its title.
-    if (scene.layout_flags & ui_shell_layout_page) return {};
-#endif
-    const auto* title = ui_scene_node(scene, UiSemantic::title_bar);
-    const auto* label = ui_scene_node(scene, UiSemantic::title_label);
-    if (!title || !label) return {};
-    const float middle = (title->rectangle.top + title->rectangle.bottom) * .5f;
-    return {label->rectangle.left, middle - kUiPrivateHeaderAvatar * .5f,
-            label->rectangle.left + kUiPrivateHeaderAvatar, middle + kUiPrivateHeaderAvatar * .5f};
-}
+// The DM header shows the name alone: no avatar sits before it.
+UiRect ui_private_header_avatar(const UiScene&) noexcept { return {}; }
 bool ui_private_header_overlay_paint(const UiScene& scene, const UiPrivateRowSource& source, u64 channel_id,
                                      const Theme& theme, PaintStream* stream) noexcept {
     const PrivateRow private_row = find_row(source.state, channel_id);
     const auto* channel = private_row.channel;
-    const auto avatar = ui_private_header_avatar(scene);
-    if (!channel || !channel_is_private(channel->type) || !ui_rect_has_area(avatar)) return true;
-    if (!decorations(stream, source, private_row, channel->type, avatar, theme.base_lower,
-                     nullptr, theme, false))
-        return false;
+    if (!channel || !channel_is_private(channel->type)) return true;
     char line[192];
     UiPrivateHeaderActivity activity{};
     return !ui_private_header_activity(scene, source, channel_id, {line, sizeof(line)}, &activity) ||
@@ -761,7 +682,7 @@ static bool header_name_width(const UiPrivateRowSource& source, u64 channel_id, 
 float ui_private_header_identity_width(const UiPrivateRowSource& source, u64 channel_id) noexcept {
     float width = 0;
     u64 peer = 0;
-    return header_name_width(source, channel_id, 4096.f, &width, &peer) ? kUiPrivateHeaderAvatar + 8.f + width : 0.f;
+    return header_name_width(source, channel_id, 4096.f, &width, &peer) ? width : 0.f;
 }
 bool ui_private_header_identity(const UiScene& scene, const UiPrivateRowSource& source, u64 channel_id,
                                 UiPrivateHeaderIdentity* output) noexcept {
@@ -769,11 +690,11 @@ bool ui_private_header_identity(const UiScene& scene, const UiPrivateRowSource& 
     const auto* title = ui_scene_node(scene, UiSemantic::title_bar);
     const auto* label = ui_scene_node(scene, UiSemantic::title_label);
     if (!title || !label || scene.view != UiShellView::private_channels) return false;
-    const float left = label->rectangle.left + kUiPrivateHeaderAvatar + 8.f;
+    const float left = label->rectangle.left;
     const float room = label->rectangle.right - left;
     float width = 0;
     if (!header_name_width(source, channel_id, room, &width, &output->user)) return false;
-    output->avatar = ui_private_header_avatar(scene);
+    output->avatar = {};
     output->name = {left, title->rectangle.top, left + minimum(room, width), title->rectangle.bottom};
     return true;
 }

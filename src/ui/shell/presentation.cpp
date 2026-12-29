@@ -162,13 +162,7 @@ bool paint_voice_participants(PaintStream* stream, const ShellNavigationRowWidge
     const UiVoiceParticipants users = ui_voice_participants(row_widget.view, voice_states);
     for (u32 i = 0; ui_voice_participant_row(row_widget.view, row_rectangle, users, i, &user); ++i) {
         if (user.row.bottom <= viewport.top || user.row.top >= viewport.bottom) continue;
-        // Speaking ring: a success-coloured disc 2 DIP larger than the avatar, drawn beneath it.
-        if (user.speaking && !paint_stream_push_rounded(stream, ui_rect_shrink(user.avatar, -2),
-                                                        ui_icon_role_color(theme, UiIconRole::success),
-                                                        ui_rect_width(user.avatar) * 0.5f + 2))
-            return false;
-        if (!paint_stream_push_rounded(stream, user.avatar, theme.avatar_placeholder, ui_rect_width(user.avatar) * 0.5f))
-            return false;
+        // Avatars are removed: only the mute badge of a voice participant is painted.
         if (ui_rect_has_area(user.muted) &&
             !ui_icon_paint(stream, UiIcon::mic_off, user.muted, theme.notification))
             return false;
@@ -371,7 +365,7 @@ ShellTouchGuildGeometry shell_touch_guild_geometry(const UiRect& menu, bool badg
 
 UiRect shell_touch_you_name(const UiRect& bar) noexcept {
     const float middle = (bar.top + bar.bottom) * .5f;
-    return {ui_account_avatar_rectangle(bar).right + 16, middle - 19, bar.right - kUiTouchTarget - 4, middle + 1};
+    return {bar.left + 16, middle - 19, bar.right - kUiTouchTarget - 4, middle + 1};
 }
 
 namespace {
@@ -649,13 +643,8 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                 if (!paint_folder_header(stream, navigation, row_widget, rectangle, row_hovered, theme))
                     return false;
             }
-            // A pinned conversation sits on avatar placeholders like its
-            // conversation row; the avatars are media above.
-            if (row.folder_role == GuildFolderRole::conversation) {
-                if (!ui_private_avatar_placeholder_paint(stream, row.avatar_shape, rectangle, theme))
-                    return false;
-                continue;
-            }
+            // Conversation pictures are removed: no conversation pin tile is drawn.
+            if (row.folder_role == GuildFolderRole::conversation) continue;
             // The fallback tile belongs to guilds without artwork; it takes
             // the accent while hovered or selected. Painting it below an icon
             // would replace the rail backdrop in transparent pixels.
@@ -770,7 +759,6 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                         !paint_stream_push_rounded(stream, selected_rectangle, highlight,
                                                    private_row ? theme.scale.radius_sm : theme.scale.radius_md))
                         return false;
-                    const UiRect& icon_rectangle = icon_layout->rectangle;
                     const Color row_color = ui_navigation_foreground(theme, row, row_selected);
                     // Unread: a 4 x 8 pill against the list's edge, rounded on its right.
                     const float middle = row_top + row_height * .5f;
@@ -793,13 +781,7 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
                         !paint_stream_push_rounded(stream, unread_rectangle, theme.text_primary,
                                                    private_row ? theme.scale.radius_full : theme.scale.radius_sm))
                         return false;
-                    if (private_row) {
-                        const u8 shape = ui_private_avatar_shape(
-                            navigation && navigation->private_rows ? navigation->private_rows->state : nullptr,
-                            row.id, row.type);
-                        if (!ui_private_avatar_placeholder_paint(stream, shape, icon_rectangle, theme))
-                            return false;
-                    } else if (category) {
+                    if (category) {
                         const auto* record = measure.state ? chat_state_store_find_channel(*measure.state, row.id)
                                                            : nullptr;
                         const Utf8View name =
@@ -1140,17 +1122,7 @@ bool shell_presentation_build_chrome(const UiScene& scene, const NavigationView*
             if (details && !ui_channel_details_paint_row(*member_scene, index, row_layout->rectangle, theme, stream))
                 return false;
 #endif
-            const UiLayoutNode* avatar_layout = member_list_scene_layout_node(*member_scene, row.avatar);
-            if (!avatar_layout ||
-                !paint_stream_push_rounded(stream, avatar_layout->rectangle, theme.avatar_placeholder, theme.scale.radius_xl))
-                return false;
-            if (const auto* label = resident ? nullptr : member_list_scene_layout_node(*member_scene, row.label);
-                !resident && (!label || !paint_stream_push_rounded(
-                                            stream, label->content_rectangle.left, label->content_rectangle.top + 9.0f,
-                                            minimum(label->content_rectangle.right, label->content_rectangle.left + 92.0f),
-                                            label->content_rectangle.top + 17.0f, theme.avatar_placeholder,
-                                            theme.scale.radius_sm)))
-                return false;
+            // Avatars are removed: no avatar circle or loading placeholder is painted for a member row.
         }
         if (!paint_stream_pop_clip(stream) ||
             !ui_scrollbar_paint(stream,
@@ -1507,16 +1479,12 @@ bool shell_presentation_build_guild_rail_overlay(const UiScene& scene, const Gui
 
 bool shell_presentation_build_account_status_overlay(const UiScene& scene, const NavigationView* navigation,
                                                      const Theme& theme, PaintStream* stream) noexcept {
-    const UiLayoutNode* footer = ui_scene_node(scene, UiSemantic::channel_footer);
-    if (!footer || !navigation || navigation->self_presence == UiPresence::unknown) return true;
-    // The corner of conversation rows, cut from the panel's fill (on touch the You Bar's).
-#if defined(MAICORD_TOUCH_SHELL)
-    const Color& cut = scene.layout_flags & ui_shell_layout_touch ? theme.surface : theme.surface_high;
-#else
-    const Color& cut = theme.surface_high;
-#endif
-    return ui_presence_paint(stream, ui_private_row_status_rectangle(ui_account_avatar_rectangle(footer->rectangle)),
-                             navigation->self_presence, cut, theme);
+    // The account footer has no avatar: nothing overlays its corner.
+    (void)scene;
+    (void)navigation;
+    (void)theme;
+    (void)stream;
+    return true;
 }
 
 } // namespace maicord

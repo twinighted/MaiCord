@@ -77,7 +77,7 @@ struct UiImageViewerQueue {
 // Zoom bounds relative to fit, and one wheel notch (120 units).
 inline constexpr float kUiImageViewerMaximumZoom = 16, kUiImageViewerWheelStep = 1.25f;
 #if defined(MAICORD_TOUCH_SHELL)
-// The touch presentation's message strip (Discord mobile's): the author's avatar (`author_id`, which the renderer
+// The touch presentation's message strip (Discord mobile's): the author (`author_id`, which the renderer
 // draws over its placeholder), the name, the server tag and the time on one line, the text under them in one or two
 // lines, then the React pill. The strings are borrowed from the host, which measures the name and the tag
 // (`name_width`, `tag_width`, DIPs in bold and in bold subtext) and the text's lines (0 without text).
@@ -168,7 +168,7 @@ void ui_image_viewer_set_menu(UiImageViewer* viewer, u8 rows, bool open) noexcep
 void ui_image_viewer_set_star(UiImageViewer* viewer, UiImageViewerStar star, bool pending) noexcept;
 // The width of the strip's text column (the host measures the text's lines in it).
 float ui_image_viewer_strip_text_width(const UiImageViewer& viewer) noexcept;
-// The strip and its avatar, and a row of the open menu (empty without one).
+// The strip, its avatar rectangle (always empty: avatars are removed), and a row of the open menu.
 UiRect ui_image_viewer_strip(const UiImageViewer& viewer) noexcept;
 UiRect ui_image_viewer_strip_avatar(const UiImageViewer& viewer) noexcept;
 UiRect ui_image_viewer_menu_row(const UiImageViewer& viewer, u32 row) noexcept;

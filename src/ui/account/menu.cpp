@@ -105,14 +105,11 @@ bool ui_account_menu_build(UiAccountMenuModel* model, const UiAccountMenuIdentit
     auto& header = model->items[0];
     header = {{model->display_name, name.bytes},
               static_cast<u32>(UiAccountMenuAction::view_profile_header),
-              popup_item_enabled | popup_item_avatar,
+              popup_item_enabled,
               0};
     header.detail = {model->username, identity.username.bytes};
     header.presentation = {0, 1, 0};
-    header.media_id = identity.user_id;
-    header.media_variant = identity.avatar_variant;
-    header.media_flags = identity.avatar_animated ? 1 : 0;
-    header.status = static_cast<u8>(identity.shown);
+    // Avatars are removed: the account header shows the name and username alone, with no avatar status dot.
     action(&model->items[1], utf8_literal("View profile"), UiAccountMenuAction::view_profile, UiIcon::user_circle,
            popup_item_separator_before);
     action(&model->items[2], utf8_literal("Edit profile"), UiAccountMenuAction::edit_profile, UiIcon::edit);

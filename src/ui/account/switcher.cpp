@@ -43,16 +43,14 @@ bool ui_account_switcher_build(UiAccountSwitcherModel* model, u64 owner_id, UiAc
             detail = {model->details[i],
                       utf8_copy_truncated(model->details[i], kUiAccountSwitcherNameBytes, account.username)};
         auto& item = model->items[model->count++];
-        u16 flags = popup_item_enabled | popup_item_avatar;
+        // Avatars are removed: each account row shows its names alone.
+        u16 flags = popup_item_enabled;
         if (!manage && account.active) flags |= popup_item_checked;
         if (manage) flags |= popup_item_danger;
         item = {{model->labels[i], label}, static_cast<u32>(UiAccountSwitcherAction::account_first) + i, flags, 0};
         item.detail = detail;
         reset_value(&item.presentation);
         item.presentation.secondary_line = detail.bytes != 0;
-        item.media_id = account.user_id;
-        item.media_variant = account.avatar_variant;
-        item.media_flags = account.avatar_animated ? 1 : 0;
     }
     auto& add = model->items[model->count++];
     action(&add, utf8_literal("Add an account"), UiAccountSwitcherAction::add_account, UiIcon::user,

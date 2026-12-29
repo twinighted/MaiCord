@@ -7,14 +7,6 @@ namespace {
 
 #include "audit_actions.inc"
 
-// The actor's avatar from the response's users (hash or the default avatar),
-// else the cached user's; an actor outside both keeps the initials.
-inline UiSettingsAvatarMedia audit_avatar(u64 user_id, const GuildAdminUser* listed) noexcept {
-    return listed ? application_listed_user_avatar_media(user_id, {listed->avatar, listed->avatar_bytes},
-                                                         listed->discriminator)
-                  : application_user_avatar_media(user_id);
-}
-
 void project_audit(Bank& bank) noexcept {
     auto& p = *owner;
     const Utf8View member = p.audit_filter_user ? bank.add(user_label(p.audit_filter_user)) : Utf8View{};
@@ -66,11 +58,10 @@ void project_audit(Bank& bank) noexcept {
         const auto description = bank.since(detail);
         const u32 row = push_action(kRowBase + i, label, description, {}, true,
                                     {UiSettingsVariant::standard,
-                                     static_cast<u8>(ui_settings_presentation_avatar |
-                                                     ui_settings_presentation_compact |
+                                     static_cast<u8>(ui_settings_presentation_compact |
                                                      ui_settings_presentation_accent),
                                      kUiSettingsNoDefault});
-        p.avatar_media[row] = audit_avatar(entry.user_id, listed);
+        static_cast<void>(row);
         p.row_accent[i] = guild_person_color(entry.user_id);
     }
     // Older actions load when this row scrolls into view.

@@ -97,8 +97,6 @@ constexpr UiSettingsSchemaNode appearance[]{
     node(utf8_literal("appearance.render_spoilers"), K::segments, utf8_literal("Show spoiler content"),
          utf8_literal("Hidden until clicked, always shown, or shown in servers you moderate."),
          utf8_literal("spoilers hidden reveal"), SettingBinding::render_spoilers, {spoiler_choices, 3}, none),
-    node(utf8_literal("appearance.compact_avatars"), K::toggle, utf8_literal("Show user avatars"), {},
-         utf8_literal("compact mode avatars profile pictures"), SettingBinding::compact_avatars),
     node(utf8_literal("appearance.role_colors_everywhere"), K::toggle, utf8_literal("Role colors everywhere"),
          utf8_literal("Color @mentions and voice participants by the member's role color."),
          utf8_literal("role colour color mentions voice names"), SettingBinding::role_colors_everywhere),

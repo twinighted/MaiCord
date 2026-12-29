@@ -91,14 +91,6 @@ inline float corner(const UiCallScene& s) noexcept {
     return floating(s) ? lerp(kUiCallPhoneFloatingRadius, kUiCallPhoneTileRadius, s.floating_grow)
                        : kUiCallPhoneTileRadius;
 }
-inline UiRect avatar(const UiCallScene& s, const UiCallTile& tile, const UiCallParticipant& p) noexcept {
-    const UiRect r = plate(tile, p);
-    const float side = minimum(ui_rect_width(r), ui_rect_height(r));
-    const float page = minimum(kUiCallPhoneAvatar, side * .6f);
-    const float extent =
-        floating(s) ? lerp(ui_rect_width(tile.display) * kUiCallPhoneFloatingAvatar, page, s.floating_grow) : page;
-    return ui_rect_centered(r, extent);
-}
 inline u32 indicators(const UiCallParticipant& p) noexcept {
     return (p.muted ? 1u : 0u) + (p.deafened ? 1u : 0u);
 }
@@ -361,7 +353,7 @@ bool tile_media(const UiCallScene& s, u32 index, UiCallTileMedia* output) noexce
     const UiRect r = plate(tile, *p), clip = ui_rect_intersection(r, tiles_clip(s, tile));
     if (!ui_rect_has_area(clip)) return false;
     const float radius = corner(s) - inset(*p);
-    *output = {tile.user_id, clip, avatar(s, tile, *p), r, radius};
+    *output = {tile.user_id, clip, {}, r, radius}; // Avatars are removed.
     return true;
 }
 
@@ -392,13 +384,10 @@ bool paint(const UiCallScene& s, const Theme& theme, PaintStream* stream) noexce
         const float radius = corner(s) - inset(*who);
         p.clip(tiles_clip(s, tile));
         (void)black;
-        // The avatar's dominant colour (Discord's useUserTileBackground), else the theme's tile; under the avatar a
-        // black 30% disc, or the identity colour that the initials sit on.
-        const Color fill = who->tile_tinted ? color_from_rgb24(who->tile_rgb) : theme.interactive;
-        const UiRect a = avatar(s, tile, *who);
-        p.rounded(r, fill, radius)
-            .rounded(a, who->has_avatar ? Color{0, 0, 0, .3f} : ui_call_identity_color(theme, who->user_id),
-                     ui_rect_width(a) * .5f);
+        // Name tiles: the participant's identity colour fills the plate; initials are centred on it and the name
+        // pill sits along its bottom edge. Avatars and avatar-based dominant-colour tints are removed.
+        const Color fill = ui_call_identity_color(theme, who->user_id);
+        p.rounded(r, fill, radius);
         p.unclip();
     }
     return p.end();
@@ -646,18 +635,20 @@ bool text(const UiCallScene& s, const Theme& theme, UiTextOutput* out) noexcept 
                                                       name.bottom},
                                                      faded(light, alpha), kLabelStyle, ui_text_center);
         }
-        if (!who->has_avatar) {
-            char storage[16];
-            const auto initials =
-                ui_admin_initials(who->name.bytes ? who->name : utf8_literal("?"), {storage, sizeof(storage)});
-            const UiRect a = avatar(s, tile, *who);
-            if (initials.bytes && ui_rect_intersects(a, clip) &&
-                !ui_text_output_push_owned(out, {initials, s.owner, a, ui_rect_intersection(clip, a),
-                                                 theme.tokens.text.on_accent, text_style_heading_2 | text_style_bold,
-                                                 UiTextAlignment::center, UiTextAlignment::center,
-                                                 TextWrapping::no_wrap, TextOverflow::clip}))
-                pen.fail();
-        }
+        // Initials are the tile's centred label; there is no avatar or avatar-sized hole.
+        char storage[16];
+        const auto initials =
+            ui_admin_initials(who->name.bytes ? who->name : utf8_literal("?"), {storage, sizeof(storage)});
+        const UiRect a = plate(tile, *who);
+        const UiRect shown = ui_rect_intersection(clip, a);
+        const float extent = minimum(ui_rect_width(a), ui_rect_height(a));
+        const u32 size = extent >= 140 ? text_style_heading_1 : text_style_heading_2;
+        if (initials.bytes && ui_rect_has_area(shown) &&
+            !ui_text_output_push_owned(out, {initials, s.owner, a, shown,
+                                             theme.tokens.text.on_accent, size | text_style_bold,
+                                             UiTextAlignment::center, UiTextAlignment::center,
+                                             TextWrapping::no_wrap, TextOverflow::clip}))
+            pen.fail();
     }
     return pen.ok();
 }

@@ -8,10 +8,9 @@ struct UiTextOutput;
 #if defined(MAICORD_TOUCH_SHELL)
 enum class UiIcon : u8;
 #endif
-// Call view: a header, a stage of participant avatar tiles (a responsive 16:9
+// Call view: a header, a stage of participant name/initial tiles (a responsive 16:9
 // grid, or one focused tile above a filmstrip) and a control bar. Pure geometry
-// and paint; the host projects participants and voice state and draws avatars
-// into ui_call_scene_tile_media rectangles.
+// and paint; the host projects participants and voice state. Avatars are removed.
 inline constexpr u32 kUiCallMaximumTiles = 64;
 inline constexpr u32 kUiCallNameBytes = 96;
 inline constexpr u32 kUiCallTitleBytes = 128;
@@ -96,16 +95,15 @@ struct UiCallParticipant {
     Utf8View name;                  // Copied by ui_call_scene_update.
     bool speaking, muted, deafened; // Muted/deafened include server state.
     bool self;
-    // The user has a custom avatar (drawn by the host over the placeholder);
-    // otherwise the tile shows initials on the identity colour.
+    // Kept for compatibility; avatars are removed and tiles always show initials
+    // on the identity colour.
     bool has_avatar;
     // A soundboard sound (or voice channel emoji) they just played: emoji and
     // sound name, shown briefly on the tile. Copied by ui_call_scene_update.
     Utf8View effect;
 #if defined(MAICORD_TOUCH_SHELL)
-    // A phone tile without a picture is filled with the avatar's dominant colour (0xRRGGBB) when tinted, as
-    // Discord's; else with the theme's tile colour. ring: the speaking ring's share of its width (0 none, 1 whole),
-    // which the host grows in and out on Discord's speaking spring.
+    // Kept for compatibility; avatar dominant-colour tints are removed (tile_tinted is false). ring: the speaking
+    // ring's share of its width (0 none, 1 whole), which the host grows in and out on Discord's speaking spring.
     u32 tile_rgb;
     bool tile_tinted;
     float ring;
@@ -118,7 +116,7 @@ struct UiCallParticipant {
 // beside the speakers. The header shows the live topic.
 inline constexpr u32 kUiCallStageAudienceShown = 32, kUiCallStageRequestsShown = 16;
 inline constexpr u32 kUiCallStageTopicBytes = 480, kUiCallStageNoticeBytes = 128;
-inline constexpr float kUiCallStageAudienceHeight = 96, kUiCallStageRequestsWidth = 264,
+inline constexpr float kUiCallStageAudienceHeight = 48, kUiCallStageRequestsWidth = 264,
                        kUiCallStageBannerHeight = 56, kUiCallStageRowHeight = 44;
 struct UiCallStagePerson {
     u64 user_id;
@@ -238,7 +236,7 @@ struct UiCallHit {
 struct UiCallTileMedia {
     u64 user_id;
     UiRect clip;
-    UiRect avatar;      // Avatar circle drawn inside the tile.
+    UiRect avatar;      // Empty: avatars are removed.
     UiRect rounded_clip;
     float radius;
 };
@@ -342,9 +340,8 @@ bool ui_call_scene_scroll(UiCallScene*, float x, float y, float delta) noexcept;
 bool ui_call_control_enabled(const UiCallScene&, UiCallControl) noexcept;
 // Bar grouping: controls sharing a group sit kUiCallGroupGap apart.
 u32 ui_call_control_group(UiCallControl) noexcept;
-// Identity colour for a participant (stable per user): the avatar-less
-// initials disc, and at a low alpha (ui_call_tile_tint of it) the tint over
-// an avatar tile's plate.
+// Identity colour for a participant (stable per user): the tile plate the
+// white initials sit on, and at a low alpha (ui_call_tile_tint of it) an overlay.
 Color ui_call_identity_color(const Theme&, u64 user_id) noexcept;
 Color ui_call_tile_tint(const Theme&, Color identity) noexcept;
 // Toggled controls (muted, deafened, fullscreen) paint in their active style.
@@ -356,13 +353,12 @@ Utf8View ui_call_scene_tooltip(const UiCallScene&, float x, float y, UiRect* anc
 bool ui_call_scene_tile_visible(const UiCallScene&, u32 tile) noexcept;
 const UiCallTile* ui_call_scene_find_tile(const UiCallScene&, u64 user_id) noexcept;
 bool ui_call_scene_tile_media(const UiCallScene&, u32 tile, UiCallTileMedia* output) noexcept;
-// Stage avatars outside the tiles (audience band, then hand-raise rows):
-// output->avatar is the circle; false past the last one.
+// Stage avatars are removed: always false and output->avatar stays empty.
 bool ui_call_scene_stage_avatar(const UiCallScene&, u32 index, UiCallTileMedia* output) noexcept;
 // Rectangle of a tile control (tile_fullscreen) for anchoring
 // menus and tooltips; empty when that tile does not show it now.
 UiRect ui_call_scene_tile_control(const UiCallScene&, u64 user_id, UiCallControl) noexcept;
-// Background, tile plates and avatar placeholders (below media).
+// Background and tile plates (below media).
 bool ui_call_scene_paint(const UiCallScene&, const Theme&, PaintStream*) noexcept;
 // Speaking rings, name pills, badges, hover buttons and the control bar (above media).
 bool ui_call_scene_paint_foreground(const UiCallScene&, const Theme&, PaintStream*) noexcept;

@@ -727,7 +727,7 @@ bool sheet_media(const UiGuildCardScene& s, u32 index, UiGuildCardMedia* output)
 // The adopt sheet (capture 26; DIPs from the content's top): "Server Tag" centred, the prompt under it, the
 // preview's three lines (the middle one is the account's, with the tag chip after its name), then the button. The
 // sample members' names and lines are dimmed.
-constexpr float kAdoptTitle = 28, kAdoptLine = 56, kAdoptAvatar = 40, kAdoptChip = 20, kAdoptChipBadge = 14;
+constexpr float kAdoptTitle = 28, kAdoptLine = 56, kAdoptChip = 20, kAdoptChipBadge = 14;
 constexpr float kAdoptButton = 48;
 constexpr char kAdoptSamples[] = "Mira\0anyone down for a match?\0Juno\0I'm in\0";
 constexpr Utf8View kAdoptPrompt =
@@ -751,12 +751,12 @@ void show_adopt(UiGuildCardScene& s, const UiGuildCardContent& content, const Ui
     const float prompt = measure(cache, kAdoptPrompt, kSheetBody, content_width, false, 30).height;
     d.prompt = {m, d.title.bottom + 20, width - m, d.title.bottom + 20 + maximum(kSheetLine, prompt)};
     float y = d.prompt.bottom + 12;
-    const float text = m + kAdoptAvatar + 12;
+    // Avatars are removed: the sample and account lines start at the sheet margin, names alone.
     for (u32 i = 0; i < 3; ++i, y += kAdoptLine) {
-        const float top = y + (kAdoptLine - kAdoptAvatar) * .5f;
-        d.avatars[i] = {m, top, m + kAdoptAvatar, top + kAdoptAvatar};
-        d.names[i] = {text, top, width - m, top + kAdoptAvatar * .5f};
-        d.messages[i] = {text, top + kAdoptAvatar * .5f, width - m, top + kAdoptAvatar};
+        const float top = y + (kAdoptLine - kSheetLine * 2) * .5f;
+        d.avatars[i] = {};
+        d.names[i] = {m, top, width - m, top + kSheetLine};
+        d.messages[i] = {m, top + kSheetLine, width - m, top + kSheetLine * 2};
     }
     // The account's name ellipsizes to leave the chip its room: the badge, 2 DIPs and the tag (as on author lines).
     const auto& own = d.names[1];
@@ -777,13 +777,8 @@ void show_adopt(UiGuildCardScene& s, const UiGuildCardContent& content, const Ui
 
 bool paint_adopt(const UiGuildCardScene& s, const Theme& theme, PaintStream* paint) noexcept {
     const auto& d = s.adopt;
-    const UiTouchTableColors colors = ui_touch_table_colors(theme);
     UiPaint p{paint, theme};
     p.clip(s.panel);
-    // The sample members' avatars are dimmed discs; the account's is the host's picture over a plate.
-    for (u32 i = 0; i < 3; ++i)
-        p.rounded(at(s, d.avatars[i]), i == 1 ? colors.tile : ui_theme_color_alpha(colors.tile, .5f),
-                  kAdoptAvatar * .5f);
     p.rounded(at(s, d.chip), theme.tokens.fill.muted, theme.scale.radius_sm);
     Color button = ui_hover_card_button_color(s, theme);
     if (s.action == UiGuildCardAction::adopting) button.alpha *= .5f;
@@ -803,13 +798,9 @@ bool adopt_text(const UiGuildCardScene& s, const Theme& theme, UiTextOutput* out
         owner, {s.tag, s.tag_bytes}, at(s, d.chip_text), colors.label, kTagStyle);
     for (u32 i = 0; i < 2; ++i) {
         const u32 line = i ? 2 : 0;
-        const Utf8View name = adopt_sample(2 * i);
-        text(owner, name, at(s, d.names[line]), dim, kSheetBody | text_style_bold)(
-            owner, adopt_sample(2 * i + 1), at(s, d.messages[line]), dim, kSheetBody)(
-            owner, {name.data, 1}, at(s, d.avatars[line]), dim, kSheetBody | text_style_bold, ui_text_center);
+        text(owner, adopt_sample(2 * i), at(s, d.names[line]), dim, kSheetBody | text_style_bold)(
+            owner, adopt_sample(2 * i + 1), at(s, d.messages[line]), dim, kSheetBody);
     }
-    if (!media_asset_key_valid(s.icon_key) && d.name_bytes)
-        text(owner, {d.name, 1}, at(s, d.avatars[1]), colors.label, kSheetBody | text_style_bold, ui_text_center);
     return text(owner, action_label(s.action), at(s, s.button), theme.tokens.emphasis.text, text_style_bold,
                 ui_text_center)
         .ok();
@@ -817,10 +808,7 @@ bool adopt_text(const UiGuildCardScene& s, const Theme& theme, UiTextOutput* out
 
 bool adopt_media(const UiGuildCardScene& s, u32 index, UiGuildCardMedia* output) noexcept {
     const auto& d = s.adopt;
-    if (index == 0 && media_asset_key_valid(s.icon_key)) {
-        *output = {s.icon_key, at(s, d.avatars[1]), s.panel, kAdoptAvatar * .5f, 1};
-        return true;
-    }
+    // Avatars are removed: the adopt sheet shows only the tag badge.
     if (index == 1 && media_asset_key_valid(s.badge_key)) {
         *output = {s.badge_key, at(s, d.chip_badge), s.panel, 0, 1};
         return true;

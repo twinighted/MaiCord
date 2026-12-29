@@ -546,15 +546,13 @@ void project_permissions(Bank& bank) noexcept {
         }
         u8 flags = ui_settings_presentation_compact;
         if (entry.id == p.selected_target) flags |= ui_settings_presentation_selected;
-        if (member) flags |= ui_settings_presentation_avatar;
         const u32 target = p.control_count;
         add_control(kTargetBase + order[i], name, Utf8View{bank.data + start, bank.used - start},
                     UiSettingsControlKind::action, true, false,
                     {UiSettingsVariant::standard, static_cast<u8>(flags | ui_settings_presentation_accent),
                      kUiSettingsNoDefault})
             .action_label = entry.id == p.identity.guild_id || !edit ? Utf8View{} : utf8_literal("Remove");
-        if (member && target < kControlCapacity)
-            p.avatar_media[target] = application_user_avatar_media(entry.id);
+        static_cast<void>(target);
         p.row_accent[order[i]] = member ? guild_person_color(entry.id) : (color ? color : guild_role_color_rgba(0));
     }
     const u32 selected = permission_overwrite_draft_find(p.overwrite_draft, p.selected_target);

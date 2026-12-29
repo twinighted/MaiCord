@@ -72,35 +72,6 @@ constexpr TextLook kLookDraft{.vertical = UiTextAlignment::start,
                               .overflow = TextOverflow::clip};
 constexpr TextLook kLookTop{.vertical = UiTextAlignment::start};
 constexpr TextLook kLookGroup{.style_flags = text_style_subtext | text_style_bold};
-// A member list letter tile's initials: centred, bold, copied from the caller's buffer.
-constexpr TextLook kLookInitials{.style_flags = text_style_bold,
-                                 .horizontal = UiTextAlignment::center,
-                                 .vertical = UiTextAlignment::center,
-                                 .overflow = TextOverflow::clip,
-                                 .owned = true};
-
-// Up to two initials from a member's display name for the letter-tile avatar (uppercased ASCII first letters).
-Utf8View member_initials(Utf8View label, const Slice<char>& storage) noexcept {
-    u32 used = 0, words = 0;
-    bool boundary = true;
-    for (u32 offset = 0; offset < label.bytes && words < 2;) {
-        const auto scalar = utf8_decode_one(label.data + offset, label.bytes - offset);
-        if (!scalar.valid) break;
-        const bool space = scalar.codepoint == ' ' || scalar.codepoint == '-' || scalar.codepoint == '_';
-        if (boundary && !space && words == 1 && scalar.codepoint >= 'a' && scalar.codepoint <= 'z') break;
-        if (boundary && !space) {
-            if (used + scalar.width > storage.count) break;
-            for (u32 i = 0; i < scalar.width; ++i) storage[used + i] = label.data[offset + i];
-            if (scalar.width == 1 && storage[used] >= 'a' && storage[used] <= 'z')
-                storage[used] = static_cast<char>(storage[used] - 32);
-            used += scalar.width;
-            ++words;
-        }
-        boundary = space;
-        offset += scalar.width;
-    }
-    return {storage.data, used};
-}
 constexpr TextLook kLookCount{.style_flags = kTextStyleSizeCodeXs, .overflow = TextOverflow::clip, .owned = true};
 
 bool append_command(const UiWidgetManager& manager, UiWidgetHandle owner, const Utf8View& text,
@@ -213,9 +184,6 @@ static __declspec(noinline) bool title_output(const UiScene& scene, const ChatSt
     // their baselines in opposite directions.
     title_text_rectangle.top = title->rectangle.top;
     title_text_rectangle.bottom = title->rectangle.bottom;
-    if (title_label && selected_channel && channel_is_private(selected_channel->type) &&
-        scene.view != UiShellView::friends)
-        title_text_rectangle.left += kUiPrivateHeaderAvatar + 8.0f;
     // A one-to-one DM's name wears its peer's display-name font and effect, as in the DM list.
     TextLook title_look = selected_channel && channel_is_private(selected_channel->type) ? kLookLineOwned : kLookLine;
     UiTextEffect title_effect;
@@ -300,7 +268,7 @@ static __declspec(noinline) bool footer_output(const UiScene& scene, const ChatS
         const auto* self = user_store_find(*users, state.self_user_id);
         if (self) {
             auto r = footer->rectangle;
-            r.left += 52;
+            r.left += 16;
             r.right -= navigation.voice_panel ? kUiVoiceAccountButtonsWidth + 4 : 44;
             r.top += 6;
             r.bottom = r.top + 22;
@@ -1081,23 +1049,7 @@ bool shell_text_presentation_member_output(const MemberListScene& member_list, c
         const bool offline = !group && row.source_row.status == GuildMemberStatus::offline;
         const bool hovered = hovered_row == &row;
         if (offline && !hovered) color.alpha = .4f;
-        // Initials are only a placeholder: a row whose avatar image resolves (a server avatar or the shared
-        // default/user avatar) shows the picture, so the letters must not draw over it.
-        AvatarMedia plain_avatar{};
-        ProfileMedia custom_avatar{};
-        const bool avatar_resolved = !group && (member_plain_avatar_resolve(*member_scene, index, &plain_avatar) ||
-                                                member_media_resolve(*member_scene, index, MemberMedia::avatar, &custom_avatar));
-        if (const UiLayoutNode* avatar = group || avatar_resolved ? nullptr : member_list_scene_layout_node(*member_scene, row.avatar);
-            avatar && avatar->content_rectangle.right > avatar->content_rectangle.left) {
-            char initials_storage[16];
-            const auto initials = member_initials(name, {initials_storage, sizeof(initials_storage)});
-            Color ink = theme.text_primary;
-            if (offline && !hovered) ink.alpha = .4f;
-            if (initials.bytes &&
-                !append_command(member_scene->widgets, row.avatar, initials, avatar->content_rectangle,
-                                avatar->clip_rectangle, ink, stream, kLookInitials))
-                return false;
-        }
+        // Avatars are removed: a member row shows its name alone, with no initials disc.
         auto r = label->content_rectangle;
         const auto* global = user_appearance_find(member_scene->users->appearance, row.user_id);
         const auto* guild = user_appearance_find(member_scene->users->appearance, row.user_id,

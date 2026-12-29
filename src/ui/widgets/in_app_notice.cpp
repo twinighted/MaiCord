@@ -113,22 +113,18 @@ void place(UiInAppNoticeScene* s, const UiInAppNoticeEnvironment& env) noexcept 
     const float left = v.left + env.safe.left + kUiInAppNoticeMargin,
                 right = v.right - env.safe.right - kUiInAppNoticeMargin;
     const float width = maximum(1.f, minimum(kUiInAppNoticeMaximumWidth, right - left));
-    const float text_width =
-        maximum(1.f, width - kUiInAppNoticePadding * 2 - kUiInAppNoticeAvatar - kUiInAppNoticeGap);
+    const float text_width = maximum(1.f, width - kUiInAppNoticePadding * 2);
     if (s->measured_serial != s->serial || ui_rect_width(s->viewport) != ui_rect_width(v))
         measure_card(s, env, text_width);
-    const float content = maximum(kUiInAppNoticeAvatar,
-                                  kUiInAppNoticeLine + s->preview_line * static_cast<float>(s->preview_lines));
+    const float content = kUiInAppNoticeLine + s->preview_line * static_cast<float>(s->preview_lines);
     const float height = minimum(kUiInAppNoticeMaximumHeight, content + kUiInAppNoticePadding * 2);
     const float x = (left + right - width) * .5f, top = v.top + env.safe.top + kUiInAppNoticeTop;
     const UiRect card{x, top, x + width, top + height};
-    const float inner = card.top + kUiInAppNoticePadding, text_left = card.left + kUiInAppNoticePadding +
-                                                                   kUiInAppNoticeAvatar + kUiInAppNoticeGap;
+    const float inner = card.top + kUiInAppNoticePadding, text_left = card.left + kUiInAppNoticePadding;
     const float text_right = card.right - kUiInAppNoticePadding;
     if (!ui_rect_equal(card, s->card)) ++s->revision;
     s->card = card;
-    s->avatar = {card.left + kUiInAppNoticePadding, inner, card.left + kUiInAppNoticePadding + kUiInAppNoticeAvatar,
-                 inner + kUiInAppNoticeAvatar};
+    s->avatar = {}; // No avatar: the author and preview start at the card's padding.
     // The header: the author (2 to its right), the row's gap of 8, then "·" between margins of 2, a gap of 2 and the
     // location, which takes what is left of the line.
     const float line = inner + kUiInAppNoticeLine;
@@ -316,12 +312,11 @@ bool ui_in_app_notice_paint(const UiInAppNoticeScene& s, const Theme& theme, Pai
     if (!ui_in_app_notice_visible(s)) return true;
     const UiRect r = s.card;
     const UiSurfaceStyle style = ui_surface_style(theme, UiElevation::popover);
-    // The avatar's placeholder circle: the renderer puts the avatar over it once it is resident.
+    // Avatars are removed: the card shows its text over the plain surface, with no picture circle.
     bool ok = paint_stream_push_clip(paint, s.viewport) &&
               ui_surface_shadow_paint(paint, r, theme, UiElevation::popover, kUiInAppNoticeRadius) &&
               ui_surface_paint_material(paint, r, theme, style, kUiInAppNoticeRadius, style.fill,
-                                        theme.tokens.border.outline, 1) &&
-              paint_stream_push_rounded(paint, s.avatar, theme.avatar_placeholder, kUiInAppNoticeAvatar * .5f);
+                                        theme.tokens.border.outline, 1);
     // The countdown along the card's foot, through a clip of its own (the stream's second from here, which the
     // renderer narrows each frame): its left end keeps the card's corner, its right end slides left.
     ok = ok && paint_stream_push_clip(paint, s.bar) &&

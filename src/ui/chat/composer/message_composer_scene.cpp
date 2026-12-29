@@ -1233,13 +1233,9 @@ MessageComposerSceneResult message_composer_scene_update(
     return MessageComposerSceneResult{MessageComposerSceneError::none, changed};
 }
 
-UiRect message_composer_scene_command_avatar(const MessageComposerScene& scene) noexcept {
-    if (!scene.active || scene.command.avatar.kind == MediaAssetKind::none) return {};
-    const auto* attachment = message_composer_scene_layout_node(scene, MessageComposerControl::add_attachment);
-    const float extent = ui_theme_metrics(scene.theme_styles).menu_icon;
-    const float x = (attachment->rectangle.left + attachment->rectangle.right) * .5f;
-    const float y = (attachment->rectangle.top + attachment->rectangle.bottom) * .5f;
-    return {x - extent * .5f, y - extent * .5f, x + extent * .5f, y + extent * .5f};
+UiRect message_composer_scene_command_avatar(const MessageComposerScene&) noexcept {
+    // App avatars are removed: no picture sits on the composer's command button.
+    return {};
 }
 
 MessageComposerControl message_composer_scene_hit_test(const MessageComposerScene& scene, float x,

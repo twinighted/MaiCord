@@ -42,7 +42,6 @@
 #include "maicord/app/voice/call_phone.hpp"
 #include "maicord/render/d3d11/renderer.hpp"
 #include "maicord/ui/chat/messages/touch.hpp"
-#include "maicord/ui/media/avatar_media.hpp"
 #include "maicord/ui/shell/popup_scene.hpp"
 #include "maicord/ui/shell/presentation.hpp"
 #include "maicord/ui/widgets/icon.hpp"
@@ -181,8 +180,8 @@ void add_participant(u32* count, u64 user_id, u32 flags, bool self) noexcept {
     UiCallParticipant p{};
     p.user_id = user_id;
     p.name = nickname.bytes ? nickname : user ? user_store_name(ui.user_store, *user) : Utf8View{};
-    // The renderer draws custom avatars over the placeholder; others show initials.
-    p.has_avatar = user && user->avatar_hash_bytes && user_avatar_variant(user_store_avatar_hash(*user)) != 0;
+    // Avatars are removed: every call tile shows initials and the name pill.
+    p.has_avatar = false;
     p.speaking = (flags & voice_speaking) != 0;
     p.muted = (flags & (voice_mute | voice_self_mute)) != 0;
     p.deafened = (flags & (voice_deaf | voice_self_deaf)) != 0;
@@ -541,13 +540,9 @@ bool open_details_sheet() noexcept {
     view->people_bytes = 0;
     for (u32 i = 0; i < view->scene.participant_count; ++i) {
         const auto& p = view->scene.participants[i];
-        const auto* user = user_store_find(ui.user_store, p.user_id);
-        if (!user) continue;
+        if (!p.user_id) continue;
         PopupItem& item = items[count++];
-        popup_item_set(&item, p.name, popup_action_call_member_first + i,
-                       static_cast<u16>(popup_item_enabled | popup_item_avatar));
-        item.media_id = p.user_id;
-        item.media_variant = user_avatar_variant(user_store_avatar_hash(*user));
+        popup_item_set(&item, p.name, popup_action_call_member_first + i, popup_item_enabled);
         const u32 room = sizeof(view->people_label) - view->people_bytes;
         if (view->people_bytes && room > 2) {
             copy_bytes(view->people_label + view->people_bytes, ", ", 2);
@@ -890,18 +885,9 @@ void application_call_synchronize() noexcept {
             const Utf8View shown = p.name.bytes ? p.name : utf8_literal("Unknown user");
             p.name_width = shell_text_width(&g_app.account_ui->text_measure_cache, p.user_id,
                                             kShellMeasureTouchCallName, shown, kShellTouchCallNameStyle, page_width);
-            const auto* user = p.has_avatar ? user_store_find(g_app.account_ui->user_store, p.user_id) : nullptr;
-            u32 t = 0;
-            while (t < view->tint_count && view->tints[t].user_id != p.user_id) ++t;
-            MediaAssetKey key{};
-            if (t == view->tint_count && user && view->tint_count < kUiCallMaximumTiles &&
-                avatar_media_key(user->id, user_store_avatar_hash(*user), &key) &&
-                renderer_media_dominant_color(&g_app.renderer, key, &view->tints[t].rgb))
-                view->tints[view->tint_count++].user_id = p.user_id;
-            if (t < view->tint_count) {
-                p.tile_rgb = view->tints[t].rgb;
-                p.tile_tinted = true;
-            }
+            // Avatar dominant-colour tints are removed: tiles use the participant's identity colour.
+            p.tile_rgb = 0;
+            p.tile_tinted = false;
         }
     }
     // A page that rises over the shell's pages (You, Settings) covers the floating tile at rest, as Discord's do: the

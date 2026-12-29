@@ -153,13 +153,13 @@ static CardParts card_parts(const UiRect& card, UiForumLayout layout, const UiFo
     parts.title = {card.left + inset, y, right, y + 22};
     y += 24;
     const float footer = card.bottom - inset - s.avatar;
-    parts.avatar = {card.left + inset, footer, card.left + inset + s.avatar, footer + s.avatar};
     if (layout == UiForumLayout::list) {
         const float lines = post.tag_count ? 1.f : 2.f;
         parts.preview = {card.left + inset, y, right, minimum(footer - 4, y + 20 * lines)};
     }
     const float split = card.left + (card.right - card.left) * .5f;
-    parts.author = {parts.avatar.right + 6, footer, maximum(parts.avatar.right + 6, split - 4), footer + s.avatar};
+    // Avatars are removed: the author line starts at the card's text inset.
+    parts.author = {card.left + inset, footer, maximum(card.left + inset, split - 4), footer + s.avatar};
     parts.meta = {split, footer, layout == UiForumLayout::list ? right : card.right - inset, footer + s.avatar};
     return parts;
 }
@@ -325,18 +325,11 @@ float ui_forum_touch_card_height(const UiForumPost& post) noexcept {
 Utf8View ui_forum_sort_label(UiForumSort sort) noexcept {
     return sort == UiForumSort::creation_date ? utf8_literal("Creation date") : utf8_literal("Latest activity");
 }
-bool ui_forum_channel_avatar(const UiThreadBrowserScene& s, u32 index, UiRect* rectangle, UiRect* clip) noexcept {
-    if (!active(s) || index >= s.count || !s.backing->rows[index].generation) return false;
-    const auto& post = s.view->forum->posts[index];
-    if (!post.author_id) return false;
-#if defined(MAICORD_TOUCH_SHELL)
-    // A touch card names its author with no picture.
-    if (s.touch) return false;
-#endif
-    const auto card = s.backing->cards[index];
-    *rectangle = card_parts(card, s.view->forum->layout, post).avatar;
-    *clip = ui_rect_intersection(ui_rect_intersection(card, s.body), *rectangle);
-    return ui_rect_has_area(*clip);
+// Avatars are removed: a forum post card has no avatar media.
+bool ui_forum_channel_avatar(const UiThreadBrowserScene&, u32, UiRect* rectangle, UiRect* clip) noexcept {
+    if (rectangle) *rectangle = {};
+    if (clip) *clip = {};
+    return false;
 }
 bool ui_forum_channel_media(const UiThreadBrowserScene& s, u32 index, UiRect* rectangle, UiRect* clip) noexcept {
     if (!active(s) || index >= s.count || !s.backing->rows[index].generation) return false;
@@ -395,7 +388,6 @@ bool ui_forum_channel_paint(const UiThreadBrowserScene& s, const Theme& t, Paint
         if (post.pinned)
             p.icon(UiIcon::pin, ui_rect_edges(parts.title, ui_end(-18), ui_start(3), ui_end(-2), ui_start(19)),
                    t.text_secondary);
-        if (post.author_id) p.rounded(parts.avatar, t.avatar_placeholder, style.avatar * .5f);
         if (post.metadata_known)
             p.icon(UiIcon::message_text, ui_rect_edges(parts.meta, ui_start(0), ui_start(2), ui_start(16), ui_start(18)),
                    t.text_secondary);

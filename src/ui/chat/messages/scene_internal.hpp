@@ -40,16 +40,14 @@ inline float message_em(const MessageScene& scene) noexcept {
 }
 inline float content_height(const MessageScene& scene) noexcept { return message_em(scene) * 1.3125f; }
 inline bool compact(const MessageScene& scene) noexcept { return scene.display.compact; }
-// Compact: the avatar column becomes the timestamp column (width by clock
-// shape); the name starts one gap after it. Every compact row, grouped or
-// not, owns that column so the hidden timestamp of a grouped row keeps the
-// name aligned.
+// Compact: the gutter is the timestamp column (width by clock shape); the
+// name starts one gap after it. Cozy rows have no avatar column: the body
+// starts at the message's left padding and takes the full row width.
 inline float avatar_width(const MessageScene& scene) noexcept {
-    return compact(scene) ? message_em(scene) * message_scene_compact_clock_em(scene.display.clock)
-                          : metrics(scene).message_avatar;
+    return compact(scene) ? message_em(scene) * message_scene_compact_clock_em(scene.display.clock) : 0.0f;
 }
 inline float avatar_gap(const MessageScene& scene) noexcept {
-    return compact(scene) ? message_em(scene) * kMessageSceneCompactGapEm : metrics(scene).message_avatar_gap;
+    return compact(scene) ? message_em(scene) * kMessageSceneCompactGapEm : 0.0f;
 }
 inline float reply_height(const MessageScene& scene) noexcept { return message_em(scene) * 1.375f; }
 inline float available_text_width(const MessageScene& scene, const UiRect& viewport) noexcept {

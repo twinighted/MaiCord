@@ -410,8 +410,9 @@ float message_scene_reply_indent(const MessageScene&) noexcept;
 float message_scene_reply_line_height(const MessageScene&) noexcept;
 // Remeasures every row, e.g. after message_rich_set_display changed geometry.
 void message_scene_invalidate_geometry(MessageScene*) noexcept;
-constexpr bool message_scene_avatar_visible(const MessageScene& scene, const MessageSceneRowWidget& row) noexcept {
-    return !row.grouped && !row.forwarded_snapshot && !scene.display.compact;
+constexpr bool message_scene_avatar_visible(const MessageScene&, const MessageSceneRowWidget&) noexcept {
+    // User avatars are removed from message rows.
+    return false;
 }
 
 bool message_scene_bind_poll_source(MessageScene*, const MessageScenePollBinding*) noexcept;

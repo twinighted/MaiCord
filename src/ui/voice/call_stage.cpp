@@ -13,8 +13,8 @@ UiRect centered(float x, float y, float width, float height) noexcept {
     return {x - width * .5f, y - height * .5f, x + width * .5f, y + height * .5f};
 }
 namespace {
-constexpr float kPad = 12, kAvatar = 40, kAvatarStep = 48, kRowAvatar = 28, kInviteWidth = 72, kButtonHeight = 32,
-                kAcceptWidth = 96, kStartWidth = 104, kEndWidth = 92, kIconButton = 32;
+constexpr float kPad = 12, kInviteWidth = 72, kButtonHeight = 32, kAcceptWidth = 96, kStartWidth = 104,
+                kEndWidth = 92, kIconButton = 32;
 
 u8 format(char* output, u32 capacity, Utf8View prefix, u32 value) noexcept {
     u32 at = utf8_copy_truncated(output, capacity, prefix);
@@ -25,25 +25,6 @@ u8 format(char* output, u32 capacity, Utf8View prefix, u32 value) noexcept {
 }
 inline UiRect control(const UiCallScene& s, UiCallControl c) noexcept {
     return s.controls[static_cast<u32>(c)];
-}
-// Audience slots that fit the band; the last one turns into "+K" on overflow.
-inline u32 audience_slots(const UiCallScene& s) noexcept {
-    if (!ui_rect_has_area(s.stage_audience)) return 0;
-    const float width = ui_rect_width(s.stage_audience) - 2 * kPad + (kAvatarStep - kAvatar);
-    return width > kAvatarStep ? static_cast<u32>(width / kAvatarStep) : 0;
-}
-u32 audience_drawn(const UiCallScene& s) noexcept {
-    const u32 slots = audience_slots(s);
-    const u32 shown = minimum(s.stage_audience_shown, slots);
-    return s.stage_audience_count > shown && shown == slots && shown ? shown - 1 : shown;
-}
-inline bool audience_more(const UiCallScene& s) noexcept {
-    return audience_slots(s) && s.stage_audience_count > audience_drawn(s);
-}
-UiRect audience_slot(const UiCallScene& s, u32 index) noexcept {
-    const auto& a = s.stage_audience;
-    const float left = a.left + kPad + static_cast<float>(index) * kAvatarStep;
-    return {left, a.top + 40, left + kAvatar, a.top + 40 + kAvatar};
 }
 inline UiRect audience_label(const UiCallScene& s) noexcept {
     const auto& a = s.stage_audience;
@@ -58,11 +39,6 @@ inline UiRect request_row(const UiCallScene& s, u32 index) noexcept {
     const auto& r = s.stage_requests;
     const float top = r.top + 40 + static_cast<float>(index) * kUiCallStageRowHeight;
     return {r.left, top, r.right, top + kUiCallStageRowHeight};
-}
-UiRect request_avatar(const UiCallScene& s, u32 index) noexcept {
-    const auto row = request_row(s, index);
-    const float y = (row.top + row.bottom) * .5f;
-    return {row.left + kPad, y - kRowAvatar * .5f, row.left + kPad + kRowAvatar, y + kRowAvatar * .5f};
 }
 inline UiRect requests_label(const UiCallScene& s) noexcept {
     const auto& r = s.stage_requests;
@@ -115,9 +91,7 @@ UiRect layout(UiCallScene& s, UiRect area, float gap) noexcept {
         s.stage_requests = {area.right - kUiCallStageRequestsWidth, area.top, area.right, area.bottom};
         area.right = s.stage_requests.left - gap;
     }
-    s.stage_text_bytes[1] =
-        audience_more(s) ? format(s.stage_text[1], 32, utf8_literal("+"), s.stage_audience_count - audience_drawn(s))
-                         : 0;
+    s.stage_text_bytes[1] = 0;
     s.stage_speakers = area;
     return area;
 }
@@ -238,11 +212,7 @@ bool paint(PaintStream* out, const UiCallScene& s, const Theme& theme) noexcept 
         if (ui_rect_has_area(*r))
             p.use<ui_surface_paint>(*r, theme, UiElevation::card, theme.scale.radius_md, &fill,
                                     &theme.tokens.border.subtle);
-    // Avatar placeholders; the host draws pictures over them.
-    UiCallTileMedia media{};
-    for (u32 i = 0; p && avatar(s, i, &media); ++i)
-        p.rounded(media.avatar, theme.avatar_placeholder, ui_rect_width(media.avatar) * .5f);
-    if (audience_more(s)) p.rounded(audience_slot(s, audience_drawn(s)), theme.surface_high, kAvatar * .5f);
+    // Avatars are removed: the panels carry text and request names only.
     return p.end();
 }
 
@@ -318,12 +288,6 @@ void text(UiTextPen<UiTextClip::label>& pen, const UiCallScene& s, const Theme& 
         auto line = pen.in(a);
         line(owner, {s.stage_text[0], s.stage_text_bytes[0]}, audience_label(s), theme.tokens.text.muted,
              text_style_subtext | text_style_bold);
-        if (s.stage_text_bytes[1])
-            line(owner, {s.stage_text[1], s.stage_text_bytes[1]}, audience_slot(s, audience_drawn(s)),
-                 theme.tokens.text.normal, text_style_subtext | text_style_bold, ui_text_center);
-        if (!s.stage_audience_count)
-            line(owner, utf8_literal("No one is listening yet"), {a.left + kPad, a.top + 40, a.right - kPad, a.top + 80},
-                 theme.tokens.text.muted, text_style_subtext);
     }
     if (ui_rect_has_area(s.stage_requests)) {
         const auto& r = s.stage_requests;
@@ -334,7 +298,7 @@ void text(UiTextPen<UiTextClip::label>& pen, const UiCallScene& s, const Theme& 
             const auto row = request_row(s, i);
             const auto invite = invite_button(s, i);
             line(owner, person_name(s.stage_people[kUiCallStageAudienceShown + i]),
-                 {row.left + kPad + kRowAvatar + 8, row.top, invite.left - 8, row.bottom}, theme.tokens.text.normal);
+                 {row.left + kPad, row.top, invite.left - 8, row.bottom}, theme.tokens.text.normal);
             pen.in(ui_rect_intersection(r, invite))(owner, utf8_literal("Invite"), invite, on_accent, button_style,
                                                     ui_text_center);
         }
@@ -347,21 +311,10 @@ void text(UiTextPen<UiTextClip::label>& pen, const UiCallScene& s, const Theme& 
 }
 
 bool avatar(const UiCallScene& s, u32 index, UiCallTileMedia* output) noexcept {
-    if (!s.active || !s.stage_active) return false;
-    const u32 audience = audience_drawn(s);
-    UiRect circle{}, clip{};
-    u64 user = 0;
-    if (index < audience) {
-        circle = audience_slot(s, index);
-        clip = s.stage_audience;
-        user = s.stage_people[index].user_id;
-    } else if (index - audience < request_rows(s)) {
-        const u32 row = index - audience;
-        circle = request_avatar(s, row);
-        clip = s.stage_requests;
-        user = s.stage_people[kUiCallStageAudienceShown + row].user_id;
-    } else return false;
-    *output = {user, clip, circle, {}, ui_rect_width(circle) * .5f};
-    return true;
+    // Stage avatars are removed: there is no avatar circle to resolve.
+    (void)s;
+    (void)index;
+    (void)output;
+    return false;
 }
 } // namespace maicord::call_stage

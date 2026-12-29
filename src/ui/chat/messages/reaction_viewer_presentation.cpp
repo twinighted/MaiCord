@@ -19,7 +19,7 @@ constexpr Utf8View kTruncated = utf8_literal("Some reactions aren't shown");
 #if defined(MAICORD_TOUCH_SHELL)
 // The touch sheet (reaction_viewer.hpp, ReactionViewer::touch): the sheet with its top corners and drag handle (its host
 // poses it and draws the scrim under it: renderer_set_sheet_pose), the selected tab's fill (Discord's selected
-// interactive background), the hairline under the strip, each user's avatar well and an app's APP tag.
+// interactive background), the hairline under the strip and an app's APP tag.
 bool touch_paint(const ReactionViewer& viewer, const Theme& theme, PaintStream* paint) noexcept {
     const UiTouchTableColors c = ui_touch_table_colors(theme);
     const UiRect p = viewer.panel, strip = viewer.header;
@@ -39,12 +39,6 @@ bool touch_paint(const ReactionViewer& viewer, const Theme& theme, PaintStream* 
         if (index == viewer.selected_aggregate) pen.rounded(tab, c.tile, kUiTouchTileRadius);
     }
     pen.unclip().clip(viewer.body);
-    for (u32 index = viewer.first_user; pen && index < viewer.user_count; ++index) {
-        const UiRect row = reaction_viewer_user_rectangle(viewer, index);
-        if (!ui_rect_has_area(row)) break;
-        const float mid = (row.top + row.bottom) * 0.5f, half = kReactionViewerTouchAvatar * 0.5f;
-        pen.rounded({row.left, mid - half, row.left + kReactionViewerTouchAvatar, mid + half}, c.tile, half);
-    }
     return pen.end();
 }
 
@@ -77,7 +71,8 @@ bool touch_text(const ReactionViewer& viewer, const Theme& theme, UiTextOutput* 
                                  b.right - kUiTouchCardMargin, b.top},
                           c.label, kTextStyleSizeCodeMd);
     auto body = text.in(b);
-    const float left = kReactionViewerTouchAvatar + 12.0f;
+    // Avatars are removed: each name starts at the row's left padding.
+    const float left = 12.0f;
     for (u32 index = viewer.first_user; text.ok() && index < viewer.user_count; ++index) {
         const UiRect row = reaction_viewer_user_rectangle(viewer, index);
         if (!ui_rect_has_area(row)) break;
@@ -123,10 +118,6 @@ bool reaction_viewer_presentation_build(const ReactionViewer& viewer, const Them
         const UiRect row = reaction_viewer_user_rectangle(viewer, index);
         if (!ui_rect_has_area(row)) break;
         if (index == viewer.hovered_user) p.rounded_border(row, hover, hover, 4.0f, 0.0f);
-        const float avatar_extent = 32.0f;
-        const float avatar_top = (row.top + row.bottom - avatar_extent) * 0.5f;
-        p.rounded_border({row.left, avatar_top, row.left + avatar_extent, avatar_top + avatar_extent}, theme.interactive,
-                         theme.interactive, avatar_extent * 0.5f, 0.0f);
         if ((viewer.users[index].flags & reaction_viewer_user_bot) != 0) {
             // The APP tag: 16 DIPs of the brand fill (badge.hpp).
             p.rounded({row.right - 42.0f, (row.top + row.bottom) * 0.5f - 8.0f, row.right,
@@ -172,7 +163,8 @@ bool reaction_viewer_text_presentation_build_output(const ReactionViewer& viewer
         const UiRect row = reaction_viewer_user_rectangle(viewer, index);
         if (!ui_rect_has_area(row)) break;
         const ReactionViewerUser& user = viewer.users[index];
-        const float text_left = row.left + 44.0f;
+        // Avatars are removed: the name column starts at the row's leading edge.
+        const float text_left = row.left + 4.0f;
         body(owner, reaction_viewer_user_name(viewer, user), UiRect{text_left, row.top + 2.0f, row.right, row.top + 24.0f},
              theme.text_primary, text_style_bold);
         body(owner, reaction_viewer_user_username(viewer, user),
