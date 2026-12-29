@@ -36,7 +36,7 @@ __forceinline void heap_free(void* block) noexcept {
 }
 
 // Sets the allocator up for a low working set: Windows enables the low-fragmentation heap for the process heap.
-__forceinline void heap_prepare() noexcept {
+MAICORD_ANY_PROCESSOR__forceinline void heap_prepare() noexcept {
 #if defined(_WIN32)
     u32 lfh = 2; // HeapLowFragmentation (HeapCompatibilityInformation)
     HeapSetInformation(process_heap(), HeapCompatibilityInformation, &lfh, sizeof(lfh));
