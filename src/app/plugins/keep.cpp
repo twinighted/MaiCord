@@ -281,6 +281,16 @@ void keep_clear() noexcept {
     g_store = nullptr;
 }
 
-KeepStats keep_stats() noexcept { return g_store ? KeepStats{g_store->count} : KeepStats{}; }
+KeepStats keep_stats() noexcept {
+    KeepStats stats{};
+    if (!g_store) return stats;
+    stats.messages = g_store->count;
+    for (const auto& record : g_store->records) {
+        if (!record.occupied) continue;
+        if (record.deleted) ++stats.deleted;
+        if (record.edit_count) ++stats.edited;
+    }
+    return stats;
+}
 
 }

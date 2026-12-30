@@ -28,6 +28,8 @@ struct KeepInfo {
 
 struct KeepStats {
     u32 messages;
+    u32 deleted;
+    u32 edited;
 };
 
 // Keeps a deleted message as a tombstone. False when it could not be stored (no memory,

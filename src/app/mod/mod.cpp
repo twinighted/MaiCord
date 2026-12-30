@@ -86,9 +86,11 @@ void load_switches(ModState& s) noexcept {
     u32 read = 0;
     const bool whole = file_read(file, &record, sizeof(record), &read);
     file_close(file);
+    const u32 stored = record.checksum;
+    record.checksum = 0; // the checksum covers the record with its own field zero (save_switches hashes it so)
     if (!whole || read != sizeof(record) || record.magic != kSwitchMagic || record.reserved[0] || record.reserved[1] ||
         record.reserved[2] || (record.flags & ~(kKeepDeletedBit | kKeepEditsBit | kCleanLinksBit)) ||
-        record.checksum != switch_checksum(reinterpret_cast<const u8*>(&record), sizeof(record)))
+        stored != switch_checksum(reinterpret_cast<const u8*>(&record), sizeof(record)))
         return;
     s.flags.keep_deleted = (record.flags & kKeepDeletedBit) != 0;
     s.flags.keep_edits = (record.flags & kKeepEditsBit) != 0;
@@ -111,6 +113,11 @@ void save_switches(const ModState& s) noexcept {
 void install_retains() noexcept {
     g_message_retain_query = keep_is_deleted;
     g_app.message_view.timeline.retains = true;
+}
+
+void uninstall_retains() noexcept {
+    if (g_message_retain_query == keep_is_deleted) g_message_retain_query = nullptr;
+    g_app.message_view.timeline.retains = false;
 }
 
 // The tombstone rows of the timeline, removed (the keep store is gone or the account changed).
@@ -369,7 +376,7 @@ u32 clean_links(const char* input, u32 bytes, char* output) noexcept {
                 while (next < fragment && input[next] != '&') ++next;
                 u32 name_end = k;
                 while (name_end < next && input[name_end] != '=') ++name_end;
-                if (!tracking_parameter(input + k, name_end - k)) {
+                if (name_end > k && !tracking_parameter(input + k, name_end - k)) {
                     if (kept) output[out++] = '&';
                     for (u32 c = k; c < next; ++c) output[out++] = input[c];
                     kept = true;
@@ -395,6 +402,7 @@ void application_mod_initialize() noexcept {
 }
 
 void application_mod_shutdown() noexcept {
+    uninstall_retains();
     drop_tombstone_rows();
     keep_clear();
 }
@@ -471,12 +479,14 @@ bool application_mod_toggle(SettingBinding binding, bool checked) noexcept {
         s.seen_channel = 0;
     } else if (!s.flags.keep_deleted && !s.flags.keep_edits) {
         // Both switches off: nothing stays in the store, and the pool pages go back to the system.
+        uninstall_retains();
         drop_tombstone_rows();
         keep_clear();
         s.seen_kept = 0xFFFFFFFFu;
         s.seen_channel = 0;
     } else if (binding == SettingBinding::hub_keep_deleted) {
         // Deleted texts leave RAM; the store keeps the edit history alone.
+        uninstall_retains();
         drop_tombstone_rows();
         keep_forget_deleted();
     } else if (binding == SettingBinding::hub_keep_edits && !checked) {
@@ -509,7 +519,8 @@ Utf8View application_mod_description(SettingBinding binding) noexcept {
     if (binding != SettingBinding::hub_keep_deleted && binding != SettingBinding::hub_keep_edits) return {};
     const bool deleted = binding == SettingBinding::hub_keep_deleted;
     char* text = texts[deleted ? 0 : 1];
-    const u32 kept = keep_stats().messages;
+    const KeepStats stats = keep_stats();
+    const u32 kept = deleted ? stats.deleted : stats.edited;
     u32 at = append_text(text, 0, deleted ? "Kept in RAM only: " : "Earlier texts kept in RAM only for ");
     at += decimal_write(text + at, kept);
     if (deleted) at = append_text(text, at, kept == 1 ? " message in memory." : " messages in memory.");

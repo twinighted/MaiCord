@@ -47,7 +47,7 @@ constexpr u32 kSystemFileShare = kFileShareRead | kFileShareWrite;
 // directory, so the bytes are linked into the image and written to the cache directory on start, where the font index
 // opens the face like any other file. A cache the system clears costs only the next start the 39 KB write.
 constexpr wchar_t kInterfaceFaceFile[] = L"FredokaOne.ttf";
-// The Windows host's flag set leaves -Wc++26-extensions on, where #embed is an error (as in effect_inputs.cpp).
+// As in effect_inputs.cpp: #embed is a C++2c extension, and a flag set that keeps -Wc++26-extensions needs the pragma.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wc++26-extensions"
 constexpr u8 kInterfaceFace[] = {
