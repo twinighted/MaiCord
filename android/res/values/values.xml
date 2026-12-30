@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch theme: the splash and the window behind the first frame have the colour of that frame, so the splash goes
-     without a visible change (the splash takes the window background's colour when the theme sets no
-     windowSplashScreenBackground); the brand tile's colours for the icon. -->
+<!-- The launch theme: pure black behind the splash and the first frame (the client's AMOLED background is black), the
+     white Discord mark as the splash icon. MaiCord Mobile's launcher icon is the same mark on black (ic_launcher.xml). -->
 <resources>
-    <color name="background">#FF2A2A2E</color>
-    <color name="brand">#FF8B5CF6</color>
+    <color name="background">#FF000000</color>
+    <color name="brand">#FF000000</color>
     <style name="Launch" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
     </style>
 </resources>

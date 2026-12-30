@@ -246,6 +246,15 @@ enum class SettingBinding : u16 {
     theme_editor_density,
     theme_editor_actions,
 #endif
+#if defined(MAICORD_TOUCH_SHELL) && defined(__ANDROID__)
+    // MaiCord Hub (catalog.cpp kTouchHub, src/app/mod/mod.cpp): the RAM-only message log, clean tracking links,
+    // Clear RAM and Restart app.
+    hub_keep_deleted,
+    hub_keep_edits,
+    hub_clean_links,
+    hub_clear_ram,
+    hub_restart_app,
+#endif
     count
 };
 enum class SettingBackend : u8 {
@@ -255,7 +264,8 @@ enum class SettingBackend : u8 {
     os,
     voice, // Voice preferences (voice.bin), applied to the account module.
     account, // REST-backed account pages (application_account_settings).
-    keybinds // Custom keybinds and the shortcut registry (application_keybinds_settings).
+    keybinds, // Custom keybinds and the shortcut registry (application_keybinds_settings).
+    mod // The MaiCord Hub's own switches and actions (src/app/mod/mod.cpp).
 };
 SettingBackend settings_binding_backend(SettingBinding) noexcept;
 #if !defined(_WIN32)
@@ -296,6 +306,8 @@ enum class SettingsPanel : u8 {
     // Appearance's Customize theme on a touch screen: the theme editor as a page (catalog.cpp kTouchCustomizeTheme),
     // under Appearance (settings_touch_parent).
     customize_theme,
+    // MaiCord Hub, the phone's own mod page (catalog.cpp kTouchHub): built on Android only.
+    hub,
 #endif
     count
 };
@@ -323,6 +335,9 @@ constexpr bool settings_panel_signed_out(SettingsPanel panel) noexcept {
     case SettingsPanel::advanced:
 #if defined(MAICORD_TOUCH_SHELL)
     case SettingsPanel::web_browser:
+#if defined(__ANDROID__)
+    case SettingsPanel::hub:
+#endif
 #endif
         return true;
     default: return false;

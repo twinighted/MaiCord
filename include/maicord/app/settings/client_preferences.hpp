@@ -204,7 +204,14 @@ struct ClientPreferencesResult {
 
 inline constexpr u8 kClientPreferencesDefaultZoomFactor = 4, kClientPreferencesDefaultZoomSize = 20;
 constexpr ClientPreferences client_preferences_defaults() noexcept {
+#if defined(__ANDROID__)
+    // MaiCord Mobile starts on the AMOLED black theme with the pink accent (src/ui/theme/theme.cpp); the desktop
+    // builds keep their dark start.
+    ClientPreferences preferences{ClientTheme::amoled, false, true, true, true, true};
+    preferences.builtin_theme = ClientTheme::amoled;
+#else
     ClientPreferences preferences{ClientTheme::dark, false, true, true, true, true};
+#endif
     preferences.role_colors_everywhere = true;
     preferences.image_zoom = true;
     preferences.image_zoom_factor = kClientPreferencesDefaultZoomFactor;

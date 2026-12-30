@@ -1,5 +1,9 @@
 # Profile display fonts
 
+Fredoka One ([FredokaOne.ttf](FredokaOne.ttf), 39,724 bytes, [OFL-FredokaOne.txt](OFL-FredokaOne.txt)) is additional to the
+profile faces: it is MaiCord Mobile's interface font. The Android build links its bytes into the image
+(`src/platform/font/android/system_font_locator.cpp`) and writes them to the cache directory at start.
+
 Fonts for profile typography. Each comes from an independently licensed upstream
 release (not a Discord installation or CDN bundle) and is registered lazily with
 MaiCord's native font engine when a visible name needs that family. Interface text

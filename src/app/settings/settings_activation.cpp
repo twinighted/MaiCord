@@ -19,6 +19,9 @@
 #include "../shell/qr_scanner.hpp"
 #include "maicord/ui/widgets/settings_choice.hpp"
 #include "maicord/platform/desktop/shell_open.hpp"
+#if defined(__ANDROID__)
+#include "maicord/app/mod/mod.hpp"
+#endif
 
 namespace maicord::app_detail {
 namespace settings_detail {
@@ -375,6 +378,12 @@ bool activate(const UiSettingsTarget& target, bool reverse, bool picker, u32 sel
     default: break;
     }
     const auto backend = settings_binding_backend(binding);
+#if defined(__ANDROID__)
+    if (backend == SettingBackend::mod) {
+        if (request.kind == UiSettingsControlKind::action) return settled(*settings, application_mod_action(binding));
+        return settled_toggle(*settings, target, request, application_mod_toggle(binding, request.checked));
+    }
+#endif
     if (backend == SettingBackend::os)
         // Startup entry and protocol handler: the Windows registry is the value.
         return settled_toggle(*settings, target, request,

@@ -27,6 +27,9 @@
 #include "../update/updates.hpp"
 #include "maicord/core/deadline.hpp"
 #include "../plugins/catalog_service.hpp"
+#if defined(__ANDROID__)
+#include "maicord/app/mod/mod.hpp"
+#endif
 #include "../account/friends.hpp"
 #include "../chat/composer/text_form.hpp"
 #include "../chat/threads/forum_form.hpp"
@@ -373,6 +376,10 @@ __attribute__((minsize)) void stop_application(int exit_code) noexcept {
     g_app.frame_loop_active = false;
     drain_deferred_text_services();
     application_media_picker_close();
+#if defined(__ANDROID__)
+    // MaiCord Hub's message log lives in RAM only: the exit erases it with the rest of the memory.
+    application_mod_shutdown();
+#endif
     application_preferences_shutdown();
     // After Restart to update, a normal exit swaps in the update this process verified.
     application_updates_release(exit_code == 0);

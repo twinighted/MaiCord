@@ -8,6 +8,7 @@
 #include "../settings_dialog.hpp"
 #include "../surface_host.hpp"
 #include "../../chat/messages/interaction.hpp"
+#include "maicord/app/mod/mod.hpp"
 #include "../../settings/settings.hpp"
 #include "../../shell/state.hpp"
 #include "maicord/app/plugins/binding.hpp"
@@ -89,8 +90,11 @@ bool application_plugins_surface_hover(float, float) noexcept { return false; }
 bool application_plugins_hover_activate(u32, u64) noexcept { return false; }
 Utf8View application_plugins_hover_label(u32) noexcept { return {}; }
 
-void application_plugins_pipeline_gateway(const GatewayClientEvent&, ConstSlice<u8>) noexcept {}
-void application_plugins_poll() noexcept {}
+void application_plugins_pipeline_gateway(const GatewayClientEvent& event, ConstSlice<u8> payload) noexcept {
+    // No plugin runs on a phone: MaiCord Hub's own message log takes the deletions and edits before the pump applies them.
+    application_mod_gateway(event, payload);
+}
+void application_plugins_poll() noexcept { application_mod_poll(); }
 u32 application_plugins_wait_timeout(u64) noexcept { return INFINITE; }
 bool application_plugins_message_click(const WindowEvent&, bool, u32) noexcept { return false; }
 bool application_plugins_typing_suppressed(u64) noexcept { return false; }

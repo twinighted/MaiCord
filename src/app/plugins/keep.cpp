@@ -257,6 +257,23 @@ bool keep_add_edit(u64 channel_id, u64 message_id, Utf8View text) noexcept {
     return true;
 }
 
+void keep_forget_deleted() noexcept {
+    if (!g_store) return;
+    for (auto& record : g_store->records)
+        if (record.occupied && record.deleted) release(&record);
+}
+
+void keep_clear_edits() noexcept {
+    if (!g_store) return;
+    for (auto& record : g_store->records) {
+        if (!record.occupied) continue;
+        for (u32 i = 0; i < record.edit_count; ++i) g_store->wasted += record.edits[i].bytes;
+        for (auto& block : record.edits) block = {};
+        record.edit_count = 0;
+        if (!record.deleted) release(&record);
+    }
+}
+
 void keep_clear() noexcept {
     if (!g_store) return;
     pages_release(g_store->pool);

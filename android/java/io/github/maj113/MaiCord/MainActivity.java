@@ -3,6 +3,7 @@ package io.github.maj113.MaiCord;
 import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.app.NativeActivity;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Insets;
@@ -248,5 +249,17 @@ public final class MainActivity extends NativeActivity implements View.OnApplyWi
     @Override
     public void onChanged(float scale) {
         onAnimatorScale();
+    }
+
+    // MaiCord Hub's Restart app: launches the launcher activity in a cleared task and ends this process, so the next
+    // activity starts a fresh client from the saved preferences and switches.
+    static void restart(Context context) {
+        Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            context.startActivity(intent);
+        }
+        android.os.Process.killProcess(android.os.Process.myPid());
+        Runtime.getRuntime().exit(0);
     }
 }

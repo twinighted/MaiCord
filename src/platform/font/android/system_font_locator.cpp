@@ -43,6 +43,25 @@ constexpr const char* const kConfigurations[] = {"/system/etc/fonts.xml", "/syst
 // and nothing writes them.
 constexpr u32 kSystemFileShare = kFileShareRead | kFileShareWrite;
 
+// MaiCord Mobile's interface face: Fredoka One (SIL OFL 1.1, assets/fonts/FredokaOne.ttf). The APK carries no assets
+// directory, so the bytes are linked into the image and written to the cache directory on start, where the font index
+// opens the face like any other file. A cache the system clears costs only the next start the 39 KB write.
+constexpr wchar_t kInterfaceFaceFile[] = L"FredokaOne.ttf";
+constexpr u8 kInterfaceFace[] = {
+#embed "../../../../assets/fonts/FredokaOne.ttf"
+};
+
+// Indexes the embedded interface face for the ui, display and rounded roles (default_fonts resolve asks the ui role).
+void add_interface_face(SystemFontScan* scan) noexcept {
+    wchar_t path[kSystemFontPathCapacity];
+    if (!cache_path(path, kSystemFontPathCapacity, kInterfaceFaceFile, true).ok()) return;
+    if (!file_write_new(path, kInterfaceFace, static_cast<u32>(sizeof(kInterfaceFace)))) return;
+    char utf8[kAndroidFontPathBytes];
+    if (path_to_utf8(path, utf8, sizeof(utf8)) == 0) return;
+    AndroidFont* face = android_font_configuration_face(scan, utf8, 0);
+    if (face) face->role = static_cast<u8>(SystemFontRole::ui);
+}
+
 bool load_configuration(SystemFontScan* scan) noexcept {
     for (const char* configuration : kConfigurations) {
         wchar_t path[64];
@@ -85,6 +104,7 @@ SystemFontScan* build() noexcept {
     scan->entries = reinterpret_cast<AndroidFont*>(scan->fonts.base);
     if (!load_configuration(scan)) log_write(LogLevel::warning, "fonts", "no readable font configuration");
     android_font_configuration_add(scan, kStaticInterface, static_cast<u8>(SystemFontRole::ui));
+    add_interface_face(scan);
     g_scan = scan;
     log_u64(LogLevel::info, "fonts", "configured_faces", scan->count);
     return scan;
@@ -352,6 +372,16 @@ u32 system_font_locator_role(SystemFontLocator*, SystemFontRole role, SystemFont
         const AndroidFont* font = system_face(scan, 0x1F600);
         if (font) *output = name_of(*scan, *font);
         return font ? output->count : 0;
+    }
+    // MaiCord Mobile's interface face first: it is the only indexed face with its path (matched) for a role.
+    if (role == SystemFontRole::ui) {
+        for (u32 i = 0; i < scan->count; ++i) {
+            AndroidFont& font = scan->entries[i];
+            if (font.matched && font.role == static_cast<u8>(role) && read_name(scan, &font)) {
+                *output = name_of(*scan, font);
+                return output->count;
+            }
+        }
     }
     for (u32 i = 0; i < scan->count; ++i) {
         AndroidFont& font = scan->entries[i];

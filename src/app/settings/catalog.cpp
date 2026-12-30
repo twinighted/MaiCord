@@ -254,6 +254,35 @@ constexpr ChatStep kTouchCustomizeTheme[]{
 };
 constexpr u32 kTouchCustomizeThemeSteps = sizeof(kTouchCustomizeTheme) / sizeof(kTouchCustomizeTheme[0]);
 #if defined(__ANDROID__)
+// MaiCord Hub, the phone's own page (src/app/mod/mod.cpp projects and activates its rows): the RAM-only message log,
+// clean tracking links, Clear RAM and Restart app.
+constexpr ChatStep chat_action(Utf8View key, Utf8View label, Utf8View description, Utf8View keywords,
+                               SettingBinding binding, Utf8View action_label) noexcept {
+    return {ChatPlace::own, {key, label, description, keywords, UiSettingsControlKind::action, 0, 0, {}, none,
+                             bind(binding), action_label}};
+}
+constexpr ChatStep kTouchHub[]{
+    chat_title(utf8_literal("hub.messages"), utf8_literal("Message Tools")),
+    chat_own(utf8_literal("hub.keep_deleted"), UiSettingsControlKind::toggle, utf8_literal("Keep deleted messages"),
+             utf8_literal("Kept in RAM only."),
+             utf8_literal("deleted messages log keep history tombstone ram clear"), SettingBinding::hub_keep_deleted),
+    chat_own(utf8_literal("hub.keep_edits"), UiSettingsControlKind::toggle, utf8_literal("Keep edit history"),
+             utf8_literal("Earlier versions stay in RAM only."),
+             utf8_literal("edited edit history earlier versions keep log"), SettingBinding::hub_keep_edits),
+    chat_own(utf8_literal("hub.clean_links"), UiSettingsControlKind::toggle, utf8_literal("Clean tracking links"),
+             utf8_literal("Remove utm_*, fbclid, gclid and similar tracking values from links before you send them."),
+             utf8_literal("links tracking utm fbclid gclid privacy clean url"), SettingBinding::hub_clean_links),
+    chat_title(utf8_literal("hub.memory"), utf8_literal("Memory and App")),
+    chat_action(utf8_literal("hub.clear_ram"), utf8_literal("Clear RAM"),
+                utf8_literal("Erases the kept messages and hands free memory back to Android."),
+                utf8_literal("clear ram memory trim free kept messages erase"), SettingBinding::hub_clear_ram,
+                utf8_literal("Clear")),
+    chat_action(utf8_literal("hub.restart_app"), utf8_literal("Restart app"),
+                utf8_literal("Closes MaiCord and opens it again."),
+                utf8_literal("restart reload relaunch app"), SettingBinding::hub_restart_app,
+                utf8_literal("Restart")),
+};
+constexpr u32 kTouchHubSteps = sizeof(kTouchHub) / sizeof(kTouchHub[0]);
 // Discord mobile's Voice Processing section, after its Noise Suppression switch (the catalog's voice processing row,
 // which kLinuxNodeText names so). Discord's Advanced Voice Activity has nothing behind it in MaiCord and is left out.
 constexpr ChatStep kTouchVoice[]{
@@ -277,6 +306,9 @@ struct Tables {
 #if defined(MAICORD_TOUCH_SHELL)
     UiSettingsSchemaNode chat[kTouchChatSteps], web_browser[kTouchWebBrowserSteps],
         customize_theme[kTouchCustomizeThemeSteps];
+#if defined(__ANDROID__)
+    UiSettingsSchemaNode hub[kTouchHubSteps];
+#endif
 #endif
 #if defined(__ANDROID__)
     UiSettingsSchemaNode voice[kTouchVoiceRows];
@@ -548,6 +580,16 @@ void publish(const u8* data) noexcept {
     customize.section = 1;
     customize.nodes = {g.customize_theme,
                        touch_page_rows({kTouchCustomizeTheme, kTouchCustomizeThemeSteps}, g.customize_theme)};
+#if defined(__ANDROID__)
+    auto& hub = g.panels[static_cast<u32>(SettingsPanel::hub)];
+    hub.key = utf8_literal("hub");
+    hub.title = utf8_literal("MaiCord Hub");
+    hub.keywords = utf8_literal("mod hub bettercord deleted edited messages log ram clear restart tracking links clean");
+    hub.summary = utf8_literal("MaiCord Mobile's own tools, kept in RAM only.");
+    hub.icon = UiIcon::sparkles;
+    hub.section = 1;
+    hub.nodes = {g.hub, touch_page_rows({kTouchHub, kTouchHubSteps}, g.hub)};
+#endif
 #endif
     g.schema = {{g.sections, kSettingsCatalogSections}, {g.panels, kSettingsPanelCount}};
     build_navigation(g.navigation, kNavigation, kNavigationCount);
@@ -680,6 +722,14 @@ SettingBackend settings_binding_backend(SettingBinding binding) noexcept {
     case SettingBinding::web_browser:
 #endif
         return SettingBackend::local;
+#if defined(MAICORD_TOUCH_SHELL) && defined(__ANDROID__)
+    // MaiCord Hub (catalog.cpp kTouchHub, src/app/mod/mod.cpp).
+    case SettingBinding::hub_keep_deleted:
+    case SettingBinding::hub_keep_edits:
+    case SettingBinding::hub_clean_links:
+    case SettingBinding::hub_clear_ram:
+    case SettingBinding::hub_restart_app: return SettingBackend::mod;
+#endif
     case SettingBinding::open_on_startup:
     case SettingBinding::protocol_handler:
 #if defined(__ANDROID__)
@@ -890,6 +940,9 @@ constexpr TouchStep kTouchNavigation[]{
     row(SettingsPanel::appearance, utf8_literal("Appearance"), TouchValue::appearance),
     row(SettingsPanel::themes, utf8_literal("Themes")),
     row(SettingsPanel::effects, utf8_literal("Effects")),
+#if defined(__ANDROID__)
+    row(SettingsPanel::hub, utf8_literal("MaiCord Hub")),
+#endif
     row(SettingsPanel::accessibility, utf8_literal("Accessibility")),
     row(SettingsPanel::language_time, utf8_literal("Language"), TouchValue::language),
     row(SettingsPanel::chat, utf8_literal("Chat")),
@@ -939,6 +992,13 @@ ConstSlice<UiSettingsNavEntry> settings_catalog_navigation_touch(ConstSlice<UiSe
                           : step.value == TouchValue::language   ? values.language
                           : step.value == TouchValue::version    ? values.version
                                                                   : Utf8View{};
+#if defined(__ANDROID__)
+        } else if (step.row == TouchRow::page && step.panel == SettingsPanel::hub) {
+            // MaiCord Hub is the phone's own page: a touch screen's, on its own.
+            const auto& panel = settings_catalog_panel(step.panel);
+            entry = {UiSettingsNavKind::page, false, panel.icon, step.label,
+                     {kSettingsNativeOwner, static_cast<u64>(step.panel) + 1}, 0};
+#endif
         } else if (step.row == TouchRow::page && navigation.count &&
                    (step.panel == SettingsPanel::web_browser ||
                     ((step.panel == SettingsPanel::devices || step.panel == SettingsPanel::chat) &&

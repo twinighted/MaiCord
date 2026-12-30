@@ -46,6 +46,10 @@ u32 keep_tombstones(u64 channel_id, KeepMessage* output, u32 capacity) noexcept;
 // Appends an older earlier text after the ones already kept (seeding from a plugin's own log, newest first). The
 // caller checked the text: 1..kKeepContentMax bytes of UTF-8 (api_keep_restore).
 bool keep_add_edit(u64 channel_id, u64 message_id, Utf8View text) noexcept;
+// Drops the kept deleted messages, keeping the edit history and the latest texts of other messages.
+void keep_forget_deleted() noexcept;
+// Drops every kept earlier text; a record that is not a deleted message goes with its edits.
+void keep_clear_edits() noexcept;
 void keep_clear() noexcept;
 KeepStats keep_stats() noexcept;
 

@@ -18,6 +18,7 @@
 #include "../../plugins/plugins.hpp"
 #include "../../plugins/pipeline_host.hpp"
 #include "../composer/mention_confirmation.hpp"
+#include "maicord/app/mod/mod.hpp"
 
 #include "maicord/app/chat/composer/message_composer_controller.hpp"
 #include "maicord/app/chat/messages/send_response.hpp"
@@ -85,6 +86,10 @@ bool queue_message_send() noexcept {
     // Before READY the text stays in the composer; READY confirms the right to send.
     if (g_app.startup_shell_provisional) return true;
     if (application_composer_text_input_composing()) return true;
+#if defined(__ANDROID__)
+    // MaiCord Hub's Clean tracking links: the text goes out (or is saved as an edit) without the tracking parameters.
+    (void)application_mod_clean_composer_links();
+#endif
     if (g_app.message_edit.editor_active) {
         // Plugins may rewrite or cancel the edited text before it is saved; not again while a save is in flight.
         bool plugin_handled = false;

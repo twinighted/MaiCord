@@ -30,6 +30,9 @@
 #include "../shell/touch_shell.hpp"
 #include "theme_editor.hpp"
 #endif
+#if defined(__ANDROID__)
+#include "maicord/app/mod/mod.hpp"
+#endif
 
 namespace maicord::app_detail {
 
@@ -244,6 +247,15 @@ static bool project_node(const ApplicationSettings& settings, u32 panel, u32 ind
     if (binding != SettingBinding::game_detection && application_activity_settings_project(binding, control))
         return true;
     const auto backend = settings_binding_backend(binding);
+#if defined(__ANDROID__)
+    // MaiCord Hub: the switches of src/app/mod/mod.cpp, with the keep count in the two message log rows.
+    if (backend == SettingBackend::mod) {
+        control->checked = application_mod_flag(binding);
+        const Utf8View description = application_mod_description(binding);
+        if (description.bytes) control->description = description;
+        return true;
+    }
+#endif
     if (backend == SettingBackend::voice)
         return application_voice_settings_project(binding, control, presentation);
     if (backend == SettingBackend::proto1)

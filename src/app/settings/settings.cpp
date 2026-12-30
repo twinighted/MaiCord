@@ -23,6 +23,9 @@
 #include "streamer_mode.hpp"
 #include "../account/activity.hpp"
 #include "../account/account_text_retry.hpp"
+#if defined(__ANDROID__)
+#include "maicord/app/mod/mod.hpp"
+#endif
 #include "../shell/window_state.hpp"
 #include "maicord/core/log_event.hpp"
 #include "maicord/core/hash.hpp"
@@ -130,6 +133,10 @@ void application_preferences_initialize() noexcept {
         loaded.error != ClientPreferencesError::version)
         log_u64(LogLevel::warning, "preferences", "load_failed_using_defaults", static_cast<u64>(loaded.error));
     g_app.member_pane_visible = g_app.preferences.member_pane_visible;
+#if defined(__ANDROID__)
+    // MaiCord Hub's saved switches; turns the keep hooks on before the first message arrives.
+    application_mod_initialize();
+#endif
     // Splitter widths persist in whole DIPs; zero keeps the startup default.
     const auto pane_limits = ui_splitter_limits(kUiSplitterMaximumPaneDips);
     g_app.channel_pane_width =

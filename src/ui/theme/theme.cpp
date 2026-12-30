@@ -7,9 +7,17 @@ namespace maicord {
 constinit const Theme kDefaultTheme = ui_theme_default_preset();
 constinit const Theme kLightTheme = ui_theme_light_preset();
 
+#if defined(__ANDROID__)
+// MaiCord Mobile's pink accent (#FF6FB5) over pure black and near-black surfaces.
+constexpr Color kMaiCordPink{1.0f, 0.4353f, 0.7098f, 1.0f};
+#endif
+
 Theme ui_theme_amoled() noexcept {
     Theme theme = kDefaultTheme;
     ui_theme_amoled_surfaces(theme);
+#if defined(__ANDROID__)
+    theme.accent = kMaiCordPink;
+#endif
     ui_theme_tokens_resolve(&theme, nullptr);
     return theme;
 }

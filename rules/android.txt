@@ -53,6 +53,10 @@ library maicord_app_update src/app/ update/manifest update/artifact update/accep
     update/service update/changelog account/login/acceptance_record update/android/package update/android/install
     update/linux/stage
 library maicord_app_packages src/app/packages/ link mcfx install
+# The RAM-only keep store (src/app/plugins/keep.cpp) of the MaiCord Hub's message log. The Android client leaves the
+# plugin runtime out (src/app/plugins/*.cpp is excluded from maicord_app_client), so the store the host and plugins
+# share is a library of its own here.
+library maicord_app_mod src/app/plugins/keep.cpp
 library maicord_app_catalog_index src/app/plugins/catalog_index
 # The application proper, as on Linux: every unit of src/app the libraries above do not hold, but the shell, the entries,
 # the window glue (src/app/android is the client's own) and the other systems' units. src/app/android/accessibility.cpp
@@ -100,7 +104,7 @@ program MaiCord SHARED src/app/shell/*.cpp src/app/android/ entry platform_windo
     touch_messages touch_viewer touch_text stay_connected adapter autofill call share picker_keyboard media_sheet
     system_settings qr_scanner in_app_notice permissions startup_trace:${source}/tools/android_startup_trace.cpp OUTPUT
     libmaicord EXCLUDE src/app/shell/{caption,tabs,app_icon}.cpp LINK !startup_trace:-Xlinker !startup_trace:--strip-all
-    LIBS maicord_app_client maicord_touch_shell maicord_motion maicord_qr maicord_nodeinfo maicord_ui_secure_text
+    LIBS maicord_app_client maicord_app_mod maicord_touch_shell maicord_motion maicord_qr maicord_nodeinfo maicord_ui_secure_text
     maicord_ui maicord_text_system maicord_text_catalog maicord_font_system maicord_font maicord_font_color
     maicord_theme maicord_unicode maicord_renderer maicord_atlas_gpu maicord_render_colr_paint maicord_paint_program
     maicord_render_core maicord_effect_host maicord_gpu_gles_video maicord_gpu_gles_shaders maicord_gpu_gles
