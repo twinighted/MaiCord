@@ -55,7 +55,7 @@ constexpr u8 kInterfaceFace[] = {
 };
 #pragma clang diagnostic pop
 
-// Indexes the embedded interface face for the ui, display and rounded roles (default_fonts resolve asks the ui role).
+// Indexes the embedded interface face with the ui role (default_fonts resolves the ui role to it).
 void add_interface_face(SystemFontScan* scan) noexcept {
     wchar_t path[kSystemFontPathCapacity];
     if (!cache_path(path, kSystemFontPathCapacity, kInterfaceFaceFile, true).ok()) return;

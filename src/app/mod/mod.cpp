@@ -514,11 +514,14 @@ bool application_mod_flag(SettingBinding binding) noexcept {
 }
 
 Utf8View application_mod_description(SettingBinding binding) noexcept {
-    // One buffer per row: the projection borrows both descriptions until the next one.
-    static char texts[2][160];
+    // Two banks of one buffer per row: the projection compares the borrowed old view with the new one by content, so
+    // each revision must write a buffer the previous one does not point at; alternating banks does that.
+    static char texts[2][2][160];
+    static u32 bank = 0;
+    bank ^= 1;
     if (binding != SettingBinding::hub_keep_deleted && binding != SettingBinding::hub_keep_edits) return {};
     const bool deleted = binding == SettingBinding::hub_keep_deleted;
-    char* text = texts[deleted ? 0 : 1];
+    char* text = texts[bank][deleted ? 0 : 1];
     const KeepStats stats = keep_stats();
     const u32 kept = deleted ? stats.deleted : stats.edited;
     u32 at = append_text(text, 0, deleted ? "Kept in RAM only: " : "Earlier texts kept in RAM only for ");
