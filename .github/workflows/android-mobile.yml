@@ -68,8 +68,15 @@ jobs:
           MAICORD_REQUIRE_DEFLATE_CACHE: "1"
         run: |
           $env:Path = "$env:JAVA_HOME_25_X64\bin;$env:Path"
-          tools\build.cmd -Android
-          exit $LASTEXITCODE
+          $log = Join-Path $env:RUNNER_TEMP 'build.log'
+          & tools\build.cmd -Android 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content -LiteralPath $log -Tail 40 | ForEach-Object {
+              Write-Host ("::error::" + ($_ -replace '%', '%25' -replace "`r", '%0D'))
+            }
+          }
+          exit $code
 
       - name: Check the APK and the system declarations
         id: collect
