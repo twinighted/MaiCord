@@ -165,9 +165,14 @@ u32 refresh_access_token(SpotifyActivity* activity, const char* user_token, u32 
     }
     u32 token_bytes = 0;
     const Utf8View body{reinterpret_cast<const char*>(activity->response), activity->response_bytes};
-    if (!spotify_access_token_decode(body, {activity->structurals, kSpotifyStructuralCount}, activity->access_token,
-                                     kSpotifyAccessTokenBytes, &token_bytes) ||
-        !token_bytes) {
+    const bool decoded =
+        spotify_access_token_decode(body, {activity->structurals, kSpotifyStructuralCount}, activity->access_token,
+                                    kSpotifyAccessTokenBytes, &token_bytes) &&
+        token_bytes;
+    // The response holds the Spotify access token: do not let it stay in the worker's buffer.
+    secure_clear_bytes(activity->response, activity->response_bytes);
+    activity->response_bytes = 0;
+    if (!decoded) {
         forget_spotify_token(activity);
         forget_connection(activity);
         publish(activity, SpotifyPlayback{});
@@ -224,6 +229,11 @@ u32 poll_once(SpotifyActivity* activity) noexcept {
     secure_clear_bytes(authorization, sizeof(authorization));
     secure_clear_bytes(user_token, sizeof(user_token));
     if (!player.ok) {
+        if (player.status == 204) {
+            // Nothing is playing on an active device: the idle interval applies to this reply too.
+            publish(activity, SpotifyPlayback{});
+            return kSpotifyIdlePollIntervalMs;
+        }
         if (player.status) {
             publish(activity, SpotifyPlayback{});
             if (player.status == 401) forget_spotify_token(activity);
@@ -367,6 +377,8 @@ bool spotify_activity_stop(SpotifyActivity* activity, u32 timeout_ms) noexcept {
     AcquireSRWLockExclusive(&activity->lock);
     secure_clear_bytes(activity->access_token, sizeof(activity->access_token));
     secure_clear_bytes(activity->spotify_id, sizeof(activity->spotify_id));
+    secure_clear_bytes(activity->response, sizeof(activity->response));
+    activity->response_bytes = 0;
     activity->access_token_bytes = 0;
     activity->spotify_id_bytes = 0;
     activity->access_token_expires_ms = 0;

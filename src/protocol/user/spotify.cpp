@@ -280,7 +280,7 @@ bool spotify_access_token_decode(Utf8View body, Slice<u32> structurals, char* to
     JsonString string{};
     if (!json_value_as_string(field.token, &string)) return false;
     const auto decoded = json_string_decode_utf8(string, {token, capacity});
-    if (!decoded.ok() || !decoded.bytes || decoded.bytes > kSpotifyAccessTokenBytes) return false;
+    if (!decoded.ok() || !decoded.bytes) return false;
     for (u32 i = 0; i < decoded.bytes; ++i) {
         const u8 c = static_cast<u8>(token[i]);
         if (c < '!' || c > '~') return false;
