@@ -12,6 +12,8 @@ namespace maicord {
 namespace {
 
 constexpr u64 kSpotifyTokenLifetimeMs = 50ull * 60 * 1000;
+// Nothing playing: the poll still runs, at half the pace, so a new track shows within half a minute.
+constexpr u32 kSpotifyIdlePollIntervalMs = 2 * kSpotifyPollIntervalMs;
 constexpr u32 kSpotifyForbiddenWaitMs = 5 * 60 * 1000;
 constexpr u32 kSpotifyMinimumRetryMs = kSpotifyPollIntervalMs;
 constexpr u32 kSpotifyMaximumRetryMs = 5 * 60 * 1000;
@@ -154,7 +156,9 @@ u32 refresh_access_token(SpotifyActivity* activity, const char* user_token, u32 
     if (!token.ok) {
         if (token.status) {
             forget_spotify_token(activity);
-            if (token.status == 401 || token.status == 403 || token.status == 404) forget_connection(activity);
+            // 400 is Discord's revoked-connection error (code 40012): drop the id so the next poll relinks.
+            if (token.status == 400 || token.status == 401 || token.status == 403 || token.status == 404)
+                forget_connection(activity);
             publish(activity, SpotifyPlayback{});
         }
         return failure_wait_ms(token);
@@ -238,7 +242,7 @@ u32 poll_once(SpotifyActivity* activity) noexcept {
         return kSpotifyPollIntervalMs;
     }
     publish(activity, playback);
-    if (!playback.active) return kSpotifyPollIntervalMs;
+    if (!playback.active) return kSpotifyIdlePollIntervalMs;
     // Poll again when the track ends (a second after it), at most one poll interval from now.
     const u64 remaining = playback.ends_ms > unix_now_ms ? playback.ends_ms - unix_now_ms + 1000 : 1000;
     return static_cast<u32>(minimum<u64>(remaining, kSpotifyPollIntervalMs));
