@@ -122,6 +122,13 @@ program MaiCordCryptoTests SHARED tests/platform/ crypto/crypto_tests_android cr
 # the debug key made once in ../MaiCord-build/Android/apk (tools/release/sign_android.ps1 signs releases). versionName is
 # the build's version, versionCode the updater's number of it. --no-xml-namespaces: the framework reads the attributes by
 # resource id. -XX:TieredStopAtLevel=1: a run of about a second ends before the optimizing JIT pays for itself.
+# On Windows the tool finds the SDK itself (ANDROID_HOME, else C:/Android). A Linux host has no such lookup, so there
+# the SDK paths come from the environment (MAICORD_ANDROID_BUILD_TOOLS: its build-tools/<version> directory,
+# MAICORD_ANDROID_PLATFORM: its platforms/android-36/android.jar) and java, javac and keytool from PATH.
+if !windows
+environment android_build_tools MAICORD_ANDROID_BUILD_TOOLS
+environment android_platform MAICORD_ANDROID_PLATFORM
+end
 set apk ${tree}/apk
 set aapt2 ${android_build_tools}/aapt2
 set key ${out}/apk/debug.keystore

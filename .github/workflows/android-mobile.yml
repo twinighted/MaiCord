@@ -1,0 +1,92 @@
+name: Android mobile
+
+# MaiCord Mobile: builds the arm64-v8a Android APK on the branch android-mobile with the pinned toolchain, checks its
+# budget and layout (tools/check_android_apk.py) and its system declarations (tools/check_android_abi.py), and uploads
+# the installable APK as a workflow artifact. The build is the same tools\build.cmd -Android the Android job of ci.yml
+# runs; Android's SDK, build-tools and JDK come with the windows-2025 runner image.
+on:
+  push:
+    branches: [android-mobile]
+    paths-ignore:
+      - "**/*.md"
+      - LICENSE
+      - .github/CODEOWNERS
+      - .github/ISSUE_TEMPLATE/**
+      - .github/assets/**
+      - .github/codeql/**
+      - .github/dependabot.yml
+      - .github/labeler.yml
+      - .github/workflows/analysis.yml
+      - .github/workflows/labeler.yml
+      - .github/workflows/manifest-refresh.yml
+      - .github/workflows/release.yml
+      - .github/workflows/workflow-lint.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android arm64 APK
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      # Full history: the APK's versionName and versionCode are the build identity (tools/release/maicord_release.py).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-toolchain
+
+      - name: Build identity
+        id: identity
+        shell: powershell
+        run: |
+          python -B tools/release/maicord_release.py identity --repository .
+          if ($LASTEXITCODE) { Write-Host '::warning::No build identity; building as the project version.' }
+          exit 0
+
+      # d8 of the image's newest build-tools and tools/pack_apk.java on the image's newest JDK, as local builds run them.
+      - name: Build the APK
+        shell: powershell
+        env:
+          MAICORD_UPDATE_VERSION: ${{ steps.identity.outputs.version }}
+          MAICORD_UPDATE_COMMIT: ${{ steps.identity.outputs.commit }}
+          MAICORD_REQUIRE_DEFLATE_CACHE: "1"
+        run: |
+          $env:Path = "$env:JAVA_HOME_25_X64\bin;$env:Path"
+          tools\build.cmd -Android
+          exit $LASTEXITCODE
+
+      - name: Check the APK and the system declarations
+        id: collect
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apk = Join-Path (Split-Path -Parent $env:GITHUB_WORKSPACE) 'MaiCord-build\Android\MaiCord.apk'
+          python -B tools/check_android_apk.py $apk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/check_android_abi.py --ndk $env:ANDROID_NDK_LATEST_HOME
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $size = (Get-Item -LiteralPath $apk).Length
+          $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          "### MaiCord Mobile Android build`n`n- MaiCord.apk: $size bytes`n- SHA-256: $hash" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding ascii
+          $target = Join-Path $env:RUNNER_TEMP 'android'
+          New-Item -ItemType Directory -Path $target | Out-Null
+          Copy-Item -LiteralPath $apk -Destination (Join-Path $target 'MaiCord-android-arm64.apk')
+          "$hash  MaiCord-android-arm64.apk" | Set-Content -Path (Join-Path $target 'MaiCord-android-arm64.apk.sha256') -Encoding ascii
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "path=$target`nname=MaiCord-android-arm64-$($env:GITHUB_SHA.Substring(0, 8))`n")
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: ${{ steps.collect.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
